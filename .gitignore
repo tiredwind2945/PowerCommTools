@@ -1,0 +1,41 @@
+.cache/
+.clangd/
+build/
+CMakeLists.txt.user*
+.vs/
+src/compile_commands.json
+# IDE/工具链自动生成的 CMake 预设（随机器生成，不入库）
+src/CMakePresets.json
+# SQLite 运行库不入库（由 database/init_database.sql 重建）
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+# MSVC 构建目录
+build-msvc/
+# CMake 预设输出目录（build/install 产物）
+src/out/
+# 构建中间文件目录（主目录下 .build）
+.build/
+# 安装产物目录（主目录下 install）
+install/
+# 构建产物输出目录（-DDEP_ROOT 覆盖时生成）
+dep/
+# MMSLite 协议栈运行日志
+mms.log
+
+# 工具脚本/临时文件
+.reasonix/
+.vscode/query_state.py
+.vscode/query_cmake_state.py
+.vscode/append_gitignore.py
+.vscode/append_gitignore_dist.py
+# 本机构建/运行脚本（硬编码本机 VS 路径与工作目录，随机器变化，不入库）
+.vscode/*.cmd
+# 本机工作区配置（含本机预设名、绝对 exe 路径等，随机器变化，不入库）
+.vscode/settings.json
+.vscode/tasks.json
+
+
+# 打包产物（windeployqt/单文件 exe），不入库
+dist/

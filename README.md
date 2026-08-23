@@ -1,93 +1,784 @@
 # PowerCommTools
 
+`PowerCommTools` 是一套面向电力自动化、变电站调试、远动通信、协议开发与工程测试人员的桌面端电力通信工具集。
 
+项目采用：
 
-## Getting started
+> 一个统一桌面框架 + 多个协议工具模块 + PowerCommCore 公共核心库
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+的架构。
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+`PowerCommTools` 主要负责：
 
-## Add your files
+- 产品界面
+- 工具入口
+- 用户交互
+- 参数配置
+- 数据展示
+- 报文监视
+- 点表管理
+- 批量模拟
+- 数据查看与转换
+- 工程辅助工具
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+协议实现、工程文件解析等底层公共能力由独立项目：
 
+```text
+PowerCommCore
 ```
-cd existing_repo
-git remote add origin http://172.18.87.100:8090/jwang3/powercommtools.git
-git branch -M main
-git push -uf origin main
+
+统一提供。
+
+---
+
+# 一、整体架构
+
+项目关系：
+
+```text
+                    PowerCommCore
+                         │
+        ┌────────────────┴────────────────┐
+        ↓                                 ↓
+ pointmatchguide                    PowerCommTools
+  自动对点工具                       电力通信工具集
 ```
 
-## Integrate with your tools
+其中：
 
-* [Set up project integrations](http://172.18.87.100:8090/jwang3/powercommtools/-/settings/integrations)
+```text
+PowerCommCore
+```
 
-## Collaborate with your team
+负责：
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+```text
+IEC104
+IEC61850
+IEC103
+SCD / CID
+RCD
+CIM/E
+数据解析
+数据导入
+数据校验
+公共通信能力
+```
 
-## Test and Deploy
+而：
 
-Use the built-in continuous integration in GitLab.
+```text
+PowerCommTools
+```
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+负责将这些能力组织成真正可供用户使用的桌面工具。
 
-***
+---
 
-# Editing this README
+# 二、项目目标
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+项目最终目标是形成一套统一的：
 
-## Suggestions for a good README
+> 电力自动化通信与工程数据调试平台
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+而不是多个相互独立的小 Demo。
 
-## Name
-Choose a self-explaining name for your project.
+第一阶段重点完成：
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+```text
+IEC104 Client
+IEC104 Server
+IEC104 报文监视
+IEC104 点表管理
+IEC104 批量模拟
+```
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+之后逐步加入：
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+```text
+IEC61850
+SCD Viewer
+CIM/E Viewer
+Modbus
+IEC101
+点表转换
+协议解析
+自动化测试
+```
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+---
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+# 三、功能规划
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+```text
+通信工具
+├── IEC 60870-5-104
+│   ├── IEC104 Client
+│   ├── IEC104 Server
+│   ├── 报文监视
+│   ├── 点表管理
+│   └── 批量模拟
+│
+├── IEC 61850
+│   ├── IEC61850 Client
+│   ├── IEC61850 Server
+│   ├── 模型浏览
+│   ├── Report
+│   ├── Control
+│   └── SCD/CID
+│
+├── Modbus
+├── IEC 60870-5-101
+└── 后续协议
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+数据工具
+├── SCD Viewer
+├── CIM/E Viewer
+├── 点表转换
+└── CSV / Excel
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+辅助工具
+├── 十六进制转换
+├── 时间戳转换
+├── IP / 端口检测
+└── 报文解析
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+---
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+# 四、项目定位
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+PowerCommTools 不重新实现 IEC104、IEC61850 等协议核心。
 
-## License
-For open source projects, say how it is licensed.
+例如：
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+```text
+IEC104 Client 页面
+        ↓
+PowerCommCore::IEC104
+        ↓
+lib60870 / 自研协议能力
+```
+
+IEC61850：
+
+```text
+IEC61850 页面
+        ↓
+PowerCommCore::IEC61850
+        ↓
+第三方 IEC61850 Library
+```
+
+SCD Viewer：
+
+```text
+SCD Viewer
+    ↓
+PowerCommCore::ScdParser
+    ↓
+SCD 数据模型
+```
+
+因此 PowerCommTools 的重点是：
+
+> 将 Core 能力组织成稳定、易用、适合工程调试的产品。
+
+---
+
+# 五、推荐目录结构
+
+```text
+powercommtools/
+├── README.md
+├── AGENTS.md
+├── CMakeLists.txt
+│
+├── src/
+│   ├── app/
+│   │   ├── main.cpp
+│   │   ├── mainwindow.cpp
+│   │   └── mainwindow.h
+│   │
+│   ├── modules/
+│   │   ├── iec104/
+│   │   │   ├── client/
+│   │   │   ├── server/
+│   │   │   ├── monitor/
+│   │   │   ├── pointtable/
+│   │   │   └── simulator/
+│   │   │
+│   │   ├── iec61850/
+│   │   │   ├── client/
+│   │   │   ├── server/
+│   │   │   ├── model/
+│   │   │   ├── report/
+│   │   │   ├── control/
+│   │   │   └── scl/
+│   │   │
+│   │   ├── iec101/
+│   │   └── modbus/
+│   │
+│   ├── datatools/
+│   │   ├── scdviewer/
+│   │   ├── cimeviewer/
+│   │   ├── pointconverter/
+│   │   └── tabletools/
+│   │
+│   ├── utilities/
+│   │   ├── hex/
+│   │   ├── timestamp/
+│   │   ├── network/
+│   │   └── packetparser/
+│   │
+│   ├── widgets/
+│   │   ├── common/
+│   │   ├── tables/
+│   │   └── dialogs/
+│   │
+│   └── services/
+│       ├── settings/
+│       ├── workspace/
+│       └── export/
+│
+├── resources/
+│   ├── icons/
+│   ├── themes/
+│   └── translations/
+│
+├── tests/
+└── docs/
+```
+
+目录结构可以根据实际开发逐步调整。
+
+当前阶段优先保证职责清晰，不为了目录形式进行无意义拆分。
+
+---
+
+# 六、PowerCommCore 集成
+
+开发阶段推荐目录：
+
+```text
+workspace/
+├── powercommcore/
+├── powercommtools/
+└── pointmatchguide/
+```
+
+PowerCommTools 通过 CMake 引用同级 PowerCommCore。
+
+例如：
+
+```cmake
+add_subdirectory(
+    ${CMAKE_CURRENT_SOURCE_DIR}/../powercommcore
+    ${CMAKE_CURRENT_BINARY_DIR}/powercommcore
+)
+```
+
+然后链接需要的 Core 模块。
+
+例如：
+
+```cmake
+target_link_libraries(powercommtools
+    PRIVATE
+        PowerComm::IEC104
+        PowerComm::IEC61850
+        PowerComm::Data
+)
+```
+
+具体 Target 名称以 PowerCommCore 实际 CMake 定义为准。
+
+---
+
+# 七、依赖原则
+
+整个项目遵循：
+
+```text
+UI
+ ↓
+Tool / Module
+ ↓
+Service / ViewModel
+ ↓
+PowerCommCore
+ ↓
+第三方库
+```
+
+禁止：
+
+```text
+PowerCommCore
+    ↓
+PowerCommTools UI
+```
+
+也禁止在 PowerCommTools 中重新实现已经属于 PowerCommCore 的底层协议能力。
+
+---
+
+# 八、IEC104 工具
+
+IEC104 是当前第一阶段重点模块。
+
+## IEC104 Client
+
+计划支持：
+
+- TCP 连接
+- 断开
+- STARTDT / STOPDT
+- 总召
+- 时钟同步
+- 遥控
+- 遥信接收
+- 遥测接收
+- 自动重连
+- 实时状态
+- 收发统计
+- 报文监视
+
+页面负责参数和展示。
+
+实际通信通过 PowerCommCore 完成。
+
+---
+
+## IEC104 Server
+
+计划支持：
+
+- Server 启动 / 停止
+- 多客户端连接
+- 总召响应
+- 遥信模拟
+- 遥测模拟
+- 遥控响应
+- 时钟同步响应
+- 主动上送
+- 数据初始化
+- 批量模拟
+
+---
+
+## 报文监视
+
+建议显示：
+
+```text
+时间
+方向
+连接
+Type ID
+COT
+CA
+IOA
+Value
+Raw Hex
+```
+
+支持：
+
+- 暂停
+- 清空
+- 搜索
+- 过滤
+- 复制
+- 十六进制查看
+- 结构化解析
+- 导出
+
+报文解析必须复用 PowerCommCore。
+
+禁止重新实现一套 IEC104 ASDU Parser。
+
+---
+
+## 点表管理
+
+计划支持：
+
+- Excel
+- CSV
+- RCD
+- 手工编辑
+- 搜索
+- 排序
+- 过滤
+- 重复点检查
+- 地址检查
+- 导入
+- 导出
+
+数据解析和校验优先复用 PowerCommCore。
+
+---
+
+## 批量模拟
+
+基于点表批量执行：
+
+```text
+遥信
+遥测
+状态变化
+周期变化
+随机变化
+指定值
+批量初始化
+```
+
+用于：
+
+- 主站联调
+- 自动化测试
+- 性能测试
+- 协议验证
+
+---
+
+# 九、IEC61850 工具
+
+IEC61850 是第二阶段重点模块。
+
+主要计划包括：
+
+```text
+IEC61850 Client
+IEC61850 Server
+模型浏览
+Report
+Control
+SCD / CID
+```
+
+底层通信和数据模型优先来自 PowerCommCore。
+
+PowerCommTools 负责：
+
+- 参数配置
+- 树形模型展示
+- 属性展示
+- 操作入口
+- Report 页面
+- Control 页面
+- 日志
+- 报文和数据展示
+
+---
+
+# 十、SCD Viewer
+
+SCD Viewer 不自行实现 SCD Parser。
+
+推荐流程：
+
+```text
+用户选择 SCD
+      ↓
+PowerCommCore::ScdParser
+      ↓
+SCD / SCL Model
+      ↓
+PowerCommTools
+      ↓
+树形 / 表格展示
+```
+
+Viewer 只负责：
+
+```text
+展示
+搜索
+过滤
+定位
+查看属性
+导出
+```
+
+---
+
+# 十一、公共 UI 组件
+
+多个工具使用的 UI 能力应优先放入：
+
+```text
+src/widgets/
+```
+
+例如：
+
+```text
+可过滤表格
+可排序表格
+日志窗口
+Hex Viewer
+连接状态控件
+属性查看器
+树形模型浏览器
+通用文件选择控件
+```
+
+避免 IEC104、IEC61850、SCD Viewer 分别实现功能几乎相同的表格和日志窗口。
+
+---
+
+# 十二、表格设计
+
+协议工具大量使用表格，因此建议统一基于：
+
+```text
+QTableView
+```
+
+封装公共表格能力。
+
+可以逐步支持：
+
+- 点击表头排序
+- 多条件过滤
+- 搜索
+- 显示 / 隐藏列
+- 复制
+- 导出
+- 保存列宽
+- 保存列显示状态
+- 大数据量性能优化
+
+核心数据模型不应存储在 QTableWidgetItem 中。
+
+---
+
+# 十三、日志
+
+应用应提供统一日志系统。
+
+建议级别：
+
+```text
+TRACE
+DEBUG
+INFO
+WARNING
+ERROR
+```
+
+UI 中可以提供统一日志窗口。
+
+Core 日志和产品日志应最终能够统一显示。
+
+例如：
+
+```text
+[IEC104][INFO] Connected to 192.168.1.10:2404
+[IEC104][RX] Type=1 COT=3 CA=1 IOA=1001 Value=1
+[SCD][ERROR] Parse failed: missing IED name
+```
+
+---
+
+# 十四、配置
+
+建议统一管理用户配置：
+
+```text
+窗口状态
+最近打开文件
+最近 IP
+最近端口
+协议参数
+表格列状态
+主题
+工具配置
+```
+
+避免每个页面自行使用不同方式保存配置。
+
+---
+
+# 十五、工程工作区
+
+后续可以增加：
+
+```text
+Workspace
+```
+
+用于保存：
+
+```text
+当前协议连接
+SCD 文件
+点表
+Server 配置
+模拟参数
+窗口布局
+过滤条件
+```
+
+从而形成真正的工程化使用方式。
+
+当前阶段不要求立即实现。
+
+---
+
+# 十六、技术栈
+
+当前技术栈：
+
+```text
+Qt 5.15
+C++17
+CMake
+Windows + Linux
+```
+
+PowerCommTools 可以使用：
+
+```text
+QtCore
+QtGui
+QtWidgets
+QtNetwork
+```
+
+以及项目实际需要的其他模块。
+
+底层通信能力优先通过 PowerCommCore 提供。
+
+---
+
+# 十七、开发路线
+
+## Phase 1
+
+基础框架：
+
+- [ ] 主窗口
+- [ ] 左侧导航
+- [ ] 模块页面框架
+- [ ] PowerCommCore 集成
+- [ ] 统一日志
+- [ ] 统一设置
+- [ ] 公共表格组件
+
+IEC104：
+
+- [ ] IEC104 Client
+- [ ] IEC104 Server
+- [ ] 报文监视
+- [ ] 点表管理
+
+---
+
+## Phase 2
+
+- [ ] IEC104 批量模拟
+- [ ] IEC104 离线报文解析
+- [ ] IEC61850 Client
+- [ ] IEC61850 模型浏览
+- [ ] SCD / CID
+- [ ] SCD Viewer
+
+---
+
+## Phase 3
+
+- [ ] IEC61850 Report
+- [ ] IEC61850 Control
+- [ ] IEC61850 Server
+- [ ] 数据集工具
+- [ ] RCB 工具
+
+---
+
+## Phase 4
+
+- [ ] IEC101
+- [ ] Modbus
+- [ ] CIM/E Viewer
+- [ ] 点表转换
+- [ ] CSV / Excel 工具
+- [ ] 61850 ↔ 104 映射
+
+---
+
+## Phase 5
+
+逐步发展为：
+
+```text
+电力自动化通信测试平台
+```
+
+增加：
+
+- 测试任务
+- 自动模拟
+- 自动测试
+- 多协议联动
+- 工程工作区
+- 测试结果
+- 报告导出
+
+---
+
+# 十八、当前开发重点
+
+当前阶段不要同时铺开所有协议。
+
+优先顺序：
+
+```text
+PowerCommTools 基础框架
+        ↓
+接入 PowerCommCore
+        ↓
+IEC104 Client
+        ↓
+IEC104 Server
+        ↓
+报文监视
+        ↓
+点表管理
+        ↓
+批量模拟
+        ↓
+IEC61850
+```
+
+原则：
+
+> 一个模块做到真正可用，再开始下一个核心模块。
+
+---
+
+# 十九、长期方向
+
+最终架构：
+
+```text
+                         PowerCommCore
+                              │
+             ┌────────────────┼────────────────┐
+             ↓                ↓                ↓
+           IEC104          IEC61850          Data
+             │                │                │
+             └────────────────┼────────────────┘
+                              ↓
+                       PowerCommTools
+                              │
+         ┌────────────────────┼────────────────────┐
+         ↓                    ↓                    ↓
+     通信调试              数据查看              自动测试
+```
+
+最终希望形成：
+
+> 一套真正适合电力自动化工程人员长期使用的通信、数据和测试工具平台。
