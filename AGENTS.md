@@ -33,7 +33,7 @@ PowerCommTools 不应重新实现已经存在于 PowerCommCore 中的公共协�
 ## 技术栈
 
 ```text
-Qt 5.15
+Qt 6.10（最低兼容 Qt 6.5）
 C++17
 CMake
 Windows + Linux
@@ -44,7 +44,9 @@ Windows + Linux
 ```text
 QtCore
 QtGui
-QtWidgets
+QtQml
+QtQuick
+QtQuickControls2
 QtNetwork
 ```
 
@@ -179,9 +181,9 @@ PowerCommTools Widget
 复杂逻辑不要全部堆进：
 
 ```cpp
-MainWindow
-QWidget
-QDialog
+ApplicationWindow
+QML Page
+QML Component
 ```
 
 例如不要：
@@ -362,28 +364,18 @@ facade
 
 ---
 
-# UI 文件规则
+# QML UI 文件规则
 
-涉及正式界面的实现优先使用：
-
-```text
-.ui
-```
-
-文件。
-
-复杂布局不要全部手写在 cpp 中。
-
-允许代码创建：
+正式界面优先使用：
 
 ```text
-动态控件
-动态菜单
-运行时生成页面
-特殊自定义控件
+.qml
 ```
 
-但普通业务页面优先 Qt Designer。
+文件。QML 负责布局、视觉状态、输入和轻量交互；C++ 负责 Model、Controller、
+Service 和耗时任务。禁止为了沿用 Qt Widgets 习惯，把普通界面全部在 C++ 中创建。
+
+只有性能、平台能力或复杂 Model 确有需要时，才注册 C++ QML 类型。
 
 ---
 
@@ -447,7 +439,7 @@ ALL_CAPS
 
 ## 文件名
 
-统一：
+C++、CMake 辅助文件和普通资源文件统一：
 
 ```text
 全小写
@@ -474,11 +466,19 @@ iec104_client_page.cpp
 iec104-client-page.cpp
 ```
 
+QML 组件文件按类型名使用 `PascalCase.qml`，例如：
+
+```text
+Main.qml
+AppPage.qml
+PacketTableView.qml
+```
+
 ---
 
-# UI 控件 objectName
+# QML 对象 id 与 objectName
 
-统一：
+测试或 C++ 查找确实需要 `objectName` 时统一：
 
 ```text
 控件缩写 + 功能描述
@@ -505,33 +505,28 @@ tbv_104_packet
 
 ---
 
-# Qt 控件缩写
+# Qt/QML 控件缩写
 
 | 控件 | 缩写 |
 | --- | --- |
-| QLabel | lbl |
-| QCheckBox | chk |
-| QPushButton | btn |
-| QSpinBox | spb |
-| QToolButton | btn |
-| QComboBox | cmb |
-| QRadioButton | rdo |
-| QLineEdit | le |
-| QGroupBox | grp |
-| QTabWidget | tab |
-| QToolBox | tb |
-| QStackedWidget | stk |
-| QDialog | dlg |
-| QSlider | sld |
-| QScrollBar | scb |
-| QTextBrowser | txb |
-| QListView | lsv |
-| QListWidget | lsw |
-| QTableView | tbv |
-| QTableWidget | tbw |
-| QTreeView | tree |
-| QTreeWidget | tree |
-| QSplitter | sp |
+| Label | lbl |
+| CheckBox | chk |
+| Button | btn |
+| SpinBox | spb |
+| ToolButton | btn |
+| ComboBox | cmb |
+| RadioButton | rdo |
+| TextField | le |
+| GroupBox | grp |
+| TabBar / StackLayout | tab / stk |
+| Dialog | dlg |
+| Slider | sld |
+| ScrollBar | scb |
+| TextArea | txb |
+| ListView | lsv |
+| TableView | tbv |
+| TreeView | tree |
+| SplitView | sp |
 | 图表控件 | plot |
 
 ---
@@ -612,7 +607,7 @@ QThread
 
 UI 线程只负责 UI。
 
-禁止后台线程直接操作 QWidget。
+禁止后台线程直接操作 QML 对象或任何 GUI 对象。
 
 ---
 

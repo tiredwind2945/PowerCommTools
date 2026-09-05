@@ -186,19 +186,29 @@ SCD 数据模型
 
 ---
 
-# 五、推荐目录结构
+# 五、当前目录结构
 
 ```text
 powercommtools/
 ├── README.md
 ├── AGENTS.md
+├── ARCHITECTURE.md
 ├── CMakeLists.txt
+├── CMakePresets.json
+├── cmake/
+├── docs/
+├── packaging/
 │
 ├── src/
 │   ├── app/
-│   │   ├── main.cpp
-│   │   ├── mainwindow.cpp
-│   │   └── mainwindow.h
+│   │   └── main.cpp
+│   ├── qml/
+│   │   ├── Main.qml
+│   │   ├── components/
+│   │   └── theme/
+│   ├── resources/
+│   │   ├── icons/
+│   │   └── translations/
 │   │
 │   ├── modules/
 │   │   ├── iec104/
@@ -241,13 +251,11 @@ powercommtools/
 │       ├── workspace/
 │       └── export/
 │
-├── resources/
-│   ├── icons/
-│   ├── themes/
-│   └── translations/
-│
 ├── tests/
-└── docs/
+├── third_party/
+├── .build/      # 编译中间文件，不入库
+├── install/     # 安装树，不入库
+└── dist/        # 发布包，不入库
 ```
 
 目录结构可以根据实际开发逐步调整。
@@ -267,7 +275,11 @@ workspace/
 └── pointmatchguide/
 ```
 
-PowerCommTools 通过 CMake 引用同级 PowerCommCore。
+PowerCommTools 最终通过 CMake 引用同级 PowerCommCore。
+
+> 当前边界：PowerCommTools 使用 Qt 6，而 PowerCommCore 截至 2026-09-05 仍固定依赖
+> Qt 5.15，二者不能直接链接到同一进程。必须先完成 PowerCommCore 的 Qt 6 适配，
+> 或建立独立进程 IPC 边界；禁止复制协议实现到本项目。
 
 例如：
 
@@ -633,7 +645,7 @@ Server 配置
 当前技术栈：
 
 ```text
-Qt 5.15
+Qt 6.10（最低兼容 Qt 6.5）
 C++17
 CMake
 Windows + Linux
@@ -644,7 +656,9 @@ PowerCommTools 可以使用：
 ```text
 QtCore
 QtGui
-QtWidgets
+QtQml
+QtQuick
+QtQuickControls2
 QtNetwork
 ```
 
@@ -660,9 +674,9 @@ QtNetwork
 
 基础框架：
 
-- [ ] 主窗口
-- [ ] 左侧导航
-- [ ] 模块页面框架
+- [x] QML 应用窗口地基
+- [x] 左侧导航地基
+- [x] 模块目录与页面框架
 - [ ] PowerCommCore 集成
 - [ ] 统一日志
 - [ ] 统一设置
