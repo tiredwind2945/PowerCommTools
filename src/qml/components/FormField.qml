@@ -1,0 +1,43 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import PowerCommTools
+
+RowLayout {
+    id: root
+    required property string label
+    property alias text: editor.text
+    property bool readOnly: false
+    property string suffix: ""
+
+    spacing: 8
+    Label {
+        Layout.preferredWidth: 76
+        text: root.label
+        color: Theme.secondaryText
+        font.pixelSize: 11
+    }
+    TextField {
+        id: editor
+        Layout.fillWidth: true
+        implicitHeight: 30
+        readOnly: root.readOnly
+        color: Theme.secondaryText
+        selectionColor: Theme.accent
+        selectedTextColor: "white"
+        font.pixelSize: 11
+        leftPadding: 9
+        rightPadding: 9
+        background: Rectangle {
+            radius: 5
+            color: root.readOnly ? Theme.surfaceMuted : Theme.surface
+            border.color: editor.activeFocus ? Theme.accent : Theme.border
+        }
+    }
+    Label {
+        visible: root.suffix.length > 0
+        text: root.suffix
+        color: Theme.secondaryText
+        font.pixelSize: 11
+    }
+}

@@ -4,60 +4,188 @@ import QtQuick.Layouts
 import PowerCommTools
 
 ApplicationWindow {
-    width: 1280
-    height: 800
-    minimumWidth: 960
-    minimumHeight: 600
+    id: window
+    width: 1440
+    height: 900
+    minimumWidth: 1120
+    minimumHeight: 720
     visible: true
     title: qsTr("PowerCommTools")
     color: Theme.windowBackground
+    flags: Qt.Window | Qt.FramelessWindowHint
 
-    RowLayout {
+    property int currentPage: 0
+    readonly property var navigationItems: [
+        {
+            label: qsTr("首页"),
+            icon: "home"
+        },
+        {
+            label: qsTr("网络工具"),
+            icon: "network"
+        },
+        {
+            label: "IEC104",
+            icon: "client"
+        },
+        {
+            label: "IEC61850",
+            icon: "cube"
+        },
+        {
+            label: "IEC103",
+            icon: "table"
+        },
+        {
+            label: qsTr("文件解析"),
+            icon: "folder"
+        },
+        {
+            label: qsTr("报文监视"),
+            icon: "pulse"
+        },
+        {
+            label: qsTr("设置"),
+            icon: "settings"
+        }
+    ]
+
+    Rectangle {
         anchors.fill: parent
-        spacing: 0
+        color: Theme.windowBackground
+        border.color: "#c9dcf3"
 
-        Rectangle {
-            Layout.fillHeight: true
-            Layout.preferredWidth: 224
-            color: Theme.navigationBackground
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
 
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 20
-                spacing: 12
-                Label {
-                    text: qsTr("PowerCommTools")
-                    color: "white"
-                    font.pixelSize: 21
-                    font.bold: true
+            Rectangle {
+                id: titleBar
+                Layout.fillWidth: true
+                Layout.preferredHeight: 46
+                color: Theme.surface
+                border.color: Theme.divider
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 14
+                    spacing: 9
+
+                    Image {
+                        Layout.preferredWidth: 25
+                        Layout.preferredHeight: 25
+                        source: "qrc:/qt/qml/PowerCommTools/images/brandmark.png"
+                        fillMode: Image.PreserveAspectFit
+                    }
+                    Label {
+                        text: "PowerCommTools"
+                        color: "#0845a2"
+                        font.pixelSize: 15
+                        font.weight: Font.Bold
+                    }
+                    Item {
+                        Layout.fillWidth: true
+                    }
+                    AppButton {
+                        iconName: "bell"
+                        text: ""
+                        implicitWidth: 40
+                        implicitHeight: 32
+                        subtle: true
+                        leftPadding: 0
+                        rightPadding: 0
+                    }
+                    Rectangle {
+                        Layout.preferredWidth: 1
+                        Layout.preferredHeight: 18
+                        color: Theme.divider
+                    }
+                    AppButton {
+                        iconName: "minimize"
+                        text: ""
+                        implicitWidth: 40
+                        implicitHeight: 32
+                        subtle: true
+                        leftPadding: 0
+                        rightPadding: 0
+                        onClicked: window.showMinimized()
+                    }
+                    AppButton {
+                        iconName: "maximize"
+                        text: ""
+                        implicitWidth: 40
+                        implicitHeight: 32
+                        subtle: true
+                        leftPadding: 0
+                        rightPadding: 0
+                        onClicked: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
+                    }
+                    AppButton {
+                        iconName: "close"
+                        text: ""
+                        implicitWidth: 40
+                        implicitHeight: 32
+                        subtle: true
+                        accentColor: Theme.danger
+                        leftPadding: 0
+                        rightPadding: 0
+                        onClicked: window.close()
+                    }
                 }
-                Label {
-                    text: qsTr("电力通信工具集")
-                    color: Theme.mutedText
+
+                DragHandler {
+                    target: null
+                    onActiveChanged: if (active)
+                        window.startSystemMove()
                 }
-                Item {
-                    Layout.preferredHeight: 16
-                }
-                Button {
-                    Layout.fillWidth: true
-                    text: qsTr("概览")
-                }
-                Item {
-                    Layout.fillHeight: true
-                }
-                Label {
-                    text: qsTr("基础框架 0.1.0")
-                    color: Theme.mutedText
-                    font.pixelSize: 12
+                TapHandler {
+                    acceptedButtons: Qt.LeftButton
+                    onDoubleTapped: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
                 }
             }
-        }
 
-        AppPage {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            title: qsTr("工具概览")
-            description: qsTr("Qt 6 + QML 应用地基已就绪。IEC104 等工具将在 PowerCommCore 完成 Qt 6 兼容后接入。")
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 0
+
+                NavigationRail {
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: window.width < 1240 ? 158 : 178
+                    navigationModel: window.navigationItems
+                    currentIndex: window.currentPage
+                    onNavigate: index => window.currentPage = index
+                }
+
+                StackLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: window.currentPage
+
+                    HomePage {
+                        onOpenPage: index => window.currentPage = index
+                    }
+                    PlaceholderPage {
+                        title: qsTr("网络工具")
+                        subtitle: qsTr("网络连通、端口扫描与抓包工具入口")
+                        iconName: "network"
+                    }
+                    Iec104Page {}
+                    Iec61850Page {}
+                    PlaceholderPage {
+                        title: "IEC103"
+                        subtitle: qsTr("IEC 60870-5-103 规约工具工作区")
+                        iconName: "table"
+                    }
+                    FileAnalysisPage {}
+                    FileAnalysisPage {}
+                    PlaceholderPage {
+                        title: qsTr("设置")
+                        subtitle: qsTr("主题、日志、工作区与通用参数配置")
+                        iconName: "settings"
+                    }
+                }
+            }
         }
     }
 }

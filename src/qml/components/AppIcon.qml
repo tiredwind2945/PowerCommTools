@@ -1,0 +1,51 @@
+import QtQuick
+import PowerCommTools
+
+// Segoe Fluent Icons is the native Windows icon library. The symbol fallback
+// keeps labels readable on platforms where that font is not installed.
+Text {
+    id: root
+    required property string name
+    property color iconColor: Theme.secondaryText
+    property int iconSize: 18
+
+    readonly property var glyphs: ({
+            "home": "\uE80F",
+            "network": "\uE968",
+            "client": "\uE8CE",
+            "cube": "\uE7B8",
+            "document": "\uE8A5",
+            "pulse": "\uE95E",
+            "settings": "\uE713",
+            "search": "\uE721",
+            "bell": "\uEA8F",
+            "chevron": "\uE76C",
+            "more": "\uE712",
+            "save": "\uE74E",
+            "upload": "\uE898",
+            "download": "\uE896",
+            "refresh": "\uE72C",
+            "play": "\uE768",
+            "stop": "\uE71A",
+            "trash": "\uE74D",
+            "folder": "\uE8B7",
+            "tree": "\uE8B7",
+            "table": "\uEA86",
+            "report": "\uE9F9",
+            "link": "\uE71B",
+            "clock": "\uE823",
+            "computer": "\uE7F8",
+            "arrow": "\uE72A",
+            "close": "\uE8BB",
+            "minimize": "\uE921",
+            "maximize": "\uE922",
+            "check": "\uE73E"
+        })
+
+    text: glyphs[name] || "\uE10C"
+    color: iconColor
+    font.family: Qt.platform.os === "windows" ? "Segoe Fluent Icons" : "Noto Sans Symbols 2"
+    font.pixelSize: iconSize
+    horizontalAlignment: Text.AlignHCenter
+    verticalAlignment: Text.AlignVCenter
+}
