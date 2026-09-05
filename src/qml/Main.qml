@@ -12,7 +12,9 @@ ApplicationWindow {
     visible: true
     title: qsTr("PowerCommTools")
     color: windowChrome.nativeChromeAvailable ? "transparent" : Theme.windowBackground
-    flags: Qt.Window | Qt.FramelessWindowHint
+    flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint
+           | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint
+           | Qt.WindowCloseButtonHint
 
     WindowChrome {
         id: windowChrome

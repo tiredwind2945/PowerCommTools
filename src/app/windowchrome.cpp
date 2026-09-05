@@ -39,6 +39,7 @@ void WindowChrome::setWindow(QQuickWindow *window)
     if (m_window)
         disconnect(m_window, nullptr, this, nullptr);
 
+    m_windowId = 0;
     m_window = window;
     emit windowChanged();
 
@@ -56,6 +57,7 @@ void WindowChrome::setWindow(QQuickWindow *window)
     });
     connect(m_window, &QWindow::screenChanged, this,
             [this] { QTimer::singleShot(0, this, &WindowChrome::applyNativeStyle); });
+    connect(m_window, &QObject::destroyed, this, [this] { m_windowId = 0; });
 
     QTimer::singleShot(0, this, &WindowChrome::applyNativeStyle);
 }
@@ -136,11 +138,13 @@ void WindowChrome::applyNativeStyle()
     if (!m_window)
         return;
 
-    const HWND hwnd = reinterpret_cast<HWND>(m_window->winId());
+    const WId windowId = m_window->winId();
+    const HWND hwnd = reinterpret_cast<HWND>(windowId);
     if (!hwnd)
         return;
+    m_windowId = windowId;
 
-    // Keep native sizing, Snap Layout and the system menu while QML paints the chrome.
+    // Keep native sizing and the system menu while QML paints the chrome.
     LONG_PTR style = GetWindowLongPtrW(hwnd, GWL_STYLE);
     style |= WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU;
     SetWindowLongPtrW(hwnd, GWL_STYLE, style);
@@ -203,7 +207,10 @@ bool WindowChrome::nativeEventFilter(const QByteArray &eventType, void *message,
     }
 
     auto *nativeMessage = static_cast<MSG *>(message);
-    const HWND hwnd = reinterpret_cast<HWND>(m_window->winId());
+    // Calling QWindow::winId() while CreateWindowEx is dispatching native
+    // messages recursively starts another platform-window creation attempt.
+    // Only handle messages after applyNativeStyle() has cached the created HWND.
+    const HWND hwnd = reinterpret_cast<HWND>(m_windowId);
     if (!hwnd || nativeMessage->hwnd != hwnd)
         return false;
 
@@ -298,8 +305,12 @@ bool WindowChrome::nativeEventFilter(const QByteArray &eventType, void *message,
         const QPointF scenePosition(clientPosition.x / scale, clientPosition.y / scale);
 
         if (containsItem(m_maximizeButtonItem, scenePosition)) {
-            setMaximizeButtonHovered(true);
-            *result = HTMAXBUTTON;
+            // Keep the custom control in the client area so Qt Quick receives
+            // the complete press/release sequence and emits Button::clicked.
+            // Returning HTMAXBUTTON here makes the system consume the click on
+            // Qt frameless windows, leaving the visual QML button non-functional.
+            setMaximizeButtonHovered(false);
+            *result = HTCLIENT;
             return true;
         }
 
@@ -327,8 +338,10 @@ bool WindowChrome::nativeEventFilter(const QByteArray &eventType, void *message,
         TrackMouseEvent(&tracking);
         break;
     }
-    case WM_NCMOUSELEAVE:
     case WM_MOUSEMOVE:
+        setMaximizeButtonHovered(false);
+        break;
+    case WM_NCMOUSELEAVE:
     case WM_SIZE:
         setMaximizeButtonHovered(false);
         break;

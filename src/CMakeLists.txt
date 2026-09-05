@@ -4,6 +4,13 @@ qt_add_executable(powercommtools
     app/windowchrome.h
 )
 
+# Qt's generated QML type registrar includes registered C++ headers by their
+# basename, so the directory containing WindowChrome must be on this target's
+# private include path.
+target_include_directories(powercommtools PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/app
+)
+
 set_source_files_properties(qml/theme/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(resources/icons/app.svg PROPERTIES QT_RESOURCE_ALIAS icons/app.svg)
 set_source_files_properties(resources/images/brandmark.png PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)

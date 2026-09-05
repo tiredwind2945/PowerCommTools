@@ -8,7 +8,7 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
-class WindowChrome final : public QObject, public QAbstractNativeEventFilter
+class WindowChrome : public QObject, public QAbstractNativeEventFilter
 {
     Q_OBJECT
     QML_ELEMENT
@@ -60,6 +60,7 @@ private:
     QPointer<QQuickItem> m_titleBarItem;
     QPointer<QQuickItem> m_maximizeButtonItem;
     QVariantList m_interactiveItems;
+    WId m_windowId = 0;
     bool m_filterInstalled = false;
     bool m_maximizeButtonHovered = false;
 };
