@@ -39,6 +39,7 @@ Text {
             "close": "\uE8BB",
             "minimize": "\uE921",
             "maximize": "\uE922",
+            "restore": "\uE923",
             "check": "\uE73E"
         })
 

@@ -6,6 +6,7 @@ Button {
     id: root
     property bool primary: false
     property bool subtle: false
+    property bool forcedHover: false
     property string iconName: ""
     property color accentColor: Theme.accent
 
@@ -18,7 +19,7 @@ Button {
 
     background: Rectangle {
         radius: Theme.radiusSmall
-        color: root.down ? (root.primary ? Theme.accentDark : Theme.accentSoft) : root.hovered ? (root.primary ? "#2c86ff" : "#f0f6ff") : root.primary ? root.accentColor : root.subtle ? Theme.surfaceMuted : Theme.surface
+        color: root.down ? (root.primary ? Theme.accentDark : Theme.accentSoft) : (root.hovered || root.forcedHover) ? (root.primary ? "#2c86ff" : "#f0f6ff") : root.primary ? root.accentColor : root.subtle ? Theme.surfaceMuted : Theme.surface
         border.color: root.primary ? root.accentColor : Theme.border
         opacity: root.enabled ? 1.0 : 0.48
     }

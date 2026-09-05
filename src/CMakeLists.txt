@@ -1,4 +1,8 @@
-qt_add_executable(powercommtools app/main.cpp)
+qt_add_executable(powercommtools
+    app/main.cpp
+    app/windowchrome.cpp
+    app/windowchrome.h
+)
 
 set_source_files_properties(qml/theme/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 set_source_files_properties(resources/icons/app.svg PROPERTIES QT_RESOURCE_ALIAS icons/app.svg)
@@ -21,6 +25,7 @@ qt_add_qml_module(powercommtools
         qml/components/PropertyTable.qml
         qml/components/SectionTabs.qml
         qml/components/ToolCard.qml
+        qml/components/WindowResizeHandles.qml
         qml/pages/FileAnalysisPage.qml
         qml/pages/HomePage.qml
         qml/pages/Iec104Page.qml
@@ -36,6 +41,10 @@ qt_add_qml_module(powercommtools
 target_link_libraries(powercommtools PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network
 )
+
+if(WIN32)
+    target_link_libraries(powercommtools PRIVATE dwmapi)
+endif()
 
 set_target_properties(powercommtools PROPERTIES
     WIN32_EXECUTABLE TRUE

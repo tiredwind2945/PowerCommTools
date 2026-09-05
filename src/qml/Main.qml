@@ -11,8 +11,16 @@ ApplicationWindow {
     minimumHeight: 720
     visible: true
     title: qsTr("PowerCommTools")
-    color: Theme.windowBackground
+    color: windowChrome.nativeChromeAvailable ? "transparent" : Theme.windowBackground
     flags: Qt.Window | Qt.FramelessWindowHint
+
+    WindowChrome {
+        id: windowChrome
+        window: window
+        titleBarItem: titleBar
+        maximizeButtonItem: btn_maximize
+        interactiveItems: [btn_notification, btn_minimize, btn_close]
+    }
 
     property int currentPage: 0
     readonly property var navigationItems: [
@@ -52,7 +60,7 @@ ApplicationWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: Theme.windowBackground
+        color: windowChrome.nativeChromeAvailable ? Qt.rgba(243 / 255, 248 / 255, 1, 0.95) : Theme.windowBackground
         border.color: "#c9dcf3"
 
         ColumnLayout {
@@ -63,7 +71,7 @@ ApplicationWindow {
                 id: titleBar
                 Layout.fillWidth: true
                 Layout.preferredHeight: 46
-                color: Theme.surface
+                color: windowChrome.nativeChromeAvailable ? Qt.rgba(1, 1, 1, 0.84) : Theme.surface
                 border.color: Theme.divider
 
                 RowLayout {
@@ -87,6 +95,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                     }
                     AppButton {
+                        id: btn_notification
                         iconName: "bell"
                         text: ""
                         implicitWidth: 40
@@ -101,6 +110,7 @@ ApplicationWindow {
                         color: Theme.divider
                     }
                     AppButton {
+                        id: btn_minimize
                         iconName: "minimize"
                         text: ""
                         implicitWidth: 40
@@ -111,16 +121,19 @@ ApplicationWindow {
                         onClicked: window.showMinimized()
                     }
                     AppButton {
-                        iconName: "maximize"
+                        id: btn_maximize
+                        iconName: window.visibility === Window.Maximized ? "restore" : "maximize"
                         text: ""
                         implicitWidth: 40
                         implicitHeight: 32
                         subtle: true
+                        forcedHover: windowChrome.maximizeButtonHovered
                         leftPadding: 0
                         rightPadding: 0
                         onClicked: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
                     }
                     AppButton {
+                        id: btn_close
                         iconName: "close"
                         text: ""
                         implicitWidth: 40
@@ -134,11 +147,13 @@ ApplicationWindow {
                 }
 
                 DragHandler {
+                    enabled: !windowChrome.nativeChromeAvailable
                     target: null
                     onActiveChanged: if (active)
                         window.startSystemMove()
                 }
                 TapHandler {
+                    enabled: !windowChrome.nativeChromeAvailable
                     acceptedButtons: Qt.LeftButton
                     onDoubleTapped: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
                 }
@@ -187,5 +202,12 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    WindowResizeHandles {
+        anchors.fill: parent
+        targetWindow: window
+        enabled: !windowChrome.nativeChromeAvailable && window.visibility !== Window.Maximized
+        z: 1000
     }
 }

@@ -9,7 +9,7 @@ Rectangle {
     property int currentIndex: 0
     signal navigate(int index)
 
-    color: Theme.navigationBackground
+    color: Qt.platform.os === "windows" ? Qt.rgba(251 / 255, 253 / 255, 1, 0.82) : Theme.navigationBackground
     border.color: Theme.divider
 
     ColumnLayout {
