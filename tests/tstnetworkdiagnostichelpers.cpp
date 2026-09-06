@@ -1,7 +1,6 @@
 #include "networkdiagnostichelpers.h"
 #include "networkinfocontroller.h"
 #include "networkinfomodels.h"
-#include "networktoolcontroller.h"
 #include "networkdiagnosticscontroller.h"
 
 #include <QtTest>
@@ -27,17 +26,9 @@ private slots:
     void convertsIpv4Values();
     void matchesBestIpv4Route();
     void filtersRouteRows();
-    void rejectsInvalidControllerInput();
-    void runsLoopbackPing();
-    void stopsContinuousPing();
-    void savesAndClearsOutput();
-    void exposesTabularNetworkInformation();
     void loadsNetworkToolsPage();
     void loadsNetworkInfoPage();
     void selectsCommonTcpPort();
-    void checksTcpPort();
-    void rejectsIpv6SourceSelection();
-    void restartingPingSurvivesOldStop();
     void unifiedDiagnostics();
     void resultsBoundedAndClearSafe();
 };
@@ -142,86 +133,6 @@ void NetworkDiagnosticHelpersTest::filtersRouteRows()
     QCOMPARE(model.rowCount(), 1);
     model.setFilter(QString(), QStringLiteral("not-found"));
     QCOMPARE(model.rowCount(), 0);
-}
-
-void NetworkDiagnosticHelpersTest::rejectsInvalidControllerInput()
-{
-    NetworkToolController controller;
-    controller.startPing(QStringLiteral("bad target"), 4, 1000, false, 0);
-
-    QVERIFY(!controller.pingRunning());
-    QVERIFY(controller.pingOutput().contains(QStringLiteral("有效")));
-    QVERIFY(!controller.interfaceChoices().isEmpty());
-
-    controller.clearPingOutput();
-    controller.startPing(QStringLiteral("127.0.0.1"), 0, 1000, false, 0);
-    QVERIFY(!controller.pingRunning());
-    QVERIFY(controller.pingOutput().contains(QStringLiteral("超出允许范围")));
-}
-
-void NetworkDiagnosticHelpersTest::runsLoopbackPing()
-{
-    NetworkToolController controller;
-    controller.startPing(QStringLiteral("127.0.0.1"), 1, 1000, false, 0);
-    if (controller.pingOutput().contains(QStringLiteral("未找到系统 Ping")))
-        QSKIP("The platform does not provide a ping executable");
-
-    QTRY_VERIFY_WITH_TIMEOUT(!controller.pingRunning(), 5000);
-    QCOMPARE(controller.pingHistory().size(), 1);
-    QVERIFY(controller.pingHistory().constFirst().toMap().value(
-                QStringLiteral("successful"))
-                .toBool());
-    QVERIFY(controller.pingOutput().contains(QStringLiteral("Ping 测试完成")));
-}
-
-void NetworkDiagnosticHelpersTest::stopsContinuousPing()
-{
-    NetworkToolController controller;
-    controller.startPing(QStringLiteral("127.0.0.1"), 4, 1000, true, 0);
-    if (controller.pingOutput().contains(QStringLiteral("未找到系统 Ping")))
-        QSKIP("The platform does not provide a ping executable");
-
-    QTRY_VERIFY_WITH_TIMEOUT(controller.pingRunning(), 1000);
-    controller.stopPing();
-    QTRY_VERIFY_WITH_TIMEOUT(!controller.pingRunning(), 4000);
-    QCOMPARE(controller.pingHistory().size(), 1);
-    QVERIFY(controller.pingHistory().constFirst().toMap().value(
-                QStringLiteral("stateText"))
-                .toString()
-                .contains(QStringLiteral("已停止")));
-}
-
-void NetworkDiagnosticHelpersTest::savesAndClearsOutput()
-{
-    NetworkToolController controller;
-    controller.startPing(QStringLiteral("bad target"), 4, 1000, false, 0);
-
-    QTemporaryDir temporaryDirectory;
-    QVERIFY(temporaryDirectory.isValid());
-    const QString resultPath = temporaryDirectory.filePath(QStringLiteral("ping.txt"));
-    QVERIFY(controller.savePingOutput(QUrl::fromLocalFile(resultPath)));
-
-    QFile resultFile(resultPath);
-    QVERIFY(resultFile.open(QIODevice::ReadOnly | QIODevice::Text));
-    QVERIFY(QString::fromUtf8(resultFile.readAll()).contains(QStringLiteral("有效")));
-
-    controller.clearPingOutput();
-    QVERIFY(controller.pingOutput().isEmpty());
-}
-
-void NetworkDiagnosticHelpersTest::exposesTabularNetworkInformation()
-{
-    NetworkToolController controller;
-
-    QVERIFY(!controller.adapterRows().isEmpty());
-    for (const QVariant &rowValue : controller.adapterRows())
-        QCOMPARE(rowValue.toList().size(), 5);
-
-#if defined(Q_OS_WIN) || defined(Q_OS_LINUX)
-    QVERIFY(!controller.routeRows().isEmpty());
-#endif
-    for (const QVariant &rowValue : controller.routeRows())
-        QCOMPARE(rowValue.toList().size(), 5);
 }
 
 void NetworkDiagnosticHelpersTest::loadsNetworkToolsPage()
@@ -381,47 +292,6 @@ void NetworkDiagnosticHelpersTest::selectsCommonTcpPort()
     QCOMPARE(diagnostics->results()->rowCount(), 0);
 }
 
-void NetworkDiagnosticHelpersTest::restartingPingSurvivesOldStop()
-{
-    NetworkToolController controller;
-    controller.startPing(QStringLiteral("127.0.0.1"), 4, 1000, true, 0);
-    QTRY_VERIFY_WITH_TIMEOUT(!controller.pingOutput().isEmpty(), 3000);
-    controller.stopPing();
-    controller.stopPing();
-    QTRY_VERIFY_WITH_TIMEOUT(!controller.pingRunning(), 4000);
-    controller.startPing(QStringLiteral("127.0.0.1"), 4, 1000, true, 0);
-    QTest::qWait(2000);
-    QVERIFY(controller.pingRunning());
-    controller.stopPing();
-    QTRY_VERIFY_WITH_TIMEOUT(!controller.pingRunning(), 4000);
-}
-
-void NetworkDiagnosticHelpersTest::checksTcpPort()
-{
-    QTcpServer server;
-    QVERIFY(server.listen(QHostAddress::LocalHost));
-    NetworkToolController controller;
-    controller.startTcp(QStringLiteral("127.0.0.1"), server.serverPort(), 1000);
-    QTRY_VERIFY_WITH_TIMEOUT(!controller.tcpRunning(), 3000);
-    QVERIFY(controller.tcpResult().contains(QStringLiteral("已开放")));
-    const auto closedPort = server.serverPort();
-    server.close();
-    controller.startTcp(QStringLiteral("127.0.0.1"), closedPort, 1000);
-    QTRY_VERIFY_WITH_TIMEOUT(!controller.tcpRunning(), 3000);
-    QVERIFY(!controller.tcpResult().contains(QStringLiteral("已开放")));
-    controller.startTcp(QStringLiteral("127.0.0.1"), 0, 1000);
-    QVERIFY(!controller.tcpRunning());
-    QVERIFY(controller.tcpResult().contains(QStringLiteral("有效")));
-}
-
-void NetworkDiagnosticHelpersTest::rejectsIpv6SourceSelection()
-{
-    NetworkToolController controller;
-    controller.startPing(QStringLiteral("::1"), 1, 1000, false, 1);
-    QVERIFY(!controller.pingRunning());
-    QVERIFY(controller.pingOutput().contains(QStringLiteral("自动路由")));
-}
-
 void NetworkDiagnosticHelpersTest::unifiedDiagnostics()
 {
     QTcpServer server;
@@ -437,6 +307,15 @@ void NetworkDiagnosticHelpersTest::unifiedDiagnostics()
     QCOMPARE(controller.results()->rowCount(), 3);
     for (int i = 0; i < 3; ++i)
         QVERIFY2(controller.results()->data(controller.results()->index(i, 0), Qt::UserRole + 2).toString() == "Success", qPrintable(controller.logs()));
+    QTemporaryDir temporaryDirectory;
+    QVERIFY(temporaryDirectory.isValid());
+    const QString resultPath = temporaryDirectory.filePath(QStringLiteral("network.log"));
+    controller.saveLogs(QUrl::fromLocalFile(resultPath));
+    QFile resultFile(resultPath);
+    QVERIFY(resultFile.open(QIODevice::ReadOnly | QIODevice::Text));
+    QVERIFY(!resultFile.readAll().isEmpty());
+    controller.clearLogs();
+    QVERIFY(controller.logs().isEmpty());
     options["continuous"] = true;
     controller.start(options);
     QTRY_VERIFY_WITH_TIMEOUT(controller.results()->rowCount() >= 5, 3000);

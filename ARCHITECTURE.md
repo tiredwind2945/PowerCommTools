@@ -46,13 +46,11 @@ powercommtools/
 ├── packaging/              Windows/Linux 打包脚本
 ├── src/
 │   ├── app/                入口与应用级组装
-│   ├── qml/                页面、组件和主题
+│   ├── qml/                应用外壳、共享纯视觉组件和主题
 │   ├── resources/          应用图标、翻译和编译期资源
-│   ├── modules/            IEC104 等产品工具模块
-│   ├── datatools/          SCD/CIM-E 等查看与转换入口
-│   ├── services/           跨页面设置、日志和工作区服务
-│   ├── utilities/          简单独立工具
-│   └── widgets/            必须由 C++ 实现的可复用 QML 类型
+│   ├── modules/            IEC104、网络诊断等完整产品模块
+│   ├── datatools/          SCD/CIM-E 等数据工具的页面与编排
+│   └── services/           跨页面设置、日志和工作区服务
 ├── tests/                  非 UI 核心逻辑测试
 └── third_party/            本产品直接拥有的少量第三方依赖与许可证
 ```
@@ -60,8 +58,11 @@ powercommtools/
 安装器图标、清单和发布模板等非运行时资源放入 `packaging/resources/`；文档图片放入
 `docs/images/`。三类资源不得混用。
 
-只有产生真实职责时才增加子层。模块专属类型留在模块内；两个以上模块稳定复用后，
-再移动到共享目录。
+`src/qml/` 只保存应用外壳和两个以上功能稳定复用的纯视觉类型。协议工具、网络诊断
+等完整产品功能统一放入 `src/modules/`；数据查看与转换功能放入 `src/datatools/`。
+功能专属 QML 页面与其 Controller、Model 放在同一目录，物理目录不要求与 QML 资源
+别名一致。只有产生真实职责时才增加目录；需要跨模块复用的 C++ QML 类型形成后，再
+建立对应共享目录。
 
 ## 4. QML 与 C++ 边界
 

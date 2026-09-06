@@ -4,7 +4,7 @@
 > 目标技术栈：Qt 6 + QML + C++  
 > 核心依赖：PowerCommCore（优先复用网络能力）  
 > 文档版本：V1.0  
-> UI 参考：当前提供的“检测设置 / 检测结果 / 详细日志 / 常用协议端口”原型图
+> UI 参考：[网络检测页面原型](../../images/network/networkdiagnosticsprototype.png)
 
 ---
 

@@ -3,7 +3,7 @@
 ## Network diagnostics revision — 2026-09-06
 
 This revision supersedes the earlier three-column Ping workspace assessment below.
-Reference: src/doc/开发需求分析文档/网络检测页面_原型设计.png.
+Reference: `images/network/networkdiagnosticsprototype.png`.
 Verified with the independent Qt test target, not the application executable.
 
 - Four panels implemented: settings/results above and logs/protocol presets below.
@@ -25,7 +25,7 @@ Visual verification: passed for the two isolated test viewports above.
 
 ## Comparison target
 
-- Source visual truth: `C:\Users\wangjun\Downloads\ChatGPT Image 2026年9月5日 20_37_10.png`
+- Source visual truth: external comparison raster used during the original review (not tracked).
 - Source pixels: 1672 x 941 at the supplied raster density.
 - Source state crops: home `(26,63,798,451)`, IEC104 `(849,63,798,451)`, IEC61850 `(26,550,798,366)`, file analysis `(849,550,798,366)`.
 - Implementation screenshots:
@@ -100,7 +100,7 @@ No actionable P0, P1, or P2 visual differences remain for this first QML interfa
 
 ### Comparison target
 
-- Source visual truth: `C:\Users\wangjun\AppData\Local\Temp\codex-clipboard-38f980fe-f88c-4651-90fb-ee4d045956fe.png`.
+- Source visual truth: external comparison raster used during the original review (not tracked).
 - Source pixels: 1586 x 992. The product workspace was isolated from the decorative brand banner for focused comparison.
 - Implementation screenshots:
   - `.build/qmlpreview/networktools-final.png` — 1440 x 900 desktop state.

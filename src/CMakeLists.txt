@@ -4,21 +4,31 @@ qt_add_executable(powercommtools
     app/windowchrome.h
 )
 
+include(modules/iec104/client/sources.cmake)
+include(modules/network/sources.cmake)
+
 # Qt's generated QML type registrar includes registered C++ headers by their
 # basename, so the directory containing WindowChrome must be on this target's
 # private include path.
 target_include_directories(powercommtools PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app
     ${CMAKE_CURRENT_SOURCE_DIR}/modules/iec104/client
-    ${CMAKE_CURRENT_SOURCE_DIR}/utilities/network
+    ${CMAKE_CURRENT_SOURCE_DIR}/modules/network
 )
 
 set_source_files_properties(qml/theme/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-foreach(_network_page NetworkAdapterCard NetworkAdapterDetailCard NetworkEventLogCard NetworkInfoPage NetworkOverviewCard RouteTableCard)
-    set_source_files_properties(qml/pages/network/${_network_page}.qml PROPERTIES
-        QT_RESOURCE_ALIAS qml/pages/${_network_page}.qml
-    )
-endforeach()
+set_source_files_properties(
+    modules/iec61850/Iec61850Page.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/pages/Iec61850Page.qml
+)
+set_source_files_properties(
+    modules/iec61850/PropertyTable.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/components/PropertyTable.qml
+)
+set_source_files_properties(
+    datatools/fileanalysis/FileAnalysisPage.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/pages/FileAnalysisPage.qml
+)
 set_source_files_properties(resources/icons/app.svg PROPERTIES QT_RESOURCE_ALIAS icons/app.svg)
 set_source_files_properties(resources/images/brandmark.png PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
 set_source_files_properties(resources/images/homehero.png PROPERTIES QT_RESOURCE_ALIAS images/homehero.png)
@@ -29,7 +39,6 @@ qt_add_qml_module(powercommtools
     NO_GENERATE_EXTRA_QMLDIRS
     QML_FILES
         qml/Main.qml
-        qml/components/AppPage.qml
         qml/components/AppButton.qml
         qml/components/AppIcon.qml
         qml/components/ModernIcon.qml
@@ -38,46 +47,22 @@ qt_add_qml_module(powercommtools
         qml/components/NavigationRail.qml
         qml/components/PageHeader.qml
         qml/components/Panel.qml
-        qml/components/PropertyTable.qml
         qml/components/SectionTabs.qml
         qml/components/ToolCard.qml
         qml/components/WindowResizeHandles.qml
-        qml/pages/FileAnalysisPage.qml
+        datatools/fileanalysis/FileAnalysisPage.qml
         qml/pages/HomePage.qml
-        qml/pages/Iec104Page.qml
-        qml/pages/Iec61850Page.qml
-        qml/pages/NetworkToolsPage.qml
-        qml/pages/network/NetworkAdapterCard.qml
-        qml/pages/network/NetworkAdapterDetailCard.qml
-        qml/pages/network/NetworkEventLogCard.qml
-        qml/pages/network/NetworkInfoPage.qml
-        qml/pages/network/NetworkOverviewCard.qml
-        qml/pages/network/RouteTableCard.qml
+        modules/iec61850/Iec61850Page.qml
+        modules/iec61850/PropertyTable.qml
+        ${powercommtools_iec104client_qml_files}
+        ${powercommtools_network_qml_files}
         qml/pages/PlaceholderPage.qml
         qml/theme/Theme.qml
     SOURCES
-        utilities/network/networkdiagnosticscontroller.cpp
-        utilities/network/networkdiagnosticscontroller.h
-        utilities/network/networkprobeadapter.cpp
-        utilities/network/networkprobeadapter.h
-        utilities/network/detectionresultmodel.cpp
-        utilities/network/detectionresultmodel.h
         services/settingsservice.cpp
         services/settingsservice.h
-        utilities/network/networkdiagnostichelpers.cpp
-        utilities/network/networkdiagnostichelpers.h
-        utilities/network/networkinfocontroller.cpp
-        utilities/network/networkinfocontroller.h
-        utilities/network/networkinfomodels.cpp
-        utilities/network/networkinfomodels.h
-        utilities/network/networkinfoprovider.cpp
-        utilities/network/networkinfoprovider.h
-        utilities/network/networktoolcontroller.cpp
-        utilities/network/networktoolcontroller.h
-        modules/iec104/client/iec104clientcontroller.cpp
-        modules/iec104/client/iec104clientcontroller.h
-        modules/iec104/client/iec104datamodel.cpp
-        modules/iec104/client/iec104datamodel.h
+        ${powercommtools_iec104client_sources}
+        ${powercommtools_network_sources}
     RESOURCES
         resources/icons/app.svg
         resources/images/brandmark.png

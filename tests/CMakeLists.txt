@@ -1,5 +1,8 @@
 find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
 
+include(../src/modules/iec104/client/sources.cmake)
+include(../src/modules/network/sources.cmake)
+
 qt_add_executable(networkdiagnostichelperstest
     tstnetworkdiagnostichelpers.cpp
 )
@@ -8,14 +11,6 @@ set_source_files_properties(../src/qml/theme/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
     QT_RESOURCE_ALIAS qml/theme/Theme.qml
 )
-set_source_files_properties(../src/qml/pages/NetworkToolsPage.qml PROPERTIES
-    QT_RESOURCE_ALIAS qml/pages/NetworkToolsPage.qml
-)
-foreach(_network_page NetworkAdapterCard NetworkAdapterDetailCard NetworkEventLogCard NetworkInfoPage NetworkOverviewCard RouteTableCard)
-    set_source_files_properties(../src/qml/pages/network/${_network_page}.qml PROPERTIES
-        QT_RESOURCE_ALIAS qml/pages/${_network_page}.qml
-    )
-endforeach()
 foreach(_component AppButton AppIcon ModernIcon PageHeader Panel)
     set_source_files_properties(../src/qml/components/${_component}.qml PROPERTIES
         QT_RESOURCE_ALIAS qml/components/${_component}.qml
@@ -33,37 +28,16 @@ qt_add_qml_module(networkdiagnostichelperstest
         ../src/qml/components/ModernIcon.qml
         ../src/qml/components/PageHeader.qml
         ../src/qml/components/Panel.qml
-        ../src/qml/pages/NetworkToolsPage.qml
-        ../src/qml/pages/network/NetworkAdapterCard.qml
-        ../src/qml/pages/network/NetworkAdapterDetailCard.qml
-        ../src/qml/pages/network/NetworkEventLogCard.qml
-        ../src/qml/pages/network/NetworkInfoPage.qml
-        ../src/qml/pages/network/NetworkOverviewCard.qml
-        ../src/qml/pages/network/RouteTableCard.qml
+        ${powercommtools_network_qml_files}
         ../src/qml/theme/Theme.qml
     SOURCES
-        ../src/utilities/network/networkdiagnosticscontroller.cpp
-        ../src/utilities/network/networkdiagnosticscontroller.h
-        ../src/utilities/network/networkprobeadapter.cpp
-        ../src/utilities/network/networkprobeadapter.h
-        ../src/utilities/network/detectionresultmodel.cpp
-        ../src/utilities/network/detectionresultmodel.h
         ../src/services/settingsservice.cpp
         ../src/services/settingsservice.h
-        ../src/utilities/network/networkdiagnostichelpers.cpp
-        ../src/utilities/network/networkdiagnostichelpers.h
-        ../src/utilities/network/networkinfocontroller.cpp
-        ../src/utilities/network/networkinfocontroller.h
-        ../src/utilities/network/networkinfomodels.cpp
-        ../src/utilities/network/networkinfomodels.h
-        ../src/utilities/network/networkinfoprovider.cpp
-        ../src/utilities/network/networkinfoprovider.h
-        ../src/utilities/network/networktoolcontroller.cpp
-        ../src/utilities/network/networktoolcontroller.h
+        ${powercommtools_network_sources}
 )
 
 target_include_directories(networkdiagnostichelperstest PRIVATE
-    ../src/utilities/network
+    ../src/modules/network
 )
 
 target_link_libraries(networkdiagnostichelperstest PRIVATE
@@ -100,9 +74,6 @@ set_source_files_properties(../src/qml/theme/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
     QT_RESOURCE_ALIAS qml/theme/Theme.qml
 )
-set_source_files_properties(../src/qml/pages/Iec104Page.qml PROPERTIES
-    QT_RESOURCE_ALIAS qml/pages/Iec104Page.qml
-)
 foreach(_component AppButton AppIcon ModernIcon FormField PageHeader Panel)
     set_source_files_properties(../src/qml/components/${_component}.qml PROPERTIES
         QT_RESOURCE_ALIAS qml/components/${_component}.qml
@@ -121,13 +92,10 @@ qt_add_qml_module(iec104clienttest
         ../src/qml/components/FormField.qml
         ../src/qml/components/PageHeader.qml
         ../src/qml/components/Panel.qml
-        ../src/qml/pages/Iec104Page.qml
+        ${powercommtools_iec104client_qml_files}
         ../src/qml/theme/Theme.qml
     SOURCES
-        ../src/modules/iec104/client/iec104clientcontroller.cpp
-        ../src/modules/iec104/client/iec104clientcontroller.h
-        ../src/modules/iec104/client/iec104datamodel.cpp
-        ../src/modules/iec104/client/iec104datamodel.h
+        ${powercommtools_iec104client_sources}
         ../src/services/settingsservice.cpp
         ../src/services/settingsservice.h
 )

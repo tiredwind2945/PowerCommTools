@@ -66,11 +66,9 @@ Qt 6.10（最低兼容 Qt 6.5）、QML/Qt Quick、C++17、CMake，支持 Windows
 完整目录与职责映射见 `ARCHITECTURE.md` 的“目录职责”；日常定位可先按以下入口判断：
 
 - `src/app`：程序入口和应用级组装。
-- `src/qml`：应用窗口、页面、纯视觉组件和主题。
-- `src/modules`：IEC104、IEC61850、IEC101、Modbus 等协议工具的产品页面和流程编排。
-- `src/datatools`：SCD、CIM/E、点表等数据查看和转换工具入口。
-- `src/utilities`：十六进制、时间戳和网络诊断等简单辅助工具。
-- `src/widgets`：必须由 C++ 实现且可跨模块复用的 QML 类型；纯视觉组件放入 `src/qml/components`。
+- `src/qml`：应用窗口、共享纯视觉组件和主题；功能专属页面不放在这里。
+- `src/modules`：IEC104、IEC61850、网络诊断等完整产品模块的页面、流程编排和展示模型。
+- `src/datatools`：SCD、CIM/E、点表等数据查看和转换工具的页面与编排。
 - `src/services`：设置、日志、工作区、导出等跨页面公共服务。
 - `src/resources`：编入应用或由应用运行时使用的图标、翻译和资源。
 - `tests`：核心 UI 外逻辑及必要集成测试。
@@ -89,7 +87,7 @@ Qt 6.10（最低兼容 Qt 6.5）、QML/Qt Quick、C++17、CMake，支持 Windows
 - Controller/ViewModel 负责页面用例编排和异步生命周期，不是可复用业务规则的最终归属；Model 不得直接访问协议栈。
 - 大量协议数据使用 C++ `QAbstractItemModel` 或明确的数据对象保存，不在 QML 数组或控件中长期维护数据副本。
 - 顶层不建立通用 `src/core`；共享代码必须归入职责最接近的模块。只有两个以上模块出现稳定、真实的相同职责时才抽取公共 Widget 或 Service。
-- 独立工具在各自模块目录内按需分层，工具之间不得直接依赖；共享模块不得依赖具体工具页面。
+- 产品工具在各自模块目录内按需分层，模块之间不得直接依赖；共享模块不得依赖具体工具页面。
 - 通信和异步状态通知采用事件驱动，模块间解耦通知优先使用 signals/slots，不通过轮询 UI 状态驱动通信。
 - 网络连接、文件解析、Excel 导入、大文件加载、批量模拟和大量数据处理不得阻塞 GUI 线程；后台线程不得直接操作 QML 对象或任何 GUI 对象。
 - 非 QObject 业务对象优先使用 RAII 和智能指针；QObject 优先使用 Qt parent-child 管理生命周期。不得使用裸 `new/delete` 管理业务对象所有权，Qt 生命周期或第三方接口明确要求时除外。
@@ -133,7 +131,7 @@ Qt 6.10（最低兼容 Qt 6.5）、QML/Qt Quick、C++17、CMake，支持 Windows
 | 函数 | camelCase | `updateConnectionState()` |
 | 宏 | ALL_CAPS | `DEFAULT_TIMEOUT` |
 | C++、CMake 辅助文件和普通资源文件 | 全小写，多词直接连接，不使用下划线、中划线或大写 | `iec104clientcontroller.cpp`、`packetmodel.h` |
-| QML 组件文件 | 与类型名一致的 PascalCase | `Main.qml`、`AppPage.qml` |
+| QML 组件文件 | 与类型名一致的 PascalCase | `Main.qml`、`NetworkToolsPage.qml` |
 | QML id | camelCase，仅在需要引用对象时设置 | `connectButton`、`packetView` |
 | objectName | 仅测试或 C++ 查找确有需要时设置；控件缩写 + 业务语义，多词使用下划线 | `btn_104_connect`、`lbl_104_connstatus` |
 

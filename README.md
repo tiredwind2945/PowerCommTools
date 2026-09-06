@@ -186,81 +186,11 @@ SCD 数据模型
 
 ---
 
-# 五、当前目录结构
+# 五、项目结构
 
-```text
-powercommtools/
-├── README.md
-├── AGENTS.md
-├── ARCHITECTURE.md
-├── CMakeLists.txt
-├── CMakePresets.json
-├── cmake/
-├── docs/
-├── packaging/
-│
-├── src/
-│   ├── app/
-│   │   └── main.cpp
-│   ├── qml/
-│   │   ├── Main.qml
-│   │   ├── components/
-│   │   └── theme/
-│   ├── resources/
-│   │   ├── icons/
-│   │   └── translations/
-│   │
-│   ├── modules/
-│   │   ├── iec104/
-│   │   │   ├── client/
-│   │   │   ├── server/
-│   │   │   ├── monitor/
-│   │   │   ├── pointtable/
-│   │   │   └── simulator/
-│   │   │
-│   │   ├── iec61850/
-│   │   │   ├── client/
-│   │   │   ├── server/
-│   │   │   ├── model/
-│   │   │   ├── report/
-│   │   │   ├── control/
-│   │   │   └── scl/
-│   │   │
-│   │   ├── iec101/
-│   │   └── modbus/
-│   │
-│   ├── datatools/
-│   │   ├── scdviewer/
-│   │   ├── cimeviewer/
-│   │   ├── pointconverter/
-│   │   └── tabletools/
-│   │
-│   ├── utilities/
-│   │   ├── hex/
-│   │   ├── timestamp/
-│   │   ├── network/
-│   │   └── packetparser/
-│   │
-│   ├── widgets/
-│   │   ├── common/
-│   │   ├── tables/
-│   │   └── dialogs/
-│   │
-│   └── services/
-│       ├── settings/
-│       ├── workspace/
-│       └── export/
-│
-├── tests/
-├── third_party/
-├── .build/      # 编译中间文件，不入库
-├── install/     # 安装树，不入库
-└── dist/        # 发布包，不入库
-```
-
-目录结构可以根据实际开发逐步调整。
-
-当前阶段优先保证职责清晰，不为了目录形式进行无意义拆分。
+系统边界、当前目录职责和依赖方向统一以 [ARCHITECTURE.md](ARCHITECTURE.md) 为准。
+功能专属页面与对应 Controller、Model 放在同一模块目录；`src/qml` 仅保存应用外壳、
+主题和稳定复用的纯视觉组件。尚未实现的规划功能不预建空目录。
 
 ---
 
@@ -518,11 +448,14 @@ Viewer 只负责：
 
 # 十一、公共 UI 组件
 
-多个工具使用的 UI 能力应优先放入：
+多个工具稳定复用的纯视觉组件放入：
 
 ```text
-src/widgets/
+src/qml/components/
 ```
+
+必须由 C++ 实现并注册给 QML 的类型，在形成两个以上真实复用点前继续留在所属模块；
+需要稳定跨模块复用时再建立共享目录。功能专属页面和组件始终留在所属模块。
 
 例如：
 
@@ -543,10 +476,10 @@ Hex Viewer
 
 # 十二、表格设计
 
-协议工具大量使用表格，因此建议统一基于：
+协议工具大量使用表格，因此界面统一基于：
 
 ```text
-QTableView
+QML TableView + C++ QAbstractItemModel
 ```
 
 封装公共表格能力。

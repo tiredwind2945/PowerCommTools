@@ -1,8 +1,8 @@
 # 网络检测实现说明
 
 网络工具入口使用“检测设置 / 检测结果 / 详细检测日志 / 常用协议端口”四区页面。
-需求来源为 src/doc/开发需求分析文档/网络检测页面_需求设计.md，视觉参考同目录原型。
-页面保留在 NetworkToolsPage.qml，后台位于 src/utilities/network。
+需求来源为 [网络检测需求](design/network/networkdiagnosticsrequirements.md)，视觉参考位于
+`docs/images/network/`。入口页、子页面与后台实现统一位于 `src/modules/network/`。
 
 ## 执行与数据契约
 
@@ -31,8 +31,8 @@ Windows 系统 Ping 输出按 OEM 编码解码，Echo 回复依据 TTL 与延时
 未知平台错误保留原始日志，不推断“整个目标离线”。IPv6 需要系统 ping 支持。
 日志中的原始输出作为进一步诊断依据，系统输出格式变更仍需适配。
 
-旧 NetworkToolController 保留用于已有专项回归，不再被此页面实例化；
-Ping 与 TCP 合并为网络检测页，可独立或同时勾选，切换页签不会重置检测类型；网卡/路由表保留为独立页。
+Ping 与 TCP 合并为网络检测页，可独立或同时勾选，切换页签不会重置检测类型；
+网卡/路由表保留为独立页。
 
 ## 验证范围
 
