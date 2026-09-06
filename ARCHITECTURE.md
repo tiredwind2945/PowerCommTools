@@ -27,10 +27,10 @@ PowerCommCore
 ## 2. 当前重要边界
 
 PowerCommTools 采用 Qt 6。同级 PowerCommCore 默认仍使用 Qt 5.15，但已提供并验证
-Common、DataModel 与 IEC104 的 Qt 6 构建路径；本项目只在进程内启用其中的 IEC104
-公共目标。Core 的 IEC103、Data、FileTransfer、TimeSync 与 IEC61850 等模块仍不得与
-本项目混合链接，除非后续分别完成 Qt 6 迁移和回归；保留 Qt 5 的能力必须通过独立
-进程和稳定 IPC 契约隔离。
+Common、DataModel、只含 SCD 解析的 SclData 与 IEC104 的 Qt 6 构建路径；本项目在进程内
+启用 SclData 和 IEC104 公共目标。Core 的 IEC103、完整 Data、FileTransfer、TimeSync 与
+IEC61850 协议模块仍不得与本项目混合链接，除非后续分别完成 Qt 6 迁移和回归；保留
+Qt 5 的能力必须通过独立进程和稳定 IPC 契约隔离。
 
 禁止把 Core 协议代码复制到本仓库作为临时绕过。
 

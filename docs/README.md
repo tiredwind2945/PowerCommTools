@@ -5,6 +5,7 @@
 - [构建说明](build.md)
 - [网络工具实现说明](networktools.md)
 - [IEC104 客户端实现说明](iec104client.md)
+- [文件解析模块需求与审核结论](design/文件解析模块_需求设计_v2.md)
 - [界面设计验证记录](designqa.md)
 - [网络检测需求](design/network/networkdiagnosticsrequirements.md)
 - [网卡、IP 与路由需求](design/network/networkinforequirements.md)

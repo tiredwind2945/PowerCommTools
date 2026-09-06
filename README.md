@@ -207,9 +207,10 @@ workspace/
 
 PowerCommTools 最终通过 CMake 引用同级 PowerCommCore。
 
-> 当前边界：PowerCommTools 使用 Qt 6，并通过 PowerCommCore 已验证的 Qt 6 IEC104
-> 构建路径链接 `PowerComm::IEC104`。Core 其他尚未迁移的模块仍不能直接混合链接；
-> 需要这些能力时必须先完成对应 Qt 6 回归，或建立独立进程 IPC 边界。
+> 当前边界：PowerCommTools 使用 Qt 6，并通过 PowerCommCore 已验证的 Qt 6 路径链接
+> `PowerComm::IEC104` 和只含 SCD 解析的 `PowerComm::SclData`。Core 其他尚未迁移的模块
+> 仍不能直接混合链接；需要这些能力时必须先完成对应 Qt 6 回归，或建立独立进程 IPC
+> 边界。
 
 例如：
 

@@ -6,6 +6,7 @@ qt_add_executable(powercommtools
 
 include(modules/iec104/client/sources.cmake)
 include(modules/network/sources.cmake)
+include(datatools/fileanalysis/sources.cmake)
 
 # Qt's generated QML type registrar includes registered C++ headers by their
 # basename, so the directory containing WindowChrome must be on this target's
@@ -14,6 +15,7 @@ target_include_directories(powercommtools PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app
     ${CMAKE_CURRENT_SOURCE_DIR}/modules/iec104/client
     ${CMAKE_CURRENT_SOURCE_DIR}/modules/network
+    ${CMAKE_CURRENT_SOURCE_DIR}/datatools/fileanalysis
 )
 
 set_source_files_properties(qml/theme/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -24,10 +26,6 @@ set_source_files_properties(
 set_source_files_properties(
     modules/iec61850/PropertyTable.qml
     PROPERTIES QT_RESOURCE_ALIAS qml/components/PropertyTable.qml
-)
-set_source_files_properties(
-    datatools/fileanalysis/FileAnalysisPage.qml
-    PROPERTIES QT_RESOURCE_ALIAS qml/pages/FileAnalysisPage.qml
 )
 set_source_files_properties(resources/icons/app.svg PROPERTIES QT_RESOURCE_ALIAS icons/app.svg)
 set_source_files_properties(resources/images/brandmark.png PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
@@ -50,7 +48,7 @@ qt_add_qml_module(powercommtools
         qml/components/SectionTabs.qml
         qml/components/ToolCard.qml
         qml/components/WindowResizeHandles.qml
-        datatools/fileanalysis/FileAnalysisPage.qml
+        ${powercommtools_fileanalysis_qml_files}
         qml/pages/HomePage.qml
         modules/iec61850/Iec61850Page.qml
         modules/iec61850/PropertyTable.qml
@@ -63,6 +61,7 @@ qt_add_qml_module(powercommtools
         services/settingsservice.h
         ${powercommtools_iec104client_sources}
         ${powercommtools_network_sources}
+        ${powercommtools_fileanalysis_sources}
     RESOURCES
         resources/icons/app.svg
         resources/images/brandmark.png
@@ -70,8 +69,8 @@ qt_add_qml_module(powercommtools
 )
 
 target_link_libraries(powercommtools PRIVATE
-    PowerComm::IEC104
-    Qt6::Concurrent Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network
+    PowerComm::SclData PowerComm::IEC104
+    Qt6::Concurrent Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Xml
 )
 
 if(WIN32)

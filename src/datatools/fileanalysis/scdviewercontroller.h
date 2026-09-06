@@ -1,0 +1,128 @@
+#pragma once
+
+#include "scdviewmodels.h"
+
+#include <QFutureWatcher>
+#include <QUrl>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QtQml/qqmlregistration.h>
+
+#include <powercomm/data/model/communicationinfo.h>
+
+class ScdViewerController : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    Q_PROPERTY(bool hasDocument READ hasDocument NOTIFY documentChanged)
+    Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
+    Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
+    Q_PROPERTY(QString fileName READ fileName NOTIFY documentChanged)
+    Q_PROPERTY(QString filePath READ filePath NOTIFY documentChanged)
+    Q_PROPERTY(QString fileType READ fileType NOTIFY documentChanged)
+    Q_PROPERTY(QString fileSize READ fileSize NOTIFY documentChanged)
+    Q_PROPERTY(QString modifiedTime READ modifiedTime NOTIFY documentChanged)
+    Q_PROPERTY(QString sclEdition READ sclEdition NOTIFY documentChanged)
+    Q_PROPERTY(QVariantMap documentSummary READ documentSummary NOTIFY documentChanged)
+    Q_PROPERTY(QString selectionTitle READ selectionTitle NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectionSubtitle READ selectionSubtitle NOTIFY selectionChanged)
+    Q_PROPERTY(QString selectionKind READ selectionKind NOTIFY selectionChanged)
+    Q_PROPERTY(QString currentLocation READ currentLocation NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantList detailRows READ detailRows NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantMap dataSetSummary READ dataSetSummary NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantMap reportSummary READ reportSummary NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantMap communicationSummary READ communicationSummary NOTIFY selectionChanged)
+    Q_PROPERTY(QAbstractItemModel *treeModel READ treeModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *dataObjectModel READ dataObjectModel CONSTANT)
+
+public:
+    explicit ScdViewerController(QObject *parent = nullptr);
+
+    bool loading() const;
+    bool hasDocument() const;
+    QString errorMessage() const;
+    QString statusMessage() const;
+    QString fileName() const;
+    QString filePath() const;
+    QString fileType() const;
+    QString fileSize() const;
+    QString modifiedTime() const;
+    QString sclEdition() const;
+    QVariantMap documentSummary() const;
+    QString selectionTitle() const;
+    QString selectionSubtitle() const;
+    QString selectionKind() const;
+    QString currentLocation() const;
+    QVariantList detailRows() const;
+    QVariantMap dataSetSummary() const;
+    QVariantMap reportSummary() const;
+    QVariantMap communicationSummary() const;
+    QAbstractItemModel *treeModel();
+    QAbstractItemModel *dataObjectModel();
+
+    Q_INVOKABLE void openFile(const QUrl &fileUrl);
+    Q_INVOKABLE void reload();
+    Q_INVOKABLE void closeFile();
+    Q_INVOKABLE void setSearchText(const QString &searchText);
+    Q_INVOKABLE void selectNode(const QModelIndex &index);
+    Q_INVOKABLE void validateCurrentFile();
+    Q_INVOKABLE void copyText(const QString &text);
+
+signals:
+    void loadingChanged();
+    void documentChanged();
+    void errorMessageChanged();
+    void statusMessageChanged();
+    void selectionChanged();
+
+private:
+    struct LoadResult {
+        QString path;
+        QString error;
+        QString size;
+        QString modifiedTime;
+        QString edition;
+        PowerComm::Data::SclModel model;
+        PowerComm::Data::CommunicationInfo communication;
+        QVector<PowerComm::Data::ScdValidationItem> validationItems;
+    };
+
+    const PowerComm::Data::SclIedModel *iedForNode(const ScdTreeModel::Node &node) const;
+    const PowerComm::Data::SclAccessPointModel *accessPointForNode(
+        const ScdTreeModel::Node &node) const;
+    const PowerComm::Data::SclLogicalDeviceInfo *logicalDeviceForNode(
+        const ScdTreeModel::Node &node) const;
+    const PowerComm::Data::SclLogicalNodeInfo *logicalNodeForNode(
+        const ScdTreeModel::Node &node) const;
+    const PowerComm::Data::SclDataObjectInfo *dataObjectForNode(
+        const ScdTreeModel::Node &node) const;
+    void applyLoadResult(LoadResult result);
+    void clearSelection();
+    void updateSelection(const ScdTreeModel::Node &node);
+    void appendObjects(const PowerComm::Data::SclLogicalNodeInfo &node,
+                       const QString &path, QVector<ScdDataObjectModel::Row> &rows) const;
+    void updateAssociationSummaries(const ScdTreeModel::Node &node);
+
+    QFutureWatcher<LoadResult> m_loadWatcher;
+    ScdTreeModel m_treeModel;
+    ScdDataObjectModel m_dataObjectModel;
+    PowerComm::Data::SclModel m_document;
+    PowerComm::Data::CommunicationInfo m_communication;
+    QVector<PowerComm::Data::ScdValidationItem> m_validationItems;
+    QString m_pendingPath;
+    QString m_filePath;
+    QString m_fileSize;
+    QString m_modifiedTime;
+    QString m_sclEdition;
+    QString m_errorMessage;
+    QString m_statusMessage;
+    QString m_selectionTitle;
+    QString m_selectionSubtitle;
+    QString m_selectionKind;
+    QString m_currentLocation;
+    QVariantList m_detailRows;
+    QVariantMap m_dataSetSummary;
+    QVariantMap m_reportSummary;
+    QVariantMap m_communicationSummary;
+};
