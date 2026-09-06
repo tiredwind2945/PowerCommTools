@@ -69,6 +69,8 @@ powercommtools/
 - QML 负责布局、视觉状态、输入和轻量交互。
 - ViewModel/Controller 暴露小而稳定的属性、命令和信号。
 - Service 管理配置、日志、文件和跨页面生命周期。
+- `src/services/communicationlog` 提供跨协议复用的通信事件/报文 QML 面板、展示模型、
+  批量缓冲和导出编排；它只接收协议模块适配后的记录，不访问协议栈，也不解析协议字节。
 - 大数据列表使用 C++ `QAbstractItemModel`，不在 QML 中维护协议数据副本。
 - 文件校验规则由 PowerCommCore 返回结构化结果，产品侧将其适配为只读问题 Model，并负责
   筛选及定位回当前浏览上下文；QML 不推断或复制校验规则。

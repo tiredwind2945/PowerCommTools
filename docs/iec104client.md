@@ -30,5 +30,7 @@ Core 的 `yxDataReceived` 与 `ycDataReceived` 信号更新 `Iec104DataModel`。
 
 ## 当前范围
 
-本轮不包含点表导入、遥控、数据导出和报文监视。PowerCommTools 只启用 PowerCommCore
-已验证的 Qt 6 IEC104 构建；Core 其余模块仍保持既有 Qt 5 边界。
+本轮不包含点表导入、遥控、数据导出和报文监视。通信信息输出的独立公共底座已经建立，
+但按评审要求尚未接入本页面；后续范围与通用组件契约见
+[通用通信信息输出窗口需求设计](design/communicationlogrequirements.md)。PowerCommTools
+只启用 PowerCommCore 已验证的 Qt 6 IEC104 构建；Core 其余模块仍保持既有 Qt 5 边界。

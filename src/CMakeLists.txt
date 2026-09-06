@@ -7,6 +7,7 @@ qt_add_executable(powercommtools
 include(modules/iec104/client/sources.cmake)
 include(modules/network/sources.cmake)
 include(datatools/fileanalysis/sources.cmake)
+include(services/communicationlog/sources.cmake)
 
 # Qt's generated QML type registrar includes registered C++ headers by their
 # basename, so the directory containing WindowChrome must be on this target's
@@ -16,9 +17,14 @@ target_include_directories(powercommtools PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/modules/iec104/client
     ${CMAKE_CURRENT_SOURCE_DIR}/modules/network
     ${CMAKE_CURRENT_SOURCE_DIR}/datatools/fileanalysis
+    ${CMAKE_CURRENT_SOURCE_DIR}/services/communicationlog
 )
 
 set_source_files_properties(qml/theme/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(
+    services/communicationlog/CommunicationLogPanel.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/components/CommunicationLogPanel.qml
+)
 set_source_files_properties(
     modules/iec61850/Iec61850Page.qml
     PROPERTIES QT_RESOURCE_ALIAS qml/pages/Iec61850Page.qml
@@ -39,6 +45,7 @@ qt_add_qml_module(powercommtools
         qml/Main.qml
         qml/components/AppButton.qml
         qml/components/AppIcon.qml
+        services/communicationlog/CommunicationLogPanel.qml
         qml/components/ModernIcon.qml
         qml/components/FormField.qml
         qml/components/MockTree.qml
@@ -59,6 +66,7 @@ qt_add_qml_module(powercommtools
     SOURCES
         services/settingsservice.cpp
         services/settingsservice.h
+        ${powercommtools_communicationlog_sources}
         ${powercommtools_iec104client_sources}
         ${powercommtools_network_sources}
         ${powercommtools_fileanalysis_sources}
