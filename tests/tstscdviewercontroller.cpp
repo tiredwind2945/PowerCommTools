@@ -29,6 +29,7 @@ private slots:
     void browsesMasterStationWorkbook();
     void validatesAndLocatesIssues();
     void createsFileAnalysisPage();
+    void opensMultipleDocumentTabs();
     void opensValidationPanelAndLocatesIssue();
     void resizesFileAnalysisColumns();
     void capturesStructuredBrowserPages();
@@ -248,7 +249,6 @@ void ScdViewerControllerTest::browsesMasterStationWorkbook()
     QCOMPARE(controller.viewerKind(), QStringLiteral("pointtable"));
     QCOMPARE(controller.summary().value(QStringLiteral("rowCount")).toInt(), 2);
     QCOMPARE(controller.rowCount(), 1);
-    QVERIFY(!controller.fieldMappings().isEmpty());
     QCOMPARE(controller.detailRows().first().toMap().value(QStringLiteral("value")).toInt(), 1);
     controller.setStatusFilter(QStringLiteral("错误"));
     QCOMPARE(controller.rowCount(), 0);
@@ -272,7 +272,8 @@ void ScdViewerControllerTest::validatesAndLocatesIssues()
 
     FileBrowserController fileController;
     fileController.openFile(QUrl::fromLocalFile(rcdPath));
-    QTRY_VERIFY_WITH_TIMEOUT(!fileController.loading(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(fileController.hasDocument(), 5000);
+    QVERIFY(!fileController.loading());
     QVERIFY2(fileController.errorMessage().isEmpty(), qPrintable(fileController.errorMessage()));
     QCOMPARE(fileController.validationSummary().value(QStringLiteral("errorCount")).toInt(), 1);
     fileController.setValidationSeverityFilter(QStringLiteral("error"));
@@ -292,7 +293,8 @@ void ScdViewerControllerTest::validatesAndLocatesIssues()
 
     ScdViewerController scdController;
     scdController.openFile(QUrl::fromLocalFile(scdPath));
-    QTRY_VERIFY_WITH_TIMEOUT(!scdController.loading(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(scdController.hasDocument(), 5000);
+    QVERIFY(!scdController.loading());
     QVERIFY2(scdController.errorMessage().isEmpty(), qPrintable(scdController.errorMessage()));
     QVERIFY(scdController.validationSummary().value(QStringLiteral("errorCount")).toInt() >= 1);
     scdController.setValidationSeverityFilter(QStringLiteral("error"));
@@ -308,6 +310,114 @@ void ScdViewerControllerTest::createsFileAnalysisPage()
                             QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
+}
+
+void ScdViewerControllerTest::opensMultipleDocumentTabs()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString firstPath = writeScd(directory, QStringLiteral("first.rcd"), R"(
+<!Entity=RCD>
+<遥信转发信息>
+@ sn yxNo reference des alias type negative timeTag priv
+# 1 100 IED1/LD0$ST$Pos$stVal 断路器合位 POS SPS Positive true NULL
+# 2 100 IED1/LD0$ST$Pos2$stVal 隔离开关合位 POS2 SPS Positive true NULL
+</遥信转发信息>
+)");
+    const QString secondPath = writeScd(directory, QStringLiteral("second.rcd"), R"(
+<!Entity=RCD>
+<遥信转发信息>
+@ sn yxNo reference des alias type negative timeTag priv
+# 1 200 IED2/LD0$ST$Pos$stVal 断路器位置 POS SPS Positive true NULL
+</遥信转发信息>
+)");
+    QVERIFY(!firstPath.isEmpty());
+    QVERIFY(!secondPath.isEmpty());
+
+    QQmlEngine engine;
+    QQmlComponent component(
+        &engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisWorkspacePage.qml")));
+    QScopedPointer<QObject> workspaceObject(component.create());
+    QVERIFY2(workspaceObject, qPrintable(component.errorString()));
+    auto *workspace = qobject_cast<QQuickItem *>(workspaceObject.get());
+    QVERIFY(workspace);
+
+    QQuickWindow window;
+    window.resize(1600, 1000);
+    workspace->setParentItem(window.contentItem());
+    workspace->setSize(QSizeF(1600, 1000));
+    window.show();
+    QTest::qWait(100);
+
+    QCOMPARE(workspace->property("tabCount").toInt(), 1);
+    QVERIFY(workspace->findChild<QQuickItem *>(QStringLiteral("btn_fileanalysis_tab_add")));
+    QObject *firstDocument = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT(
+        (firstDocument = workspace->property("activeDocument").value<QObject *>()), 1000);
+    QQuickItem *emptyState = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT(
+        (emptyState = firstDocument->findChild<QQuickItem *>(
+             QStringLiteral("pnl_fileanalysis_empty"))), 1000);
+    QVERIFY(emptyState->isVisible());
+
+    const auto openFile = [workspace](const QString &path) {
+        return QMetaObject::invokeMethod(
+            workspace, "openFileInTab",
+            Q_ARG(QVariant, QUrl::fromLocalFile(path)));
+    };
+    QVERIFY(openFile(firstPath));
+    QCOMPARE(workspace->property("tabCount").toInt(), 1);
+
+    QVERIFY(openFile(secondPath));
+    QCOMPARE(workspace->property("tabCount").toInt(), 2);
+    QCOMPARE(workspace->property("currentTabIndex").toInt(), 1);
+    QObject *secondDocument = workspace->property("activeDocument").value<QObject *>();
+    QVERIFY(secondDocument);
+    QTRY_VERIFY_WITH_TIMEOUT(firstDocument->property("hasDocument").toBool(), 5000);
+    QVERIFY(!firstDocument->property("loading").toBool());
+    QVERIFY(!emptyState->isVisible());
+    QTRY_VERIFY_WITH_TIMEOUT(secondDocument->property("hasDocument").toBool(), 5000);
+    QVERIFY(!secondDocument->property("loading").toBool());
+    QCOMPARE(firstDocument->property("validationErrorCount").toInt(), 1);
+    QCOMPARE(secondDocument->property("validationErrorCount").toInt(), 0);
+    QCOMPARE(secondDocument->property("fileName").toString(), QStringLiteral("second.rcd"));
+
+    const QString outputDirectory = QDir::current().filePath(QStringLiteral("visualqa"));
+    QVERIFY(QDir().mkpath(outputDirectory));
+    const QImage image = window.grabWindow();
+    QVERIFY(!image.isNull());
+    QVERIFY(image.save(QDir(outputDirectory).filePath(
+        QStringLiteral("multi-document-tabs.png"))));
+
+    QObject *secondController = secondDocument->property("activeController").value<QObject *>();
+    QVERIFY(secondController);
+    QVERIFY(!secondController->property("statusMessage").toString().isEmpty());
+    auto *statusCloseButton = secondDocument->findChild<QQuickItem *>(
+        QStringLiteral("btn_fileanalysis_status_close"));
+    QVERIFY(statusCloseButton);
+    const QPoint statusClosePosition = statusCloseButton->mapToScene(
+        QPointF(statusCloseButton->width() / 2, statusCloseButton->height() / 2)).toPoint();
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, statusClosePosition);
+    QTRY_VERIFY_WITH_TIMEOUT(
+        secondController->property("statusMessage").toString().isEmpty(), 1000);
+    QVERIFY(secondDocument->property("hasDocument").toBool());
+    QCOMPARE(workspace->property("tabCount").toInt(), 2);
+
+    QVERIFY(openFile(firstPath));
+    QCOMPARE(workspace->property("tabCount").toInt(), 2);
+    QCOMPARE(workspace->property("currentTabIndex").toInt(), 0);
+    QCOMPARE(workspace->property("activeDocument").value<QObject *>(), firstDocument);
+
+    QVERIFY(QMetaObject::invokeMethod(workspace, "closeTab", Q_ARG(QVariant, 0)));
+    QCOMPARE(workspace->property("tabCount").toInt(), 1);
+    QCOMPARE(workspace->property("activeDocument").value<QObject *>(), secondDocument);
+    QVERIFY(QMetaObject::invokeMethod(workspace, "closeTab", Q_ARG(QVariant, 0)));
+    QCOMPARE(workspace->property("tabCount").toInt(), 1);
+    QObject *emptyDocument = workspace->property("activeDocument").value<QObject *>();
+    QVERIFY(emptyDocument);
+    QVERIFY(!emptyDocument->property("hasDocument").toBool());
+    QCOMPARE(emptyDocument->property("fileName").toString(), QStringLiteral("打开文件"));
 }
 
 void ScdViewerControllerTest::opensValidationPanelAndLocatesIssue()
@@ -351,6 +461,7 @@ void ScdViewerControllerTest::opensValidationPanelAndLocatesIssue()
     QVERIFY(validationSurface);
     QVERIFY(validateButton);
     QVERIFY(!validationSurface->isVisible());
+    QTRY_VERIFY_WITH_TIMEOUT(validateButton->isEnabled(), 1000);
 
     const QPoint validatePosition = validateButton->mapToScene(
         QPointF(validateButton->width() / 2, validateButton->height() / 2)).toPoint();
@@ -482,6 +593,13 @@ void ScdViewerControllerTest::resizesFileAnalysisColumns()
     QVERIFY2(structuredRightPane->width() <= 282,
              qPrintable(QStringLiteral("right pane should start minimized, actual width: %1")
                             .arg(structuredRightPane->width())));
+    auto *structuredDetailsButton = page->findChild<QQuickItem *>(
+        QStringLiteral("btn_filebrowser_toggle_details"));
+    QVERIFY(structuredDetailsButton);
+    QVERIFY(QMetaObject::invokeMethod(structuredDetailsButton, "clicked"));
+    QTRY_VERIFY_WITH_TIMEOUT(!structuredRightPane->isVisible(), 1000);
+    QVERIFY(QMetaObject::invokeMethod(structuredDetailsButton, "clicked"));
+    QTRY_VERIFY_WITH_TIMEOUT(structuredRightPane->isVisible(), 1000);
     dragColumnDivider(QStringLiteral("header_filebrowser_0"));
     dragFirstDivider(QStringLiteral("sp_filebrowser_columns"),
                      QStringLiteral("pnl_filebrowser_navigation"));
@@ -496,6 +614,15 @@ void ScdViewerControllerTest::resizesFileAnalysisColumns()
     QVERIFY2(scdLeftPane->width() <= 242,
              qPrintable(QStringLiteral("SCD left pane should start minimized, actual width: %1")
                             .arg(scdLeftPane->width())));
+    auto *scdRightPane = page->findChild<QQuickItem *>(QStringLiteral("col_scd_related"));
+    auto *scdDetailsButton = page->findChild<QQuickItem *>(
+        QStringLiteral("btn_scd_toggle_details"));
+    QVERIFY(scdRightPane);
+    QVERIFY(scdDetailsButton);
+    QVERIFY(QMetaObject::invokeMethod(scdDetailsButton, "clicked"));
+    QTRY_VERIFY_WITH_TIMEOUT(!scdRightPane->isVisible(), 1000);
+    QVERIFY(QMetaObject::invokeMethod(scdDetailsButton, "clicked"));
+    QTRY_VERIFY_WITH_TIMEOUT(scdRightPane->isVisible(), 1000);
     dragColumnDivider(QStringLiteral("header_scd_dataobjects_0"));
     dragFirstDivider(QStringLiteral("sp_scd_columns"), QStringLiteral("pnl_scd_tree"));
     dragTopDivider(QStringLiteral("sp_scd_middle_rows"),
@@ -583,6 +710,20 @@ void ScdViewerControllerTest::capturesStructuredBrowserPages()
         QTRY_VERIFY_WITH_TIMEOUT(!controller->loading(), 5000);
         QVERIFY2(controller->errorMessage().isEmpty(), qPrintable(controller->errorMessage()));
         QTest::qWait(120);
+        auto *sourceViewButton = page->findChild<QQuickItem *>(
+            QStringLiteral("btn_filebrowser_source_view"));
+        QVERIFY(sourceViewButton);
+        QCOMPARE(sourceViewButton->isVisible(), entry.first != workbookPath);
+        auto *detailsButton = page->findChild<QQuickItem *>(
+            QStringLiteral("btn_filebrowser_toggle_details"));
+        auto *detailsPane = page->findChild<QQuickItem *>(
+            QStringLiteral("col_filebrowser_details"));
+        QVERIFY(detailsButton);
+        QVERIFY(detailsPane);
+        QVERIFY(QMetaObject::invokeMethod(detailsButton, "clicked"));
+        QTRY_VERIFY_WITH_TIMEOUT(!detailsPane->isVisible(), 1000);
+        QVERIFY(QMetaObject::invokeMethod(detailsButton, "clicked"));
+        QTRY_VERIFY_WITH_TIMEOUT(detailsPane->isVisible(), 1000);
         const QImage image = window.grabWindow();
         QVERIFY(!image.isNull());
         QVERIFY2(image.save(QDir(outputDirectory).filePath(entry.second)),

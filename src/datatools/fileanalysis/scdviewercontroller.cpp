@@ -272,6 +272,14 @@ void ScdViewerController::validateCurrentFile()
     emit statusMessageChanged();
 }
 
+void ScdViewerController::dismissStatusMessage()
+{
+    if (m_statusMessage.isEmpty())
+        return;
+    m_statusMessage.clear();
+    emit statusMessageChanged();
+}
+
 void ScdViewerController::setValidationSeverityFilter(const QString &severity)
 {
     m_validationIssueModel.setSeverityFilter(severity);

@@ -403,18 +403,6 @@ QVariantList sheetDiagnostics(const XlsxSheetImportInfo &info, const QString &se
     return rows;
 }
 
-QVariantList sheetMappings(const XlsxSheetImportInfo &info)
-{
-    if (!info.hasSheet())
-        return {};
-    return {item(QObject::tr("点号"), QObject::tr("%1（第 %2 列）").arg(info.pointHeader).arg(info.pointColumn)),
-            item(QObject::tr("点名称"), QObject::tr("%1（第 %2 列）").arg(info.signalHeader).arg(info.signalColumn)),
-            item(QObject::tr("表头位置"), QObject::tr("第 %1 行").arg(info.headerRow)),
-            item(QObject::tr("候选工作表"), info.candidateSheetCount),
-            item(QObject::tr("有效数据行"), info.parsedRowCount),
-            item(QObject::tr("跳过行"), info.skippedRowCount())};
-}
-
 FileBrowserController::BrowserDocument buildPointTable(const QString &path, QString *error)
 {
     FileBrowserController::BrowserDocument document;
@@ -456,10 +444,6 @@ FileBrowserController::BrowserDocument buildPointTable(const QString &path, QStr
     for (const QString &id : {QStringLiteral("all"), QStringLiteral("yx"),
                               QStringLiteral("yc"), QStringLiteral("yk")})
         document.columnsBySection.insert(id, pointTableColumns());
-    document.fieldMappingsBySection = {{QStringLiteral("yx"), sheetMappings(table.yxInfo)},
-                                       {QStringLiteral("yc"), sheetMappings(table.ycInfo)},
-                                       {QStringLiteral("yk"), sheetMappings(table.ykInfo)}};
-    document.fieldMappingsBySection.insert(QStringLiteral("all"), sheetMappings(table.yxInfo));
     document.diagnostics = sheetDiagnostics(table.yxInfo, QStringLiteral("yx"));
     for (const QVariant &entry : sheetDiagnostics(table.ycInfo, QStringLiteral("yc")))
         document.diagnostics.append(entry);
@@ -695,7 +679,6 @@ QVariantList FileBrowserController::navigationItems() const { return m_document.
 QVariantList FileBrowserController::columns() const { return m_columns; }
 QVariantList FileBrowserController::detailRows() const { return m_detailRows; }
 QVariantList FileBrowserController::sourceRows() const { return m_sourceRows; }
-QVariantList FileBrowserController::fieldMappings() const { return m_fieldMappings; }
 QVariantList FileBrowserController::diagnostics() const { return m_document.diagnostics; }
 QVariantMap FileBrowserController::summary() const { return m_document.summary; }
 QAbstractItemModel *FileBrowserController::tableModel() { return &m_tableModel; }
@@ -779,7 +762,6 @@ void FileBrowserController::closeFile()
     m_statusFilter.clear();
     m_allRows.clear();
     m_columns.clear();
-    m_fieldMappings.clear();
     m_tableModel.setContent({}, {});
     m_validationIssueModel.clear();
     clearSelection();
@@ -824,7 +806,6 @@ void FileBrowserController::selectSection(const QString &sectionId)
     m_selectedSection = sectionId;
     m_allRows = m_document.rowsBySection.value(sectionId);
     m_columns = m_document.columnsBySection.value(sectionId);
-    m_fieldMappings = m_document.fieldMappingsBySection.value(sectionId);
     refreshRows();
 }
 
@@ -849,6 +830,14 @@ void FileBrowserController::validateCurrentFile()
         .arg(m_document.diagnostics.size())
         .arg(m_document.summary.value(QStringLiteral("errorCount")).toInt())
         .arg(m_document.summary.value(QStringLiteral("warningCount")).toInt());
+    emit statusMessageChanged();
+}
+
+void FileBrowserController::dismissStatusMessage()
+{
+    if (m_statusMessage.isEmpty())
+        return;
+    m_statusMessage.clear();
     emit statusMessageChanged();
 }
 

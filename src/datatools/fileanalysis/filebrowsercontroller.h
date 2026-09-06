@@ -60,7 +60,6 @@ class FileBrowserController : public QObject
     Q_PROPERTY(QVariantList columns READ columns NOTIFY viewChanged)
     Q_PROPERTY(QVariantList detailRows READ detailRows NOTIFY selectionChanged)
     Q_PROPERTY(QVariantList sourceRows READ sourceRows NOTIFY selectionChanged)
-    Q_PROPERTY(QVariantList fieldMappings READ fieldMappings NOTIFY viewChanged)
     Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY documentChanged)
     Q_PROPERTY(QVariantMap summary READ summary NOTIFY documentChanged)
     Q_PROPERTY(QAbstractItemModel *tableModel READ tableModel CONSTANT)
@@ -91,7 +90,6 @@ public:
     QVariantList columns() const;
     QVariantList detailRows() const;
     QVariantList sourceRows() const;
-    QVariantList fieldMappings() const;
     QVariantList diagnostics() const;
     QVariantMap summary() const;
     QAbstractItemModel *tableModel();
@@ -107,6 +105,7 @@ public:
     Q_INVOKABLE void selectSection(const QString &sectionId);
     Q_INVOKABLE void selectRow(int row);
     Q_INVOKABLE void validateCurrentFile();
+    Q_INVOKABLE void dismissStatusMessage();
     Q_INVOKABLE void setValidationSeverityFilter(const QString &severity);
     Q_INVOKABLE void setValidationTextFilter(const QString &text);
     Q_INVOKABLE bool locateValidationIssue(int row);
@@ -131,7 +130,6 @@ public:
         QVariantList diagnostics;
         QHash<QString, QVariantList> rowsBySection;
         QHash<QString, QVariantList> columnsBySection;
-        QHash<QString, QVariantList> fieldMappingsBySection;
         QHash<QString, QString> sectionTitles;
     };
 
@@ -154,7 +152,6 @@ private:
     BrowserDocument m_document;
     QVariantList m_allRows;
     QVariantList m_columns;
-    QVariantList m_fieldMappings;
     QVariantList m_detailRows;
     QVariantList m_sourceRows;
     QString m_pendingPath;

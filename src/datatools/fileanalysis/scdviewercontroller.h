@@ -72,6 +72,7 @@ public:
     Q_INVOKABLE void setSearchText(const QString &searchText);
     Q_INVOKABLE void selectNode(const QModelIndex &index);
     Q_INVOKABLE void validateCurrentFile();
+    Q_INVOKABLE void dismissStatusMessage();
     Q_INVOKABLE void setValidationSeverityFilter(const QString &severity);
     Q_INVOKABLE void setValidationTextFilter(const QString &text);
     Q_INVOKABLE bool locateValidationIssue(int row);

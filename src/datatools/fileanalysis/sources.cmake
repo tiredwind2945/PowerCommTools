@@ -1,5 +1,6 @@
 set(powercommtools_fileanalysis_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisPage.qml
+    ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisWorkspacePage.qml
     ${CMAKE_CURRENT_LIST_DIR}/StructuredFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/ValidationIssuesPanel.qml
 )
@@ -7,6 +8,10 @@ set(powercommtools_fileanalysis_qml_files
 set_source_files_properties(
     ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisPage.qml
     PROPERTIES QT_RESOURCE_ALIAS qml/pages/FileAnalysisPage.qml
+)
+set_source_files_properties(
+    ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisWorkspacePage.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/pages/FileAnalysisWorkspacePage.qml
 )
 set_source_files_properties(
     ${CMAKE_CURRENT_LIST_DIR}/StructuredFileBrowser.qml

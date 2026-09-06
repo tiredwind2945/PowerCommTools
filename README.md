@@ -175,6 +175,8 @@ PowerCommCore::IEC61850
 ```text
 SCD / RCD / CIM/E / 主站点表浏览页
     ↓
+多文件标签工作区（每个标签独立会话）
+    ↓
 PowerCommCore::ScdParser / RcdParser / CIMEParser / XlsxParser
     ↓
 工程模型与点表数据模型 + Core Validator

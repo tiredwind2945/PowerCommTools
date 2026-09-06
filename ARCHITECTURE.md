@@ -72,6 +72,8 @@ powercommtools/
 - 大数据列表使用 C++ `QAbstractItemModel`，不在 QML 中维护协议数据副本。
 - 文件校验规则由 PowerCommCore 返回结构化结果，产品侧将其适配为只读问题 Model，并负责
   筛选及定位回当前浏览上下文；QML 不推断或复制校验规则。
+- 文件解析多标签工作区在 `src/datatools/fileanalysis` 内管理文档会话；每个标签独立拥有
+  Controller、数据 Model、筛选和选中状态，工作区级操作只转发给当前活动会话。
 - 网络、解析、导入和批量任务不得阻塞 GUI 线程。
 - QML 文件采用 PascalCase；C++ 文件仍采用全小写无分隔符命名。
 

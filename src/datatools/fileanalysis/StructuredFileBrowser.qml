@@ -9,6 +9,10 @@ Item {
     id: root
     required property FileBrowserController controller
     property bool sourceView: false
+    readonly property bool sourceViewAvailable:
+        controller.viewerKind !== "pointtable" && controller.sourceRows.length > 0
+    readonly property bool showingSourceView: sourceView && sourceViewAvailable
+    property bool detailsVisible: true
     property alias searchInput: navigationSearch
     property alias statusInput: statusCombo
     property alias recordsTable: browserTable
@@ -378,6 +382,12 @@ Item {
                                  || root.controller.statusFilter.length > 0
                         onClicked: root.resetFilters()
                     }
+                    AppButton {
+                        objectName: "btn_filebrowser_toggle_details"
+                        text: root.detailsVisible ? qsTr("隐藏右栏") : qsTr("显示右栏")
+                        subtle: true
+                        onClicked: root.detailsVisible = !root.detailsVisible
+                    }
                 }
 
                 Panel {
@@ -470,8 +480,9 @@ Item {
 
             ColumnLayout {
                 objectName: "col_filebrowser_details"
-                SplitView.minimumWidth: 280
-                SplitView.preferredWidth: SplitView.minimumWidth
+                visible: root.detailsVisible
+                SplitView.minimumWidth: visible ? 280 : 0
+                SplitView.preferredWidth: visible ? SplitView.minimumWidth : 0
                 spacing: 8
 
                 Panel {
@@ -485,13 +496,15 @@ Item {
                             Layout.fillWidth: true
                             Label {
                                 Layout.fillWidth: true
-                                text: root.sourceView ? qsTr("来源字段") : qsTr("记录详情")
+                                text: root.showingSourceView ? qsTr("来源字段") : qsTr("记录详情")
                                 color: Theme.primaryText
                                 font.pixelSize: 18
                                 font.weight: Font.Bold
                             }
                             Button {
-                                text: root.sourceView ? qsTr("标准视图") : qsTr("来源视图")
+                                objectName: "btn_filebrowser_source_view"
+                                visible: root.sourceViewAvailable
+                                text: root.showingSourceView ? qsTr("标准视图") : qsTr("来源视图")
                                 flat: true
                                 font.pixelSize: 13
                                 onClicked: root.sourceView = !root.sourceView
@@ -501,8 +514,8 @@ Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
-                            model: root.sourceView ? root.controller.sourceRows
-                                                   : root.controller.detailRows
+                            model: root.showingSourceView ? root.controller.sourceRows
+                                                          : root.controller.detailRows
                             boundsBehavior: Flickable.StopAtBounds
                             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                             delegate: Rectangle {
@@ -538,47 +551,6 @@ Item {
                                         verticalAlignment: Text.AlignVCenter
                                         elide: Text.ElideMiddle
                                     }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Panel {
-                    visible: root.controller.viewerKind === "pointtable"
-                             && root.controller.fieldMappings.length > 0
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: visible ? 220 : 0
-                    contentPadding: 11
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 7
-                        Label {
-                            text: qsTr("字段映射")
-                            color: Theme.primaryText
-                            font.pixelSize: 17
-                            font.weight: Font.Bold
-                        }
-                        Repeater {
-                            model: root.controller.fieldMappings
-                            RowLayout {
-                                id: mappingDelegate
-                                required property var modelData
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.preferredWidth: 92
-                                    text: mappingDelegate.modelData.label
-                                    color: Theme.secondaryText
-                                    font.pixelSize: 13
-                                    elide: Text.ElideRight
-                                }
-                                ModernIcon { name: "chevron"; rotation: 0; iconSize: 10; iconColor: Theme.mutedText }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: mappingDelegate.modelData.value
-                                    color: Theme.primaryText
-                                    font.pixelSize: 13
-                                    elide: Text.ElideRight
                                 }
                             }
                         }

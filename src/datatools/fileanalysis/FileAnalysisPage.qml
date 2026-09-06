@@ -10,10 +10,46 @@ import "../../qml/components"
 Item {
     id: root
 
+    property bool embedded: false
+    property bool sessionActive: true
+    property string sourceFileUrl: ""
     readonly property bool structuredActive: fileBrowserController.viewerKind.length > 0
     readonly property var activeController: structuredActive ? fileBrowserController : controller
+    readonly property bool loading: activeController.loading
+    readonly property bool hasDocument: activeController.hasDocument
+    readonly property string fileName: activeController.fileName.length > 0
+                                               ? activeController.fileName
+                                               : root.fileNameFromUrl(sourceFileUrl)
+    readonly property string filePath: activeController.filePath
+    readonly property string fileType: activeController.fileType.length > 0
+                                               ? activeController.fileType
+                                               : root.fileSuffix(sourceFileUrl)
+    readonly property int validationErrorCount:
+        activeController.validationSummary.errorCount || 0
+    readonly property int validationWarningCount:
+        activeController.validationSummary.warningCount || 0
     property alias dataObjectTableView: objectTable
     property var dataObjectColumnWidths: ({})
+    property bool scdDetailsVisible: true
+    signal requestOpen()
+
+    onSessionActiveChanged: {
+        if (!sessionActive)
+            validationPanel.close()
+    }
+
+    function fileNameFromUrl(fileUrl) {
+        if (!fileUrl || fileUrl.length === 0)
+            return qsTr("打开文件")
+        const parts = fileUrl.toString().split("/")
+        return decodeURIComponent(parts[parts.length - 1])
+    }
+
+    function fileSuffix(fileUrl) {
+        const name = root.fileNameFromUrl(fileUrl)
+        const separator = name.lastIndexOf(".")
+        return separator >= 0 ? name.substring(separator + 1).toUpperCase() : ""
+    }
 
     function dataObjectColumnWidth(column) {
         const explicitWidth = root.dataObjectTableView.explicitColumnWidth(column)
@@ -30,6 +66,7 @@ Item {
     }
 
     function openSelectedFile(fileUrl) {
+        sourceFileUrl = fileUrl.toString()
         const path = fileUrl.toString().toLowerCase()
         if (path.endsWith(".scd") || path.endsWith(".cid")
                 || path.endsWith(".icd") || path.endsWith(".ssd")) {
@@ -46,6 +83,31 @@ Item {
             fileBrowserController.closeFile()
         else
             controller.closeFile()
+    }
+
+    function resetDocument() {
+        validationPanel.close()
+        closeCurrentFile()
+        sourceFileUrl = ""
+    }
+
+    function validateDocument() {
+        if (!activeController.hasDocument || activeController.loading)
+            return
+        activeController.validateCurrentFile()
+        validationPanel.open()
+    }
+
+    function reloadDocument() {
+        if (activeController.hasDocument && !activeController.loading)
+            activeController.reload()
+    }
+
+    function requestOpenFile() {
+        if (embedded)
+            requestOpen()
+        else
+            openDialog.open()
     }
 
     function expandPrimaryTree() {
@@ -91,10 +153,11 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.margins: root.embedded ? 0 : 16
         spacing: 8
 
         PageHeader {
+            visible: !root.embedded
             Layout.fillWidth: true
             title: qsTr("文件解析")
             subtitle: qsTr("电力标准化文件解析、校验与点表转换工具")
@@ -124,7 +187,7 @@ Item {
                 text: qsTr("重新加载")
                 iconName: "refresh"
                 enabled: root.activeController.hasDocument && !root.activeController.loading
-                onClicked: root.activeController.reload()
+                onClicked: root.reloadDocument()
             }
             AppButton {
                 text: qsTr("生成点表")
@@ -174,32 +237,106 @@ Item {
                     elide: Text.ElideRight
                 }
                 ToolButton {
+                    id: statusCloseButton
+                    objectName: "btn_fileanalysis_status_close"
                     visible: root.activeController.hasDocument && !root.activeController.loading
-                    Layout.preferredWidth: 48
+                    Layout.preferredWidth: 28
                     Layout.preferredHeight: 28
                     Layout.maximumHeight: 28
                     Layout.alignment: Qt.AlignVCenter
-                    text: qsTr("关闭")
-                    font.pixelSize: 12
-                    topPadding: 0
-                    bottomPadding: 0
-                    onClicked: root.closeCurrentFile()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("收起此消息")
+                    contentItem: ModernIcon {
+                        name: "close"
+                        iconSize: 13
+                        iconColor: Theme.mutedText
+                    }
+                    background: Rectangle {
+                        radius: 5
+                        color: statusCloseButton.hovered ? Theme.surface : "transparent"
+                    }
+                    onClicked: root.activeController.dismissStatusMessage()
                 }
             }
         }
 
         StructuredFileBrowser {
-            visible: root.structuredActive
+            visible: root.hasDocument && root.structuredActive
             Layout.fillWidth: true
             Layout.fillHeight: true
             controller: fileBrowserController
+        }
+
+        Rectangle {
+            objectName: "pnl_fileanalysis_empty"
+            visible: !root.hasDocument
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: Theme.radius
+            color: Theme.surface
+            border.color: Theme.border
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: Math.min(420, parent.width - 40)
+                spacing: 10
+
+                BusyIndicator {
+                    visible: root.loading
+                    running: visible
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 42
+                    Layout.preferredHeight: 42
+                }
+                Rectangle {
+                    visible: !root.loading
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: 62
+                    Layout.preferredHeight: 62
+                    radius: 16
+                    color: Theme.accentSoft
+                    ModernIcon {
+                        anchors.centerIn: parent
+                        name: "document"
+                        iconSize: 30
+                        iconColor: Theme.accent
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: root.loading ? qsTr("正在解析文件…") : qsTr("还没有打开文件")
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Theme.primaryText
+                    font.pixelSize: 18
+                    font.weight: Font.Bold
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: root.loading
+                          ? root.fileName
+                          : qsTr("打开 SCD、RCD、CIM/E 或主站点表开始浏览")
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Theme.secondaryText
+                    font.pixelSize: 13
+                    elide: Text.ElideMiddle
+                }
+                AppButton {
+                    objectName: "btn_fileanalysis_empty_open"
+                    visible: !root.loading
+                    Layout.alignment: Qt.AlignHCenter
+                    text: qsTr("打开文件")
+                    iconName: "folder"
+                    primary: true
+                    onClicked: root.requestOpenFile()
+                }
+            }
         }
 
         SplitView {
             id: scdSplitView
             objectName: "sp_scd_columns"
             orientation: Qt.Horizontal
-            visible: !root.structuredActive
+            visible: root.hasDocument && !root.structuredActive
             Layout.fillWidth: true
             Layout.fillHeight: true
 
@@ -427,6 +564,22 @@ Item {
                                 color: Theme.primaryText
                                 font.pixelSize: 15
                                 font.weight: Font.Bold
+                            }
+                            AppButton {
+                                objectName: "btn_scd_reset_filters"
+                                text: qsTr("重置筛选")
+                                iconName: "refresh"
+                                implicitHeight: 32
+                                enabled: searchField.text.length > 0
+                                onClicked: searchField.clear()
+                            }
+                            AppButton {
+                                objectName: "btn_scd_toggle_details"
+                                text: root.scdDetailsVisible ? qsTr("隐藏右栏")
+                                                             : qsTr("显示右栏")
+                                implicitHeight: 32
+                                subtle: true
+                                onClicked: root.scdDetailsVisible = !root.scdDetailsVisible
                             }
                             ToolButton {
                                 id: copyButton
@@ -707,8 +860,10 @@ Item {
 
             ColumnLayout {
                 objectName: "col_scd_related"
-                SplitView.preferredWidth: Math.max(360, Math.min(500, root.width * 0.32))
-                SplitView.minimumWidth: 350
+                visible: root.scdDetailsVisible
+                SplitView.preferredWidth: visible
+                                          ? Math.max(360, Math.min(500, root.width * 0.32)) : 0
+                SplitView.minimumWidth: visible ? 350 : 0
                 spacing: 9
 
                 Panel {

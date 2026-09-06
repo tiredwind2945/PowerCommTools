@@ -191,7 +191,7 @@ ApplicationWindow {
                         subtitle: qsTr("IEC 60870-5-103 规约工具工作区")
                         iconName: "table"
                     }
-                    FileAnalysisPage {}
+                    FileAnalysisWorkspacePage {}
                     FileAnalysisPage {}
                     PlaceholderPage {
                         title: qsTr("设置")
