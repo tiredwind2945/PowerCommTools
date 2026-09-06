@@ -93,7 +93,8 @@ target_include_directories(scdviewercontrollertest PRIVATE
 )
 
 target_link_libraries(scdviewercontrollertest PRIVATE
-    PowerComm::SclData
+    PowerComm::Data
+    QXlsx::QXlsx
     Qt6::Concurrent
     Qt6::Core
     Qt6::Gui
@@ -112,6 +113,8 @@ set_tests_properties(scdviewercontroller PROPERTIES
 )
 
 if(WIN32)
+    set_property(TEST scdviewercontroller APPEND PROPERTY ENVIRONMENT
+        "QT_QPA_FONTDIR=C:/Windows/Fonts")
     set_tests_properties(scdviewercontroller PROPERTIES
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"

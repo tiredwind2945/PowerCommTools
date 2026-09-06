@@ -306,7 +306,8 @@ QVariant ScdDataObjectModel::data(const QModelIndex &modelIndex, int role) const
 
 QHash<int, QByteArray> ScdDataObjectModel::roleNames() const
 {
-    return {{NameRole, "name"},
+    return {{Qt::DisplayRole, "display"},
+            {NameRole, "name"},
             {CdcRole, "cdc"},
             {FunctionalConstraintsRole, "functionalConstraints"},
             {DataTypeRole, "dataType"},

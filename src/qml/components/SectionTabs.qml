@@ -25,7 +25,7 @@ TabBar {
             text: modelData
             implicitHeight: 42
             implicitWidth: Math.max(104, contentItem.implicitWidth + 34)
-            font.pixelSize: 12
+            font.pixelSize: 14
             font.weight: root.currentIndex === tabIndex ? Font.DemiBold : Font.Medium
             palette.buttonText: root.currentIndex === tabIndex ? Theme.accent : Theme.secondaryText
             contentItem: Text {

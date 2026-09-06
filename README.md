@@ -170,14 +170,14 @@ PowerCommCore::IEC61850
 第三方 IEC61850 Library
 ```
 
-SCD Viewer：
+文件模型浏览：
 
 ```text
-SCD Viewer
+SCD / RCD / CIM/E / 主站点表浏览页
     ↓
-PowerCommCore::ScdParser
+PowerCommCore::ScdParser / RcdParser / CIMEParser / XlsxParser
     ↓
-SCD 数据模型
+工程模型与点表数据模型
 ```
 
 因此 PowerCommTools 的重点是：
@@ -208,9 +208,10 @@ workspace/
 PowerCommTools 最终通过 CMake 引用同级 PowerCommCore。
 
 > 当前边界：PowerCommTools 使用 Qt 6，并通过 PowerCommCore 已验证的 Qt 6 路径链接
-> `PowerComm::IEC104` 和只含 SCD 解析的 `PowerComm::SclData`。Core 其他尚未迁移的模块
-> 仍不能直接混合链接；需要这些能力时必须先完成对应 Qt 6 回归，或建立独立进程 IPC
-> 边界。
+> `PowerComm::IEC104` 和 `PowerComm::Data`。文件浏览使用 Core 的 SCL、RCD、CIM/E、
+> XLS/XLSX 解析能力；产品侧只承担异步调度、展示模型、筛选和交互。Core 其他尚未迁移
+> 的协议模块仍不能直接混合链接；需要这些能力时必须先完成对应 Qt 6 回归，或建立独立
+> 进程 IPC 边界。
 
 例如：
 
@@ -631,8 +632,10 @@ IEC104：
 - [ ] IEC104 离线报文解析
 - [ ] IEC61850 Client
 - [ ] IEC61850 模型浏览
-- [ ] SCD / CID
-- [ ] SCD Viewer
+- [x] SCD / CID 只读解析
+- [x] SCD Viewer
+- [x] RCD Viewer
+- [x] XLS/XLSX 主站点表浏览
 
 ---
 
@@ -650,7 +653,7 @@ IEC104：
 
 - [ ] IEC101
 - [ ] Modbus
-- [ ] CIM/E Viewer
+- [x] CIM/E Viewer
 - [ ] 点表转换
 - [ ] CSV / Excel 工具
 - [ ] 61850 ↔ 104 映射

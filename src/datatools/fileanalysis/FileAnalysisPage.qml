@@ -5,9 +5,48 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import PowerCommTools
+import "../../qml/components"
 
 Item {
     id: root
+
+    readonly property bool structuredActive: fileBrowserController.viewerKind.length > 0
+    readonly property var activeController: structuredActive ? fileBrowserController : controller
+    property alias dataObjectTableView: objectTable
+    property var dataObjectColumnWidths: ({})
+
+    function dataObjectColumnWidth(column) {
+        const explicitWidth = root.dataObjectTableView.explicitColumnWidth(column)
+        if (explicitWidth >= 0)
+            return explicitWidth
+        const override = root.dataObjectColumnWidths[column]
+        return override !== undefined ? override : root.tableColumns[column].width
+    }
+
+    function resizeDataObjectColumn(column, width) {
+        const resizedWidth = Math.max(56, width)
+        root.dataObjectColumnWidths[column] = resizedWidth
+        root.dataObjectTableView.setColumnWidth(column, resizedWidth)
+    }
+
+    function openSelectedFile(fileUrl) {
+        const path = fileUrl.toString().toLowerCase()
+        if (path.endsWith(".scd") || path.endsWith(".cid")
+                || path.endsWith(".icd") || path.endsWith(".ssd")) {
+            fileBrowserController.closeFile()
+            controller.openFile(fileUrl)
+        } else {
+            controller.closeFile()
+            fileBrowserController.openFile(fileUrl)
+        }
+    }
+
+    function closeCurrentFile() {
+        if (structuredActive)
+            fileBrowserController.closeFile()
+        else
+            controller.closeFile()
+    }
 
     function expandPrimaryTree() {
         Qt.callLater(function() {
@@ -32,11 +71,22 @@ Item {
         onDocumentChanged: root.expandPrimaryTree()
     }
 
+    FileBrowserController {
+        id: fileBrowserController
+    }
+
     FileDialog {
         id: openDialog
-        title: qsTr("打开 IEC 61850 SCL 文件")
-        nameFilters: [qsTr("SCL 文件 (*.scd *.cid *.icd *.ssd)"), qsTr("所有文件 (*)")]
-        onAccepted: controller.openFile(selectedFile)
+        title: qsTr("打开工程数据文件")
+        nameFilters: [
+            qsTr("支持的文件 (*.scd *.cid *.icd *.ssd *.rcd *.e *.cime *.xls *.xlsx)"),
+            qsTr("SCL 文件 (*.scd *.cid *.icd *.ssd)"),
+            qsTr("RCD 文件 (*.rcd)"),
+            qsTr("CIM/E 文件 (*.e *.cime)"),
+            qsTr("主站点表 (*.xls *.xlsx)"),
+            qsTr("所有文件 (*)")
+        ]
+        onAccepted: root.openSelectedFile(selectedFile)
     }
 
     ColumnLayout {
@@ -49,27 +99,29 @@ Item {
             title: qsTr("文件解析")
             subtitle: qsTr("电力标准化文件解析、校验与点表转换工具")
             iconName: "document"
+            highlighted: true
+            badgeText: qsTr("SCD · RCD · CIM/E · 点表")
 
             AppButton {
                 objectName: "btn_fileanalysis_open"
                 text: qsTr("打开文件")
                 iconName: "folder"
                 primary: true
-                enabled: !controller.loading
+                enabled: !root.activeController.loading
                 onClicked: openDialog.open()
             }
             AppButton {
                 objectName: "btn_fileanalysis_validate"
                 text: qsTr("文件校验")
                 iconName: "check"
-                enabled: controller.hasDocument && !controller.loading
-                onClicked: controller.validateCurrentFile()
+                enabled: root.activeController.hasDocument && !root.activeController.loading
+                onClicked: root.activeController.validateCurrentFile()
             }
             AppButton {
                 text: qsTr("重新加载")
                 iconName: "refresh"
-                enabled: controller.hasDocument && !controller.loading
-                onClicked: controller.reload()
+                enabled: root.activeController.hasDocument && !root.activeController.loading
+                onClicked: root.activeController.reload()
             }
             AppButton {
                 text: qsTr("生成点表")
@@ -92,15 +144,15 @@ Item {
         }
 
         Rectangle {
-            visible: controller.loading || controller.errorMessage.length > 0
-                     || controller.statusMessage.length > 0
+            visible: root.activeController.loading || root.activeController.errorMessage.length > 0
+                     || root.activeController.statusMessage.length > 0
             Layout.fillWidth: true
             Layout.preferredHeight: 34
             radius: Theme.radiusSmall
-            color: controller.errorMessage.length > 0 ? "#fff1f3"
-                                                       : controller.loading ? Theme.accentSoft
+            color: root.activeController.errorMessage.length > 0 ? "#fff1f3"
+                                                       : root.activeController.loading ? Theme.accentSoft
                                                                             : Theme.surfaceMuted
-            border.color: controller.errorMessage.length > 0 ? "#fecdd6" : Theme.border
+            border.color: root.activeController.errorMessage.length > 0 ? "#fecdd6" : Theme.border
 
             RowLayout {
                 anchors.fill: parent
@@ -109,43 +161,73 @@ Item {
                 spacing: 8
 
                 BusyIndicator {
-                    visible: controller.loading
+                    visible: root.activeController.loading
                     running: visible
                     Layout.preferredWidth: 18
                     Layout.preferredHeight: 18
                 }
                 ModernIcon {
-                    visible: !controller.loading
-                    name: controller.errorMessage.length > 0 ? "pulse" : "check"
+                    visible: !root.activeController.loading
+                    name: root.activeController.errorMessage.length > 0 ? "pulse" : "check"
                     iconSize: 16
-                    iconColor: controller.errorMessage.length > 0 ? Theme.danger : Theme.success
+                    iconColor: root.activeController.errorMessage.length > 0 ? Theme.danger : Theme.success
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: controller.errorMessage.length > 0 ? controller.errorMessage
-                                                              : controller.statusMessage
-                    color: controller.errorMessage.length > 0 ? Theme.danger : Theme.secondaryText
+                    text: root.activeController.errorMessage.length > 0 ? root.activeController.errorMessage
+                                                              : root.activeController.statusMessage
+                    color: root.activeController.errorMessage.length > 0 ? Theme.danger : Theme.secondaryText
                     font.pixelSize: 11
                     elide: Text.ElideRight
                 }
                 ToolButton {
-                    visible: controller.hasDocument && !controller.loading
+                    visible: root.activeController.hasDocument && !root.activeController.loading
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 28
+                    Layout.maximumHeight: 28
+                    Layout.alignment: Qt.AlignVCenter
                     text: qsTr("关闭")
-                    font.pixelSize: 10
-                    onClicked: controller.closeFile()
+                    font.pixelSize: 12
+                    topPadding: 0
+                    bottomPadding: 0
+                    onClicked: root.closeCurrentFile()
                 }
             }
         }
 
-        RowLayout {
+        StructuredFileBrowser {
+            visible: root.structuredActive
             Layout.fillWidth: true
             Layout.fillHeight: true
-            spacing: 9
+            controller: fileBrowserController
+        }
+
+        SplitView {
+            id: scdSplitView
+            objectName: "sp_scd_columns"
+            orientation: Qt.Horizontal
+            visible: !root.structuredActive
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+
+            handle: Rectangle {
+                implicitWidth: 9
+                color: "transparent"
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: SplitHandle.hovered || SplitHandle.pressed ? 3 : 1
+                    height: parent.height - 18
+                    radius: 2
+                    color: SplitHandle.pressed ? Theme.accent
+                           : SplitHandle.hovered ? "#8bbcff" : Theme.border
+                }
+            }
 
             Panel {
-                Layout.preferredWidth: Math.max(250, Math.min(310, root.width * 0.23))
-                Layout.minimumWidth: 240
-                Layout.fillHeight: true
+                objectName: "pnl_scd_tree"
+                SplitView.minimumWidth: 240
+                SplitView.preferredWidth: SplitView.minimumWidth
                 contentPadding: 11
 
                 ColumnLayout {
@@ -312,15 +394,31 @@ Item {
                 }
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.minimumWidth: 400
-                spacing: 9
+            SplitView {
+                id: scdContentSplitView
+                objectName: "sp_scd_middle_rows"
+                orientation: Qt.Vertical
+                SplitView.fillWidth: true
+                SplitView.minimumWidth: 400
+
+                handle: Rectangle {
+                    implicitHeight: 9
+                    color: "transparent"
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 18
+                        height: SplitHandle.hovered || SplitHandle.pressed ? 3 : 1
+                        radius: 2
+                        color: SplitHandle.pressed ? Theme.accent
+                               : SplitHandle.hovered ? "#8bbcff" : Theme.border
+                    }
+                }
 
                 Panel {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(340, Math.max(250, parent.height * 0.49))
+                    objectName: "pnl_scd_model_details"
+                    SplitView.minimumHeight: 220
+                    SplitView.preferredHeight: Math.min(340, Math.max(250, parent.height * 0.49))
                     contentPadding: 0
 
                     ColumnLayout {
@@ -367,7 +465,7 @@ Item {
                                   ? qsTr("当前位置：%1").arg(controller.currentLocation)
                                   : qsTr("请选择模型节点")
                             color: Theme.mutedText
-                            font.pixelSize: 10
+                            font.pixelSize: 13
                             elide: Text.ElideMiddle
                         }
 
@@ -413,14 +511,14 @@ Item {
                                         text: controller.selectionSubtitle.length > 0
                                               ? controller.selectionSubtitle : qsTr("IEC 61850 SCL 模型节点")
                                         color: Theme.secondaryText
-                                        font.pixelSize: 10
+                                        font.pixelSize: 13
                                         elide: Text.ElideRight
                                     }
                                 }
                                 Label {
                                     text: controller.selectionKind
                                     color: Theme.accentDark
-                                    font.pixelSize: 10
+                                    font.pixelSize: 13
                                     font.weight: Font.DemiBold
                                     padding: 7
                                     background: Rectangle {
@@ -446,7 +544,7 @@ Item {
                                 required property int index
                                 required property var modelData
                                 width: ListView.view.width
-                                height: 28
+                                height: 36
                                 color: index % 2 ? "#fbfdff" : Theme.surface
                                 border.color: Theme.divider
                                 RowLayout {
@@ -458,7 +556,7 @@ Item {
                                         leftPadding: 9
                                         text: detailRow.modelData.label
                                         color: Theme.secondaryText
-                                        font.pixelSize: 10
+                                        font.pixelSize: 13
                                         verticalAlignment: Text.AlignVCenter
                                         background: Rectangle { color: "#f4f8fd" }
                                     }
@@ -469,7 +567,7 @@ Item {
                                         rightPadding: 7
                                         text: detailRow.modelData.value
                                         color: detailRow.modelData.link ? Theme.accentDark : Theme.secondaryText
-                                        font.pixelSize: 10
+                                        font.pixelSize: 14
                                         verticalAlignment: Text.AlignVCenter
                                         elide: Text.ElideMiddle
                                     }
@@ -480,8 +578,9 @@ Item {
                 }
 
                 Panel {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    objectName: "pnl_scd_data_objects"
+                    SplitView.minimumHeight: 150
+                    SplitView.fillHeight: true
                     contentPadding: 0
 
                     ColumnLayout {
@@ -492,30 +591,89 @@ Item {
                             Layout.margins: 12
                             text: qsTr("数据对象列表（Data Objects）")
                             color: Theme.primaryText
-                            font.pixelSize: 14
+                            font.pixelSize: 17
                             font.weight: Font.Bold
                         }
 
-                        HorizontalHeaderView {
-                            id: objectHeader
+                        Item {
                             Layout.fillWidth: true
-                            syncView: objectTable
-                            clip: true
-                            delegate: Rectangle {
-                                id: objectHeaderCell
-                                required property int column
-                                implicitHeight: 30
-                                color: "#edf5ff"
-                                border.color: Theme.divider
-                                Label {
-                                    anchors.fill: parent
-                                    leftPadding: 9
-                                    text: root.tableColumns[objectHeaderCell.column].title
-                                    color: Theme.secondaryText
-                                    font.pixelSize: 10
-                                    font.weight: Font.DemiBold
-                                    verticalAlignment: Text.AlignVCenter
+                            Layout.preferredHeight: 36
+
+                            HorizontalHeaderView {
+                                id: objectHeader
+                                objectName: "tbv_scd_dataobjects_header"
+                                anchors.fill: parent
+                                syncView: objectTable
+                                clip: true
+                                resizableColumns: true
+                                delegate: Rectangle {
+                                    id: objectHeaderCell
+                                    required property int column
+                                    objectName: "header_scd_dataobjects_" + column
+                                    implicitHeight: 36
+                                    color: "#edf5ff"
+                                    border.color: Theme.divider
+                                    Label {
+                                        anchors.fill: parent
+                                        leftPadding: 9
+                                        text: root.tableColumns[objectHeaderCell.column].title
+                                        color: Theme.secondaryText
+                                        font.pixelSize: 13
+                                        font.weight: Font.DemiBold
+                                        verticalAlignment: Text.AlignVCenter
+                                    }
                                 }
+                            }
+
+                            MouseArea {
+                                id: objectHeaderResizeArea
+                                objectName: "resize_scd_dataobjects"
+                                anchors.fill: parent
+                                z: 10
+                                hoverEnabled: true
+                                preventStealing: true
+                                acceptedButtons: Qt.LeftButton
+                                property int resizingColumn: -1
+                                property int hoveredDivider: -1
+                                property real pressSceneX: 0
+                                property real pressWidth: 0
+
+                                function dividerColumnAt(positionX) {
+                                    let rightEdge = -objectTable.contentX
+                                    for (let column = 0; column < root.tableColumns.length; ++column) {
+                                        rightEdge += root.dataObjectColumnWidth(column)
+                                        if (Math.abs(positionX - rightEdge) <= 5)
+                                            return column
+                                    }
+                                    return -1
+                                }
+
+                                cursorShape: resizingColumn >= 0 || hoveredDivider >= 0
+                                             ? Qt.SplitHCursor : Qt.ArrowCursor
+                                onPressed: function(mouse) {
+                                    resizingColumn = dividerColumnAt(mouse.x)
+                                    if (resizingColumn < 0) {
+                                        mouse.accepted = false
+                                        return
+                                    }
+                                    pressSceneX = mapToItem(root, mouse.x, mouse.y).x
+                                    pressWidth = root.dataObjectColumnWidth(resizingColumn)
+                                }
+                                onPositionChanged: function(mouse) {
+                                    if (pressed && resizingColumn >= 0) {
+                                        const sceneX = mapToItem(root, mouse.x, mouse.y).x
+                                        root.resizeDataObjectColumn(resizingColumn,
+                                            pressWidth + sceneX - pressSceneX)
+                                    } else {
+                                        hoveredDivider = dividerColumnAt(mouse.x)
+                                    }
+                                }
+                                onExited: {
+                                    if (!pressed)
+                                        hoveredDivider = -1
+                                }
+                                onReleased: resizingColumn = -1
+                                onCanceled: resizingColumn = -1
                             }
                         }
                         TableView {
@@ -525,8 +683,9 @@ Item {
                             Layout.fillHeight: true
                             clip: true
                             model: controller.dataObjectModel
-                            columnWidthProvider: column => root.tableColumns[column].width
-                            rowHeightProvider: () => 29
+                            resizableColumns: true
+                            columnWidthProvider: column => root.dataObjectColumnWidth(column)
+                            rowHeightProvider: () => 36
                             boundsBehavior: Flickable.StopAtBounds
                             ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                             ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -543,7 +702,7 @@ Item {
                                     rightPadding: 6
                                     text: objectCell.display
                                     color: objectCell.column === 6 ? Theme.mutedText : Theme.secondaryText
-                                    font.pixelSize: 9
+                                    font.pixelSize: 13
                                     verticalAlignment: Text.AlignVCenter
                                     elide: Text.ElideRight
                                 }
@@ -554,14 +713,14 @@ Item {
             }
 
             ColumnLayout {
-                Layout.preferredWidth: Math.max(300, Math.min(390, root.width * 0.30))
-                Layout.minimumWidth: 290
-                Layout.fillHeight: true
+                objectName: "col_scd_related"
+                SplitView.preferredWidth: Math.max(360, Math.min(500, root.width * 0.32))
+                SplitView.minimumWidth: 350
                 spacing: 9
 
                 Panel {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 190
+                    Layout.preferredHeight: 230
                     contentPadding: 11
                     ColumnLayout {
                         anchors.fill: parent
@@ -569,7 +728,7 @@ Item {
                         Label {
                             text: qsTr("关联信息")
                             color: Theme.primaryText
-                            font.pixelSize: 15
+                            font.pixelSize: 17
                             font.weight: Font.Bold
                         }
                         GridLayout {
@@ -618,13 +777,13 @@ Item {
                                             Label {
                                                 text: associationCard.modelData.label
                                                 color: Theme.secondaryText
-                                                font.pixelSize: 11
+                                                font.pixelSize: 13
                                             }
                                             Label {
                                                 Layout.fillWidth: true
                                                 text: associationCard.modelData.value
                                                 color: Theme.accentDark
-                                                font.pixelSize: 12
+                                                font.pixelSize: 14
                                                 font.weight: Font.DemiBold
                                                 elide: Text.ElideRight
                                             }
@@ -632,7 +791,7 @@ Item {
                                                 Layout.fillWidth: true
                                                 text: associationCard.modelData.note
                                                 color: Theme.mutedText
-                                                font.pixelSize: 10
+                                                font.pixelSize: 12
                                                 elide: Text.ElideRight
                                             }
                                         }
@@ -653,7 +812,7 @@ Item {
                         Label {
                             text: qsTr("文件信息")
                             color: Theme.primaryText
-                            font.pixelSize: 15
+                            font.pixelSize: 17
                             font.weight: Font.Bold
                         }
                         RowLayout {
@@ -678,20 +837,20 @@ Item {
                                     Layout.fillWidth: true
                                     text: controller.fileName || qsTr("未打开文件")
                                     color: Theme.primaryText
-                                    font.pixelSize: 13
+                                    font.pixelSize: 15
                                     font.weight: Font.DemiBold
                                     elide: Text.ElideMiddle
                                 }
                                 Label {
                                     text: controller.fileType || "IEC 61850 SCL"
                                     color: Theme.secondaryText
-                                    font.pixelSize: 11
+                                    font.pixelSize: 13
                                 }
                                 Label {
                                     text: qsTr("Edition %1 · %2").arg(controller.sclEdition || "-")
                                           .arg(controller.fileSize || "-")
                                     color: Theme.mutedText
-                                    font.pixelSize: 10
+                                    font.pixelSize: 12
                                 }
                             }
                         }
@@ -722,12 +881,12 @@ Item {
                                         Layout.fillWidth: true
                                         text: fileStatistic.modelData.label
                                         color: Theme.secondaryText
-                                        font.pixelSize: 11
+                                        font.pixelSize: 13
                                     }
                                     Label {
                                         text: fileStatistic.modelData.value
                                         color: Theme.primaryText
-                                        font.pixelSize: 13
+                                        font.pixelSize: 14
                                         font.weight: Font.Bold
                                     }
                                 }
@@ -740,7 +899,7 @@ Item {
                                   ? qsTr("修改时间：%1").arg(controller.modifiedTime)
                                   : ""
                             color: Theme.mutedText
-                            font.pixelSize: 10
+                            font.pixelSize: 12
                             elide: Text.ElideRight
                         }
                         Item { Layout.fillHeight: true }

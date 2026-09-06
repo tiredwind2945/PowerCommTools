@@ -69,7 +69,7 @@ qt_add_qml_module(powercommtools
 )
 
 target_link_libraries(powercommtools PRIVATE
-    PowerComm::SclData PowerComm::IEC104
+    PowerComm::Data PowerComm::IEC104
     Qt6::Concurrent Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Xml
 )
 

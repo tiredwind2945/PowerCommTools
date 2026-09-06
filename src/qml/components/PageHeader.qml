@@ -8,50 +8,95 @@ Item {
     required property string title
     property string subtitle: ""
     property string iconName: "document"
+    property bool highlighted: false
+    property string badgeText: ""
     default property alias actions: actionRow.data
 
-    implicitHeight: 60
+    implicitHeight: highlighted ? 76 : 60
+
+    Rectangle {
+        anchors.fill: parent
+        visible: root.highlighted
+        radius: Theme.radiusLarge
+        border.color: "#d4e6fb"
+        gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: "#edf6ff" }
+            GradientStop { position: 0.58; color: "#f8fbff" }
+            GradientStop { position: 1; color: Theme.surface }
+        }
+    }
 
     RowLayout {
         anchors.fill: parent
-        spacing: 12
+        anchors.margins: root.highlighted ? 12 : 0
+        spacing: root.highlighted ? 14 : 12
 
         Rectangle {
-            Layout.preferredWidth: 42
-            Layout.preferredHeight: 42
-            radius: 11
-            color: Theme.surfaceBlue
+            Layout.preferredWidth: root.highlighted ? 50 : 42
+            Layout.preferredHeight: root.highlighted ? 50 : 42
+            radius: root.highlighted ? 13 : 11
+            color: root.highlighted ? Theme.surface : Theme.surfaceBlue
             border.color: "#c9e2ff"
 
             AppIcon {
                 anchors.centerIn: parent
                 name: root.iconName
                 iconColor: Theme.accent
-                iconSize: 24
+                iconSize: root.highlighted ? 28 : 24
             }
         }
 
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 2
+            spacing: 3
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 9
+
+                Label {
+                    text: root.title
+                    color: Theme.primaryText
+                    font.pixelSize: root.highlighted ? 24 : 22
+                    font.weight: Font.Bold
+                }
+
+                Rectangle {
+                    visible: root.badgeText.length > 0
+                    Layout.preferredWidth: headerBadge.implicitWidth + 16
+                    Layout.preferredHeight: 22
+                    radius: 11
+                    color: Theme.accentSoft
+                    border.color: "#c9e2ff"
+
+                    Label {
+                        id: headerBadge
+                        anchors.centerIn: parent
+                        text: root.badgeText
+                        color: Theme.accentDark
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+            }
 
             Label {
-                text: root.title
-                color: Theme.primaryText
-                font.pixelSize: 22
-                font.weight: Font.Bold
-            }
-            Label {
                 visible: root.subtitle.length > 0
+                Layout.fillWidth: true
                 text: root.subtitle
                 color: Theme.mutedText
-                font.pixelSize: 12
+                font.pixelSize: root.highlighted ? 13 : 14
+                elide: Text.ElideRight
             }
         }
 
         RowLayout {
             id: actionRow
             spacing: 8
+            Layout.alignment: Qt.AlignVCenter
         }
     }
 }
