@@ -29,4 +29,9 @@ QtObject {
     readonly property int radiusSmall: 6
     readonly property int radius: 10
     readonly property int radiusLarge: 14
+    readonly property color logBackground: "#19232e"
+    readonly property color logText: "#e4edf7"
+    readonly property int fontSmall: 11
+    readonly property int fontBody: 13
+    readonly property int fontHeading: 19
 }

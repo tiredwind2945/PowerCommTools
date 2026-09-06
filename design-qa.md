@@ -1,5 +1,28 @@
 # Design QA
 
+## Network diagnostics revision — 2026-09-06
+
+This revision supersedes the earlier three-column Ping workspace assessment below.
+Reference: src/doc/开发需求分析文档/网络检测页面_原型设计.png.
+Verified with the independent Qt test target, not the application executable.
+
+- Four panels implemented: settings/results above and logs/protocol presets below.
+- Captured populated 1400×850 and 900×680 page areas in
+  .build/networktests/networkdiagnostics.png and networkdiagnostics.png.small.png.
+- Checked actual loopback result cells, dark log output, preset rows, inputs and
+  reduced-width layout; smaller sizes use page/table scrolling.
+- Tests use the application's Basic style and load the installed Windows text/icon
+  fonts explicitly for the offscreen renderer.
+- Resolved recursive layout warnings and cramped numeric fields. No QML binding
+  or layout errors remain in the latest run; one offscreen font-directory warning
+  remains despite explicitly loaded fonts and correctly rendered screenshots.
+- Prototype adaptations: port explanations move to tooltips at narrow widths;
+  network-source selection uses the actual address dropdown; log colors are neutral
+  with explicit textual outcomes. No synthetic success data is shown.
+- Linux rendering, arbitrary DPI settings and an eight-hour session were not tested.
+
+Visual verification: passed for the two isolated test viewports above.
+
 ## Comparison target
 
 - Source visual truth: `C:\Users\wangjun\Downloads\ChatGPT Image 2026年9月5日 20_37_10.png`
@@ -72,5 +95,43 @@ No actionable P0, P1, or P2 visual differences remain for this first QML interfa
 - [x] SCD / packet-monitor workspace
 - [x] QML lint and runtime capture
 - [x] Visual comparison iteration
+
+## Network tools extension — 2026-09-06
+
+### Comparison target
+
+- Source visual truth: `C:\Users\wangjun\AppData\Local\Temp\codex-clipboard-38f980fe-f88c-4651-90fb-ee4d045956fe.png`.
+- Source pixels: 1586 x 992. The product workspace was isolated from the decorative brand banner for focused comparison.
+- Implementation screenshots:
+  - `.build/qmlpreview/networktools-final.png` — 1440 x 900 desktop state.
+  - `.build/qmlpreview/networktools-minimum-final.png` — 1120 x 720 minimum-window state.
+- Focused comparison: `.build/qmlpreview/networktools-final-compare.png`.
+- Normalization: source workspace crop `(202,105,1364,835)` was scaled to 1263 x 832; implementation workspace crop `(177,46,1263,832)` remained at device scale factor 1.
+- State: Network Tools / Ping selected, completed Ping output, populated interface and route tables, three summary records.
+
+### Full-view and focused comparison evidence
+
+The 1440 x 900 render verifies the complete application shell and the network workspace. The focused pair places the normalized source workspace at left and the QML implementation at right so form density, three-column proportions, tables, terminal, and summary cards remain readable. A separate 1120 x 720 capture verifies that reduced-height content becomes vertically scrollable instead of permanently hiding controls.
+
+### Findings
+
+- Fonts and typography: passed. Page hierarchy, compact data labels, semibold section titles, monospaced terminal output, wrapping, and table elision follow the reference and the existing application type scale.
+- Spacing and layout rhythm: passed. Header, five equal tool tabs, 35/44/21 three-column workspace, paired left/center panels, summary rail, radii, and one-pixel borders match the source composition. Minimum-height overflow is accessible through the page scroll surface.
+- Colors and visual tokens: passed. Existing blue-white theme tokens are reused for selected tabs, panels, tables, success/error states, muted text, and terminal contrast.
+- Image quality and asset fidelity: passed. This screen has no custom raster imagery; standard interface symbols use the existing Segoe Fluent Icons-backed `AppIcon` component rather than approximated artwork.
+- Copy and content: passed. Ping parameters, interface records, route rows, summary results, status text, and dates reproduce the source intent with current mock timestamps.
+- Interactions: passed. The independent QML test exercised tool-tab selection, Ping start, Ping stop, and result clearing. Result: 5 passed, 0 failed, 0 skipped; log at `.build/qmlpreview/networktools-test-windows.txt`.
+- Runtime diagnostics: passed for the isolated QML preview. There were no QML load, binding, or layout-recursion errors; stderr contained only the Qt `qmlscene` deprecation notice.
+
+### Comparison history
+
+- Pass 1 — blocked: terminal implicit width expanded the left column and pushed the interface/route column outside the viewport; two height bindings also caused recursive layout warnings. Fixed with bounded column ratios, fixed upper-panel heights, and constrained terminal content width.
+- Pass 2 — blocked: Basic-style spin boxes and the adapter selector were visually heavier than the source, and 720 px height compressed lower content. Fixed with page-local outlined controls, a two-line header, and a normal-size/no-scroll plus reduced-size/vertical-scroll layout.
+- Final pass: no actionable P0, P1, or P2 visual or interaction issues remain for the requested Network Tools UI layer.
+
+### Follow-up polish
+
+- P3: replace mock adapter, route, Ping, and TCP records with Controller/Model data when network functionality is implemented.
+- P3: complete the TCP, adapter, ARP, and capture workspaces in later iterations; their tabs currently expose selected placeholder states.
 
 final result: passed

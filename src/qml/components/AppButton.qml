@@ -8,6 +8,7 @@ Button {
     property bool subtle: false
     property bool forcedHover: false
     property string iconName: ""
+    property bool modernIcons: false
     property color accentColor: Theme.accent
 
     implicitHeight: 36
@@ -25,10 +26,20 @@ Button {
     }
 
     AppIcon {
-        visible: root.iconName.length > 0
+        visible: root.iconName.length > 0 && !root.modernIcons
         name: root.iconName
         iconSize: 16
         iconColor: root.primary ? "white" : root.accentColor
+        anchors.left: parent.left
+        anchors.leftMargin: 12
+        anchors.verticalCenter: parent.verticalCenter
+    }
+    ModernIcon {
+        visible: root.iconName.length > 0 && root.modernIcons
+        name: root.iconName
+        iconSize: 16
+        iconColor: root.primary ? Theme.surface : root.accentColor
+        opacity: root.enabled ? 1 : 0.45
         anchors.left: parent.left
         anchors.leftMargin: 12
         anchors.verticalCenter: parent.verticalCenter

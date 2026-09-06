@@ -22,7 +22,10 @@ if(WIN32 AND NOT Qt6_DIR AND NOT CMAKE_PREFIX_PATH)
     endif()
 endif()
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Network)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Concurrent Core Gui Qml Quick QuickControls2 Network)
+if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
+    qt_policy(SET QTP0004 NEW)
+endif()
 qt_standard_project_setup(REQUIRES 6.5)
 
 if(POWERCOMMTOOLS_WITH_CORE)
@@ -35,6 +38,17 @@ add_subdirectory(src)
 
 include(GNUInstallDirs)
 install(TARGETS powercommtools BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+# install(TARGETS) copies only the executable. Generate the Qt deployment step
+# as part of installation so install/<preset> remains a runnable application
+# tree when QML imports (for example QtQuick.Dialogs) are added.
+qt_generate_deploy_qml_app_script(
+    TARGET powercommtools
+    OUTPUT_SCRIPT powercommtools_deploy_script
+    NO_UNSUPPORTED_PLATFORM_ERROR
+    DEPLOY_USER_QML_MODULES_ON_UNSUPPORTED_PLATFORM
+)
+install(SCRIPT ${powercommtools_deploy_script})
 
 if(POWERCOMMTOOLS_BUILD_TESTS)
     include(CTest)

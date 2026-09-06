@@ -9,6 +9,7 @@ qt_add_executable(powercommtools
 # private include path.
 target_include_directories(powercommtools PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app
+    ${CMAKE_CURRENT_SOURCE_DIR}/utilities/network
 )
 
 set_source_files_properties(qml/theme/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -24,6 +25,7 @@ qt_add_qml_module(powercommtools
         qml/components/AppPage.qml
         qml/components/AppButton.qml
         qml/components/AppIcon.qml
+        qml/components/ModernIcon.qml
         qml/components/FormField.qml
         qml/components/MockTree.qml
         qml/components/NavigationRail.qml
@@ -37,8 +39,34 @@ qt_add_qml_module(powercommtools
         qml/pages/HomePage.qml
         qml/pages/Iec104Page.qml
         qml/pages/Iec61850Page.qml
+        qml/pages/NetworkToolsPage.qml
+        qml/pages/network/NetworkAdapterCard.qml
+        qml/pages/network/NetworkAdapterDetailCard.qml
+        qml/pages/network/NetworkEventLogCard.qml
+        qml/pages/network/NetworkInfoPage.qml
+        qml/pages/network/NetworkOverviewCard.qml
+        qml/pages/network/RouteTableCard.qml
         qml/pages/PlaceholderPage.qml
         qml/theme/Theme.qml
+    SOURCES
+        utilities/network/networkdiagnosticscontroller.cpp
+        utilities/network/networkdiagnosticscontroller.h
+        utilities/network/networkprobeadapter.cpp
+        utilities/network/networkprobeadapter.h
+        utilities/network/detectionresultmodel.cpp
+        utilities/network/detectionresultmodel.h
+        services/settingsservice.cpp
+        services/settingsservice.h
+        utilities/network/networkdiagnostichelpers.cpp
+        utilities/network/networkdiagnostichelpers.h
+        utilities/network/networkinfocontroller.cpp
+        utilities/network/networkinfocontroller.h
+        utilities/network/networkinfomodels.cpp
+        utilities/network/networkinfomodels.h
+        utilities/network/networkinfoprovider.cpp
+        utilities/network/networkinfoprovider.h
+        utilities/network/networktoolcontroller.cpp
+        utilities/network/networktoolcontroller.h
     RESOURCES
         resources/icons/app.svg
         resources/images/brandmark.png
@@ -46,11 +74,11 @@ qt_add_qml_module(powercommtools
 )
 
 target_link_libraries(powercommtools PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network
+    Qt6::Concurrent Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network
 )
 
 if(WIN32)
-    target_link_libraries(powercommtools PRIVATE dwmapi)
+    target_link_libraries(powercommtools PRIVATE dwmapi iphlpapi)
 endif()
 
 set_target_properties(powercommtools PROPERTIES

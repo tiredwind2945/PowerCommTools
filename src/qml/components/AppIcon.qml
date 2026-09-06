@@ -12,6 +12,9 @@ Text {
     readonly property var glyphs: ({
             "home": "\uE80F",
             "network": "\uE968",
+            "terminal": "\uE756",
+            "layers": "\uE81E",
+            "question": "\uE897",
             "client": "\uE8CE",
             "cube": "\uE7B8",
             "document": "\uE8A5",

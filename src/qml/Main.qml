@@ -182,11 +182,7 @@ ApplicationWindow {
                     HomePage {
                         onOpenPage: index => window.currentPage = index
                     }
-                    PlaceholderPage {
-                        title: qsTr("网络工具")
-                        subtitle: qsTr("网络连通、端口扫描与抓包工具入口")
-                        iconName: "network"
-                    }
+                    NetworkToolsPage {}
                     Iec104Page {}
                     Iec61850Page {}
                     PlaceholderPage {
