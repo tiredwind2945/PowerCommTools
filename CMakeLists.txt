@@ -7,7 +7,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(POWERCOMMTOOLS_BUILD_TESTS "Build PowerCommTools tests" OFF)
-option(POWERCOMMTOOLS_WITH_CORE "Integrate PowerCommCore when it supports Qt 6" OFF)
+set(POWERCOMMCORE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../powercommcore"
+    CACHE PATH "PowerCommCore source directory")
 
 if(MSVC)
     add_compile_options(/utf-8)
@@ -28,10 +29,27 @@ if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
 endif()
 qt_standard_project_setup(REQUIRES 6.5)
 
-if(POWERCOMMTOOLS_WITH_CORE)
-    message(FATAL_ERROR
-        "PowerCommCore currently requires Qt 5.15 and cannot be linked into this Qt 6 process. "
-        "Port PowerCommCore to Qt 6 (or introduce a process boundary) before enabling this option.")
+if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
+    set(POWERCOMM_QT_MAJOR 6 CACHE STRING
+        "Qt major version used to build PowerCommCore" FORCE)
+    set(POWERCOMM_BUILD_TESTS OFF CACHE BOOL "Build PowerCommCore tests" FORCE)
+    set(POWERCOMM_BUILD_TIMESYNC OFF CACHE BOOL "Build PowerCommCore TimeSync" FORCE)
+    set(POWERCOMM_BUILD_DATA OFF CACHE BOOL "Build PowerCommCore Data" FORCE)
+    set(POWERCOMM_BUILD_XLSX OFF CACHE BOOL "Build PowerCommCore XLSX" FORCE)
+    set(POWERCOMM_BUILD_IEC103 OFF CACHE BOOL "Build PowerCommCore IEC103" FORCE)
+    set(POWERCOMM_BUILD_IEC104 ON CACHE BOOL "Build PowerCommCore IEC104" FORCE)
+    set(POWERCOMM_BUILD_FILETRANSFER OFF CACHE BOOL
+        "Build PowerCommCore file transfer" FORCE)
+    set(POWERCOMM_BUILD_IEC61850 OFF CACHE BOOL "Build PowerCommCore IEC61850" FORCE)
+    set(POWERCOMM_BUILD_IEC61850_CLIENT OFF CACHE BOOL
+        "Build PowerCommCore IEC61850 client" FORCE)
+    set(POWERCOMM_BUILD_IEC61850_SERVER OFF CACHE BOOL
+        "Build PowerCommCore IEC61850 server" FORCE)
+    set(POWERCOMM_BUILD_GOOSE OFF CACHE BOOL "Build PowerCommCore GOOSE" FORCE)
+    add_subdirectory("${POWERCOMMCORE_SOURCE_DIR}"
+        "${CMAKE_CURRENT_BINARY_DIR}/powercommcore" EXCLUDE_FROM_ALL)
+else()
+    find_package(PowerCommCore CONFIG REQUIRED COMPONENTS IEC104)
 endif()
 
 add_subdirectory(src)

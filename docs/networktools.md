@@ -22,8 +22,9 @@
 
 ## 平台与边界
 
-PowerCommCore 仍使用 Qt 5.15，且未找到可直接复用的通用 Ping / TCP Probe 接口；
-当前 Qt 6 页面通过独立 Adapter 使用系统诊断能力，不混合链接两个 Qt 主版本。
+PowerCommCore 当前已验证的 Qt 6 子集只包含 Common、DataModel 与 IEC104，且未找到
+可直接复用的通用 Ping / TCP Probe 接口；当前网络工具仍通过独立 Adapter 使用系统
+诊断能力，不在产品层复制协议实现。
 
 Windows 系统 Ping 输出按 OEM 编码解码，Echo 回复依据 TTL 与延时字段识别，
 避免把 destination unreachable 误判为成功；Linux 子进程固定 LC_ALL=C。

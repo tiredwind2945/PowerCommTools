@@ -318,16 +318,20 @@ void NetworkDiagnosticHelpersTest::loadsNetworkInfoPage()
     QQmlComponent component(
         &engine,
         QUrl(QStringLiteral(
-            "qrc:/qt/qml/PowerCommTools/qml/pages/network/NetworkInfoPage.qml")));
+            "qrc:/qt/qml/PowerCommTools/qml/pages/NetworkInfoPage.qml")));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("tbv_network_adapters")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("tbv_network_routes")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("le_network_route_target")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_network_route_query")));
+    QObject *clearEventsButton =
+        page->findChild<QObject *>(QStringLiteral("btn_network_event_clear"));
+    QVERIFY(clearEventsButton);
     auto *controller = page->findChild<NetworkInfoController *>();
     QVERIFY(controller);
     QTRY_VERIFY_WITH_TIMEOUT(controller->summary().contains(QStringLiteral("health")), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(clearEventsButton->property("enabled").toBool(), 5000);
     QVERIFY(!controller->refreshing());
     QSignalSpy refreshSpy(controller, &NetworkInfoController::refreshingChanged);
     controller->refresh();
@@ -350,6 +354,9 @@ void NetworkDiagnosticHelpersTest::loadsNetworkInfoPage()
         QTest::qWait(100);
         QVERIFY(window.grabWindow().save(capture + ".small.png"));
     }
+    QVERIFY(QMetaObject::invokeMethod(clearEventsButton, "clicked"));
+    QCOMPARE(controller->events()->rowCount(), 0);
+    QVERIFY(!clearEventsButton->property("enabled").toBool());
     item->setParentItem(nullptr);
 }
 

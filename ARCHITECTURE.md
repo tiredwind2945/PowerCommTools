@@ -26,12 +26,11 @@ PowerCommCore
 
 ## 2. 当前重要边界
 
-PowerCommTools 采用 Qt 6；截至 2026-09-05，同级 PowerCommCore 的 CMake 和公共类型
-仍依赖 Qt 5.15。同一进程不得混合链接 Qt 5 与 Qt 6，因此当前应用地基不启用 Core。
-后续只能选择以下经验证的方案之一：
-
-1. 优先将 PowerCommCore 的公共构建适配为 Qt 6，并保持 API 与测试兼容；
-2. 若必须保持 Qt 5 Core，则以独立进程和稳定 IPC 契约隔离两个 Qt 主版本。
+PowerCommTools 采用 Qt 6。同级 PowerCommCore 默认仍使用 Qt 5.15，但已提供并验证
+Common、DataModel 与 IEC104 的 Qt 6 构建路径；本项目只在进程内启用其中的 IEC104
+公共目标。Core 的 IEC103、Data、FileTransfer、TimeSync 与 IEC61850 等模块仍不得与
+本项目混合链接，除非后续分别完成 Qt 6 迁移和回归；保留 Qt 5 的能力必须通过独立
+进程和稳定 IPC 契约隔离。
 
 禁止把 Core 协议代码复制到本仓库作为临时绕过。
 
@@ -89,6 +88,6 @@ powercommtools/
 
 1. 应用外壳、导航、主题和错误边界；
 2. 统一日志与设置；
-3. 完成 PowerCommCore 的 Qt 6 集成决策与验证；
-4. IEC104 Client、Server、报文监视、点表和批量模拟；
+3. 在已验证的 Qt 6 边界内接入 PowerCommCore IEC104；
+4. 完成 IEC104 Client 的遥控等剩余能力，再实现 Server、报文监视、点表和批量模拟；
 5. 再进入 IEC61850 与数据查看工具。

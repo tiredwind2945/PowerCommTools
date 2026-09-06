@@ -5,11 +5,14 @@ import PowerCommTools
 
 Item {
     id: root
-    property bool connected: true
+    readonly property bool connected: controller.connected
     property bool autoScroll: true
 
-    readonly property var dataRows: [["1", "1001", "M_ME_NA_1", "母线电压 U1", "220.5", "good", "20:14:23"], ["2", "1002", "M_ME_NA_1", "母线电压 U2", "221.3", "good", "20:14:24"], ["3", "1003", "M_ME_NA_1", "母线电流 I1", "125.8", "good", "20:14:25"], ["4", "1004", "M_ME_NA_1", "母线电流 I2", "132.1", "good", "20:14:26"], ["5", "2001", "M_SP_NA_1", "断路器状态 Q1", "分", "good", "20:14:28"], ["6", "2002", "M_SP_NA_1", "断路器状态 Q2", "合", "good", "20:14:30"], ["7", "3001", "M_ST_NA_1", "保护动作", "off", "good", "20:14:32"], ["8", "3002", "M_ST_NA_1", "告警信号", "off", "good", "20:14:34"], ["9", "4001", "C_SC_NA_1", "远方控制", "复位", "good", "20:14:36"], ["10", "4002", "C_SC_NA_1", "遥控命令", "分", "good", "20:14:38"]]
     readonly property var columnWidths: [dataPanel.width * 0.05, dataPanel.width * 0.09, dataPanel.width * 0.15, dataPanel.width * 0.25, dataPanel.width * 0.10, dataPanel.width * 0.12, dataPanel.width * 0.24]
+
+    Iec104ClientController {
+        id: controller
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -19,45 +22,32 @@ Item {
         PageHeader {
             Layout.fillWidth: true
             title: qsTr("IEC104 客户端")
-            subtitle: qsTr("IEC 60870-5-104 规约测试工具，支持主站 / 从站仿真与数据收发")
+            subtitle: qsTr("IEC 60870-5-104 主站客户端，连接远动设备并接收实时数据")
             iconName: "client"
 
             Rectangle {
                 implicitWidth: statusText.implicitWidth + 34
                 implicitHeight: 30
                 radius: 15
-                color: root.connected ? Theme.successSoft : "#fff2f2"
-                border.color: root.connected ? "#c9f3e4" : "#ffd4d4"
+                color: root.connected ? Theme.successSoft : controller.connecting ? Theme.orangeSoft : "#fff2f2"
+                border.color: root.connected ? "#c9f3e4" : controller.connecting ? "#ffd9b8" : "#ffd4d4"
                 RowLayout {
                     anchors.centerIn: parent
                     spacing: 6
                     AppIcon {
-                        name: root.connected ? "check" : "close"
+                        name: root.connected ? "check" : controller.connecting ? "refresh" : "close"
                         iconSize: 12
-                        iconColor: root.connected ? Theme.success : Theme.danger
+                        iconColor: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.danger
                     }
                     Label {
                         id: statusText
-                        text: root.connected ? qsTr("已连接") : qsTr("未连接")
-                        color: root.connected ? Theme.success : Theme.danger
+                        text: controller.stateText
+                        color: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.danger
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
                     }
                 }
             }
-            AppButton {
-                iconName: "more"
-                text: ""
-                implicitWidth: 36
-                leftPadding: 0
-                rightPadding: 0
-            }
-        }
-
-        SectionTabs {
-            id: tabs
-            Layout.fillWidth: true
-            titles: [qsTr("连接"), qsTr("实时数据"), qsTr("点表管理"), qsTr("遥控测试"), qsTr("报文监视")]
         }
 
         RowLayout {
@@ -90,39 +80,53 @@ Item {
                             iconName: "save"
                             implicitHeight: 30
                             font.pixelSize: 11
+                            enabled: !controller.connecting && !controller.connected
+                            onClicked: controller.saveConfiguration(
+                                serverAddress.text, Number(serverPort.text),
+                                localAddress.text, Number(commonAddress.text))
                         }
                     }
 
                     FormField {
+                        id: serverAddress
+                        objectName: "le_104_server_address"
                         Layout.fillWidth: true
                         label: qsTr("服务器 IP")
-                        text: "192.168.1.100"
+                        text: controller.serverAddress
+                        enabled: !controller.connecting && !controller.connected
                     }
                     FormField {
+                        id: serverPort
+                        objectName: "le_104_server_port"
                         Layout.fillWidth: true
                         label: qsTr("端口")
-                        text: "2404"
+                        text: String(controller.serverPort)
+                        enabled: !controller.connecting && !controller.connected
                     }
                     FormField {
+                        id: commonAddress
+                        objectName: "le_104_common_address"
                         Layout.fillWidth: true
                         label: qsTr("公共地址 (CA)")
-                        text: "1"
+                        text: String(controller.commonAddress)
+                        enabled: !controller.connecting && !controller.connected
                     }
                     FormField {
+                        id: localAddress
+                        objectName: "le_104_local_address"
                         Layout.fillWidth: true
-                        label: qsTr("本地地址")
-                        text: "100"
+                        label: qsTr("本地 IP")
+                        text: controller.localAddress
+                        enabled: !controller.connecting && !controller.connected
                     }
-                    FormField {
+
+                    Label {
                         Layout.fillWidth: true
-                        label: qsTr("传输原因")
-                        text: "TCP"
-                    }
-                    FormField {
-                        Layout.fillWidth: true
-                        label: qsTr("连接超时")
-                        text: "30"
-                        suffix: qsTr("秒")
+                        visible: controller.errorText.length > 0
+                        text: controller.errorText
+                        color: Theme.danger
+                        font.pixelSize: 11
+                        wrapMode: Text.Wrap
                     }
 
                     RowLayout {
@@ -132,11 +136,11 @@ Item {
                             Layout.preferredWidth: 8
                             Layout.preferredHeight: 8
                             radius: 4
-                            color: root.connected ? Theme.success : Theme.mutedText
+                            color: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.mutedText
                         }
                         Label {
-                            text: root.connected ? qsTr("已连接") : qsTr("等待连接")
-                            color: root.connected ? Theme.success : Theme.secondaryText
+                            text: controller.stateText
+                            color: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.secondaryText
                             font.pixelSize: 12
                             font.weight: Font.DemiBold
                         }
@@ -144,7 +148,7 @@ Item {
                             Layout.fillWidth: true
                         }
                         Label {
-                            text: root.connected ? "00:12:36" : "--:--:--"
+                            text: controller.onlineTimeText
                             color: Theme.secondaryText
                             font.pixelSize: 11
                         }
@@ -153,16 +157,28 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         AppButton {
+                            objectName: "btn_104_connect"
                             Layout.fillWidth: true
                             primary: true
-                            text: root.connected ? qsTr("断开连接") : qsTr("连接")
-                            onClicked: root.connected = !root.connected
+                            text: root.connected ? qsTr("断开连接") : controller.connecting ? qsTr("取消连接") : qsTr("连接")
+                            onClicked: {
+                                if (root.connected || controller.connecting)
+                                    controller.disconnectFromServer()
+                                else
+                                    controller.connectToServer(
+                                        serverAddress.text, Number(serverPort.text),
+                                        localAddress.text, Number(commonAddress.text))
+                            }
                         }
-                        AppButton {
-                            text: qsTr("重置")
-                            iconName: "refresh"
-                            onClicked: root.connected = false
-                        }
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: controller.statusDetail.length > 0
+                        text: controller.statusDetail
+                        color: Theme.mutedText
+                        font.pixelSize: 10
+                        wrapMode: Text.Wrap
                     }
 
                     Label {
@@ -176,17 +192,19 @@ Item {
                         Layout.fillWidth: true
                         AppButton {
                             Layout.fillWidth: true
-                            text: qsTr("启动测试")
-                            iconName: "play"
+                            text: qsTr("发送总召")
+                            iconName: "refresh"
                             subtle: true
                             enabled: root.connected
+                            onClicked: controller.requestGeneralInterrogation()
                         }
                         AppButton {
                             Layout.fillWidth: true
-                            text: qsTr("停止测试")
-                            iconName: "stop"
+                            text: qsTr("测试链路")
+                            iconName: "pulse"
                             subtle: true
                             enabled: root.connected
+                            onClicked: controller.sendTestFrame()
                         }
                     }
                     RowLayout {
@@ -196,12 +214,7 @@ Item {
                             text: qsTr("清空数据")
                             iconName: "trash"
                             subtle: true
-                        }
-                        AppButton {
-                            Layout.fillWidth: true
-                            text: qsTr("导出数据")
-                            iconName: "download"
-                            subtle: true
+                            onClicked: controller.clearData()
                         }
                     }
                     Item {
@@ -224,7 +237,9 @@ Item {
                         Layout.fillWidth: true
                         Layout.margins: 12
                         Label {
-                            text: qsTr("实时数据（共 125 条）")
+                            text: controller.visibleDataCount === controller.totalDataCount
+                                ? qsTr("实时数据（共 %1 点）").arg(controller.totalDataCount)
+                                : qsTr("实时数据（显示 %1 / %2 点）").arg(controller.visibleDataCount).arg(controller.totalDataCount)
                             color: Theme.primaryText
                             font.pixelSize: 14
                             font.weight: Font.Bold
@@ -236,6 +251,7 @@ Item {
                             Layout.preferredWidth: 220
                             implicitHeight: 32
                             placeholderText: qsTr("请输入点号、名称或值…")
+                            objectName: "le_104_data_filter"
                             font.pixelSize: 11
                             leftPadding: 30
                             background: Rectangle {
@@ -251,12 +267,21 @@ Item {
                                 iconSize: 14
                                 iconColor: Theme.mutedText
                             }
+                            onTextEdited: controller.filterText = text
                         }
                         ComboBox {
+                            objectName: "cmb_104_data_type"
                             Layout.preferredWidth: 126
                             implicitHeight: 32
-                            model: [qsTr("全部类型"), "M_ME_NA_1", "M_SP_NA_1", "C_SC_NA_1"]
+                            model: [
+                                { text: qsTr("全部数据"), value: "" },
+                                { text: qsTr("遥信"), value: "yx" },
+                                { text: qsTr("遥测"), value: "yc" }
+                            ]
+                            textRole: "text"
+                            valueRole: "value"
                             font.pixelSize: 11
+                            onCurrentValueChanged: controller.typeFilter = currentValue
                         }
                     }
 
@@ -287,50 +312,69 @@ Item {
                         }
                     }
 
-                    Flickable {
-                        id: tableFlick
+                    ListView {
+                        id: tableView
+                        objectName: "lsv_104_realtime_data"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        contentWidth: width
-                        contentHeight: tableRows.height
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
+                        model: controller.realTimeDataModel
                         ScrollBar.vertical: ScrollBar {
                             policy: ScrollBar.AsNeeded
                         }
 
-                        Column {
-                            id: tableRows
-                            width: tableFlick.width
-                            Repeater {
-                                model: root.dataRows
-                                Rectangle {
-                                    width: tableRows.width
-                                    height: 34
-                                    color: index % 2 === 0 ? Theme.surface : "#fbfdff"
-                                    border.color: Theme.divider
-                                    Row {
-                                        anchors.fill: parent
-                                        Repeater {
-                                            model: modelData
-                                            Rectangle {
-                                                width: root.columnWidths[index]
-                                                height: 34
-                                                color: "transparent"
-                                                Label {
-                                                    anchors.fill: parent
-                                                    anchors.leftMargin: 8
-                                                    text: index === 5 ? "●  " + modelData : modelData
-                                                    color: index === 5 ? Theme.success : Theme.secondaryText
-                                                    verticalAlignment: Text.AlignVCenter
-                                                    elide: Text.ElideRight
-                                                    font.pixelSize: 10
-                                                }
-                                            }
+                        delegate: Rectangle {
+                            required property int index
+                            required property int sequence
+                            required property int ioa
+                            required property string typeName
+                            required property string pointName
+                            required property string pointValue
+                            required property string qualityText
+                            required property bool qualityGood
+                            required property string timestampText
+                            readonly property var cells: [sequence, ioa, typeName,
+                                pointName, pointValue, qualityText, timestampText]
+
+                            width: tableView.width
+                            height: 34
+                            color: index % 2 === 0 ? Theme.surface : "#fbfdff"
+                            border.color: Theme.divider
+                            Row {
+                                anchors.fill: parent
+                                Repeater {
+                                    model: parent.parent.cells
+                                    Rectangle {
+                                        required property int index
+                                        required property var modelData
+                                        width: root.columnWidths[index]
+                                        height: 34
+                                        color: "transparent"
+                                        Label {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 8
+                                            text: index === 5 ? "●  " + modelData : modelData
+                                            color: index === 5
+                                                ? (parent.parent.parent.qualityGood ? Theme.success : Theme.danger)
+                                                : Theme.secondaryText
+                                            verticalAlignment: Text.AlignVCenter
+                                            elide: Text.ElideRight
+                                            font.pixelSize: 10
                                         }
                                     }
                                 }
                             }
+                        }
+
+                        Label {
+                            anchors.centerIn: parent
+                            visible: controller.visibleDataCount === 0
+                            text: controller.totalDataCount === 0
+                                ? qsTr("连接后将自动总召，并在此显示遥信、遥测数据")
+                                : qsTr("没有符合筛选条件的数据")
+                            color: Theme.mutedText
+                            font.pixelSize: 12
                         }
                     }
 
@@ -340,10 +384,12 @@ Item {
                         Layout.rightMargin: 12
                         Layout.preferredHeight: 40
                         AppButton {
-                            text: qsTr("刷新")
+                            text: qsTr("总召刷新")
                             iconName: "refresh"
                             subtle: true
                             implicitHeight: 30
+                            enabled: root.connected
+                            onClicked: controller.requestGeneralInterrogation()
                         }
                         Switch {
                             id: autoSwitch
@@ -359,13 +405,24 @@ Item {
                             Layout.fillWidth: true
                         }
                         Label {
-                            text: qsTr("接收：125    发送：28    速率：2.3 Kbit/s")
+                            text: qsTr("接收：%1    发送：%2    速率：%3")
+                                .arg(controller.receiveCount)
+                                .arg(controller.sendCount)
+                                .arg(controller.dataRateText)
                             color: Theme.secondaryText
                             font.pixelSize: 11
                         }
                     }
                 }
             }
+        }
+    }
+
+    Connections {
+        target: controller
+        function onDataArrived() {
+            if (root.autoScroll)
+                tableView.positionViewAtEnd()
         }
     }
 }

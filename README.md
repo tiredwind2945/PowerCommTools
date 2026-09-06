@@ -277,9 +277,9 @@ workspace/
 
 PowerCommTools 最终通过 CMake 引用同级 PowerCommCore。
 
-> 当前边界：PowerCommTools 使用 Qt 6，而 PowerCommCore 截至 2026-09-05 仍固定依赖
-> Qt 5.15，二者不能直接链接到同一进程。必须先完成 PowerCommCore 的 Qt 6 适配，
-> 或建立独立进程 IPC 边界；禁止复制协议实现到本项目。
+> 当前边界：PowerCommTools 使用 Qt 6，并通过 PowerCommCore 已验证的 Qt 6 IEC104
+> 构建路径链接 `PowerComm::IEC104`。Core 其他尚未迁移的模块仍不能直接混合链接；
+> 需要这些能力时必须先完成对应 Qt 6 回归，或建立独立进程 IPC 边界。
 
 例如：
 
@@ -677,14 +677,14 @@ QtNetwork
 - [x] QML 应用窗口地基
 - [x] 左侧导航地基
 - [x] 模块目录与页面框架
-- [ ] PowerCommCore 集成
+- [x] PowerCommCore IEC104 Qt 6 集成
 - [ ] 统一日志
 - [ ] 统一设置
 - [ ] 公共表格组件
 
 IEC104：
 
-- [ ] IEC104 Client
+- [ ] IEC104 Client（连接参数、自动总召、实时遥信/遥测与统计已完成）
 - [ ] IEC104 Server
 - [ ] 报文监视
 - [ ] 点表管理

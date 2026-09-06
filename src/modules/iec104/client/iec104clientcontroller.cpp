@@ -1,0 +1,347 @@
+#include "iec104clientcontroller.h"
+
+#include "../../../services/settingsservice.h"
+
+#include <powercomm/common/error.h>
+
+#include <QHostAddress>
+#include <QTimer>
+#include <QVariantMap>
+
+Iec104ClientController::Iec104ClientController(QObject *parent)
+    : QObject(parent)
+    , m_client(this)
+    , m_dataModel(this)
+    , m_filterModel(this)
+{
+    loadConfiguration();
+    m_filterModel.setSourceModel(&m_dataModel);
+
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::stateChanged,
+            this, [this](PowerComm::Iec104::Iec104Client::ConnState state) {
+        if (state == PowerComm::Iec104::Iec104Client::Connected) {
+            setErrorText({});
+            m_statisticsTimer.start();
+            QTimer::singleShot(0, this, [this] {
+                if (connected())
+                    m_client.sendGeneralInterrogation();
+            });
+        } else {
+            m_statisticsTimer.stop();
+            m_bitsPerSecond = 0;
+        }
+        emit connectionStateChanged();
+        emit statisticsChanged();
+    });
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::errorOccurred,
+            this, [this](const PowerComm::Error &error) {
+        setErrorText(error.message);
+    });
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::eventOccurred,
+            this, &Iec104ClientController::updateStatusDetail);
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::frameReceived,
+            this, [this](const QByteArray &frame) {
+        m_bytesSinceLastTick += static_cast<quint64>(frame.size());
+        emit statisticsChanged();
+    });
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::frameSent,
+            this, [this](const QByteArray &frame) {
+        m_bytesSinceLastTick += static_cast<quint64>(frame.size());
+        emit statisticsChanged();
+    });
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::yxDataReceived,
+            this, [this](quint32 ioa, bool value, quint8 quality,
+                         const QDateTime &timestamp) {
+        m_dataModel.updateYx(ioa, value, quality, timestamp);
+        emit dataArrived();
+    });
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::ycDataReceived,
+            this, [this](quint32 ioa, float value, quint8 quality,
+                         const QDateTime &timestamp) {
+        m_dataModel.updateYc(ioa, value, quality, timestamp);
+        emit dataArrived();
+    });
+
+    for (const auto signal : {&QAbstractItemModel::rowsInserted,
+                              &QAbstractItemModel::rowsRemoved}) {
+        connect(&m_dataModel, signal, this,
+                [this] { emit dataCountChanged(); });
+        connect(&m_filterModel, signal, this,
+                [this] { emit dataCountChanged(); });
+    }
+    connect(&m_dataModel, &QAbstractItemModel::modelReset,
+            this, &Iec104ClientController::dataCountChanged);
+    connect(&m_filterModel, &QAbstractItemModel::modelReset,
+            this, &Iec104ClientController::dataCountChanged);
+
+    m_statisticsTimer.setInterval(1000);
+    connect(&m_statisticsTimer, &QTimer::timeout, this, [this] {
+        m_bitsPerSecond = m_bytesSinceLastTick * 8;
+        m_bytesSinceLastTick = 0;
+        emit statisticsChanged();
+    });
+}
+
+bool Iec104ClientController::connected() const
+{
+    return m_client.isConnected();
+}
+
+bool Iec104ClientController::connecting() const
+{
+    return m_client.state() == PowerComm::Iec104::Iec104Client::Connecting;
+}
+
+QString Iec104ClientController::stateText() const
+{
+    if (connected())
+        return tr("已连接");
+    if (connecting())
+        return tr("连接中");
+    return tr("未连接");
+}
+
+QString Iec104ClientController::statusDetail() const
+{
+    return m_statusDetail;
+}
+
+QString Iec104ClientController::errorText() const
+{
+    return m_errorText;
+}
+
+QString Iec104ClientController::onlineTimeText() const
+{
+    return connected() ? formatDuration(m_client.onlineSeconds())
+                       : QStringLiteral("--:--:--");
+}
+
+quint32 Iec104ClientController::receiveCount() const
+{
+    return m_client.rxCount();
+}
+
+quint32 Iec104ClientController::sendCount() const
+{
+    return m_client.txCount();
+}
+
+QString Iec104ClientController::dataRateText() const
+{
+    if (m_bitsPerSecond < 1000)
+        return tr("%1 bit/s").arg(m_bitsPerSecond);
+    return tr("%1 Kbit/s").arg(m_bitsPerSecond / 1000.0, 0, 'f', 1);
+}
+
+int Iec104ClientController::totalDataCount() const
+{
+    return m_dataModel.rowCount();
+}
+
+int Iec104ClientController::visibleDataCount() const
+{
+    return m_filterModel.rowCount();
+}
+
+QAbstractItemModel *Iec104ClientController::realTimeDataModel()
+{
+    return &m_filterModel;
+}
+
+QString Iec104ClientController::serverAddress() const
+{
+    return m_serverAddress;
+}
+
+int Iec104ClientController::serverPort() const
+{
+    return m_serverPort;
+}
+
+QString Iec104ClientController::localAddress() const
+{
+    return m_localAddress;
+}
+
+int Iec104ClientController::commonAddress() const
+{
+    return m_commonAddress;
+}
+
+QString Iec104ClientController::filterText() const
+{
+    return m_filterText;
+}
+
+void Iec104ClientController::setFilterText(const QString &text)
+{
+    if (m_filterText == text)
+        return;
+    m_filterText = text;
+    m_filterModel.setSearchText(text);
+    emit filterTextChanged();
+}
+
+QString Iec104ClientController::typeFilter() const
+{
+    return m_typeFilter;
+}
+
+void Iec104ClientController::setTypeFilter(const QString &type)
+{
+    if (m_typeFilter == type)
+        return;
+    m_typeFilter = type;
+    m_filterModel.setTypeFilter(type);
+    emit typeFilterChanged();
+}
+
+bool Iec104ClientController::connectToServer(const QString &serverAddress,
+                                             int serverPort,
+                                             const QString &localAddress,
+                                             int commonAddress)
+{
+    if (connected() || connecting())
+        return false;
+
+    QString error;
+    if (!applyConfiguration(serverAddress, serverPort, localAddress,
+                            commonAddress, &error)) {
+        setErrorText(error);
+        return false;
+    }
+
+    setErrorText({});
+    m_bytesSinceLastTick = 0;
+    m_bitsPerSecond = 0;
+    m_client.setLocalAddress(m_localAddress);
+    m_client.setAsduAddr(static_cast<quint16>(m_commonAddress));
+    m_client.connectTo(m_serverAddress, m_serverPort);
+    return true;
+}
+
+void Iec104ClientController::disconnectFromServer()
+{
+    m_client.disconnect();
+}
+
+bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
+                                                int serverPort,
+                                                const QString &localAddress,
+                                                int commonAddress)
+{
+    QString error;
+    if (!applyConfiguration(serverAddress, serverPort, localAddress,
+                            commonAddress, &error)) {
+        setErrorText(error);
+        return false;
+    }
+
+    SettingsService::writeGroup(
+        QStringLiteral("iec104Client"),
+        {{QStringLiteral("serverAddress"), m_serverAddress},
+         {QStringLiteral("serverPort"), m_serverPort},
+         {QStringLiteral("localAddress"), m_localAddress},
+         {QStringLiteral("commonAddress"), m_commonAddress}});
+    setErrorText({});
+    updateStatusDetail(tr("连接配置已保存"));
+    return true;
+}
+
+void Iec104ClientController::requestGeneralInterrogation()
+{
+    m_client.sendGeneralInterrogation();
+}
+
+void Iec104ClientController::sendTestFrame()
+{
+    m_client.sendTestFrame();
+}
+
+void Iec104ClientController::clearData()
+{
+    m_dataModel.clear();
+}
+
+bool Iec104ClientController::applyConfiguration(
+    const QString &serverAddress, int serverPort, const QString &localAddress,
+    int commonAddress, QString *error)
+{
+    const QString remote = serverAddress.trimmed();
+    const QString local = localAddress.trimmed();
+    const QHostAddress remoteIp(remote);
+    if (remote.isEmpty() || remoteIp.isNull() || remoteIp.isMulticast()
+        || remoteIp == QHostAddress::AnyIPv4
+        || remoteIp == QHostAddress::AnyIPv6) {
+        *error = tr("请输入有效的服务器 IP 地址。");
+        return false;
+    }
+    if (serverPort < 1 || serverPort > 65535) {
+        *error = tr("端口必须在 1–65535 之间。");
+        return false;
+    }
+    const QHostAddress localIp(local);
+    if (!local.isEmpty()
+        && (localIp.isNull() || localIp.isMulticast()
+            || localIp == QHostAddress::AnyIPv4
+            || localIp == QHostAddress::AnyIPv6)) {
+        *error = tr("本地 IP 无效；留空时由系统自动选择。");
+        return false;
+    }
+    if (commonAddress < 0 || commonAddress > 65535) {
+        *error = tr("公共地址必须在 0–65535 之间。");
+        return false;
+    }
+
+    const bool changed = m_serverAddress != remote || m_serverPort != serverPort
+        || m_localAddress != local || m_commonAddress != commonAddress;
+    m_serverAddress = remote;
+    m_serverPort = serverPort;
+    m_localAddress = local;
+    m_commonAddress = commonAddress;
+    if (changed)
+        emit configurationChanged();
+    return true;
+}
+
+void Iec104ClientController::setErrorText(const QString &error)
+{
+    if (m_errorText == error)
+        return;
+    m_errorText = error;
+    emit errorTextChanged();
+}
+
+void Iec104ClientController::loadConfiguration()
+{
+    const QVariantMap values = SettingsService::readGroup(
+        QStringLiteral("iec104Client"));
+    m_serverAddress = values.value(QStringLiteral("serverAddress"),
+                                   m_serverAddress).toString();
+    m_serverPort = values.value(QStringLiteral("serverPort"),
+                                m_serverPort).toInt();
+    m_localAddress = values.value(QStringLiteral("localAddress"),
+                                  m_localAddress).toString();
+    m_commonAddress = values.value(QStringLiteral("commonAddress"),
+                                   m_commonAddress).toInt();
+}
+
+void Iec104ClientController::updateStatusDetail(const QString &detail)
+{
+    if (m_statusDetail == detail)
+        return;
+    m_statusDetail = detail;
+    emit statusDetailChanged();
+}
+
+QString Iec104ClientController::formatDuration(qint64 seconds)
+{
+    const qint64 hours = seconds / 3600;
+    const qint64 minutes = (seconds % 3600) / 60;
+    const qint64 remainingSeconds = seconds % 60;
+    return QStringLiteral("%1:%2:%3")
+        .arg(hours, 2, 10, QLatin1Char('0'))
+        .arg(minutes, 2, 10, QLatin1Char('0'))
+        .arg(remainingSeconds, 2, 10, QLatin1Char('0'));
+}

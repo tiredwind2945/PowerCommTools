@@ -1,0 +1,211 @@
+#include "iec104clientcontroller.h"
+#include "iec104datamodel.h"
+
+#include <powercomm/iec104/iec104server.h>
+
+#include <QFontDatabase>
+#include <QGuiApplication>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTcpServer>
+#include <QtTest>
+
+class Iec104ClientControllerTest : public QObject
+{
+    Q_OBJECT
+
+private slots:
+    void modelUpsertsAndDescribesQuality();
+    void modelBoundsDistinctPoints();
+    void filterMatchesTypeAndText();
+    void rejectsInvalidConnectionParameters();
+    void connectsAndReceivesGeneralInterrogationData();
+    void loadsIec104Page();
+};
+
+void Iec104ClientControllerTest::modelUpsertsAndDescribesQuality()
+{
+    Iec104DataModel model;
+    model.updateYx(1001, false, 0, {});
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(model.data(model.index(0, 0), Iec104DataModel::IoaRole).toUInt(),
+             quint32(1001));
+    QCOMPARE(model.data(model.index(0), Iec104DataModel::ValueRole).toString(),
+             QStringLiteral("0"));
+    QVERIFY(model.data(model.index(0), Iec104DataModel::QualityGoodRole).toBool());
+
+    model.updateYx(1001, true, 0x80, {});
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(model.data(model.index(0), Iec104DataModel::ValueRole).toString(),
+             QStringLiteral("1"));
+    QVERIFY(!model.data(model.index(0), Iec104DataModel::QualityGoodRole).toBool());
+    QVERIFY(model.data(model.index(0), Iec104DataModel::QualityRole).toString()
+                .contains(QStringLiteral("无效")));
+
+    model.updateYc(1001, 12.5f, 0, {});
+    QCOMPARE(model.rowCount(), 2);
+    model.clear();
+    QCOMPARE(model.rowCount(), 0);
+}
+
+void Iec104ClientControllerTest::modelBoundsDistinctPoints()
+{
+    Iec104DataModel model;
+    for (quint32 ioa = 0; ioa <= 50000; ++ioa)
+        model.updateYx(ioa, false, 0, {});
+
+    QCOMPARE(model.rowCount(), 45001);
+    QCOMPARE(model.data(model.index(0), Iec104DataModel::IoaRole).toUInt(),
+             quint32(5000));
+    QCOMPARE(model.data(model.index(model.rowCount() - 1, 0),
+                        Iec104DataModel::IoaRole).toUInt(),
+             quint32(50000));
+}
+
+void Iec104ClientControllerTest::filterMatchesTypeAndText()
+{
+    Iec104DataModel source;
+    source.updateYx(1001, true, 0, {});
+    source.updateYc(2001, 12.5f, 0, {});
+
+    Iec104DataFilterModel filter;
+    filter.setSourceModel(&source);
+    QCOMPARE(filter.rowCount(), 2);
+    filter.setTypeFilter(QStringLiteral("yc"));
+    QCOMPARE(filter.rowCount(), 1);
+    QCOMPARE(filter.data(filter.index(0, 0), Iec104DataModel::IoaRole).toUInt(),
+             quint32(2001));
+    filter.setTypeFilter(QString());
+    filter.setSearchText(QStringLiteral("1001"));
+    QCOMPARE(filter.rowCount(), 1);
+    filter.setSearchText(QStringLiteral("not-found"));
+    QCOMPARE(filter.rowCount(), 0);
+}
+
+void Iec104ClientControllerTest::rejectsInvalidConnectionParameters()
+{
+    Iec104ClientController controller;
+    QVERIFY(!controller.connectToServer(QStringLiteral("bad address"), 2404,
+                                        QString(), 1));
+    QVERIFY(controller.errorText().contains(QStringLiteral("服务器 IP")));
+    QVERIFY(!controller.connectToServer(QStringLiteral("127.0.0.1"), 0,
+                                        QString(), 1));
+    QVERIFY(controller.errorText().contains(QStringLiteral("1–65535")));
+    QVERIFY(!controller.connectToServer(QStringLiteral("127.0.0.1"), 2404,
+                                        QStringLiteral("invalid"), 1));
+    QVERIFY(controller.errorText().contains(QStringLiteral("本地 IP")));
+    QVERIFY(!controller.connectToServer(QStringLiteral("127.0.0.1"), 2404,
+                                        QString(), 65536));
+    QVERIFY(controller.errorText().contains(QStringLiteral("0–65535")));
+}
+
+void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
+{
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+
+    PowerComm::Iec104::Iec104Server server;
+    server.setPointValue(1001, 1, true, 0.0f);
+    server.setPointValue(2001, 2, false, 12.5f);
+    server.start(QStringLiteral("127.0.0.1"), port, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+
+    Iec104ClientController controller;
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port,
+                                       QStringLiteral("127.0.0.1"), 1));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(controller.totalDataCount(), 2, 5000);
+    QVERIFY(controller.receiveCount() > 0);
+    QVERIFY(controller.sendCount() > 0);
+
+    auto *model = controller.realTimeDataModel();
+    QCOMPARE(model->rowCount(), 2);
+    controller.setTypeFilter(QStringLiteral("yc"));
+    QCOMPARE(controller.visibleDataCount(), 1);
+    QCOMPARE(model->data(model->index(0, 0), Iec104DataModel::IoaRole).toUInt(),
+             quint32(2001));
+    controller.clearData();
+    QCOMPARE(controller.totalDataCount(), 0);
+
+    controller.disconnectFromServer();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::loadsIec104Page()
+{
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+    PowerComm::Iec104::Iec104Server server;
+    server.setPointValue(3001, 1, true, 0.0f);
+    server.start(QStringLiteral("127.0.0.1"), port, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    QQmlComponent component(
+        &engine,
+        QUrl(QStringLiteral(
+            "qrc:/qt/qml/PowerCommTools/qml/pages/Iec104Page.qml")));
+    QScopedPointer<QObject> page(component.create());
+
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *controller = page->findChild<Iec104ClientController *>();
+    QVERIFY(controller);
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_server_address")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_server_port")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_common_address")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_local_address")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_104_connect")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_data_filter")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("cmb_104_data_type")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("lsv_104_realtime_data")));
+
+    QQuickWindow window;
+    window.resize(1200, 720);
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(item);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1200, 720));
+    window.show();
+    QVERIFY(controller->connectToServer(QStringLiteral("127.0.0.1"), port,
+                                        QString(), 1));
+    QTRY_COMPARE_WITH_TIMEOUT(controller->totalDataCount(), 1, 5000);
+    QTest::qWait(100);
+    QCOMPARE(warnings.count(), 0);
+    const QString capture = qEnvironmentVariable("IEC104_QA_CAPTURE");
+    if (!capture.isEmpty())
+        QVERIFY(window.grabWindow().save(capture));
+    controller->disconnectFromServer();
+    item->setParentItem(nullptr);
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+int main(int argc, char **argv)
+{
+    QStandardPaths::setTestModeEnabled(true);
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    QGuiApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("PowerCommTests"));
+    QCoreApplication::setApplicationName(QStringLiteral("Iec104ClientControllerTest"));
+#ifdef Q_OS_WIN
+    QFontDatabase::addApplicationFont(QStringLiteral("C:/Windows/Fonts/msyh.ttc"));
+    QFontDatabase::addApplicationFont(QStringLiteral("C:/Windows/Fonts/SegoeIcons.ttf"));
+    app.setFont(QFont(QStringLiteral("Microsoft YaHei")));
+#endif
+    Iec104ClientControllerTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "tstiec104clientcontroller.moc"

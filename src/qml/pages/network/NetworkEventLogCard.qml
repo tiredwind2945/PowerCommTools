@@ -20,12 +20,11 @@ Panel {
         color: Theme.primaryText
     }
 
-    RowLayout {
+    ColumnLayout {
         anchors.fill: parent
-        spacing: 12
-        ColumnLayout {
-            Layout.preferredWidth: 150
-            Layout.fillHeight: true
+        spacing: 6
+        RowLayout {
+            Layout.fillWidth: true
             AppIcon { name: "document"; iconColor: Theme.accent; iconSize: 24 }
             Label { text: qsTr("网络事件日志"); color: Theme.primaryText; font.pixelSize: 17; font.bold: true }
             Label {
@@ -33,10 +32,18 @@ Panel {
                 text: qsTr("记录本次页面运行期间发现的网卡和默认路由变化")
                 color: Theme.secondaryText
                 font.pixelSize: Theme.fontSmall
-                wrapMode: Text.Wrap
+                elide: Text.ElideRight
             }
-            Item { Layout.fillHeight: true }
-            AppButton { text: qsTr("清空日志"); iconName: "trash"; onClicked: root.controller.events.clear() }
+            AppButton {
+                objectName: "btn_network_event_clear"
+                text: qsTr("清空日志")
+                iconName: "trash"
+                subtle: true
+                implicitHeight: 32
+                enabled: root.controller.events.count > 0
+                Accessible.name: qsTr("清空网络事件日志")
+                onClicked: root.controller.events.clear()
+            }
         }
         Column {
             Layout.fillWidth: true
@@ -80,4 +87,3 @@ Panel {
         }
     }
 }
-

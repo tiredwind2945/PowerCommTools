@@ -228,6 +228,7 @@ void NetworkEventModel::append(const NetworkEventInfo &event)
     beginInsertRows({}, row, row);
     m_rows.append(event);
     endInsertRows();
+    emit countChanged();
 }
 
 void NetworkEventModel::clear()
@@ -237,4 +238,5 @@ void NetworkEventModel::clear()
     beginResetModel();
     m_rows.clear();
     endResetModel();
+    emit countChanged();
 }

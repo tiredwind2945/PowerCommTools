@@ -79,6 +79,7 @@ ApplicationWindow {
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: 14
+                    anchors.rightMargin: 14
                     spacing: 9
 
                     Image {

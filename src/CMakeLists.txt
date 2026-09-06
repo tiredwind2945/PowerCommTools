@@ -9,10 +9,16 @@ qt_add_executable(powercommtools
 # private include path.
 target_include_directories(powercommtools PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app
+    ${CMAKE_CURRENT_SOURCE_DIR}/modules/iec104/client
     ${CMAKE_CURRENT_SOURCE_DIR}/utilities/network
 )
 
 set_source_files_properties(qml/theme/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+foreach(_network_page NetworkAdapterCard NetworkAdapterDetailCard NetworkEventLogCard NetworkInfoPage NetworkOverviewCard RouteTableCard)
+    set_source_files_properties(qml/pages/network/${_network_page}.qml PROPERTIES
+        QT_RESOURCE_ALIAS qml/pages/${_network_page}.qml
+    )
+endforeach()
 set_source_files_properties(resources/icons/app.svg PROPERTIES QT_RESOURCE_ALIAS icons/app.svg)
 set_source_files_properties(resources/images/brandmark.png PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
 set_source_files_properties(resources/images/homehero.png PROPERTIES QT_RESOURCE_ALIAS images/homehero.png)
@@ -20,6 +26,7 @@ set_source_files_properties(resources/images/homehero.png PROPERTIES QT_RESOURCE
 qt_add_qml_module(powercommtools
     URI PowerCommTools
     VERSION 1.0
+    NO_GENERATE_EXTRA_QMLDIRS
     QML_FILES
         qml/Main.qml
         qml/components/AppPage.qml
@@ -67,6 +74,10 @@ qt_add_qml_module(powercommtools
         utilities/network/networkinfoprovider.h
         utilities/network/networktoolcontroller.cpp
         utilities/network/networktoolcontroller.h
+        modules/iec104/client/iec104clientcontroller.cpp
+        modules/iec104/client/iec104clientcontroller.h
+        modules/iec104/client/iec104datamodel.cpp
+        modules/iec104/client/iec104datamodel.h
     RESOURCES
         resources/icons/app.svg
         resources/images/brandmark.png
@@ -74,6 +85,7 @@ qt_add_qml_module(powercommtools
 )
 
 target_link_libraries(powercommtools PRIVATE
+    PowerComm::IEC104
     Qt6::Concurrent Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network
 )
 
