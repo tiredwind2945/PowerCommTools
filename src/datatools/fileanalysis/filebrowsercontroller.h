@@ -1,5 +1,7 @@
 #pragma once
 
+#include "validationissuemodel.h"
+
 #include <QAbstractTableModel>
 #include <QFutureWatcher>
 #include <QHash>
@@ -62,6 +64,8 @@ class FileBrowserController : public QObject
     Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY documentChanged)
     Q_PROPERTY(QVariantMap summary READ summary NOTIFY documentChanged)
     Q_PROPERTY(QAbstractItemModel *tableModel READ tableModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *validationModel READ validationModel CONSTANT)
+    Q_PROPERTY(QVariantMap validationSummary READ validationSummary NOTIFY validationChanged)
 
 public:
     explicit FileBrowserController(QObject *parent = nullptr);
@@ -91,6 +95,8 @@ public:
     QVariantList diagnostics() const;
     QVariantMap summary() const;
     QAbstractItemModel *tableModel();
+    QAbstractItemModel *validationModel();
+    QVariantMap validationSummary() const;
 
     Q_INVOKABLE void openFile(const QUrl &fileUrl);
     Q_INVOKABLE void reload();
@@ -101,6 +107,9 @@ public:
     Q_INVOKABLE void selectSection(const QString &sectionId);
     Q_INVOKABLE void selectRow(int row);
     Q_INVOKABLE void validateCurrentFile();
+    Q_INVOKABLE void setValidationSeverityFilter(const QString &severity);
+    Q_INVOKABLE void setValidationTextFilter(const QString &text);
+    Q_INVOKABLE bool locateValidationIssue(int row);
 
 signals:
     void loadingChanged();
@@ -109,6 +118,7 @@ signals:
     void statusMessageChanged();
     void viewChanged();
     void selectionChanged();
+    void validationChanged();
 
 public:
     struct BrowserDocument {
@@ -140,6 +150,7 @@ private:
 
     QFutureWatcher<LoadResult> m_loadWatcher;
     BrowserTableModel m_tableModel;
+    ValidationIssueModel m_validationIssueModel;
     BrowserDocument m_document;
     QVariantList m_allRows;
     QVariantList m_columns;

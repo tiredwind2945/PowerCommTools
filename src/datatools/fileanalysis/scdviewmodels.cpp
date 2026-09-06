@@ -1,8 +1,10 @@
 #include "scdviewmodels.h"
 
 #include <QSet>
+#include <QRegularExpression>
 
 #include <algorithm>
+#include <functional>
 
 using namespace PowerComm::Data;
 
@@ -159,6 +161,49 @@ QModelIndex ScdTreeModel::defaultIndex() const
     if (firstLogicalNode.isValid())
         return firstLogicalNode;
     return rowCount() > 0 ? index(0, 0) : QModelIndex();
+}
+
+QModelIndex ScdTreeModel::indexForIdentity(const QString &identity) const
+{
+    const QString needle = identity.trimmed();
+    if (needle.isEmpty())
+        return {};
+
+    const QStringList tokens = needle.split(QRegularExpression(QStringLiteral("[/$\\.]")),
+                                            Qt::SkipEmptyParts);
+    QModelIndex bestIndex;
+    int bestScore = 0;
+    std::function<void(const QModelIndex &)> visit = [&](const QModelIndex &parentIndex) {
+        for (int row = 0; row < rowCount(parentIndex); ++row) {
+            const QModelIndex candidate = index(row, 0, parentIndex);
+            const Node *node = nodeForIndex(candidate);
+            if (!node)
+                continue;
+
+            int score = 0;
+            if (node->path.compare(needle, Qt::CaseInsensitive) == 0)
+                score = 1000;
+            else if (node->name.compare(needle, Qt::CaseInsensitive) == 0
+                     || node->name.contains(QStringLiteral("(%1)").arg(needle),
+                                            Qt::CaseInsensitive))
+                score = 900;
+            else {
+                const QString searchable = node->path + QLatin1Char('/') + node->name;
+                for (const QString &token : tokens) {
+                    if (searchable.contains(token, Qt::CaseInsensitive))
+                        score += 10;
+                }
+                score += node->path.count(QLatin1Char('/'));
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                bestIndex = candidate;
+            }
+            visit(candidate);
+        }
+    };
+    visit({});
+    return bestScore >= 10 ? bestIndex : QModelIndex();
 }
 
 const ScdTreeModel::Node *ScdTreeModel::nodeForIndex(const QModelIndex &modelIndex) const

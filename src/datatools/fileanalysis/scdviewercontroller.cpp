@@ -7,8 +7,10 @@
 #include <QtConcurrentRun>
 
 #include <powercomm/data/parser/scdparser.h>
+#include <powercomm/data/validation/scdvalidator.h>
 
 using namespace PowerComm::Data;
+using namespace PowerComm::Validation;
 
 namespace {
 
@@ -55,6 +57,40 @@ QString nodeKindText(ScdTreeModel::NodeKind kind)
     return {};
 }
 
+QString severityText(ValidationSeverity severity)
+{
+    switch (severity) {
+    case ValidationSeverity::Error: return QStringLiteral("error");
+    case ValidationSeverity::Warning: return QStringLiteral("warning");
+    case ValidationSeverity::Info: return QStringLiteral("info");
+    case ValidationSeverity::Pass: return QStringLiteral("success");
+    }
+    return QStringLiteral("info");
+}
+
+QVector<ValidationIssueModel::Issue> validationIssues(const ValidateResult &result)
+{
+    QVector<ValidationIssueModel::Issue> issues;
+    issues.reserve(result.items.size());
+    for (const ValidateItem &item : result.items) {
+        if (item.severity == ValidationSeverity::Pass)
+            continue;
+        ValidationIssueModel::Issue issue;
+        issue.severity = severityText(item.severity);
+        issue.category = item.category;
+        issue.code = item.code;
+        issue.title = item.title;
+        issue.description = item.description;
+        issue.objectName = item.objectName;
+        issue.suggestion = item.suggestion;
+        issue.location = item.lineNumber > 0
+            ? QObject::tr("第 %1 行 / 记录").arg(item.lineNumber) : item.objectName;
+        issue.targetValue = item.objectName;
+        issues.append(std::move(issue));
+    }
+    return issues;
+}
+
 } // namespace
 
 ScdViewerController::ScdViewerController(QObject *parent)
@@ -62,6 +98,7 @@ ScdViewerController::ScdViewerController(QObject *parent)
     , m_loadWatcher(this)
     , m_treeModel(this)
     , m_dataObjectModel(this)
+    , m_validationIssueModel(this)
 {
     connect(&m_loadWatcher, &QFutureWatcher<LoadResult>::finished, this, [this] {
         applyLoadResult(m_loadWatcher.result());
@@ -97,6 +134,11 @@ QVariantMap ScdViewerController::communicationSummary() const
 }
 QAbstractItemModel *ScdViewerController::treeModel() { return &m_treeModel; }
 QAbstractItemModel *ScdViewerController::dataObjectModel() { return &m_dataObjectModel; }
+QAbstractItemModel *ScdViewerController::validationModel() { return &m_validationIssueModel; }
+QVariantMap ScdViewerController::validationSummary() const
+{
+    return m_validationIssueModel.summary();
+}
 
 QVariantMap ScdViewerController::documentSummary() const
 {
@@ -143,10 +185,12 @@ void ScdViewerController::openFile(const QUrl &fileUrl)
     }
 
     m_pendingPath = path;
+    m_validationIssueModel.clear();
     m_errorMessage.clear();
     m_statusMessage = tr("正在解析 %1…").arg(QFileInfo(path).fileName());
     emit errorMessageChanged();
     emit statusMessageChanged();
+    emit validationChanged();
     m_loadWatcher.setFuture(QtConcurrent::run([path] {
         LoadResult result;
         result.path = path;
@@ -161,7 +205,10 @@ void ScdViewerController::openFile(const QUrl &fileUrl)
         }
         result.model = parser.model();
         result.communication = parser.communication();
-        result.validationItems = parser.validate();
+        ScdValidator validator(parser.getIED());
+        ValidateResult validation;
+        validator.validate(validation);
+        result.validationIssues = validationIssues(validation);
         result.edition = parser.scdVersionInfo().edition;
         return result;
     }));
@@ -183,7 +230,7 @@ void ScdViewerController::closeFile()
     }
     m_document = {};
     m_communication = {};
-    m_validationItems.clear();
+    m_validationIssueModel.clear();
     m_filePath.clear();
     m_fileSize.clear();
     m_modifiedTime.clear();
@@ -195,6 +242,7 @@ void ScdViewerController::closeFile()
     emit documentChanged();
     emit errorMessageChanged();
     emit statusMessageChanged();
+    emit validationChanged();
 }
 
 void ScdViewerController::setSearchText(const QString &searchText)
@@ -217,16 +265,39 @@ void ScdViewerController::validateCurrentFile()
 {
     if (!hasDocument())
         return;
-    int errors = 0;
-    int warnings = 0;
-    for (const ScdValidationItem &item : m_validationItems) {
-        if (item.severity == ScdValidationItem::Error)
-            ++errors;
-        else if (item.severity == ScdValidationItem::Warning)
-            ++warnings;
-    }
-    m_statusMessage = tr("基础校验完成：%1 个错误，%2 个警告。").arg(errors).arg(warnings);
+    const QVariantMap summary = validationSummary();
+    m_statusMessage = tr("基础校验完成：%1 个错误，%2 个警告。")
+        .arg(summary.value(QStringLiteral("errorCount")).toInt())
+        .arg(summary.value(QStringLiteral("warningCount")).toInt());
     emit statusMessageChanged();
+}
+
+void ScdViewerController::setValidationSeverityFilter(const QString &severity)
+{
+    m_validationIssueModel.setSeverityFilter(severity);
+}
+
+void ScdViewerController::setValidationTextFilter(const QString &text)
+{
+    m_validationIssueModel.setTextFilter(text);
+}
+
+bool ScdViewerController::locateValidationIssue(int row)
+{
+    const ValidationIssueModel::Issue *issue = m_validationIssueModel.issueAt(row);
+    if (!issue || issue->targetValue.toString().isEmpty())
+        return false;
+
+    const QModelIndex target = m_treeModel.indexForIdentity(issue->targetValue.toString());
+    if (!target.isValid()) {
+        m_statusMessage = tr("未能在模型树中定位 %1。").arg(issue->targetValue.toString());
+        emit statusMessageChanged();
+        return false;
+    }
+    selectNode(target);
+    m_statusMessage = tr("已定位校验问题：%1。").arg(issue->title);
+    emit statusMessageChanged();
+    return true;
 }
 
 void ScdViewerController::copyText(const QString &text)
@@ -280,15 +351,17 @@ void ScdViewerController::applyLoadResult(LoadResult result)
     if (result.path != m_pendingPath)
         return;
     if (!result.error.isEmpty()) {
+        m_validationIssueModel.clear();
         m_errorMessage = result.error;
         m_statusMessage = tr("文件解析失败。");
         emit errorMessageChanged();
         emit statusMessageChanged();
+        emit validationChanged();
         return;
     }
     m_document = std::move(result.model);
     m_communication = std::move(result.communication);
-    m_validationItems = std::move(result.validationItems);
+    m_validationIssueModel.setIssues(std::move(result.validationIssues));
     m_filePath = result.path;
     m_fileSize = result.size;
     m_modifiedTime = result.modifiedTime;
@@ -301,6 +374,7 @@ void ScdViewerController::applyLoadResult(LoadResult result)
     emit documentChanged();
     emit errorMessageChanged();
     emit statusMessageChanged();
+    emit validationChanged();
     selectNode(m_treeModel.defaultIndex());
 }
 

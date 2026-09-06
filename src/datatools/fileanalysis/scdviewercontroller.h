@@ -1,6 +1,7 @@
 #pragma once
 
 #include "scdviewmodels.h"
+#include "validationissuemodel.h"
 
 #include <QFutureWatcher>
 #include <QUrl>
@@ -35,6 +36,8 @@ class ScdViewerController : public QObject
     Q_PROPERTY(QVariantMap communicationSummary READ communicationSummary NOTIFY selectionChanged)
     Q_PROPERTY(QAbstractItemModel *treeModel READ treeModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *dataObjectModel READ dataObjectModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *validationModel READ validationModel CONSTANT)
+    Q_PROPERTY(QVariantMap validationSummary READ validationSummary NOTIFY validationChanged)
 
 public:
     explicit ScdViewerController(QObject *parent = nullptr);
@@ -60,6 +63,8 @@ public:
     QVariantMap communicationSummary() const;
     QAbstractItemModel *treeModel();
     QAbstractItemModel *dataObjectModel();
+    QAbstractItemModel *validationModel();
+    QVariantMap validationSummary() const;
 
     Q_INVOKABLE void openFile(const QUrl &fileUrl);
     Q_INVOKABLE void reload();
@@ -67,6 +72,9 @@ public:
     Q_INVOKABLE void setSearchText(const QString &searchText);
     Q_INVOKABLE void selectNode(const QModelIndex &index);
     Q_INVOKABLE void validateCurrentFile();
+    Q_INVOKABLE void setValidationSeverityFilter(const QString &severity);
+    Q_INVOKABLE void setValidationTextFilter(const QString &text);
+    Q_INVOKABLE bool locateValidationIssue(int row);
     Q_INVOKABLE void copyText(const QString &text);
 
 signals:
@@ -75,6 +83,7 @@ signals:
     void errorMessageChanged();
     void statusMessageChanged();
     void selectionChanged();
+    void validationChanged();
 
 private:
     struct LoadResult {
@@ -85,7 +94,7 @@ private:
         QString edition;
         PowerComm::Data::SclModel model;
         PowerComm::Data::CommunicationInfo communication;
-        QVector<PowerComm::Data::ScdValidationItem> validationItems;
+        QVector<ValidationIssueModel::Issue> validationIssues;
     };
 
     const PowerComm::Data::SclIedModel *iedForNode(const ScdTreeModel::Node &node) const;
@@ -107,9 +116,9 @@ private:
     QFutureWatcher<LoadResult> m_loadWatcher;
     ScdTreeModel m_treeModel;
     ScdDataObjectModel m_dataObjectModel;
+    ValidationIssueModel m_validationIssueModel;
     PowerComm::Data::SclModel m_document;
     PowerComm::Data::CommunicationInfo m_communication;
-    QVector<PowerComm::Data::ScdValidationItem> m_validationItems;
     QString m_pendingPath;
     QString m_filePath;
     QString m_fileSize;

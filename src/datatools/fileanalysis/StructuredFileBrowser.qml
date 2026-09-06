@@ -55,7 +55,7 @@ Item {
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 54
+            Layout.preferredHeight: 70
             radius: Theme.radius
             color: Theme.surface
             border.color: Theme.border
@@ -86,7 +86,7 @@ Item {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 1
+                    spacing: 0
                     Label {
                         Layout.fillWidth: true
                         text: root.controller.fileName || root.controller.documentTitle
@@ -104,6 +104,16 @@ Item {
                         color: Theme.secondaryText
                         font.pixelSize: 13
                         elide: Text.ElideRight
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: root.controller.filePath
+                        color: Theme.mutedText
+                        font.pixelSize: 11
+                        elide: Text.ElideMiddle
+                        ToolTip.visible: pathHover.hovered
+                        ToolTip.text: root.controller.filePath
+                        HoverHandler { id: pathHover }
                     }
                 }
                 Label {

@@ -59,19 +59,103 @@ QString severityText(ValidationSeverity severity)
     return QStringLiteral("info");
 }
 
-QVariantList diagnosticRows(const ValidateResult &validation)
+QString sectionForPointType(const QString &pointType)
+{
+    if (pointType == QObject::tr("遥信"))
+        return QStringLiteral("yx");
+    if (pointType == QObject::tr("遥测"))
+        return QStringLiteral("yc");
+    if (pointType == QObject::tr("遥控"))
+        return QStringLiteral("yk");
+    if (pointType == QObject::tr("遥调"))
+        return QStringLiteral("yt");
+    return {};
+}
+
+QVariantList diagnosticRows(const ValidateResult &validation, const QString &viewerKind)
 {
     QVariantList rows;
     for (const ValidateItem &entry : validation.items) {
         if (entry.severity == ValidationSeverity::Pass)
             continue;
-        rows.append(QVariantMap{{QStringLiteral("code"), entry.code},
-                                {QStringLiteral("title"), entry.title},
-                                {QStringLiteral("description"), entry.description},
-                                {QStringLiteral("object"), entry.objectName},
-                                {QStringLiteral("severity"), severityText(entry.severity)}});
+        QVariantMap row{{QStringLiteral("code"), entry.code},
+                        {QStringLiteral("category"), entry.category},
+                        {QStringLiteral("title"), entry.title},
+                        {QStringLiteral("description"), entry.description},
+                        {QStringLiteral("object"), entry.objectName},
+                        {QStringLiteral("suggestion"), entry.suggestion},
+                        {QStringLiteral("line"), entry.lineNumber},
+                        {QStringLiteral("severity"), severityText(entry.severity)}};
+        if (entry.lineNumber > 0)
+            row.insert(QStringLiteral("location"),
+                       QObject::tr("第 %1 行 / 记录").arg(entry.lineNumber));
+        else
+            row.insert(QStringLiteral("location"), entry.objectName);
+
+        if (viewerKind == QLatin1String("rcd")) {
+            row.insert(QStringLiteral("targetSection"), sectionForPointType(entry.pointType));
+            if (entry.code == QLatin1String("RCD001")
+                || entry.code == QLatin1String("RCD002")) {
+                row.insert(QStringLiteral("targetKey"), QStringLiteral("number"));
+            } else if (entry.code == QLatin1String("RCD003")
+                       || entry.code == QLatin1String("RCD004")) {
+                row.insert(QStringLiteral("targetKey"), QStringLiteral("reference"));
+                if (entry.code == QLatin1String("RCD004"))
+                    row.insert(QStringLiteral("targetSection"), QStringLiteral("merged"));
+            }
+            row.insert(QStringLiteral("targetValue"), entry.objectName);
+        } else if (viewerKind == QLatin1String("cime") && !entry.objectName.isEmpty()) {
+            row.insert(QStringLiteral("targetSection"), QStringLiteral("all"));
+            row.insert(QStringLiteral("targetKey"),
+                       entry.code == QLatin1String("CIME002")
+                           || entry.code == QLatin1String("CIME003")
+                       ? QStringLiteral("path") : QStringLiteral("mrid"));
+            row.insert(QStringLiteral("targetValue"), entry.objectName);
+        }
+        rows.append(row);
     }
     return rows;
+}
+
+QVector<ValidationIssueModel::Issue> validationIssues(const QVariantList &rows)
+{
+    QVector<ValidationIssueModel::Issue> issues;
+    issues.reserve(rows.size());
+    for (const QVariant &entry : rows) {
+        const QVariantMap row = entry.toMap();
+        issues.append({row.value(QStringLiteral("severity")).toString(),
+                       row.value(QStringLiteral("category")).toString(),
+                       row.value(QStringLiteral("code")).toString(),
+                       row.value(QStringLiteral("title")).toString(),
+                       row.value(QStringLiteral("description")).toString(),
+                       row.value(QStringLiteral("object")).toString(),
+                       row.value(QStringLiteral("suggestion")).toString(),
+                       row.value(QStringLiteral("location")).toString(),
+                       row.value(QStringLiteral("targetSection")).toString(),
+                       row.value(QStringLiteral("targetKey")).toString(),
+                       row.value(QStringLiteral("targetValue"))});
+    }
+    return issues;
+}
+
+void applyDiagnosticStatus(QVariantMap &row, const QVariantList &diagnostics)
+{
+    int highestSeverity = 0;
+    for (const QVariant &entry : diagnostics) {
+        const QVariantMap diagnostic = entry.toMap();
+        const QString key = diagnostic.value(QStringLiteral("targetKey")).toString();
+        const QVariant value = diagnostic.value(QStringLiteral("targetValue"));
+        if (key.isEmpty() || value.toString().isEmpty()
+            || row.value(key).toString() != value.toString()) {
+            continue;
+        }
+        const QString severity = diagnostic.value(QStringLiteral("severity")).toString();
+        highestSeverity = qMax(highestSeverity, severity == QLatin1String("error") ? 2 : 1);
+    }
+    if (highestSeverity == 2)
+        row.insert(QStringLiteral("status"), QObject::tr("错误"));
+    else if (highestSeverity == 1)
+        row.insert(QStringLiteral("status"), QObject::tr("警告"));
 }
 
 QVariantList commonPointColumns()
@@ -134,7 +218,7 @@ FileBrowserController::BrowserDocument buildRcd(const QString &path, QString *er
     RcdValidator validator(parser);
     ValidateResult validation;
     validator.validate(validation);
-    document.diagnostics = diagnosticRows(validation);
+    document.diagnostics = diagnosticRows(validation, document.viewerKind);
 
     QVariantList allRows, yxRows, ycRows, ykRows, ytRows, mergedRows;
     for (const YXInfo &point : parser.yxList()) {
@@ -144,6 +228,7 @@ FileBrowserController::BrowserDocument buildRcd(const QString &path, QString *er
         QVariantMap row = rcdRow(point.sn, point.yxNo, QObject::tr("遥信"), point.des,
                                  point.reference, point.type, point.alias,
                                  point.negative, extra);
+        applyDiagnosticStatus(row, document.diagnostics);
         yxRows.append(row);
         allRows.append(row);
     }
@@ -157,6 +242,7 @@ FileBrowserController::BrowserDocument buildRcd(const QString &path, QString *er
                            item(QObject::tr("合并参与量"), point.mergedReferences.size())};
         QVariantMap row = rcdRow(point.sn, point.ycNo, QObject::tr("遥测"), point.des,
                                  point.reference, point.type, point.alias, parameter, extra);
+        applyDiagnosticStatus(row, document.diagnostics);
         ycRows.append(row);
         allRows.append(row);
     }
@@ -168,6 +254,7 @@ FileBrowserController::BrowserDocument buildRcd(const QString &path, QString *er
         QVariantMap row = rcdRow(point.sn, point.ykNo, QObject::tr("遥控"), point.des,
                                  point.reference, point.type, point.controlMode,
                                  QObject::tr("%1 ms").arg(point.overtime), extra);
+        applyDiagnosticStatus(row, document.diagnostics);
         ykRows.append(row);
         allRows.append(row);
     }
@@ -179,6 +266,7 @@ FileBrowserController::BrowserDocument buildRcd(const QString &path, QString *er
         QVariantMap row = rcdRow(point.sn, point.ytNo, QObject::tr("遥调"), point.des,
                                  point.reference, point.type, point.controlMode,
                                  QObject::tr("系数 %1").arg(point.factor), extra);
+        applyDiagnosticStatus(row, document.diagnostics);
         ytRows.append(row);
         allRows.append(row);
     }
@@ -202,6 +290,7 @@ FileBrowserController::BrowserDocument buildRcd(const QString &path, QString *er
                              item(QObject::tr("RCD 区段"), QObject::tr("合并计算生成量")),
                              item(QObject::tr("标识"), iterator.key()),
                              item(QObject::tr("表达式"), iterator.value())}}};
+        applyDiagnosticStatus(row, document.diagnostics);
         mergedRows.append(row);
         allRows.append(row);
     }
@@ -276,25 +365,40 @@ QVariantMap xlsxRow(const XlsxPoint &point, const XlsxSheetImportInfo &info,
                  item(info.pointHeader, point.id), item(info.signalHeader, point.signalName)}}};
 }
 
-QVariantList sheetDiagnostics(const XlsxSheetImportInfo &info)
+QVariantList sheetDiagnostics(const XlsxSheetImportInfo &info, const QString &sectionId)
 {
     QVariantList rows;
     if (!info.hasSheet())
         return rows;
     if (info.invalidPointNoRowCount > 0)
         rows.append(QVariantMap{{QStringLiteral("code"), QStringLiteral("XLSX001")},
+                                {QStringLiteral("category"), QStringLiteral("PointTable")},
                                 {QStringLiteral("title"), QObject::tr("存在无效点号")},
                                 {QStringLiteral("description"), QObject::tr("%1 行未导入").arg(info.invalidPointNoRowCount)},
+                                {QStringLiteral("object"), info.sheetName},
+                                {QStringLiteral("suggestion"), QObject::tr("检查点号是否为空或包含非数字字符")},
+                                {QStringLiteral("location"), info.sheetName},
+                                {QStringLiteral("targetSection"), sectionId},
                                 {QStringLiteral("severity"), QStringLiteral("warning")}});
     if (info.emptySignalRowCount > 0)
         rows.append(QVariantMap{{QStringLiteral("code"), QStringLiteral("XLSX002")},
+                                {QStringLiteral("category"), QStringLiteral("PointTable")},
                                 {QStringLiteral("title"), QObject::tr("存在空点名称")},
                                 {QStringLiteral("description"), QObject::tr("%1 行未导入").arg(info.emptySignalRowCount)},
+                                {QStringLiteral("object"), info.sheetName},
+                                {QStringLiteral("suggestion"), QObject::tr("补充点名称后重新加载文件")},
+                                {QStringLiteral("location"), info.sheetName},
+                                {QStringLiteral("targetSection"), sectionId},
                                 {QStringLiteral("severity"), QStringLiteral("warning")}});
     if (info.duplicatePointNoRowCount > 0)
         rows.append(QVariantMap{{QStringLiteral("code"), QStringLiteral("XLSX003")},
+                                {QStringLiteral("category"), QStringLiteral("PointTable")},
                                 {QStringLiteral("title"), QObject::tr("点号重复")},
                                 {QStringLiteral("description"), QObject::tr("%1 行重复").arg(info.duplicatePointNoRowCount)},
+                                {QStringLiteral("object"), info.sheetName},
+                                {QStringLiteral("suggestion"), QObject::tr("确保同一工作表中的点号唯一")},
+                                {QStringLiteral("location"), info.sheetName},
+                                {QStringLiteral("targetSection"), sectionId},
                                 {QStringLiteral("severity"), QStringLiteral("error")}});
     return rows;
 }
@@ -356,9 +460,11 @@ FileBrowserController::BrowserDocument buildPointTable(const QString &path, QStr
                                        {QStringLiteral("yc"), sheetMappings(table.ycInfo)},
                                        {QStringLiteral("yk"), sheetMappings(table.ykInfo)}};
     document.fieldMappingsBySection.insert(QStringLiteral("all"), sheetMappings(table.yxInfo));
-    document.diagnostics = sheetDiagnostics(table.yxInfo);
-    for (const QVariant &entry : sheetDiagnostics(table.ycInfo)) document.diagnostics.append(entry);
-    for (const QVariant &entry : sheetDiagnostics(table.ykInfo)) document.diagnostics.append(entry);
+    document.diagnostics = sheetDiagnostics(table.yxInfo, QStringLiteral("yx"));
+    for (const QVariant &entry : sheetDiagnostics(table.ycInfo, QStringLiteral("yc")))
+        document.diagnostics.append(entry);
+    for (const QVariant &entry : sheetDiagnostics(table.ykInfo, QStringLiteral("yk")))
+        document.diagnostics.append(entry);
     int warningCount = 0;
     int errorCount = 0;
     for (const QVariant &entry : document.diagnostics) {
@@ -431,7 +537,7 @@ FileBrowserController::BrowserDocument buildCime(const QString &path, QString *e
     CimeValidator validator(parser);
     ValidateResult validation;
     validator.validate(validation);
-    document.diagnostics = diagnosticRows(validation);
+    document.diagnostics = diagnosticRows(validation, document.viewerKind);
 
     QVariantList allRows;
     const auto substations = parser.substations();
@@ -441,10 +547,12 @@ FileBrowserController::BrowserDocument buildCime(const QString &path, QString *e
         QVariantList stationRows, ycRows, yxRows;
         for (const FesPoint &point : station.ycPoints) {
             QVariantMap row = cimeRow(point, station, QObject::tr("遥测"));
+            applyDiagnosticStatus(row, document.diagnostics);
             ycRows.append(row); stationRows.append(row); allRows.append(row);
         }
         for (const FesPoint &point : station.yxPoints) {
             QVariantMap row = cimeRow(point, station, QObject::tr("遥信"));
+            applyDiagnosticStatus(row, document.diagnostics);
             yxRows.append(row); stationRows.append(row); allRows.append(row);
         }
         document.navigationItems.append(navigationItem(stationId, station.name,
@@ -549,7 +657,10 @@ const QVariantMap *BrowserTableModel::rowAt(int row) const
 }
 
 FileBrowserController::FileBrowserController(QObject *parent)
-    : QObject(parent), m_loadWatcher(this), m_tableModel(this)
+    : QObject(parent)
+    , m_loadWatcher(this)
+    , m_tableModel(this)
+    , m_validationIssueModel(this)
 {
     connect(&m_loadWatcher, &QFutureWatcher<LoadResult>::finished, this, [this] {
         applyLoadResult(m_loadWatcher.result());
@@ -588,6 +699,11 @@ QVariantList FileBrowserController::fieldMappings() const { return m_fieldMappin
 QVariantList FileBrowserController::diagnostics() const { return m_document.diagnostics; }
 QVariantMap FileBrowserController::summary() const { return m_document.summary; }
 QAbstractItemModel *FileBrowserController::tableModel() { return &m_tableModel; }
+QAbstractItemModel *FileBrowserController::validationModel() { return &m_validationIssueModel; }
+QVariantMap FileBrowserController::validationSummary() const
+{
+    return m_validationIssueModel.summary();
+}
 
 void FileBrowserController::openFile(const QUrl &fileUrl)
 {
@@ -612,12 +728,14 @@ void FileBrowserController::openFile(const QUrl &fileUrl)
     m_pendingPath = path;
     m_requestedKind = kind;
     m_document = {};
+    m_validationIssueModel.clear();
     m_filePath.clear();
     m_errorMessage.clear();
     m_statusMessage = tr("正在解析 %1…").arg(QFileInfo(path).fileName());
     emit documentChanged();
     emit errorMessageChanged();
     emit statusMessageChanged();
+    emit validationChanged();
     m_loadWatcher.setFuture(QtConcurrent::run([path, kind] {
         LoadResult result;
         result.path = path;
@@ -663,11 +781,13 @@ void FileBrowserController::closeFile()
     m_columns.clear();
     m_fieldMappings.clear();
     m_tableModel.setContent({}, {});
+    m_validationIssueModel.clear();
     clearSelection();
     emit documentChanged();
     emit viewChanged();
     emit errorMessageChanged();
     emit statusMessageChanged();
+    emit validationChanged();
 }
 
 void FileBrowserController::setSearchText(const QString &searchText)
@@ -732,18 +852,61 @@ void FileBrowserController::validateCurrentFile()
     emit statusMessageChanged();
 }
 
+void FileBrowserController::setValidationSeverityFilter(const QString &severity)
+{
+    m_validationIssueModel.setSeverityFilter(severity);
+}
+
+void FileBrowserController::setValidationTextFilter(const QString &text)
+{
+    m_validationIssueModel.setTextFilter(text);
+}
+
+bool FileBrowserController::locateValidationIssue(int row)
+{
+    const ValidationIssueModel::Issue *issue = m_validationIssueModel.issueAt(row);
+    if (!issue || issue->targetSection.isEmpty())
+        return false;
+
+    m_searchText.clear();
+    m_statusFilter.clear();
+    selectSection(issue->targetSection);
+
+    int targetRow = -1;
+    if (!issue->targetKey.isEmpty() && !issue->targetValue.toString().isEmpty()) {
+        for (int index = 0; index < m_allRows.size(); ++index) {
+            const QVariantMap candidate = m_allRows.at(index).toMap();
+            if (candidate.value(issue->targetKey).toString()
+                == issue->targetValue.toString()) {
+                targetRow = index;
+                break;
+            }
+        }
+    }
+    if (targetRow >= 0)
+        selectRow(targetRow);
+    m_statusMessage = targetRow >= 0
+        ? tr("已定位校验问题：%1。").arg(issue->title)
+        : tr("已定位到相关分类：%1。").arg(currentSectionTitle());
+    emit statusMessageChanged();
+    return true;
+}
+
 void FileBrowserController::applyLoadResult(LoadResult result)
 {
     if (result.path != m_pendingPath)
         return;
     if (!result.error.isEmpty()) {
+        m_validationIssueModel.clear();
         m_errorMessage = result.error;
         m_statusMessage = tr("文件解析失败。");
         emit errorMessageChanged();
         emit statusMessageChanged();
+        emit validationChanged();
         return;
     }
     m_document = std::move(result.document);
+    m_validationIssueModel.setIssues(validationIssues(m_document.diagnostics));
     m_filePath = result.path;
     m_fileSize = result.size;
     m_modifiedTime = result.modifiedTime;
@@ -756,6 +919,7 @@ void FileBrowserController::applyLoadResult(LoadResult result)
     emit documentChanged();
     emit errorMessageChanged();
     emit statusMessageChanged();
+    emit validationChanged();
     selectSection(m_document.defaultSection);
 }
 

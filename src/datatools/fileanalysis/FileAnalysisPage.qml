@@ -115,7 +115,10 @@ Item {
                 text: qsTr("文件校验")
                 iconName: "check"
                 enabled: root.activeController.hasDocument && !root.activeController.loading
-                onClicked: root.activeController.validateCurrentFile()
+                onClicked: {
+                    root.activeController.validateCurrentFile()
+                    validationPanel.open()
+                }
             }
             AppButton {
                 text: qsTr("重新加载")
@@ -130,16 +133,6 @@ Item {
                 enabled: false
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("将在点表转换阶段提供")
-            }
-        }
-
-        SectionTabs {
-            id: tabs
-            Layout.fillWidth: true
-            titles: [qsTr("模型浏览"), qsTr("点表转换"), qsTr("文件转换"), qsTr("校验结果")]
-            onCurrentIndexChanged: {
-                if (currentIndex !== 0)
-                    currentIndex = 0
             }
         }
 
@@ -902,10 +895,27 @@ Item {
                             font.pixelSize: 12
                             elide: Text.ElideRight
                         }
+                        Label {
+                            Layout.fillWidth: true
+                            text: controller.filePath.length > 0
+                                  ? qsTr("路径：%1").arg(controller.filePath) : ""
+                            color: Theme.mutedText
+                            font.pixelSize: 12
+                            elide: Text.ElideMiddle
+                            ToolTip.visible: scdPathHover.hovered
+                            ToolTip.text: controller.filePath
+                            HoverHandler { id: scdPathHover }
+                        }
                         Item { Layout.fillHeight: true }
                     }
                 }
             }
         }
+    }
+
+    ValidationIssuesPanel {
+        id: validationPanel
+        anchors.fill: parent
+        controller: root.activeController
     }
 }

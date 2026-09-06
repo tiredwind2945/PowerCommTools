@@ -177,7 +177,9 @@ SCD / RCD / CIM/E / 主站点表浏览页
     ↓
 PowerCommCore::ScdParser / RcdParser / CIMEParser / XlsxParser
     ↓
-工程模型与点表数据模型
+工程模型与点表数据模型 + Core Validator
+    ↓
+浏览表格 / 校验问题筛选 / 模型节点与数据行定位
 ```
 
 因此 PowerCommTools 的重点是：
@@ -209,7 +211,7 @@ PowerCommTools 最终通过 CMake 引用同级 PowerCommCore。
 
 > 当前边界：PowerCommTools 使用 Qt 6，并通过 PowerCommCore 已验证的 Qt 6 路径链接
 > `PowerComm::IEC104` 和 `PowerComm::Data`。文件浏览使用 Core 的 SCL、RCD、CIM/E、
-> XLS/XLSX 解析能力；产品侧只承担异步调度、展示模型、筛选和交互。Core 其他尚未迁移
+> XLS/XLSX 解析与校验能力；产品侧只承担异步调度、展示模型、问题筛选、定位和交互。Core 其他尚未迁移
 > 的协议模块仍不能直接混合链接；需要这些能力时必须先完成对应 Qt 6 回归，或建立独立
 > 进程 IPC 边界。
 

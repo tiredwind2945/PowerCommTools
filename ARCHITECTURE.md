@@ -70,6 +70,8 @@ powercommtools/
 - ViewModel/Controller 暴露小而稳定的属性、命令和信号。
 - Service 管理配置、日志、文件和跨页面生命周期。
 - 大数据列表使用 C++ `QAbstractItemModel`，不在 QML 中维护协议数据副本。
+- 文件校验规则由 PowerCommCore 返回结构化结果，产品侧将其适配为只读问题 Model，并负责
+  筛选及定位回当前浏览上下文；QML 不推断或复制校验规则。
 - 网络、解析、导入和批量任务不得阻塞 GUI 线程。
 - QML 文件采用 PascalCase；C++ 文件仍采用全小写无分隔符命名。
 

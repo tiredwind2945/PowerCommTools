@@ -27,7 +27,9 @@ private slots:
     void browsesRcdFile();
     void browsesCimeFile();
     void browsesMasterStationWorkbook();
+    void validatesAndLocatesIssues();
     void createsFileAnalysisPage();
+    void opensValidationPanelAndLocatesIssue();
     void resizesFileAnalysisColumns();
     void capturesStructuredBrowserPages();
 };
@@ -254,6 +256,51 @@ void ScdViewerControllerTest::browsesMasterStationWorkbook()
     QCOMPARE(controller.rowCount(), 1);
 }
 
+void ScdViewerControllerTest::validatesAndLocatesIssues()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString rcdPath = writeScd(directory, QStringLiteral("duplicate.rcd"), R"(
+<!Entity=RCD>
+<遥信转发信息>
+@ sn yxNo reference des alias type negative timeTag priv
+# 1 100 IED1/LD0$ST$Pos$stVal 断路器合位 POS SPS Positive true NULL
+# 2 100 IED1/LD0$ST$Pos2$stVal 隔离开关合位 POS2 SPS Positive true NULL
+</遥信转发信息>
+)");
+    QVERIFY(!rcdPath.isEmpty());
+
+    FileBrowserController fileController;
+    fileController.openFile(QUrl::fromLocalFile(rcdPath));
+    QTRY_VERIFY_WITH_TIMEOUT(!fileController.loading(), 5000);
+    QVERIFY2(fileController.errorMessage().isEmpty(), qPrintable(fileController.errorMessage()));
+    QCOMPARE(fileController.validationSummary().value(QStringLiteral("errorCount")).toInt(), 1);
+    fileController.setValidationSeverityFilter(QStringLiteral("error"));
+    QCOMPARE(fileController.validationModel()->rowCount(), 1);
+    const QModelIndex rcdIssue = fileController.validationModel()->index(0, 0);
+    QCOMPARE(rcdIssue.data(Qt::UserRole + 1).toString(), QStringLiteral("error"));
+    QVERIFY(fileController.locateValidationIssue(0));
+    QCOMPARE(fileController.selectedSection(), QStringLiteral("yx"));
+    QCOMPARE(fileController.detailRows().at(1).toMap().value(QStringLiteral("value")).toInt(), 100);
+
+    const QString scdPath = writeScd(directory, QStringLiteral("missing-ap.scd"), R"(
+<SCL xmlns="http://www.iec.ch/61850/2003/SCL" version="2007" revision="B">
+<Header id="validation" version="1" revision="0"/>
+<IED name="NO_AP"/>
+</SCL>)");
+    QVERIFY(!scdPath.isEmpty());
+
+    ScdViewerController scdController;
+    scdController.openFile(QUrl::fromLocalFile(scdPath));
+    QTRY_VERIFY_WITH_TIMEOUT(!scdController.loading(), 5000);
+    QVERIFY2(scdController.errorMessage().isEmpty(), qPrintable(scdController.errorMessage()));
+    QVERIFY(scdController.validationSummary().value(QStringLiteral("errorCount")).toInt() >= 1);
+    scdController.setValidationSeverityFilter(QStringLiteral("error"));
+    QVERIFY(scdController.validationModel()->rowCount() >= 1);
+    QVERIFY(scdController.locateValidationIssue(0));
+    QCOMPARE(scdController.currentLocation(), QStringLiteral("NO_AP"));
+}
+
 void ScdViewerControllerTest::createsFileAnalysisPage()
 {
     QQmlEngine engine;
@@ -261,6 +308,78 @@ void ScdViewerControllerTest::createsFileAnalysisPage()
                             QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
+}
+
+void ScdViewerControllerTest::opensValidationPanelAndLocatesIssue()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString rcdPath = writeScd(directory, QStringLiteral("duplicate.rcd"), R"(
+<!Entity=RCD>
+<遥信转发信息>
+@ sn yxNo reference des alias type negative timeTag priv
+# 1 100 IED1/LD0$ST$Pos$stVal 断路器合位 POS SPS Positive true NULL
+# 2 100 IED1/LD0$ST$Pos2$stVal 隔离开关合位 POS2 SPS Positive true NULL
+</遥信转发信息>
+)");
+    QVERIFY(!rcdPath.isEmpty());
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+                            QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
+    QScopedPointer<QObject> pageObject(component.create());
+    QVERIFY2(pageObject, qPrintable(component.errorString()));
+    auto *page = qobject_cast<QQuickItem *>(pageObject.get());
+    QVERIFY(page);
+
+    QQuickWindow window;
+    window.resize(1600, 1000);
+    page->setParentItem(window.contentItem());
+    page->setSize(QSizeF(1600, 1000));
+    window.show();
+    QTest::qWait(100);
+
+    auto *controller = page->findChild<FileBrowserController *>();
+    QVERIFY(controller);
+    controller->openFile(QUrl::fromLocalFile(rcdPath));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller->loading(), 5000);
+
+    auto *validationSurface = page->findChild<QQuickItem *>(
+        QStringLiteral("pnl_fileanalysis_validation"));
+    auto *validateButton = page->findChild<QQuickItem *>(
+        QStringLiteral("btn_fileanalysis_validate"));
+    QVERIFY(validationSurface);
+    QVERIFY(validateButton);
+    QVERIFY(!validationSurface->isVisible());
+
+    const QPoint validatePosition = validateButton->mapToScene(
+        QPointF(validateButton->width() / 2, validateButton->height() / 2)).toPoint();
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, validatePosition);
+    QTRY_VERIFY_WITH_TIMEOUT(validationSurface->isVisible(), 1000);
+
+    auto *severityCombo = page->findChild<QQuickItem *>(
+        QStringLiteral("cmb_validation_severity"));
+    QVERIFY(severityCombo);
+    severityCombo->setProperty("currentIndex", 1);
+    controller->setValidationSeverityFilter(QStringLiteral("error"));
+    QQuickItem *locateButton = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT(
+        (locateButton = findVisualItem(page, QStringLiteral("btn_validation_locate_0"))), 1000);
+    QVERIFY(locateButton->isEnabled());
+
+    const QString outputDirectory = QDir::current().filePath(QStringLiteral("visualqa"));
+    QVERIFY(QDir().mkpath(outputDirectory));
+    const QImage image = window.grabWindow();
+    QVERIFY(!image.isNull());
+    QVERIFY(image.save(QDir(outputDirectory).filePath(
+        QStringLiteral("validation-implementation.png"))));
+
+    const QPoint locatePosition = locateButton->mapToScene(
+        QPointF(locateButton->width() / 2, locateButton->height() / 2)).toPoint();
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, locatePosition);
+    QTRY_VERIFY_WITH_TIMEOUT(!validationSurface->isVisible(), 1000);
+    QCOMPARE(controller->selectedSection(), QStringLiteral("yx"));
+    QCOMPARE(controller->detailRows().at(1).toMap().value(QStringLiteral("value")).toInt(), 100);
 }
 
 void ScdViewerControllerTest::resizesFileAnalysisColumns()

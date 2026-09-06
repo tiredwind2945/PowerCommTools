@@ -63,6 +63,7 @@ public:
     void setDocument(const PowerComm::Data::SclModel &document);
     void setSearchText(const QString &searchText);
     QModelIndex defaultIndex() const;
+    QModelIndex indexForIdentity(const QString &identity) const;
     const Node *nodeForIndex(const QModelIndex &index) const;
 
 private:
