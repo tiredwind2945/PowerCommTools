@@ -4,12 +4,10 @@
 #include "networkinfoprovider.h"
 
 #include <QFutureWatcher>
-#include <QtQml/qqmlregistration.h>
 
 class NetworkInfoController : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
     Q_PROPERTY(bool refreshing READ refreshing NOTIFY refreshingChanged)
     Q_PROPERTY(QString selectedAdapterId READ selectedAdapterId WRITE setSelectedAdapterId
                    NOTIFY selectedAdapterChanged)

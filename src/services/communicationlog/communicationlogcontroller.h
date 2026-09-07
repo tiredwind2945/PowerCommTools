@@ -5,12 +5,10 @@
 #include <QQueue>
 #include <QTimer>
 #include <QUrl>
-#include <QtQml/qqmlregistration.h>
 
 class CommunicationLogController : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
 
     Q_PROPERTY(QAbstractItemModel *eventModel READ eventModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *frameModel READ frameModel CONSTANT)

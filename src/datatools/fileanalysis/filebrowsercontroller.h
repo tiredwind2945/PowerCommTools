@@ -1,6 +1,8 @@
 #pragma once
 
 #include "validationissuemodel.h"
+#include "browserdocument.h"
+#include "browsertablemodel.h"
 
 #include <QAbstractTableModel>
 #include <QFutureWatcher>
@@ -8,37 +10,10 @@
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
-
-class BrowserTableModel final : public QAbstractTableModel
-{
-    Q_OBJECT
-
-public:
-    enum Role {
-        RowDataRole = Qt::UserRole + 1,
-        StatusRole
-    };
-
-    explicit BrowserTableModel(QObject *parent = nullptr);
-
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    int columnCount(const QModelIndex &parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
-    QHash<int, QByteArray> roleNames() const override;
-
-    void setContent(const QVariantList &columns, const QVariantList &rows);
-    const QVariantMap *rowAt(int row) const;
-
-private:
-    QStringList m_keys;
-    QVector<QVariantMap> m_rows;
-};
 
 class FileBrowserController : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool hasDocument READ hasDocument NOTIFY documentChanged)
     Q_PROPERTY(QString viewerKind READ viewerKind NOTIFY documentChanged)
@@ -119,19 +94,6 @@ signals:
     void selectionChanged();
     void validationChanged();
 
-public:
-    struct BrowserDocument {
-        QString viewerKind;
-        QString fileType;
-        QString title;
-        QString defaultSection;
-        QVariantList navigationItems;
-        QVariantMap summary;
-        QVariantList diagnostics;
-        QHash<QString, QVariantList> rowsBySection;
-        QHash<QString, QVariantList> columnsBySection;
-        QHash<QString, QString> sectionTitles;
-    };
 
 private:
     struct LoadResult {
@@ -147,6 +109,7 @@ private:
     void clearSelection();
 
     QFutureWatcher<LoadResult> m_loadWatcher;
+    bool m_loading = false;
     BrowserTableModel m_tableModel;
     ValidationIssueModel m_validationIssueModel;
     BrowserDocument m_document;

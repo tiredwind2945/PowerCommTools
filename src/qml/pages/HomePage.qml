@@ -5,7 +5,7 @@ import PowerCommTools
 
 Item {
     id: root
-    signal openPage(int index)
+    signal openPage(string key)
 
     ListModel {
         id: toolModel
@@ -15,7 +15,7 @@ Item {
             toolIcon: "network"
             toolAccent: "#2f7ff0"
             toolSoft: "#e9f3ff"
-            targetPage: 1
+            targetPage: "network"
         }
         ListElement {
             toolTitle: "IEC104"
@@ -23,7 +23,7 @@ Item {
             toolIcon: "computer"
             toolAccent: "#05b991"
             toolSoft: "#e4fbf4"
-            targetPage: 2
+            targetPage: "iec104"
         }
         ListElement {
             toolTitle: "IEC61850"
@@ -31,7 +31,7 @@ Item {
             toolIcon: "cube"
             toolAccent: "#7657f6"
             toolSoft: "#f0ebff"
-            targetPage: 3
+            targetPage: "iec61850"
         }
         ListElement {
             toolTitle: "IEC103"
@@ -39,7 +39,7 @@ Item {
             toolIcon: "table"
             toolAccent: "#ff7a1a"
             toolSoft: "#fff1e7"
-            targetPage: 4
+            targetPage: "iec103"
         }
         ListElement {
             toolTitle: "文件解析"
@@ -47,7 +47,7 @@ Item {
             toolIcon: "folder"
             toolAccent: "#2286f4"
             toolSoft: "#e8f3ff"
-            targetPage: 5
+            targetPage: "fileanalysis"
         }
         ListElement {
             toolTitle: "报文监视"
@@ -55,7 +55,7 @@ Item {
             toolIcon: "pulse"
             toolAccent: "#ec3e73"
             toolSoft: "#ffe9f0"
-            targetPage: 6
+            targetPage: "monitor"
         }
     }
 
@@ -189,7 +189,7 @@ Item {
                         required property string toolIcon
                         required property string toolAccent
                         required property string toolSoft
-                        required property int targetPage
+                        required property string targetPage
                         Layout.fillWidth: true
                         title: toolTitle
                         subtitle: toolSubtitle

@@ -13,3 +13,5 @@ set(powercommtools_iec104client_sources
     ${CMAKE_CURRENT_LIST_DIR}/iec104datamodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104datamodel.h
 )
+
+set(powercommtools_iec104client_qml_types ${CMAKE_CURRENT_LIST_DIR}/iec104qmltypes.h)

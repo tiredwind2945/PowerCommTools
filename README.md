@@ -2,6 +2,9 @@
 
 `PowerCommTools` 是一套面向电力自动化、变电站调试、远动通信、协议开发与工程测试人员的桌面端电力通信工具集。
 
+IEC104 当前提供客户端与服务端标签页；服务端支持监听、客户端会话、模拟点表、
+主动上送和通信日志，使用入口与范围见 [服务端说明](docs/iec104server.md)。
+
 项目采用：
 
 > 一个统一桌面框架 + 多个协议工具模块 + PowerCommCore 公共核心库
@@ -584,7 +587,7 @@ Server 配置
 当前技术栈：
 
 ```text
-Qt 6.10（最低兼容 Qt 6.5）
+Qt 6.10
 C++17
 CMake
 Windows + Linux
@@ -636,10 +639,12 @@ IEC104：
 - [ ] IEC104 离线报文解析
 - [ ] IEC61850 Client
 - [ ] IEC61850 模型浏览
-- [x] SCD / CID 只读解析
+- [x] SCD / ICD / CID / SSD 只读解析
 - [x] SCD Viewer
 - [x] RCD Viewer
 - [x] XLS/XLSX 主站点表浏览
+- [x] COMTRADE CFG/DAT 配对解析及通道、采样数据浏览
+- [x] SVG 原图预览、缩放、拖动及节点与属性结构浏览
 
 ---
 

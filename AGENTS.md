@@ -55,7 +55,7 @@
 
 ## 技术栈
 
-Qt 6.10（最低兼容 Qt 6.5）、QML/Qt Quick、C++17、CMake，支持 Windows 与 Linux。
+Qt 6.10、QML/Qt Quick、C++17、CMake，支持 Windows 与 Linux。
 
 主要使用 QtCore、QtGui、QtQml、QtQuick、QtQuickControls2 和 QtNetwork。其他依赖必须根据真实需求引入，禁止为了简单功能引入重量级第三方框架。
 

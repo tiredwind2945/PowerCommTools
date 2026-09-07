@@ -5,7 +5,7 @@
 
 ## 1. 系统定位
 
-PowerCommTools 是电力通信桌面工具集的产品层，使用 Qt 6、QML/Qt Quick、C++17
+PowerCommTools 是电力通信桌面工具集的产品层，使用 Qt 6.10、QML/Qt Quick、C++17
 和 CMake。它负责界面、交互、流程编排、配置、日志和数据展示；协议状态机、报文
 编解码和工程数据解析属于 PowerCommCore。
 
@@ -28,7 +28,7 @@ PowerCommCore
 
 PowerCommTools 采用 Qt 6。同级 PowerCommCore 默认仍使用 Qt 5.15，但已提供并验证
 Common、DataModel、Data 与 IEC104 的 Qt 6 构建路径；本项目在进程内启用 Data（SCL、
-RCD、CIM/E 与 XLS/XLSX 点表解析）和 IEC104 公共目标。Core 的 IEC103、FileTransfer、
+RCD、CIM/E、XLS/XLSX 点表、COMTRADE CFG/DAT 与 SVG 结构解析）和 IEC104 公共目标。Core 的 IEC103、FileTransfer、
 TimeSync 与 IEC61850 协议模块仍不得与本项目混合链接，除非后续分别完成 Qt 6 迁移和
 回归；保留 Qt 5 的能力必须通过独立进程和稳定 IPC 契约隔离。
 
@@ -64,6 +64,12 @@ powercommtools/
 别名一致。只有产生真实职责时才增加目录；需要跨模块复用的 C++ QML 类型形成后，再
 建立对应共享目录。
 
+应用页面由 `src/qml/AppPages.qml` 统一登记稳定页面标识、导航信息和页面组件；首页
+通过页面标识导航，不维护另一套页面序号。尚未接入的功能使用对应占位页面。
+IEC104 入口由模块内 `Iec104Workspace.qml` 组合 Client/Server 标签页；切换标签保留
+各自 Controller 和当前连接。Server 的点表、选择、过滤与客户端会话由 C++ Model 管理。
+IEC61850 原型的 `MockTree.qml` 留在 IEC61850 模块内，不作为共享树组件。
+
 ## 4. QML 与 C++ 边界
 
 - QML 负责布局、视觉状态、输入和轻量交互。
@@ -76,10 +82,33 @@ powercommtools/
   筛选及定位回当前浏览上下文；QML 不推断或复制校验规则。
 - 文件解析多标签工作区在 `src/datatools/fileanalysis` 内管理文档会话；每个标签独立拥有
   Controller、数据 Model、筛选和选中状态，工作区级操作只转发给当前活动会话。
+- `FileAnalysisSession` 拥有单文档的 SCL 与结构化文件 Controller，统一负责格式分派、
+  活动文档、重载和关闭；加载期间不允许切换文件或关闭，非法 URL 和不支持的类型不替换
+  当前文档。加载状态持续到 GUI 线程完成结果提交，不能仅以后台任务结束为准。
+  QML 工作区负责标签交互，`FileAnalysisPage` 组合会话和浏览组件，
+  `ScdFileBrowser` 与 `StructuredFileBrowser` 分别负责两种浏览布局。
+  SVG 默认由 `SvgFileBrowser` 通过 Qt SVG 图像插件异步预览，QML 只编排缩放、平移和
+  视图切换；工程结构解析仍来自 Core，节点与属性复用结构化浏览布局。
+- 结构化文件的产品展示适配放在 `filebrowseradapter`，输入来自 Core 公共解析与校验接口，
+  输出独立值类型 `BrowserDocument`；`BrowserTableModel` 单独维护表格展示，不依赖 Controller。
 - 网络、解析、导入和批量任务不得阻塞 GUI 线程。
 - QML 文件采用 PascalCase；C++ 文件仍采用全小写无分隔符命名。
 
 ## 5. 构建与发布布局
+
+开发与验证以 Qt 6.10 为基线，CMake 最低要求 Qt 6.10。
+
+设置、通信日志、IEC104 Client/Server、网络工具和文件解析的 C++ 实现分别编入
+`powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
+`powercommtools_iec104server`、`powercommtools_network` 和 `powercommtools_fileanalysis` 静态库。模块在自己的 CMake 目标中
+声明头文件与依赖，IEC104 和网络模块使用设置服务，产品模块之间没有直接链接依赖。
+应用与测试链接相同的模块实现，不重复编译模块源码。
+IEC104 Server 通过 Core 公共会话接口管理监听、STARTDT 状态、定向上送和响应策略，
+复用设置服务与通信日志服务；不依赖 Client 实现。协议操作留在 Core 私有工作线程。
+
+QML 仍使用统一的 `PowerCommTools` URI；各模块的 `*qmltypes.h` 用 `QML_FOREIGN` 在宿主中
+登记库内类型，库通过 `qt_extract_metatypes` 提供类型元数据。注册声明不混入业务类，
+应用入口只负责组装页面、注册类型及链接模块。源码和 QML 清单由所属模块维护。
 
 ```text
 源码 ──cmake configure/build──> .build/<preset>/
@@ -96,5 +125,5 @@ powercommtools/
 1. 应用外壳、导航、主题和错误边界；
 2. 统一日志与设置；
 3. 在已验证的 Qt 6 边界内接入 PowerCommCore IEC104；
-4. 完成 IEC104 Client 的遥控等剩余能力，再实现 Server、报文监视、点表和批量模拟；
+4. IEC104 Client 与 Server 已接入；继续完善遥控、点表导入和批量模拟；
 5. 再进入 IEC61850 与数据查看工具。

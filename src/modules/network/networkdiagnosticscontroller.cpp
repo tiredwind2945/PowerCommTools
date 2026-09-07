@@ -1,6 +1,6 @@
 #include "networkdiagnosticscontroller.h"
 #include "networkdiagnostichelpers.h"
-#include "../../services/settingsservice.h"
+#include "settingsservice.h"
 #include <QNetworkInterface>
 #include <QDateTime>
 #include <QSaveFile>

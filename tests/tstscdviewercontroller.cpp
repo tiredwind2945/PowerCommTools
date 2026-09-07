@@ -2,14 +2,22 @@
 
 #include "scdviewercontroller.h"
 #include "filebrowsercontroller.h"
+#include "fileanalysissession.h"
+
+#include <QScopeGuard>
+#include <QSemaphore>
+#include <QThreadPool>
+#include <QtConcurrentRun>
 
 #include <QFile>
+#include <QFileInfo>
 #include <QDir>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
+#include <QQuickItemGrabResult>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QStandardPaths>
@@ -21,6 +29,11 @@ class ScdViewerControllerTest : public QObject
     Q_OBJECT
 
 private slots:
+    void retainsSvgFrameDuringZoom();
+    void rendersSvgDetailAtCurrentZoom();
+    void previewsSvgAndSwitchesViews();
+    void browsesComtradeAndSvg();
+    void rejectsInvalidNewFormats();
     void loadsAndBrowsesModel();
     void filtersTree();
     void rejectsUnsupportedAndMalformedFiles();
@@ -29,6 +42,9 @@ private slots:
     void browsesMasterStationWorkbook();
     void validatesAndLocatesIssues();
     void createsFileAnalysisPage();
+    void sessionRoutesFormatsAndPreservesRejectedDocument();
+    void sessionRejectsChangesDuringLoad();
+    void sessionReportsParseFailures();
     void opensMultipleDocumentTabs();
     void opensValidationPanelAndLocatesIssue();
     void resizesFileAnalysisColumns();
@@ -36,6 +52,14 @@ private slots:
 };
 
 namespace {
+
+bool openPageFile(QObject *page, const QUrl &url)
+{
+    QVariant accepted;
+    return QMetaObject::invokeMethod(page, "openSelectedFile",
+                                    Q_RETURN_ARG(QVariant, accepted), Q_ARG(QVariant, url))
+           && accepted.toBool();
+}
 
 QString writeScd(QTemporaryDir &directory, const QString &name, const QByteArray &contents)
 {
@@ -86,6 +110,276 @@ QQuickItem *findVisualItem(QQuickItem *root, const QString &objectName)
 }
 
 } // namespace
+
+void ScdViewerControllerTest::retainsSvgFrameDuringZoom()
+{
+    QTemporaryDir directory;
+    QByteArray svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"800\">"
+                     "<rect width=\"800\" height=\"800\" fill=\"navy\"/>";
+    // Make asynchronous replacement last across frames, so clearing the old texture
+    // is observable rather than hidden by an almost instantaneous decode.
+    for (int i = 0; i < 1200; ++i)
+        svg += "<path d=\"M0 0L800 800\" stroke=\"navy\"/>";
+    svg += "</svg>";
+    const QString path = writeScd(directory, "continuous.svg", svg);
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/SvgFileBrowser.qml")));
+    QScopedPointer<QObject> object(component.createWithInitialProperties({{"source", QUrl::fromLocalFile(path)}}));
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *browser = qobject_cast<QQuickItem *>(object.data());
+    QVERIFY(browser);
+    QQuickWindow window;
+    window.resize(800, 650);
+    browser->setParentItem(window.contentItem());
+    browser->setSize(QSizeF(800, 650));
+    window.show();
+    auto *region = browser->findChild<QQuickItem *>("img_svg_visible_region");
+    auto *busy = browser->findChild<QQuickItem *>("busy_svg_initial_load");
+    QVERIFY(region && busy);
+    QTRY_COMPARE_WITH_TIMEOUT(region->property("status").toInt(), 1, 5000);
+    QTRY_VERIFY(browser->property("hasFrame").toBool());
+    int loadingFrames = 0;
+    for (int i = 0; i < 6; ++i) {
+        QVERIFY(QMetaObject::invokeMethod(browser, "zoomBy", Q_ARG(QVariant, QVariant(i % 2 ? 0.9 : 1.2))));
+        // Process the pending image request, but do not wait for it to complete.
+        QCoreApplication::processEvents();
+        if (region->property("status").toInt() == 2) ++loadingFrames;
+        QVERIFY(!busy->isVisible());
+        auto grab = region->grabToImage();
+        QVERIFY(grab);
+        QSignalSpy captured(grab.data(), &QQuickItemGrabResult::ready);
+        QVERIFY(captured.wait(5000));
+        const QImage frame = grab->image();
+        QVERIFY(!frame.isNull());
+        QVERIFY2(qAlpha(frame.pixel(frame.width() / 2, frame.height() / 2)) > 250,
+                 "SVG became transparent while its replacement was loading");
+    }
+    QVERIFY2(loadingFrames > 0, "The test must observe asynchronous loading during zoom");
+    QTRY_COMPARE_WITH_TIMEOUT(region->property("status").toInt(), 1, 5000);
+    browser->setProperty("source", QUrl());
+    QTRY_VERIFY(!browser->property("hasFrame").toBool());
+    QTRY_COMPARE(region->property("source").toUrl(), QUrl());
+}
+
+void ScdViewerControllerTest::rendersSvgDetailAtCurrentZoom()
+{
+    QTemporaryDir directory;
+    // At fit scale the line is subpixel; at 16x it must be rendered as a solid line,
+    // rather than enlarging the faint pixels of a fixed-size whole-document bitmap.
+    const QString path = writeScd(directory, "fine.svg",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100000\" height=\"100000\">"
+        "<rect width=\"100000\" height=\"100000\" fill=\"white\"/>"
+        "<path d=\"M0 50000H100000\" stroke=\"black\" stroke-width=\"40\"/></svg>");
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/SvgFileBrowser.qml")));
+    QScopedPointer<QObject> object(component.createWithInitialProperties({{"source", QUrl::fromLocalFile(path)}}));
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *browser = qobject_cast<QQuickItem *>(object.data());
+    QVERIFY(browser);
+    QQuickWindow window;
+    window.resize(800, 650);
+    browser->setParentItem(window.contentItem());
+    browser->setSize(QSizeF(800, 650));
+    window.show();
+    QTRY_VERIFY_WITH_TIMEOUT(browser->property("ready").toBool(), 5000);
+    QVERIFY(QMetaObject::invokeMethod(browser, "zoomBy", Q_ARG(QVariant, QVariant(16.0))));
+    auto *region = browser->findChild<QQuickItem *>("img_svg_visible_region");
+    auto *viewport = browser->findChild<QQuickItem *>("sp_svg_viewport");
+    QVERIFY(region && viewport);
+    QTRY_COMPARE_WITH_TIMEOUT(region->property("status").toInt(), 1, 5000); // Image.Ready
+    QVERIFY(region->property("sourceSize").toSize().width() > 4096);
+    QVERIFY(region->width() <= viewport->width() + 1);
+    QVERIFY(region->height() <= viewport->height() + 1);
+    auto grab = region->grabToImage();
+    QVERIFY(grab);
+    QSignalSpy captured(grab.data(), &QQuickItemGrabResult::ready);
+    QVERIFY(captured.wait(5000));
+    const QImage rendered = grab->image();
+    QVERIFY(!rendered.isNull());
+    int darkest = 255;
+    for (int y = 0; y < rendered.height(); ++y)
+        darkest = qMin(darkest, qGray(rendered.pixel(rendered.width() / 2, y)));
+    QVERIFY2(darkest < 30, "Zoomed SVG line lost contrast during rasterization");
+    QVERIFY(QMetaObject::invokeMethod(browser, "fitToWindow"));
+    QTRY_COMPARE_WITH_TIMEOUT(region->property("status").toInt(), 1, 5000);
+    QCOMPARE(browser->property("zoom").toDouble(), 1.0);
+}
+
+void ScdViewerControllerTest::previewsSvgAndSwitchesViews()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = writeScd(directory, QStringLiteral("图纸 #1.svg"),
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"400\" viewBox=\"0 0 800 400\">"
+        "<rect width=\"800\" height=\"400\" fill=\"red\"/></svg>");
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
+    QScopedPointer<QObject> pageObject(component.create());
+    QVERIFY2(pageObject, qPrintable(component.errorString()));
+    auto *page = qobject_cast<QQuickItem *>(pageObject.data());
+    QVERIFY(page);
+    QQuickWindow window;
+    window.resize(1200, 800);
+    page->setParentItem(window.contentItem());
+    page->setSize(QSizeF(1200, 800));
+    window.show();
+    QVERIFY(openPageFile(page, QUrl::fromLocalFile(path)));
+    QTRY_VERIFY_WITH_TIMEOUT(!page->property("loading").toBool(), 5000);
+    auto *browser = page->findChild<QQuickItem *>("pnl_svg_browser");
+    auto *preview = page->findChild<QQuickItem *>("img_svg_preview");
+    auto *viewport = page->findChild<QQuickItem *>("sp_svg_viewport");
+    QVERIFY(browser && preview && viewport);
+    QTRY_VERIFY_WITH_TIMEOUT(browser->property("ready").toBool(), 5000);
+    QVERIFY(browser->isVisible());
+    QVERIFY(!page->property("svgStructureVisible").toBool());
+    QTRY_VERIFY(preview->width() > 0);
+    QVERIFY(qAbs(preview->width() / preview->height() - 2) < 0.01);
+    QVERIFY(preview->width() <= viewport->width() + 1);
+    QVERIFY(preview->height() <= viewport->height() + 1);
+
+    auto click = [page](const char *name) {
+        QObject *button = page->findChild<QObject *>(QString::fromLatin1(name));
+        return button && QMetaObject::invokeMethod(button, "clicked");
+    };
+    QVERIFY(click("btn_svg_zoom_in"));
+    QVERIFY(browser->property("zoom").toDouble() > 1);
+    QVERIFY(click("btn_svg_zoom_out"));
+    QVERIFY(qAbs(browser->property("zoom").toDouble() - 1) < 0.001);
+    for (int i = 0; i < 5; ++i) QVERIFY(click("btn_svg_zoom_in"));
+    QTRY_VERIFY(viewport->property("contentWidth").toDouble() > viewport->width());
+    const qreal previousX = viewport->property("contentX").toDouble();
+    const QPoint start = viewport->mapToScene(QPointF(viewport->width() / 2, viewport->height() / 2)).toPoint();
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(&window, start - QPoint(30, 0), 40);
+    QTest::mouseMove(&window, start - QPoint(120, 0), 40);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, start - QPoint(120, 0));
+    QTRY_VERIFY(viewport->property("contentX").toDouble() > previousX);
+    const double zoom = browser->property("zoom").toDouble();
+    QVERIFY(click("btn_svg_structure"));
+    QVERIFY(!browser->isVisible());
+    QVERIFY(page->property("svgStructureVisible").toBool());
+    QVERIFY(click("btn_svg_original"));
+    QVERIFY(browser->isVisible());
+    QCOMPARE(browser->property("zoom").toDouble(), zoom);
+    QVERIFY(click("btn_svg_fit"));
+    QCOMPARE(browser->property("zoom").toDouble(), 1.0);
+    QTRY_COMPARE(viewport->property("contentX").toDouble(), 0.0);
+    page->setSize(QSizeF(900, 600));
+    QTRY_VERIFY(preview->width() <= viewport->width() + 1);
+    QTRY_VERIFY(preview->height() <= viewport->height() + 1);
+    QVERIFY(click("btn_svg_structure"));
+    QVERIFY(QMetaObject::invokeMethod(page, "reloadDocument"));
+    QTRY_VERIFY_WITH_TIMEOUT(!page->property("loading").toBool(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(browser->property("ready").toBool(), 5000);
+    QVERIFY(!page->property("svgStructureVisible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(page, "resetDocument"));
+    QVERIFY(!browser->isVisible());
+    QCOMPARE(preview->property("source").toUrl(), QUrl());
+
+    QQmlComponent previewComponent(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/SvgFileBrowser.qml")));
+    QScopedPointer<QObject> failed(previewComponent.createWithInitialProperties(
+        {{"source", QUrl::fromLocalFile(directory.filePath("missing.svg"))}}));
+    QVERIFY2(failed, qPrintable(previewComponent.errorString()));
+    QTRY_VERIFY_WITH_TIMEOUT(failed->property("failed").toBool(), 5000);
+    auto *error = failed->findChild<QQuickItem *>("lbl_svg_error");
+    QVERIFY(error && error->isVisible());
+}
+
+void ScdViewerControllerTest::browsesComtradeAndSvg()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString cfg = writeScd(directory, "record.CfG",
+        "Station,Device,1999\n2,1A,1D\n1,Voltage,A,Bus,V,2,1,0,-32768,32767,1,1,P\n"
+        "1,Trip,,,0\n50\n1\n1000,2\n01/01/2024,00:00:00.000000\n"
+        "01/01/2024,00:00:00.001000\nASCII\n1\n");
+    const QString dat = writeScd(directory, "record.DaT", "1,0,3,0\n2,1000,4,1\n");
+    const QString svg = writeScd(directory, "drawing.SVG",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\"><g id=\"layer\"><text id=\"label\">Hello</text></g></svg>");
+    QVERIFY(!cfg.isEmpty() && !dat.isEmpty() && !svg.isEmpty());
+    FileAnalysisSession session;
+    for (const QString &path : {cfg, dat}) {
+        QVERIFY(session.openFile(QUrl::fromLocalFile(path)));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+        QVERIFY2(session.hasDocument(), qPrintable(session.errorMessage()));
+        QCOMPARE(session.fileType(), QStringLiteral("CFG/DAT"));
+        auto *controller = session.structuredController();
+        QCOMPARE(controller->viewerKind(), QStringLiteral("comtrade"));
+        controller->selectSection("channels");
+        QCOMPARE(controller->rowCount(), 2);
+        controller->selectSection("samples");
+        QCOMPARE(controller->rowCount(), 2);
+        QCOMPARE(controller->tableModel()->index(0, 2).data(Qt::DisplayRole).toDouble(), 7.0);
+        QCOMPARE(controller->tableModel()->index(1, 3).data(Qt::DisplayRole).toInt(), 1);
+        QCOMPARE(controller->tableModel()->index(1, 1).data(Qt::DisplayRole).toDouble(), 0.001);
+        session.reload();
+        QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+        QVERIFY(session.hasDocument());
+    }
+    QVERIFY(session.openFile(QUrl::fromLocalFile(svg)));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY2(session.hasDocument(), qPrintable(session.errorMessage()));
+    auto *controller = session.structuredController();
+    QCOMPARE(controller->viewerKind(), QStringLiteral("svg"));
+    QCOMPARE(controller->rowCount(), 4);
+    controller->setSearchText("Hello");
+    QCOMPARE(controller->rowCount(), 1);
+    controller->resetFilters();
+    controller->selectSection("layers");
+    QCOMPARE(controller->rowCount(), 1);
+    QVERIFY(!controller->sourceRows().isEmpty());
+    controller->validateCurrentFile();
+    QVERIFY(controller->statusMessage().contains(QStringLiteral("尚无独立业务校验")));
+    QVERIFY(session.closeFile());
+    QVERIFY(!session.hasDocument());
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    for (const QString &path : {cfg, dat, svg}) {
+        QVERIFY(openPageFile(page.data(), QUrl::fromLocalFile(path)));
+        QTRY_VERIFY_WITH_TIMEOUT(!page->property("loading").toBool(), 5000);
+        QVERIFY(page->property("hasDocument").toBool());
+        QVERIFY(page->property("structuredActive").toBool());
+    }
+    QVERIFY(!writeScd(directory, "record.DaT", "invalid sample\n").isEmpty());
+    QVERIFY(session.openFile(QUrl::fromLocalFile(cfg)));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY(!session.hasDocument());
+    QVERIFY(!session.errorMessage().isEmpty());
+}
+
+void ScdViewerControllerTest::rejectsInvalidNewFormats()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString missingCfg = writeScd(directory, "orphan.dat", "1,0,0\n");
+    const QString missingDat = writeScd(directory, "orphan2.cfg", "invalid\n");
+    const QString invalidCfg = writeScd(directory, "bad.cfg", "invalid\n");
+    QVERIFY(!writeScd(directory, "bad.dat", "invalid\n").isEmpty());
+    const QString badSvg = writeScd(directory, "bad.svg", "<svg><g></svg>");
+    const QString wrongRoot = writeScd(directory, "root.svg", "<document/>");
+    const QString emptySvg = writeScd(directory, "empty.svg", "");
+    FileAnalysisSession session;
+    for (const QString &path : {missingCfg, missingDat, invalidCfg, badSvg, wrongRoot, emptySvg,
+                               directory.filePath("missing.svg")}) {
+        QVERIFY(session.openFile(QUrl::fromLocalFile(path)));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+        QVERIFY(!session.hasDocument());
+        QVERIFY(!session.errorMessage().isEmpty());
+        QVERIFY(session.closeFile());
+    }
+    const QString minimal = writeScd(directory, "minimal.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
+    QVERIFY(session.openFile(QUrl::fromLocalFile(minimal)));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY(session.hasDocument());
+    session.structuredController()->selectSection("layers");
+    QCOMPARE(session.structuredController()->rowCount(), 0);
+}
 
 void ScdViewerControllerTest::loadsAndBrowsesModel()
 {
@@ -303,6 +597,111 @@ void ScdViewerControllerTest::validatesAndLocatesIssues()
     QCOMPARE(scdController.currentLocation(), QStringLiteral("NO_AP"));
 }
 
+void ScdViewerControllerTest::sessionRoutesFormatsAndPreservesRejectedDocument()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    FileAnalysisSession session;
+    QVERIFY(!session.hasDocument());
+    QVERIFY(!session.loading());
+    QVERIFY(!session.validateCurrentFile());
+    QVERIFY(session.closeFile());
+    QCOMPARE(session.fileName(), QStringLiteral("打开文件"));
+
+    for (const QString &suffix : {QStringLiteral("SCD"), QStringLiteral("cid"),
+                                  QStringLiteral("icd"), QStringLiteral("ssd")}) {
+        const QString path = writeScd(directory, QStringLiteral("station #1.") + suffix, validScd());
+        QVERIFY(session.openFile(QUrl::fromLocalFile(path)));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+        QVERIFY(session.hasDocument());
+        QVERIFY(!session.structuredActive());
+        QCOMPARE(session.activeController(), session.scdController());
+        QCOMPARE(session.fileName(), QFileInfo(path).fileName());
+    }
+    const QUrl previousUrl = session.sourceFileUrl();
+    for (const QUrl &url : {QUrl(), QUrl(QStringLiteral("https://example.invalid/station.scd")),
+                           QUrl::fromLocalFile(directory.filePath(QStringLiteral("unsupported.txt")))}) {
+        QVERIFY(!session.openFile(url));
+        QVERIFY(session.hasDocument());
+        QCOMPARE(session.sourceFileUrl(), previousUrl);
+        QVERIFY(!session.errorMessage().isEmpty());
+    }
+    const QString rcdPath = writeScd(directory, QStringLiteral("station.rcd"), R"(
+<!Entity=RCD>
+<遥信转发信息>
+@ sn yxNo reference des alias type negative timeTag priv
+# 1 100 IED1/LD0$ST$Pos$stVal 断路器合位 POS SPS Positive true NULL
+</遥信转发信息>
+)");
+    QVERIFY(session.openFile(QUrl::fromLocalFile(rcdPath)));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY(session.hasDocument());
+    QVERIFY(session.structuredActive());
+    QCOMPARE(session.activeController(), session.structuredController());
+    QVERIFY(!session.scdController()->hasDocument());
+    QVERIFY(session.errorMessage().isEmpty());
+    QVERIFY(session.validateCurrentFile());
+    session.reload();
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY(session.hasDocument());
+    QVERIFY(session.closeFile());
+    QVERIFY(session.closeFile());
+    QVERIFY(!session.hasDocument());
+    QVERIFY(session.sourceFileUrl().isEmpty());
+    QCOMPARE(session.fileName(), QStringLiteral("打开文件"));
+}
+
+void ScdViewerControllerTest::sessionRejectsChangesDuringLoad()
+{
+    QTemporaryDir directory;
+    const QString path = writeScd(directory, QStringLiteral("station.scd"), validScd());
+    FileAnalysisSession session;
+    {
+        // Hold the pool so the loading-state assertions do not depend on disk speed.
+        QThreadPool *pool = QThreadPool::globalInstance();
+        const int originalLimit = pool->maxThreadCount();
+        pool->setMaxThreadCount(1);
+        QSemaphore gate;
+        const auto blocker = QtConcurrent::run(pool, [&gate] { gate.acquire(); });
+        const auto releasePool = qScopeGuard([&] {
+            gate.release();
+            pool->waitForDone();
+            pool->setMaxThreadCount(originalLimit);
+        });
+        QVERIFY(session.openFile(QUrl::fromLocalFile(path)));
+        QVERIFY(session.loading());
+        QVERIFY(!session.openFile(QUrl::fromLocalFile(directory.filePath(QStringLiteral("other.rcd")))));
+        QVERIFY(!session.closeFile());
+        QVERIFY(!session.validateCurrentFile());
+        QVERIFY(!session.structuredActive());
+        QCOMPARE(session.sourceFileUrl(), QUrl::fromLocalFile(path));
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY(session.hasDocument());
+    QVERIFY(session.closeFile());
+}
+
+void ScdViewerControllerTest::sessionReportsParseFailures()
+{
+    QTemporaryDir directory;
+    FileAnalysisSession session;
+    for (const QString &name : {QStringLiteral("missing.scd"), QStringLiteral("missing.rcd")}) {
+        QVERIFY(session.openFile(QUrl::fromLocalFile(directory.filePath(name))));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+        QVERIFY(!session.hasDocument());
+        QVERIFY(!session.errorMessage().isEmpty());
+        QCOMPARE(session.fileName(), name);
+        QVERIFY(session.closeFile());
+    }
+    const QString path = writeScd(directory, QStringLiteral("invalid.scd"), "<SCL><broken>");
+    QVERIFY(session.openFile(QUrl::fromLocalFile(path)));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY(!session.hasDocument());
+    QVERIFY(!session.errorMessage().isEmpty());
+    QVERIFY(session.closeFile());
+    QVERIFY(session.errorMessage().isEmpty());
+}
+
 void ScdViewerControllerTest::createsFileAnalysisPage()
 {
     QQmlEngine engine;
@@ -451,7 +850,7 @@ void ScdViewerControllerTest::opensValidationPanelAndLocatesIssue()
 
     auto *controller = page->findChild<FileBrowserController *>();
     QVERIFY(controller);
-    controller->openFile(QUrl::fromLocalFile(rcdPath));
+    QVERIFY(openPageFile(page, QUrl::fromLocalFile(rcdPath)));
     QTRY_VERIFY_WITH_TIMEOUT(!controller->loading(), 5000);
 
     auto *validationSurface = page->findChild<QQuickItem *>(
@@ -579,7 +978,7 @@ void ScdViewerControllerTest::resizesFileAnalysisColumns()
 
     auto *fileController = page->findChild<FileBrowserController *>();
     QVERIFY(fileController);
-    fileController->openFile(QUrl::fromLocalFile(rcdPath));
+    QVERIFY(openPageFile(page, QUrl::fromLocalFile(rcdPath)));
     QTRY_VERIFY_WITH_TIMEOUT(!fileController->loading(), 5000);
     auto *structuredLeftPane = page->findChild<QQuickItem *>(
         QStringLiteral("pnl_filebrowser_navigation"));
@@ -604,10 +1003,9 @@ void ScdViewerControllerTest::resizesFileAnalysisColumns()
     dragFirstDivider(QStringLiteral("sp_filebrowser_columns"),
                      QStringLiteral("pnl_filebrowser_navigation"));
 
-    fileController->closeFile();
     auto *scdController = page->findChild<ScdViewerController *>();
     QVERIFY(scdController);
-    scdController->openFile(QUrl::fromLocalFile(scdPath));
+    QVERIFY(openPageFile(page, QUrl::fromLocalFile(scdPath)));
     QTRY_VERIFY_WITH_TIMEOUT(!scdController->loading(), 5000);
     auto *scdLeftPane = page->findChild<QQuickItem *>(QStringLiteral("pnl_scd_tree"));
     QVERIFY(scdLeftPane);
@@ -706,7 +1104,7 @@ void ScdViewerControllerTest::capturesStructuredBrowserPages()
         {cimePath, QStringLiteral("cime-implementation.png")},
     };
     for (const auto &entry : cases) {
-        controller->openFile(QUrl::fromLocalFile(entry.first));
+        QVERIFY(openPageFile(page, QUrl::fromLocalFile(entry.first)));
         QTRY_VERIFY_WITH_TIMEOUT(!controller->loading(), 5000);
         QVERIFY2(controller->errorMessage().isEmpty(), qPrintable(controller->errorMessage()));
         QTest::qWait(120);
@@ -730,12 +1128,11 @@ void ScdViewerControllerTest::capturesStructuredBrowserPages()
                  qPrintable(entry.second));
     }
 
-    controller->closeFile();
     auto *scdController = page->findChild<ScdViewerController *>();
     QVERIFY(scdController);
     const QString scdPath = writeScd(directory, QStringLiteral("station.scd"), validScd());
     QVERIFY(!scdPath.isEmpty());
-    scdController->openFile(QUrl::fromLocalFile(scdPath));
+    QVERIFY(openPageFile(page, QUrl::fromLocalFile(scdPath)));
     QTRY_VERIFY_WITH_TIMEOUT(!scdController->loading(), 5000);
     QVERIFY2(scdController->errorMessage().isEmpty(), qPrintable(scdController->errorMessage()));
     QTest::qWait(120);

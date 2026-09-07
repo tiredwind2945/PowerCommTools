@@ -1,6 +1,6 @@
 #include "iec104clientcontroller.h"
 
-#include "../../../services/settingsservice.h"
+#include "settingsservice.h"
 
 #include <powercomm/common/error.h>
 

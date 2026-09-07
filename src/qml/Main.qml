@@ -25,40 +25,7 @@ ApplicationWindow {
     }
 
     property int currentPage: 0
-    readonly property var navigationItems: [
-        {
-            label: qsTr("首页"),
-            icon: "home"
-        },
-        {
-            label: qsTr("网络工具"),
-            icon: "network"
-        },
-        {
-            label: "IEC104",
-            icon: "client"
-        },
-        {
-            label: "IEC61850",
-            icon: "cube"
-        },
-        {
-            label: "IEC103",
-            icon: "table"
-        },
-        {
-            label: qsTr("文件解析"),
-            icon: "folder"
-        },
-        {
-            label: qsTr("报文监视"),
-            icon: "pulse"
-        },
-        {
-            label: qsTr("设置"),
-            icon: "settings"
-        }
-    ]
+    readonly property var navigationItems: appPages.navigationItems
 
     Rectangle {
         anchors.fill: parent
@@ -175,29 +142,12 @@ ApplicationWindow {
                     onNavigate: index => window.currentPage = index
                 }
 
-                StackLayout {
+                AppPages {
+                    id: appPages
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     currentIndex: window.currentPage
-
-                    HomePage {
-                        onOpenPage: index => window.currentPage = index
-                    }
-                    NetworkToolsPage {}
-                    Iec104Page {}
-                    Iec61850Page {}
-                    PlaceholderPage {
-                        title: "IEC103"
-                        subtitle: qsTr("IEC 60870-5-103 规约工具工作区")
-                        iconName: "table"
-                    }
-                    FileAnalysisWorkspacePage {}
-                    FileAnalysisPage {}
-                    PlaceholderPage {
-                        title: qsTr("设置")
-                        subtitle: qsTr("主题、日志、工作区与通用参数配置")
-                        iconName: "settings"
-                    }
+                    onNavigate: index => window.currentPage = index
                 }
             }
         }

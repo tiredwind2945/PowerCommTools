@@ -1,13 +1,11 @@
 #pragma once
 #include "detectionresultmodel.h"
 #include "networkprobeadapter.h"
-#include <QtQml/qqmlregistration.h>
 #include <QUrl>
 
 class NetworkDiagnosticsController : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
     Q_PROPERTY(QString state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString logs READ logs NOTIFY logsChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)

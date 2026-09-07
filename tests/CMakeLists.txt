@@ -1,6 +1,8 @@
-find_package(Qt6 6.5 REQUIRED COMPONENTS Test)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
 
 include(../src/modules/iec104/client/sources.cmake)
+include(../src/modules/iec104/server/sources.cmake)
+include(../src/modules/iec104/sources.cmake)
 include(../src/modules/network/sources.cmake)
 include(../src/datatools/fileanalysis/sources.cmake)
 include(../src/services/communicationlog/sources.cmake)
@@ -37,7 +39,7 @@ qt_add_qml_module(communicationlogtest
         ../src/qml/components/Panel.qml
         ../src/qml/theme/Theme.qml
     SOURCES
-        ${powercommtools_communicationlog_sources}
+        ${powercommtools_communicationlog_qml_types}
 )
 
 target_include_directories(communicationlogtest PRIVATE
@@ -45,6 +47,7 @@ target_include_directories(communicationlogtest PRIVATE
 )
 
 target_link_libraries(communicationlogtest PRIVATE
+    powercommtools_communicationlog
     Qt6::Core
     Qt6::Gui
     Qt6::Qml
@@ -95,9 +98,7 @@ qt_add_qml_module(networkdiagnostichelperstest
         ${powercommtools_network_qml_files}
         ../src/qml/theme/Theme.qml
     SOURCES
-        ../src/services/settingsservice.cpp
-        ../src/services/settingsservice.h
-        ${powercommtools_network_sources}
+        ${powercommtools_network_qml_types}
 )
 
 target_include_directories(networkdiagnostichelperstest PRIVATE
@@ -105,6 +106,7 @@ target_include_directories(networkdiagnostichelperstest PRIVATE
 )
 
 target_link_libraries(networkdiagnostichelperstest PRIVATE
+    powercommtools_network
     Qt6::Concurrent
     Qt6::Core
     Qt6::Network
@@ -148,7 +150,7 @@ qt_add_qml_module(scdviewercontrollertest
         ${powercommtools_fileanalysis_qml_files}
         ../src/qml/theme/Theme.qml
     SOURCES
-        ${powercommtools_fileanalysis_sources}
+        ${powercommtools_fileanalysis_qml_types}
 )
 
 target_include_directories(scdviewercontrollertest PRIVATE
@@ -156,6 +158,7 @@ target_include_directories(scdviewercontrollertest PRIVATE
 )
 
 target_link_libraries(scdviewercontrollertest PRIVATE
+    powercommtools_fileanalysis
     PowerComm::Data
     QXlsx::QXlsx
     Qt6::Concurrent
@@ -225,9 +228,7 @@ qt_add_qml_module(iec104clienttest
         ${powercommtools_iec104client_qml_files}
         ../src/qml/theme/Theme.qml
     SOURCES
-        ${powercommtools_iec104client_sources}
-        ../src/services/settingsservice.cpp
-        ../src/services/settingsservice.h
+        ${powercommtools_iec104client_qml_types}
 )
 
 target_include_directories(iec104clienttest PRIVATE
@@ -235,6 +236,7 @@ target_include_directories(iec104clienttest PRIVATE
 )
 
 target_link_libraries(iec104clienttest PRIVATE
+    powercommtools_iec104client
     PowerComm::IEC104
     Qt6::Core
     Qt6::Gui
@@ -258,3 +260,57 @@ if(WIN32)
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
 endif()
+
+# Exercise page assembly without constructing Main or starting the application.
+include(../src/qml/sources.cmake)
+include(../src/modules/iec61850/sources.cmake)
+qt_add_executable(applicationnavigationtest tstapplicationnavigation.cpp)
+qt_add_qml_module(applicationnavigationtest
+    URI PowerCommTools
+    VERSION 1.0
+    NO_CACHEGEN
+    NO_GENERATE_EXTRA_QMLDIRS
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/navigationqml/PowerCommTools
+    QML_FILES
+        ${powercommtools_shell_qml_files}
+        ${powercommtools_iec104_qml_files}
+        ${powercommtools_iec104server_qml_files}
+        ../src/services/communicationlog/CommunicationLogPanel.qml
+        ${powercommtools_iec61850_qml_files}
+        ${powercommtools_iec104client_qml_files}
+        ${powercommtools_network_qml_files}
+        ${powercommtools_fileanalysis_qml_files}
+    SOURCES
+        ${powercommtools_iec104client_qml_types}
+        ${powercommtools_iec104server_qml_types}
+        ${powercommtools_communicationlog_qml_types}
+        ${powercommtools_network_qml_types}
+        ${powercommtools_fileanalysis_qml_types}
+)
+target_link_libraries(applicationnavigationtest PRIVATE
+    powercommtools_iec104client powercommtools_network powercommtools_fileanalysis
+    powercommtools_iec104server powercommtools_communicationlog
+    Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test
+)
+set_source_files_properties(../src/resources/images/homehero.png
+    PROPERTIES QT_RESOURCE_ALIAS images/homehero.png)
+set_source_files_properties(../src/resources/images/brandmark.png
+    PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
+qt_add_resources(applicationnavigationtest navigationimages
+    PREFIX /qt/qml/PowerCommTools
+    FILES ../src/resources/images/homehero.png ../src/resources/images/brandmark.png)
+add_test(NAME applicationnavigation COMMAND applicationnavigationtest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/applicationnavigation-test.txt,txt)
+set_tests_properties(applicationnavigation PROPERTIES
+    TIMEOUT 30
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+)
+if(WIN32)
+    set_property(TEST applicationnavigation APPEND PROPERTY ENVIRONMENT
+        "QT_QPA_FONTDIR=C:/Windows/Fonts")
+    set_tests_properties(applicationnavigation PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
+
+# Keep the additional host's generated qmldir resource in its own build directory.
+add_subdirectory(iec104server)

@@ -17,17 +17,15 @@ endif()
 # Developer convenience for the repository's known Windows workstation. CI and
 # other machines should pass CMAKE_PREFIX_PATH or Qt6_DIR explicitly.
 if(WIN32 AND NOT Qt6_DIR AND NOT CMAKE_PREFIX_PATH)
-    set(_powercommtools_local_qt "C:/Qt/6.10.0/msvc2022_64")
+    set(_powercommtools_local_qt "C:/Qt/6.10.3/msvc2022_64")
     if(EXISTS "${_powercommtools_local_qt}/lib/cmake/Qt6")
         list(PREPEND CMAKE_PREFIX_PATH "${_powercommtools_local_qt}")
     endif()
 endif()
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Concurrent Core Gui Qml Quick QuickControls2 Network Xml)
-if(Qt6_VERSION VERSION_GREATER_EQUAL 6.8)
-    qt_policy(SET QTP0004 NEW)
-endif()
-qt_standard_project_setup(REQUIRES 6.5)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Concurrent Core Gui Qml Quick QuickControls2 Network Xml Svg)
+qt_policy(SET QTP0004 NEW)
+qt_standard_project_setup(REQUIRES 6.10)
 
 if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
     set(POWERCOMM_QT_MAJOR 6 CACHE STRING

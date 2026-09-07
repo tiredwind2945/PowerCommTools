@@ -7,14 +7,12 @@
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
-#include <QtQml/qqmlregistration.h>
 
 #include <powercomm/data/model/communicationinfo.h>
 
 class ScdViewerController : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool hasDocument READ hasDocument NOTIFY documentChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
@@ -115,6 +113,7 @@ private:
     void updateAssociationSummaries(const ScdTreeModel::Node &node);
 
     QFutureWatcher<LoadResult> m_loadWatcher;
+    bool m_loading = false;
     ScdTreeModel m_treeModel;
     ScdDataObjectModel m_dataObjectModel;
     ValidationIssueModel m_validationIssueModel;

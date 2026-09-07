@@ -40,3 +40,5 @@ set(powercommtools_network_sources
     ${CMAKE_CURRENT_LIST_DIR}/networkinfoprovider.cpp
     ${CMAKE_CURRENT_LIST_DIR}/networkinfoprovider.h
 )
+
+set(powercommtools_network_qml_types ${CMAKE_CURRENT_LIST_DIR}/networkqmltypes.h)

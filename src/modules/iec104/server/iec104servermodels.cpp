@@ -1,0 +1,169 @@
+#include "iec104servermodels.h"
+
+Iec104ServerPointModel::Iec104ServerPointModel(QObject *parent) : QAbstractListModel(parent) {}
+int Iec104ServerPointModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_points.size();
+}
+QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_points.size()) return {};
+    const auto &p = m_points.at(index.row());
+    switch (role) {
+    case IoaRole: return p.ioa;
+    case TypeRole: return p.type;
+    case NameRole: return p.name;
+    case ValueRole: return QString::number(p.value, 'g', 8);
+    case UnitRole: return p.unit;
+    case QualityRole: return p.quality;
+    case SelectedRole: return p.selected;
+    case PendingRole: return p.pending;
+    case TimeRole: return p.submittedAt.isValid() ? p.submittedAt.toLocalTime().toString("HH:mm:ss.zzz") : QStringLiteral("—");
+    default: return {};
+    }
+}
+QHash<int, QByteArray> Iec104ServerPointModel::roleNames() const
+{
+    return {{IoaRole, "ioa"}, {TypeRole, "pointType"}, {NameRole, "pointName"},
+            {ValueRole, "pointValue"}, {UnitRole, "unit"}, {QualityRole, "quality"},
+            {SelectedRole, "pointSelected"}, {PendingRole, "pending"}, {TimeRole, "submittedTime"}};
+}
+const Iec104ServerPoint *Iec104ServerPointModel::point(int ioa) const
+{
+    const auto it = m_rows.constFind(ioa);
+    return it == m_rows.cend() ? nullptr : &m_points.at(it.value());
+}
+bool Iec104ServerPointModel::upsert(const Iec104ServerPoint &p)
+{
+    const auto it = m_rows.constFind(p.ioa);
+    if (it != m_rows.cend()) {
+        m_points[it.value()] = p;
+        emit dataChanged(index(it.value()), index(it.value()));
+    } else {
+        if (m_points.size() >= MaximumPoints) return false;
+        const int row = m_points.size();
+        beginInsertRows({}, row, row);
+        m_rows.insert(p.ioa, row);
+        m_points.append(p);
+        endInsertRows();
+    }
+    return true;
+}
+void Iec104ServerPointModel::select(int ioa, bool selected)
+{
+    if (const auto *p = point(ioa)) {
+        auto updated = *p;
+        updated.selected = selected;
+        upsert(updated);
+    }
+}
+QList<int> Iec104ServerPointModel::selectedIoas() const
+{
+    QList<int> result;
+    for (const auto &p : m_points) if (p.selected) result.append(p.ioa);
+    return result;
+}
+void Iec104ServerPointModel::markSubmitted(int ioa)
+{
+    if (const auto *p = point(ioa)) {
+        auto updated = *p;
+        updated.pending = false;
+        updated.submittedAt = QDateTime::currentDateTimeUtc();
+        upsert(updated);
+    }
+}
+QVariantMap Iec104ServerPointModel::pointMap(int ioa) const
+{
+    const auto *p = point(ioa);
+    if (!p) return {};
+    return {{"ioa", p->ioa}, {"type", p->type}, {"name", p->name},
+            {"value", QString::number(p->value, 'g', 8)}, {"unit", p->unit}, {"quality", p->quality}};
+}
+Iec104ServerPointFilter::Iec104ServerPointFilter(QObject *parent) : QSortFilterProxyModel(parent) {}
+void Iec104ServerPointFilter::setSearch(const QString &search)
+{
+    m_search = search.trimmed();
+    invalidateFilter();
+}
+void Iec104ServerPointFilter::setType(int type)
+{
+    m_type = type;
+    invalidateFilter();
+}
+bool Iec104ServerPointFilter::filterAcceptsRow(int row, const QModelIndex &parent) const
+{
+    const auto idx = sourceModel()->index(row, 0, parent);
+    if (m_type && idx.data(Iec104ServerPointModel::TypeRole).toInt() != m_type) return false;
+    for (int role : {Iec104ServerPointModel::IoaRole, Iec104ServerPointModel::NameRole,
+                     Iec104ServerPointModel::ValueRole})
+        if (idx.data(role).toString().contains(m_search, Qt::CaseInsensitive)) return true;
+    return false;
+}
+Iec104ServerSessionModel::Iec104ServerSessionModel(QObject *parent) : QAbstractListModel(parent) {}
+int Iec104ServerSessionModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_sessions.size();
+}
+QVariant Iec104ServerSessionModel::data(const QModelIndex &index, int role) const
+{
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_sessions.size()) return {};
+    const auto &s = m_sessions.at(index.row());
+    switch (role) {
+    case SessionKeyRole: return QString::number(s.id);
+    case EndpointRole: return s.endpoint;
+    case ActiveRole: return s.active;
+    default: return {};
+    }
+}
+QHash<int, QByteArray> Iec104ServerSessionModel::roleNames() const
+{
+    return {{SessionKeyRole, "sessionKey"}, {EndpointRole, "endpoint"}, {ActiveRole, "sessionActive"}};
+}
+void Iec104ServerSessionModel::add(quint64 id, const QString &endpoint)
+{
+    for (const auto &s : m_sessions) if (s.id == id) return;
+    beginInsertRows({}, m_sessions.size(), m_sessions.size());
+    m_sessions.append({id, endpoint, false});
+    endInsertRows();
+}
+void Iec104ServerSessionModel::remove(quint64 id)
+{
+    for (int row = 0; row < m_sessions.size(); ++row) {
+        if (m_sessions.at(row).id != id) continue;
+        beginRemoveRows({}, row, row);
+        m_sessions.removeAt(row);
+        endRemoveRows();
+        return;
+    }
+}
+void Iec104ServerSessionModel::setActive(quint64 id, bool active)
+{
+    for (int row = 0; row < m_sessions.size(); ++row) {
+        if (m_sessions.at(row).id != id) continue;
+        m_sessions[row].active = active;
+        emit dataChanged(index(row), index(row));
+        return;
+    }
+}
+void Iec104ServerSessionModel::clear()
+{
+    beginResetModel(); m_sessions.clear(); endResetModel();
+}
+int Iec104ServerSessionModel::activeCount() const
+{
+    int count = 0;
+    for (const auto &s : m_sessions) if (s.active) ++count;
+    return count;
+}
+bool Iec104ServerSessionModel::isActive(quint64 id) const
+{
+    for (const auto &s : m_sessions) if (s.id == id) return s.active;
+    return false;
+}
+QVariantList Iec104ServerSessionModel::targets() const
+{
+    QVariantList result{QVariantMap{{"key", "0"}, {"text", tr("全部传输中客户端")}}};
+    for (const auto &s : m_sessions)
+        if (s.active) result.append(QVariantMap{{"key", QString::number(s.id)}, {"text", s.endpoint}});
+    return result;
+}

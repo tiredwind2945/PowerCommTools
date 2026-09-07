@@ -102,11 +102,12 @@ ScdViewerController::ScdViewerController(QObject *parent)
 {
     connect(&m_loadWatcher, &QFutureWatcher<LoadResult>::finished, this, [this] {
         applyLoadResult(m_loadWatcher.result());
+        m_loading = false;
         emit loadingChanged();
     });
 }
 
-bool ScdViewerController::loading() const { return m_loadWatcher.isRunning(); }
+bool ScdViewerController::loading() const { return m_loading; }
 bool ScdViewerController::hasDocument() const { return !m_filePath.isEmpty(); }
 QString ScdViewerController::errorMessage() const { return m_errorMessage; }
 QString ScdViewerController::statusMessage() const { return m_statusMessage; }
@@ -184,6 +185,9 @@ void ScdViewerController::openFile(const QUrl &fileUrl)
         return;
     }
 
+    // Remain busy until the GUI thread has committed the result, not just until
+    // the worker finishes; another open must not overtake the queued completion.
+    m_loading = true;
     m_pendingPath = path;
     m_validationIssueModel.clear();
     m_errorMessage.clear();

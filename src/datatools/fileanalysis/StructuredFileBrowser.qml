@@ -181,7 +181,8 @@ Item {
                     Label {
                         text: root.controller.viewerKind === "pointtable" ? qsTr("工作表")
                               : root.controller.viewerKind === "cime" ? qsTr("模型树")
-                                                                     : qsTr("点表分类")
+                                                                     : root.controller.viewerKind === "comtrade" ? qsTr("录波数据")
+                              : root.controller.viewerKind === "svg" ? qsTr("图形结构") : qsTr("点表分类")
                         color: Theme.primaryText
                         font.pixelSize: 18
                         font.weight: Font.Bold
@@ -192,7 +193,8 @@ Item {
                         implicitHeight: 36
                         placeholderText: root.controller.viewerKind === "cime"
                                          ? qsTr("搜索厂站、点名、mRID…")
-                                         : qsTr("搜索点号、描述、Reference…")
+                                         : root.controller.viewerKind === "comtrade" || root.controller.viewerKind === "svg"
+                                           ? qsTr("搜索当前分类…") : qsTr("搜索点号、描述、Reference…")
                         leftPadding: 32
                         font.pixelSize: 13
                         onTextChanged: root.controller.setSearchText(text)
@@ -368,6 +370,7 @@ Item {
                     }
                     ComboBox {
                         id: statusCombo
+                        visible: root.controller.viewerKind !== "comtrade" && root.controller.viewerKind !== "svg"
                         implicitWidth: 105
                         implicitHeight: 34
                         model: [qsTr("全部状态"), qsTr("正常"), qsTr("已识别"),
@@ -545,7 +548,9 @@ Item {
                                         Layout.fillHeight: true
                                         leftPadding: 10
                                         rightPadding: 7
-                                        text: detailDelegate.modelData.value || "-"
+                                        text: detailDelegate.modelData.value === undefined
+                                              || detailDelegate.modelData.value === ""
+                                              ? "-" : String(detailDelegate.modelData.value)
                                         color: Theme.primaryText
                                         font.pixelSize: 14
                                         verticalAlignment: Text.AlignVCenter
@@ -609,8 +614,12 @@ Item {
                         }
                         Label {
                             visible: root.controller.diagnostics.length === 0
-                            text: qsTr("未发现需要处理的问题")
-                            color: Theme.success
+                            text: root.controller.summary.validationAvailable === false
+                                  ? qsTr("已解析；尚无独立业务校验规则") : qsTr("未发现需要处理的问题")
+                            wrapMode: Text.Wrap
+                            Layout.fillWidth: true
+                            color: root.controller.summary.validationAvailable === false
+                                   ? Theme.secondaryText : Theme.success
                             font.pixelSize: 14
                         }
                     }

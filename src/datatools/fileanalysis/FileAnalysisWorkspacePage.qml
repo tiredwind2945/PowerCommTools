@@ -135,8 +135,10 @@ Item {
         id: openDialog
         title: qsTr("打开工程数据文件")
         nameFilters: [
-            qsTr("支持的文件 (*.scd *.cid *.icd *.ssd *.rcd *.e *.cime *.xls *.xlsx)"),
-            qsTr("SCL 文件 (*.scd *.cid *.icd *.ssd)"),
+            qsTr("支持的文件 (*.scd *.cid *.icd *.ssd *.rcd *.e *.cime *.xls *.xlsx *.cfg *.dat *.svg)"),
+            qsTr("SCL 文件（SCD / ICD / CID / SSD） (*.scd *.cid *.icd *.ssd)"),
+            qsTr("COMTRADE 录波 (*.cfg *.dat)"),
+            qsTr("SVG 图形结构 (*.svg)"),
             qsTr("RCD 文件 (*.rcd)"),
             qsTr("CIM/E 文件 (*.e *.cime)"),
             qsTr("主站点表 (*.xls *.xlsx)"),
@@ -173,7 +175,7 @@ Item {
             subtitle: qsTr("多文件模型浏览、校验与点表转换工作区")
             iconName: "document"
             highlighted: true
-            badgeText: qsTr("SCD · RCD · CIM/E · 点表")
+            badgeText: qsTr("SCD/ICD/CID · RCD · CIM/E · 点表 · CFG/DAT · SVG")
 
             AppButton {
                 objectName: "btn_fileanalysis_open"

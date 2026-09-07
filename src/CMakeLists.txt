@@ -1,10 +1,20 @@
+add_subdirectory(services)
+add_subdirectory(modules/iec104/client)
+add_subdirectory(modules/iec104/server)
+add_subdirectory(modules/network)
+add_subdirectory(datatools/fileanalysis)
+
 qt_add_executable(powercommtools
     app/main.cpp
     app/windowchrome.cpp
     app/windowchrome.h
 )
 
+include(qml/sources.cmake)
+include(modules/iec61850/sources.cmake)
 include(modules/iec104/client/sources.cmake)
+include(modules/iec104/server/sources.cmake)
+include(modules/iec104/sources.cmake)
 include(modules/network/sources.cmake)
 include(datatools/fileanalysis/sources.cmake)
 include(services/communicationlog/sources.cmake)
@@ -14,25 +24,10 @@ include(services/communicationlog/sources.cmake)
 # private include path.
 target_include_directories(powercommtools PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app
-    ${CMAKE_CURRENT_SOURCE_DIR}/modules/iec104/client
-    ${CMAKE_CURRENT_SOURCE_DIR}/modules/network
-    ${CMAKE_CURRENT_SOURCE_DIR}/datatools/fileanalysis
-    ${CMAKE_CURRENT_SOURCE_DIR}/services/communicationlog
 )
 
-set_source_files_properties(qml/theme/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set_source_files_properties(
-    services/communicationlog/CommunicationLogPanel.qml
-    PROPERTIES QT_RESOURCE_ALIAS qml/components/CommunicationLogPanel.qml
-)
-set_source_files_properties(
-    modules/iec61850/Iec61850Page.qml
-    PROPERTIES QT_RESOURCE_ALIAS qml/pages/Iec61850Page.qml
-)
-set_source_files_properties(
-    modules/iec61850/PropertyTable.qml
-    PROPERTIES QT_RESOURCE_ALIAS qml/components/PropertyTable.qml
-)
+set_source_files_properties(services/communicationlog/CommunicationLogPanel.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/components/CommunicationLogPanel.qml)
 set_source_files_properties(resources/icons/app.svg PROPERTIES QT_RESOURCE_ALIAS icons/app.svg)
 set_source_files_properties(resources/images/brandmark.png PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
 set_source_files_properties(resources/images/homehero.png PROPERTIES QT_RESOURCE_ALIAS images/homehero.png)
@@ -43,33 +38,20 @@ qt_add_qml_module(powercommtools
     NO_GENERATE_EXTRA_QMLDIRS
     QML_FILES
         qml/Main.qml
-        qml/components/AppButton.qml
-        qml/components/AppIcon.qml
+        ${powercommtools_shell_qml_files}
+        ${powercommtools_iec61850_qml_files}
         services/communicationlog/CommunicationLogPanel.qml
-        qml/components/ModernIcon.qml
-        qml/components/FormField.qml
-        qml/components/MockTree.qml
-        qml/components/NavigationRail.qml
-        qml/components/PageHeader.qml
-        qml/components/Panel.qml
-        qml/components/SectionTabs.qml
-        qml/components/ToolCard.qml
-        qml/components/WindowResizeHandles.qml
         ${powercommtools_fileanalysis_qml_files}
-        qml/pages/HomePage.qml
-        modules/iec61850/Iec61850Page.qml
-        modules/iec61850/PropertyTable.qml
         ${powercommtools_iec104client_qml_files}
+        ${powercommtools_iec104server_qml_files}
+        ${powercommtools_iec104_qml_files}
         ${powercommtools_network_qml_files}
-        qml/pages/PlaceholderPage.qml
-        qml/theme/Theme.qml
     SOURCES
-        services/settingsservice.cpp
-        services/settingsservice.h
-        ${powercommtools_communicationlog_sources}
-        ${powercommtools_iec104client_sources}
-        ${powercommtools_network_sources}
-        ${powercommtools_fileanalysis_sources}
+        ${powercommtools_communicationlog_qml_types}
+        ${powercommtools_iec104client_qml_types}
+        ${powercommtools_iec104server_qml_types}
+        ${powercommtools_network_qml_types}
+        ${powercommtools_fileanalysis_qml_types}
     RESOURCES
         resources/icons/app.svg
         resources/images/brandmark.png
@@ -77,12 +59,14 @@ qt_add_qml_module(powercommtools
 )
 
 target_link_libraries(powercommtools PRIVATE
-    PowerComm::Data PowerComm::IEC104
-    Qt6::Concurrent Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Xml
+    powercommtools_iec104client powercommtools_network
+    powercommtools_iec104server
+    powercommtools_fileanalysis powercommtools_communicationlog
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
 )
 
 if(WIN32)
-    target_link_libraries(powercommtools PRIVATE dwmapi iphlpapi)
+    target_link_libraries(powercommtools PRIVATE dwmapi)
 endif()
 
 set_target_properties(powercommtools PROPERTIES

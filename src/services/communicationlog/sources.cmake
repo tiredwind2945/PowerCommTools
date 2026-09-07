@@ -7,3 +7,5 @@ set(powercommtools_communicationlog_sources
     ${CMAKE_CURRENT_LIST_DIR}/communicationlogmodels.h
     ${CMAKE_CURRENT_LIST_DIR}/communicationlogrecords.h
 )
+
+set(powercommtools_communicationlog_qml_types ${CMAKE_CURRENT_LIST_DIR}/communicationlogqmltypes.h)

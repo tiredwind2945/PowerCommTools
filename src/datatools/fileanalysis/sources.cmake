@@ -1,9 +1,14 @@
 set(powercommtools_fileanalysis_qml_files
+    ${CMAKE_CURRENT_LIST_DIR}/SvgFileBrowser.qml
+    ${CMAKE_CURRENT_LIST_DIR}/ScdFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisWorkspacePage.qml
     ${CMAKE_CURRENT_LIST_DIR}/StructuredFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/ValidationIssuesPanel.qml
 )
+
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/SvgFileBrowser.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/components/SvgFileBrowser.qml)
 
 set_source_files_properties(
     ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisPage.qml
@@ -23,6 +28,13 @@ set_source_files_properties(
 )
 
 set(powercommtools_fileanalysis_sources
+    ${CMAKE_CURRENT_LIST_DIR}/browserdocument.h
+    ${CMAKE_CURRENT_LIST_DIR}/browsertablemodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/browsertablemodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/filebrowseradapter.h
+    ${CMAKE_CURRENT_LIST_DIR}/filebrowseradapter.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/fileanalysissession.h
+    ${CMAKE_CURRENT_LIST_DIR}/fileanalysissession.cpp
     ${CMAKE_CURRENT_LIST_DIR}/filebrowsercontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/filebrowsercontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/scdviewercontroller.cpp
@@ -32,3 +44,8 @@ set(powercommtools_fileanalysis_sources
     ${CMAKE_CURRENT_LIST_DIR}/validationissuemodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/validationissuemodel.h
 )
+
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/ScdFileBrowser.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/components/ScdFileBrowser.qml)
+
+set(powercommtools_fileanalysis_qml_types ${CMAKE_CURRENT_LIST_DIR}/fileanalysisqmltypes.h)

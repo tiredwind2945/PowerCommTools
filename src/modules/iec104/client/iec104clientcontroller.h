@@ -7,12 +7,10 @@
 #include <QAbstractItemModel>
 #include <QObject>
 #include <QTimer>
-#include <QtQml/qqmlregistration.h>
 
 class Iec104ClientController : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
 
     Q_PROPERTY(bool connected READ connected NOTIFY connectionStateChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectionStateChanged)
