@@ -212,11 +212,18 @@ PowerCommCore::ScdParser / RcdParser / CIMEParser / XlsxParser
 ```text
 workspace/
 ├── powercommcore/
+├── powercommtestdata/
 ├── powercommtools/
 └── pointmatchguide/
 ```
 
 PowerCommTools 最终通过 CMake 引用同级 PowerCommCore。
+
+## 共享工程测试数据
+
+同级仓库 `../powercommtestdata` 是本工具与其他 PowerComm 工程共用的工程测试数据源，可用于文件浏览、解析与校验、点表导入以及大文件人工验证。选择样本时以该仓库 `archive_manifest.csv` 中的稳定 ID 和 `CurrentPath` 为准，并核对 SHA-256；不要把共享工程文件复制进本仓库，也不要在代码、脚本或配置中写死开发机绝对路径。
+
+可重复的单元测试仍应使用本仓库内最小、合成或脱敏的夹具。共享样本适用于已显式准备 `powercommtestdata` 的本地或集成验证；样本的新增、归类、改名和用途记录统一回到该仓库维护，并遵循其 README 与 `SAMPLE_INDEX.md`。
 
 > 当前边界：PowerCommTools 使用 Qt 6，并通过 PowerCommCore 已验证的 Qt 6 路径链接
 > `PowerComm::IEC104` 和 `PowerComm::Data`。文件浏览使用 Core 的 SCL、RCD、CIM/E、
