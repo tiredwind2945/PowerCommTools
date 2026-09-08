@@ -51,10 +51,32 @@ Item {
             title: qsTr("IEC104 服务端")
             subtitle: qsTr("模拟远动设备，接收主站连接并提供遥信、遥测数据")
             iconName: "client"
-            Label {
-                text: qsTr("%1 · %2 个连接").arg(controller.stateText).arg(controller.clientCount)
-                color: controller.running ? Theme.success : Theme.secondaryText
-                font.pixelSize: 12
+            Rectangle {
+                implicitWidth: serverStatusText.implicitWidth + 38
+                implicitHeight: 30
+                radius: 15
+                color: controller.running ? Theme.successSoft
+                    : controller.busy ? Theme.orangeSoft : Theme.surfaceMuted
+                border.color: controller.running ? "#c9f3e4"
+                    : controller.busy ? "#ffd9b8" : Theme.border
+                RowLayout {
+                    anchors.centerIn: parent
+                    spacing: 6
+                    AppIcon {
+                        name: controller.running ? "check" : controller.busy ? "refresh" : "close"
+                        iconSize: Theme.iconSmall
+                        iconColor: controller.running ? Theme.success
+                            : controller.busy ? Theme.orange : Theme.secondaryText
+                    }
+                    Label {
+                        id: serverStatusText
+                        text: qsTr("%1 · %2 个连接").arg(controller.stateText).arg(controller.clientCount)
+                        color: controller.running ? Theme.success
+                            : controller.busy ? Theme.orange : Theme.secondaryText
+                        font.pixelSize: Theme.fontSmall
+                        font.weight: Font.DemiBold
+                    }
+                }
             }
         }
         SplitView {
@@ -83,12 +105,12 @@ Item {
                                 spacing: 10
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    Label { text: qsTr("监听参数"); color: Theme.primaryText; font.pixelSize: 14; font.bold: true }
+                                    Label { text: qsTr("监听参数"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.bold: true }
                                     Item { Layout.fillWidth: true }
                                     AppButton {
                                         text: qsTr("保存配置")
                                         iconName: "save"
-                                        implicitHeight: 30
+                                        compact: true
                                         enabled: !controller.running && !controller.busy
                                         onClicked: controller.saveConfiguration(addressField.text, portField.text, caField.text, maximumField.text)
                                     }
@@ -142,10 +164,10 @@ Item {
                                     text: controller.errorText
                                     wrapMode: Text.Wrap
                                     color: Theme.danger
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fontSmall
                                 }
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
-                                Label { text: qsTr("响应设置"); font.bold: true; color: Theme.primaryText }
+                                Label { text: qsTr("响应设置"); font.pixelSize: Theme.fontBody; font.bold: true; color: Theme.primaryText }
                                 AppCheckBox {
                                     text: qsTr("自动响应总召")
                                     checked: controller.automaticInterrogation
@@ -161,13 +183,13 @@ Item {
                                     text: qsTr("关闭时返回否定确认；对时应答不修改本机时间。")
                                     wrapMode: Text.Wrap
                                     color: Theme.secondaryText
-                                    font.pixelSize: 10
+                                    font.pixelSize: Theme.fontSmall
                                 }
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
                                 RowLayout {
-                                    Label { text: qsTr("客户端会话"); font.bold: true; color: Theme.primaryText }
+                                    Label { text: qsTr("客户端会话"); font.pixelSize: Theme.fontBody; font.bold: true; color: Theme.primaryText }
                                     Item { Layout.fillWidth: true }
-                                    Label { text: controller.clientCount + " / " + controller.maximumClients; color: Theme.secondaryText }
+                                    Label { text: controller.clientCount + " / " + controller.maximumClients; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
                                 }
                                 Repeater {
                                     model: controller.sessionModel
@@ -184,10 +206,10 @@ Item {
                                             anchors.fill: parent
                                             anchors.margins: 8
                                             RowLayout {
-                                                Label { Layout.fillWidth: true; text: endpoint; elide: Text.ElideRight; color: Theme.primaryText; font.pixelSize: 11 }
+                                                Label { Layout.fillWidth: true; text: endpoint; elide: Text.ElideRight; color: Theme.primaryText; font.pixelSize: Theme.fontSmall }
                                                 AppButton {
                                                     text: qsTr("断开")
-                                                    implicitHeight: 26
+                                                    compact: true
                                                     enabled: controller.running
                                                     onClicked: {
                                                         disconnectDialog.sessionKey = sessionKey
@@ -199,7 +221,7 @@ Item {
                                             Label {
                                                 text: sessionActive ? qsTr("传输中 · STARTDT") : qsTr("已连接 · 等待 STARTDT")
                                                 color: sessionActive ? Theme.success : Theme.orange
-                                                font.pixelSize: 10
+                                                font.pixelSize: Theme.fontSmall
                                             }
                                         }
                                     }
@@ -210,7 +232,7 @@ Item {
                                     text: controller.running ? qsTr("等待主站连接…") : qsTr("启动监听后，在此显示接入的主站。")
                                     color: Theme.secondaryText
                                     wrapMode: Text.Wrap
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fontSmall
                                 }
                             }
                         }
@@ -226,16 +248,17 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.margins: 12
-                                Label { text: qsTr("模拟点表（%1 / %2 点）").arg(controller.visiblePointCount).arg(controller.pointCount); font.bold: true; color: Theme.primaryText }
+                                Label { text: qsTr("模拟点表（%1 / %2 点）").arg(controller.visiblePointCount).arg(controller.pointCount); font.pixelSize: Theme.fontSection; font.bold: true; color: Theme.primaryText }
                                 Item { Layout.fillWidth: true }
                                 AppButton {
                                     objectName: "btn_104srv_import"
                                     text: controller.importing ? qsTr("正在导入…") : qsTr("导入点表")
+                                    compact: true
                                     enabled: !controller.running && !controller.busy && !controller.importing
                                     onClicked: importDialog.open()
                                 }
-                                AppButton { objectName: "btn_104srv_add"; text: qsTr("新增点"); iconName: "plus"; modernIcons: true; enabled: !controller.sending && !controller.importing; onClicked: pointDialog.openPoint({}) }
-                                AppButton { objectName: "btn_104srv_edit"; text: qsTr("编辑"); enabled: controller.selectedCount === 1 && !controller.sending && !controller.importing; onClicked: pointDialog.openPoint(controller.selectedPoint()) }
+                                AppButton { objectName: "btn_104srv_add"; text: qsTr("新增点"); iconName: "plus"; modernIcons: true; compact: true; enabled: !controller.sending && !controller.importing; onClicked: pointDialog.openPoint({}) }
+                                AppButton { objectName: "btn_104srv_edit"; text: qsTr("编辑"); compact: true; enabled: controller.selectedCount === 1 && !controller.sending && !controller.importing; onClicked: pointDialog.openPoint(controller.selectedPoint()) }
                             }
                             RowLayout {
                                 Layout.fillWidth: true
@@ -247,7 +270,6 @@ Item {
                                     objectName: "le_104srv_search"
                                     Layout.fillWidth: true
                                     placeholderText: qsTr("搜索 IOA、名称或值…")
-                                    font.pixelSize: 11
                                     onTextEdited: controller.filterPoints(text, typeFilter.currentIndex)
                                 }
                                 AppComboBox {
@@ -259,16 +281,16 @@ Item {
                             }
                             Row {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 32
+                                Layout.preferredHeight: Theme.tableHeaderHeight
                                 Repeater {
                                     model: [qsTr("选择"), "IOA", qsTr("类型"), qsTr("名称"), qsTr("当前值"), qsTr("质量"), qsTr("提交时间")]
                                     Rectangle {
                                         required property int index
                                         required property string modelData
                                         width: dataPanel.width * root.columnFractions[index]
-                                        height: 32
+                                        height: Theme.tableHeaderHeight
                                         color: "#edf5ff"
-                                        Label { anchors.fill: parent; anchors.leftMargin: 8; text: modelData; verticalAlignment: Text.AlignVCenter; color: Theme.secondaryText; font.pixelSize: 10 }
+                                        Label { anchors.fill: parent; anchors.leftMargin: 8; text: modelData; verticalAlignment: Text.AlignVCenter; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
                                     }
                                 }
                             }
@@ -293,7 +315,7 @@ Item {
                                     required property bool pending
                                     required property string submittedTime
                                     width: pointView.width
-                                    height: 38
+                                    height: Theme.tableRowHeight
                                     color: pointSelected ? Theme.accentSoft : index % 2 ? "#fbfdff" : Theme.surface
                                     Row {
                                         anchors.fill: parent
@@ -312,13 +334,13 @@ Item {
                                                 required property int index
                                                 required property string modelData
                                                 width: dataPanel.width * root.columnFractions[index + 1]
-                                                height: 38
+                                                height: Theme.tableRowHeight
                                                 leftPadding: 8
                                                 text: modelData
                                                 elide: Text.ElideRight
                                                 verticalAlignment: Text.AlignVCenter
                                                 color: index === 4 ? (pointRow.quality === 0 ? Theme.success : Theme.orange) : Theme.secondaryText
-                                                font.pixelSize: 11
+                                                font.pixelSize: Theme.fontSmall
                                             }
                                         }
                                     }
@@ -328,15 +350,15 @@ Item {
                                     visible: controller.visiblePointCount === 0
                                     text: controller.pointCount === 0 ? qsTr("导入点表或新增模拟点，总召将使用当前点表。") : qsTr("没有符合筛选条件的数据")
                                     color: Theme.secondaryText
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fontBody
                                 }
                             }
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.margins: 10
-                                AppButton { text: qsTr("全选"); implicitHeight: 28; onClicked: controller.selectVisible(true) }
-                                AppButton { text: qsTr("取消选择"); implicitHeight: 28; onClicked: controller.selectVisible(false) }
-                                Label { text: qsTr("已选 %1").arg(controller.selectedCount); color: Theme.secondaryText; font.pixelSize: 11 }
+                                AppButton { text: qsTr("全选"); compact: true; onClicked: controller.selectVisible(true) }
+                                AppButton { text: qsTr("取消选择"); compact: true; onClicked: controller.selectVisible(false) }
+                                Label { text: qsTr("已选 %1").arg(controller.selectedCount); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
                                 Item { Layout.fillWidth: true }
                                 AppComboBox {
                                     id: targetField
@@ -360,8 +382,8 @@ Item {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Label { Layout.fillWidth: true; text: controller.statusText.length ? controller.statusText : qsTr("* 表示尚未手动上送；提交时间不代表对端确认。"); elide: Text.ElideRight; color: Theme.secondaryText; font.pixelSize: 10 }
-                    Label { text: qsTr("接收：%1 APDU    发送：%2 APDU").arg(controller.receiveCount).arg(controller.sendCount); color: Theme.secondaryText; font.pixelSize: 10 }
+                    Label { Layout.fillWidth: true; text: controller.statusText.length ? controller.statusText : qsTr("* 表示尚未手动上送；提交时间不代表对端确认。"); elide: Text.ElideRight; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                    Label { text: qsTr("接收：%1 APDU    发送：%2 APDU").arg(controller.receiveCount).arg(controller.sendCount); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
                 }
             }
 

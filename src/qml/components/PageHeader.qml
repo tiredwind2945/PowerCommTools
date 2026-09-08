@@ -43,7 +43,7 @@ Item {
                 anchors.centerIn: parent
                 name: root.iconName
                 iconColor: Theme.accent
-                iconSize: root.highlighted ? 28 : 24
+                iconSize: root.highlighted ? 28 : Theme.iconPage
             }
         }
 
@@ -75,7 +75,7 @@ Item {
                         anchors.centerIn: parent
                         text: root.badgeText
                         color: Theme.accentDark
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fontSmall
                         font.weight: Font.DemiBold
                     }
                 }

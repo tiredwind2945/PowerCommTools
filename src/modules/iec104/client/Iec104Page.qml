@@ -28,7 +28,7 @@ Item {
             iconName: "client"
 
             Rectangle {
-                implicitWidth: statusText.implicitWidth + 34
+                implicitWidth: statusText.implicitWidth + 38
                 implicitHeight: 30
                 radius: 15
                 color: root.connected ? Theme.successSoft : controller.connecting ? Theme.orangeSoft : "#fff2f2"
@@ -38,14 +38,14 @@ Item {
                     spacing: 6
                     AppIcon {
                         name: root.connected ? "check" : controller.connecting ? "refresh" : "close"
-                        iconSize: 12
+                        iconSize: Theme.iconSmall
                         iconColor: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.danger
                     }
                     Label {
                         id: statusText
                         text: controller.stateText
                         color: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.danger
-                        font.pixelSize: 11
+                        font.pixelSize: Theme.fontSmall
                         font.weight: Font.DemiBold
                     }
                 }
@@ -80,7 +80,7 @@ Item {
                                 Label {
                                     text: qsTr("连接参数")
                                     color: Theme.primaryText
-                                    font.pixelSize: 14
+                                    font.pixelSize: Theme.fontSection
                                     font.weight: Font.Bold
                                 }
                                 Item {
@@ -89,8 +89,7 @@ Item {
                                 AppButton {
                                     text: qsTr("保存配置")
                                     iconName: "save"
-                                    implicitHeight: 30
-                                    font.pixelSize: 11
+                                    compact: true
                                     enabled: !controller.connecting && !controller.connected
                                     onClicked: controller.saveConfiguration(
                                         serverAddress.text, Number(serverPort.text),
@@ -136,7 +135,7 @@ Item {
                                 visible: controller.errorText.length > 0
                                 text: controller.errorText
                                 color: Theme.danger
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fontSmall
                                 wrapMode: Text.Wrap
                             }
 
@@ -152,7 +151,7 @@ Item {
                                 Label {
                                     text: controller.stateText
                                     color: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.secondaryText
-                                    font.pixelSize: 12
+                                    font.pixelSize: Theme.fontBody
                                     font.weight: Font.DemiBold
                                 }
                                 Item {
@@ -161,7 +160,7 @@ Item {
                                 Label {
                                     text: controller.onlineTimeText
                                     color: Theme.secondaryText
-                                    font.pixelSize: 11
+                                    font.pixelSize: Theme.fontSmall
                                 }
                             }
 
@@ -188,7 +187,7 @@ Item {
                                 visible: controller.statusDetail.length > 0
                                 text: controller.statusDetail
                                 color: Theme.mutedText
-                                font.pixelSize: 10
+                                font.pixelSize: Theme.fontSmall
                                 wrapMode: Text.Wrap
                             }
 
@@ -196,7 +195,7 @@ Item {
                                 Layout.topMargin: 4
                                 text: qsTr("常用操作")
                                 color: Theme.primaryText
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fontBody
                                 font.weight: Font.Bold
                             }
                             RowLayout {
@@ -253,7 +252,7 @@ Item {
                                     ? qsTr("实时数据（共 %1 点）").arg(controller.totalDataCount)
                                     : qsTr("实时数据（显示 %1 / %2 点）").arg(controller.visibleDataCount).arg(controller.totalDataCount)
                                 color: Theme.primaryText
-                                font.pixelSize: 14
+                                font.pixelSize: Theme.fontSection
                                 font.weight: Font.Bold
                             }
                             Item {
@@ -262,15 +261,14 @@ Item {
                             AppButton {
                                 objectName: "btn_104_import"
                                 text: controller.importing ? qsTr("正在导入…") : qsTr("导入点表")
+                                compact: true
                                 enabled: !controller.importing
                                 onClicked: importDialog.open()
                             }
                             AppTextField {
                                 Layout.preferredWidth: 220
-                                implicitHeight: 32
                                 placeholderText: qsTr("请输入点号、名称或值…")
                                 objectName: "le_104_data_filter"
-                                font.pixelSize: 11
                                 leftPadding: 30
                                 background: Rectangle {
                                     radius: 6
@@ -282,7 +280,7 @@ Item {
                                     anchors.leftMargin: 9
                                     anchors.verticalCenter: parent.verticalCenter
                                     name: "search"
-                                    iconSize: 14
+                                    iconSize: Theme.iconSmall
                                     iconColor: Theme.mutedText
                                 }
                                 onTextEdited: controller.filterText = text
@@ -290,7 +288,6 @@ Item {
                             AppComboBox {
                                 objectName: "cmb_104_data_type"
                                 Layout.preferredWidth: 126
-                                implicitHeight: 32
                                 model: [
                                     { text: QT_TR_NOOP("全部数据"), value: "" },
                                     { text: QT_TR_NOOP("遥信"), value: "yx" },
@@ -299,14 +296,13 @@ Item {
                                 translationContext: "Iec104Page"
                                 textRole: "text"
                                 valueRole: "value"
-                                font.pixelSize: 11
                                 onCurrentValueChanged: controller.typeFilter = currentValue
                             }
                         }
 
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 34
+                            Layout.preferredHeight: Theme.tableHeaderHeight
                             color: "#edf5ff"
                             Row {
                                 anchors.fill: parent
@@ -314,7 +310,7 @@ Item {
                                     model: ["#", "IOA", qsTr("类型"), qsTr("名称"), qsTr("值"), qsTr("质量"), qsTr("时间")]
                                     Rectangle {
                                         width: root.columnWidths[index]
-                                        height: 34
+                                        height: Theme.tableHeaderHeight
                                         color: "transparent"
                                         border.color: Theme.divider
                                         Label {
@@ -323,7 +319,7 @@ Item {
                                             text: modelData
                                             verticalAlignment: Text.AlignVCenter
                                             color: Theme.secondaryText
-                                            font.pixelSize: 10
+                                            font.pixelSize: Theme.fontSmall
                                             font.weight: Font.DemiBold
                                         }
                                     }
@@ -358,7 +354,7 @@ Item {
                                     pointName, pointValue + (pointUnit.length ? " " + pointUnit : ""), qualityText, timestampText]
 
                                 width: tableView.width
-                                height: 34
+                                height: Theme.tableRowHeight
                                 color: index % 2 === 0 ? Theme.surface : "#fbfdff"
                                 border.color: Theme.divider
                                 Row {
@@ -369,7 +365,7 @@ Item {
                                             required property int index
                                             required property var modelData
                                             width: root.columnWidths[index]
-                                            height: 34
+                                            height: Theme.tableRowHeight
                                             color: "transparent"
                                             Label {
                                                 anchors.fill: parent
@@ -380,7 +376,7 @@ Item {
                                                     : Theme.secondaryText
                                                 verticalAlignment: Text.AlignVCenter
                                                 elide: Text.ElideRight
-                                                font.pixelSize: 10
+                                                font.pixelSize: Theme.fontSmall
                                             }
                                         }
                                     }
@@ -394,7 +390,7 @@ Item {
                                     ? qsTr("导入点表查看待接收点，或连接后自动总召接收数据")
                                     : qsTr("没有符合筛选条件的数据")
                                 color: Theme.mutedText
-                                font.pixelSize: 12
+                                font.pixelSize: Theme.fontBody
                             }
                         }
 
@@ -407,7 +403,7 @@ Item {
                                 text: qsTr("总召刷新")
                                 iconName: "refresh"
                                 subtle: true
-                                implicitHeight: 30
+                                compact: true
                                 enabled: root.connected
                                 onClicked: controller.requestGeneralInterrogation()
                             }
@@ -419,7 +415,7 @@ Item {
                             Label {
                                 text: qsTr("自动滚动")
                                 color: Theme.secondaryText
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fontSmall
                             }
                             Item {
                                 Layout.fillWidth: true
@@ -430,7 +426,7 @@ Item {
                                     .arg(controller.sendCount)
                                     .arg(controller.dataRateText)
                                 color: Theme.secondaryText
-                                font.pixelSize: 11
+                                font.pixelSize: Theme.fontSmall
                             }
                         }
                     }

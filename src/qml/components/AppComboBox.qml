@@ -7,7 +7,7 @@ ComboBox {
     // Keep model values stable when translating labels, preserving selection.
     property string translationContext: ""
     displayText: translationContext.length ? qsTranslate(translationContext, currentText) : currentText
-    implicitHeight: 34
+    implicitHeight: Theme.controlHeight
     implicitWidth: 160
     leftPadding: mirrored ? 32 : 12
     rightPadding: mirrored ? 12 : 32
@@ -22,11 +22,11 @@ ComboBox {
         y: (control.height - height) / 2
         name: "chevron"
         rotation: control.popup.visible ? -90 : 90
-        iconSize: 14
+        iconSize: Theme.iconSmall
         iconColor: control.enabled ? Theme.secondaryText : Theme.mutedText
     }
     background: Rectangle {
-        implicitHeight: 34
+        implicitHeight: Theme.controlHeight
         radius: Theme.radiusSmall
         color: !control.enabled ? Theme.surfaceMuted : control.down ? Theme.accentSoft : Theme.surface
         border.width: control.visualFocus ? 2 : 1
@@ -36,7 +36,7 @@ ComboBox {
     delegate: ItemDelegate {
         required property int index
         width: control.popup.width - 8
-        implicitHeight: 34
+        implicitHeight: Theme.controlHeight
         text: control.translationContext.length
             ? qsTranslate(control.translationContext, control.textAt(index)) : control.textAt(index)
         font: control.font

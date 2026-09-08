@@ -65,7 +65,7 @@ AppDialog {
             wrapMode: Text.Wrap
             text: qsTr("Excel：使用遥信、遥测工作表，包含点号、信号名称，可选单位列。CSV：包含 IOA、name、type（YX/YC），可选 unit；逗号分隔。仅导入遥信/遥测，遥控数量会单独提示。变比不自动作用于收发值。重复地址或无效数据会整批拒绝。文件上限 32 MiB。")
             color: Theme.secondaryText
-            font.pixelSize: 12
+            font.pixelSize: Theme.fontSmall
         }
         Label {
             Layout.fillWidth: true

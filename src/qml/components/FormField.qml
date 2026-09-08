@@ -15,17 +15,17 @@ RowLayout {
         Layout.preferredWidth: 76
         text: root.label
         color: Theme.secondaryText
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontSmall
     }
     AppTextField {
         id: editor
         Layout.fillWidth: true
-        implicitHeight: 30
+        implicitHeight: Theme.controlHeight
         readOnly: root.readOnly
         color: Theme.secondaryText
         selectionColor: Theme.accent
         selectedTextColor: "white"
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontSmall
         leftPadding: 9
         rightPadding: 9
         background: Rectangle {
@@ -38,6 +38,6 @@ RowLayout {
         visible: root.suffix.length > 0
         text: root.suffix
         color: Theme.secondaryText
-        font.pixelSize: 11
+        font.pixelSize: Theme.fontSmall
     }
 }

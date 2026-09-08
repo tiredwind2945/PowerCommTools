@@ -33,5 +33,13 @@ QtObject {
     readonly property color logText: "#e4edf7"
     readonly property int fontSmall: 11
     readonly property int fontBody: 13
+    readonly property int fontSection: 14
     readonly property int fontHeading: 19
+    readonly property int iconSmall: 14
+    readonly property int iconControl: 16
+    readonly property int iconPage: 24
+    readonly property int controlHeight: 34
+    readonly property int buttonHeight: 36
+    readonly property int tableHeaderHeight: 34
+    readonly property int tableRowHeight: 36
 }

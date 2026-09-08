@@ -4,7 +4,7 @@ import PowerCommTools
 
 TextField {
     id: control
-    implicitHeight: 34
+    implicitHeight: Theme.controlHeight
     leftPadding: 10
     rightPadding: 10
     font.pixelSize: Theme.fontBody
@@ -15,7 +15,7 @@ TextField {
     selectByMouse: true
     background: Rectangle {
         implicitWidth: 160
-        implicitHeight: 34
+        implicitHeight: Theme.controlHeight
         radius: Theme.radiusSmall
         color: !control.enabled || control.readOnly ? Theme.surfaceMuted : Theme.surface
         border.width: control.activeFocus ? 2 : 1

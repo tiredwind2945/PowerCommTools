@@ -31,7 +31,7 @@ CheckBox {
         ModernIcon {
             anchors.centerIn: parent
             name: "check"
-            iconSize: 15
+            iconSize: Theme.iconSmall
             iconColor: Theme.surface
             visible: control.checkState === Qt.Checked
         }

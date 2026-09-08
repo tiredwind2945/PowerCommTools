@@ -6,15 +6,16 @@ Button {
     id: root
     property bool primary: false
     property bool subtle: false
+    property bool compact: false
     property bool forcedHover: false
     property string iconName: ""
     property bool modernIcons: false
     property color accentColor: Theme.accent
 
-    implicitHeight: 36
-    leftPadding: iconName.length > 0 ? 36 : 14
-    rightPadding: 14
-    font.pixelSize: 13
+    implicitHeight: compact ? Theme.controlHeight : Theme.buttonHeight
+    leftPadding: iconName.length > 0 ? (compact ? 32 : 36) : (compact ? 12 : 14)
+    rightPadding: compact ? 12 : 14
+    font.pixelSize: compact ? Theme.fontSmall : Theme.fontBody
     font.weight: Font.DemiBold
     palette.buttonText: primary ? "white" : (subtle ? Theme.secondaryText : Theme.accentDark)
 
@@ -29,20 +30,20 @@ Button {
     AppIcon {
         visible: root.iconName.length > 0 && !root.modernIcons
         name: root.iconName
-        iconSize: 16
+        iconSize: root.compact ? Theme.iconSmall : Theme.iconControl
         iconColor: root.primary ? "white" : root.accentColor
         anchors.left: parent.left
-        anchors.leftMargin: 12
+        anchors.leftMargin: root.compact ? 10 : 12
         anchors.verticalCenter: parent.verticalCenter
     }
     ModernIcon {
         visible: root.iconName.length > 0 && root.modernIcons
         name: root.iconName
-        iconSize: 16
+        iconSize: root.compact ? Theme.iconSmall : Theme.iconControl
         iconColor: root.primary ? Theme.surface : root.accentColor
         opacity: root.enabled ? 1 : 0.45
         anchors.left: parent.left
-        anchors.leftMargin: 12
+        anchors.leftMargin: root.compact ? 10 : 12
         anchors.verticalCenter: parent.verticalCenter
     }
 }

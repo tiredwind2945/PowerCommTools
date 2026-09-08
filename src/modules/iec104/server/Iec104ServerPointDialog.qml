@@ -33,7 +33,7 @@ AppDialog {
             Layout.fillWidth: true
             text: qsTr("保存后更新总召数据源；主动上送需手动触发。")
             color: Theme.secondaryText
-            font.pixelSize: 11
+            font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap
         }
         FormField {
