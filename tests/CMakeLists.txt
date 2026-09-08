@@ -3,6 +3,7 @@ find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
 
 include(../src/modules/iec104/client/sources.cmake)
 include(../src/modules/iec104/server/sources.cmake)
+include(../src/modules/iec61850/sources.cmake)
 include(../src/modules/iec104/sources.cmake)
 include(../src/modules/network/sources.cmake)
 include(../src/datatools/fileanalysis/sources.cmake)
@@ -78,6 +79,29 @@ if(WIN32)
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
+endif()
+
+qt_add_executable(iec61850servercontrollertest
+    tstiec61850servercontroller.cpp
+)
+target_include_directories(iec61850servercontrollertest PRIVATE
+    ../src/modules/iec61850
+)
+target_link_libraries(iec61850servercontrollertest PRIVATE
+    powercommtools_iec61850server
+    PowerComm::Data
+    PowerComm::IEC61850Server
+    Qt6::Core
+    Qt6::Network
+    Qt6::Test
+)
+add_test(NAME iec61850servercontroller COMMAND iec61850servercontrollertest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec61850-server-controller-test.txt,txt)
+set_tests_properties(iec61850servercontroller PROPERTIES TIMEOUT 30)
+if(WIN32)
+    set_tests_properties(iec61850servercontroller PROPERTIES
+        ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
 qt_add_executable(networkdiagnostichelperstest
@@ -326,13 +350,14 @@ qt_add_qml_module(applicationnavigationtest
         ${powercommtools_iec104client_qml_types}
         ${powercommtools_iec104server_qml_types}
         ${powercommtools_communicationlog_qml_types}
+        ${powercommtools_iec61850_qml_types}
         ${powercommtools_network_qml_types}
         ${powercommtools_fileanalysis_qml_types}
 )
 target_link_libraries(applicationnavigationtest PRIVATE
     powercommtools_language
     powercommtools_iec104client powercommtools_network powercommtools_fileanalysis
-    powercommtools_iec104server powercommtools_communicationlog
+    powercommtools_iec104server powercommtools_iec61850server powercommtools_communicationlog
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test
 )
 set_source_files_properties(../src/resources/images/homehero.png

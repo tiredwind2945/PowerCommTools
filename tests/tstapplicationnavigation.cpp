@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 #include "iec104servercontroller.h"
 #include "iec104clientcontroller.h"
+#include "iec61850servercontroller.h"
 #include "languageservice.h"
 #include "settingsservice.h"
 #include <QSettings>
@@ -26,8 +27,59 @@ class ApplicationNavigationTest : public QObject
 private slots:
     void assemblesPagesAndRoutesHomeLinks();
     void homeLayoutAndToolEntries();
+    void iec61850WorkspaceLayout();
     void languageSwitchPreservesConnectedWorkspace();
 };
+
+namespace {
+
+QByteArray iec61850WorkspaceScd()
+{
+    QByteArray objects;
+    for (int index = 1; index <= 12; ++index) {
+        objects += QByteArray("<DO name=\"Ind") + QByteArray::number(index)
+            + "\" type=\"SPS-T\" desc=\"开关位置 " + QByteArray::number(index) + "\"/>";
+    }
+    for (int index = 1; index <= 8; ++index) {
+        objects += QByteArray("<DO name=\"AnIn") + QByteArray::number(index)
+            + "\" type=\"MV-T\" desc=\"测量值 " + QByteArray::number(index) + "\"/>";
+    }
+    objects += R"(<DO name="SPCSO1" type="SPC-T" desc="断路器分合闸"/>
+<DO name="SPCSO2" type="SPC-T" desc="隔离开关分合闸"/>
+<DO name="AnOut1" type="APC-T" desc="有功功率设定"/>
+<DO name="AnOut2" type="APC-T" desc="无功功率设定"/>)";
+
+    return QByteArray(R"(<SCL xmlns="http://www.iec.ch/61850/2003/SCL" version="2007">
+<Header id="workspace-preview"/>
+<IED name="PL2201" manufacturer="PowerComm" desc="220 kV 线路保护测控装置">
+  <AccessPoint name="S1"><Server><LDevice inst="LD0">
+    <LN lnClass="GGIO" inst="1" lnType="GGIO-T"/>
+  </LDevice></Server></AccessPoint>
+</IED>
+<IED name="PT2201" manufacturer="PowerComm" desc="220 kV 母线保护装置">
+  <AccessPoint name="S1"><Server><LDevice inst="LD0">
+    <LN lnClass="GGIO" inst="1" lnType="GGIO-T"/>
+  </LDevice></Server></AccessPoint>
+</IED>
+<IED name="BCU2201" manufacturer="PowerComm" desc="220 kV 间隔测控装置">
+  <AccessPoint name="S1"><Server><LDevice inst="LD0">
+    <LN lnClass="GGIO" inst="1" lnType="GGIO-T"/>
+  </LDevice></Server></AccessPoint>
+</IED>
+<DataTypeTemplates>
+  <LNodeType id="GGIO-T" lnClass="GGIO">)" + objects + R"(</LNodeType>
+  <DOType id="SPS-T" cdc="SPS"><DA name="stVal" bType="BOOLEAN" fc="ST"/></DOType>
+  <DOType id="MV-T" cdc="MV"><DA name="mag" bType="Struct" type="AnalogueValue" fc="MX"/></DOType>
+  <DOType id="SPC-T" cdc="SPC"><DA name="Oper" bType="Struct" type="BoolOperate" fc="CO"/></DOType>
+  <DOType id="APC-T" cdc="APC"><DA name="Oper" bType="Struct" type="FloatOperate" fc="CO"/></DOType>
+  <DAType id="AnalogueValue"><BDA name="f" bType="FLOAT32"/></DAType>
+  <DAType id="BoolOperate"><BDA name="ctlVal" bType="BOOLEAN"/></DAType>
+  <DAType id="FloatOperate"><BDA name="ctlVal" bType="FLOAT32"/></DAType>
+</DataTypeTemplates>
+</SCL>)");
+}
+
+} // namespace
 
 void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
 {
@@ -141,6 +193,58 @@ void ApplicationNavigationTest::homeLayoutAndToolEntries()
         QVERIFY(!capture.isNull());
         QVERIFY(capture.save(QStringLiteral("home-%1.png").arg(size.width())));
     }
+}
+
+void ApplicationNavigationTest::iec61850WorkspaceLayout()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("substation.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    const QByteArray modelContents = iec61850WorkspaceScd();
+    QCOMPARE(modelFile.write(modelContents), modelContents.size());
+    modelFile.close();
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/Iec61850Page.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    QVERIFY(item);
+    auto *controller = page->findChild<Iec61850ServerController *>();
+    QVERIFY(controller);
+
+    QQuickWindow window;
+    const QSize workspaceSize(1360, 930);
+    window.resize(workspaceSize);
+    item->setParentItem(window.contentItem());
+    item->setSize(workspaceSize);
+    window.show();
+    controller->openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller->loading(), 5000);
+    QVERIFY2(controller->hasModel(), qPrintable(controller->errorText()));
+    QCOMPARE(controller->iedCount(), 3);
+    QCOMPARE(controller->categoryCount(0), 12);
+    QCOMPARE(controller->categoryCount(1), 8);
+    QCOMPARE(controller->categoryCount(2), 2);
+    QCOMPARE(controller->categoryCount(3), 2);
+    QTest::qWait(200);
+
+    const QImage capture = window.grabWindow();
+    QVERIFY(!capture.isNull());
+    QVERIFY(capture.save(QStringLiteral("iec61850-workspace.png")));
+
+    controller->setCategory(2);
+    QTRY_COMPARE(controller->visiblePointCount(), 2);
+    QTest::qWait(100);
+    QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-control-workspace.png")));
+
+    controller->setCategory(3);
+    QTRY_COMPARE(controller->visiblePointCount(), 2);
+    QTest::qWait(100);
+    QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-adjust-workspace.png")));
 }
 
 void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()

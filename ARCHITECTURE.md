@@ -27,10 +27,11 @@ PowerCommCore
 ## 2. 当前重要边界
 
 PowerCommTools 采用 Qt 6。同级 PowerCommCore 默认仍使用 Qt 5.15，但已提供并验证
-Common、DataModel、Data 与 IEC104 的 Qt 6 构建路径；本项目在进程内启用 Data（SCL、
-RCD、CIM/E、XLS/XLSX/CSV 点表、CCD、COMTRADE CFG/DAT 与 SVG 结构解析）和 IEC104 公共目标。Core 的 IEC103、FileTransfer、
-TimeSync 与 IEC61850 协议模块仍不得与本项目混合链接，除非后续分别完成 Qt 6 迁移和
-回归；保留 Qt 5 的能力必须通过独立进程和稳定 IPC 契约隔离。
+Common、DataModel、Data、IEC104 与 IEC61850 Server 的 Qt 6 构建路径；本项目在进程内
+启用 Data（SCL、RCD、CIM/E、XLS/XLSX/CSV 点表、CCD、COMTRADE CFG/DAT 与 SVG 结构
+解析）、IEC104 和基于 libiec61850 后端的 IEC61850 Server 公共目标。Core 的 IEC103、
+FileTransfer、TimeSync、IEC61850 Client 与 GOOSE 模块仍不得与本项目混合链接，除非
+后续分别完成 Qt 6 迁移和回归；保留 Qt 5 的能力必须通过独立进程和稳定 IPC 契约隔离。
 
 禁止把 Core 协议代码复制到本仓库作为临时绕过。
 
@@ -72,7 +73,10 @@ IEC104 入口由模块内 `Iec104Workspace.qml` 组合 Client/Server 标签页�
 `powercommtools_iec104pointtable`；使用 QtConcurrent 调度 Core 的 `PointTableParser`，
 只处理 IOA 映射、容量和重复点等产品导入策略。Client/Server 分别应用结果，彼此不依赖。
 解析任务仅捕获值，页面关闭不等待文件解析；GUI 线程发布模型，服务端分批提交点值且完成前禁止启动监听。
-IEC61850 原型的 `MockTree.qml` 留在 IEC61850 模块内，不作为共享树组件。
+IEC61850 Server 页面只在左侧列出当前 SCD/ICD/CID 中的 IED；选中 IED 后，产品层根据
+Core 解析出的 FC、CDC 和数据属性形成遥信、遥测、遥控、遥调展示模型。页面启动时将
+所选 IED 过滤条件和模型文件交给 Core，运行期间锁定 IED 选择；模拟值通过 Core 异步
+更新接口提交，协议事件和原始帧适配到统一通信日志。
 
 ## 4. QML 与 C++ 边界
 
@@ -108,9 +112,10 @@ IEC61850 原型的 `MockTree.qml` 留在 IEC61850 模块内，不作为共享树
 
 开发与验证以 Qt 6.10 为基线，CMake 最低要求 Qt 6.10。
 
-设置、通信日志、IEC104 Client/Server、网络工具和文件解析的 C++ 实现分别编入
+设置、通信日志、IEC104 Client/Server、IEC61850 Server、网络工具和文件解析的 C++ 实现分别编入
 `powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
-`powercommtools_iec104server`、`powercommtools_network` 和 `powercommtools_fileanalysis` 静态库。模块在自己的 CMake 目标中
+`powercommtools_iec104server`、`powercommtools_iec61850server`、`powercommtools_network` 和
+`powercommtools_fileanalysis` 静态库。模块在自己的 CMake 目标中
 声明头文件与依赖，IEC104 和网络模块使用设置服务，产品模块之间没有直接链接依赖。
 应用与测试链接相同的模块实现，不重复编译模块源码。
 `powercommtools_language` 链接设置服务与 QtCore，使用 LinguistTools 将 `.ts` 编译为

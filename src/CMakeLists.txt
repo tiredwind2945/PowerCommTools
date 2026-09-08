@@ -1,4 +1,5 @@
 add_subdirectory(services)
+add_subdirectory(modules/iec61850)
 add_subdirectory(modules/iec104/pointtable)
 add_subdirectory(modules/iec104/client)
 add_subdirectory(modules/iec104/server)
@@ -52,6 +53,7 @@ qt_add_qml_module(powercommtools
     SOURCES
         services/language/languageqmltypes.h
         ${powercommtools_communicationlog_qml_types}
+        ${powercommtools_iec61850_qml_types}
         ${powercommtools_iec104client_qml_types}
         ${powercommtools_iec104server_qml_types}
         ${powercommtools_network_qml_types}
@@ -64,6 +66,7 @@ qt_add_qml_module(powercommtools
 
 target_link_libraries(powercommtools PRIVATE
     powercommtools_language
+    powercommtools_iec61850server
     powercommtools_iec104client powercommtools_network
     powercommtools_iec104server
     powercommtools_fileanalysis powercommtools_communicationlog
