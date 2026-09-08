@@ -8,6 +8,10 @@ Item {
     required property var rows
     property string searchPlaceholder: qsTr("搜索节点…")
     property int selectedIndex: 5
+    property int searchFontPixelSize: 11
+    property int rowFontPixelSize: 12
+    property int rowHeight: 30
+    signal rowActivated(int rowIndex, var rowData)
 
     ColumnLayout {
         anchors.fill: parent
@@ -17,7 +21,7 @@ Item {
             Layout.fillWidth: true
             implicitHeight: 30
             placeholderText: root.searchPlaceholder
-            font.pixelSize: 11
+            font.pixelSize: root.searchFontPixelSize
             leftPadding: 28
             background: Rectangle {
                 radius: 5
@@ -46,37 +50,49 @@ Item {
             }
 
             delegate: Rectangle {
+                id: treeRow
+                required property int index
+                required property var modelData
+                readonly property int rowDepth: modelData && modelData.depth !== undefined
+                    ? Number(modelData.depth) : 0
+                readonly property string rowLabel: modelData && modelData.label !== undefined
+                    ? String(modelData.label) : ""
+                readonly property bool rowExpanded: modelData && modelData.expanded !== undefined
+                    ? Boolean(modelData.expanded) : false
+                readonly property string rowIcon: modelData && modelData.icon !== undefined
+                    ? String(modelData.icon) : "document"
                 width: treeView.width
-                height: 26
+                height: root.rowHeight
                 radius: 4
                 color: index === root.selectedIndex ? Theme.accentSoft : mouseArea.containsMouse ? "#f6faff" : "transparent"
 
                 Row {
                     anchors.fill: parent
-                    anchors.leftMargin: modelData[0] * 15 + 4
+                    anchors.leftMargin: treeRow.rowDepth * 15 + 4
                     spacing: 5
 
                     AppIcon {
                         width: 12
                         height: parent.height
-                        name: modelData[2] ? "chevron" : "arrow"
-                        rotation: modelData[2] ? 90 : 0
+                        visible: treeRow.rowExpanded
+                        name: "chevron"
+                        rotation: 90
                         iconSize: 10
                         iconColor: Theme.mutedText
                     }
                     AppIcon {
                         width: 14
                         height: parent.height
-                        name: modelData[3] || "document"
+                        name: treeRow.rowIcon
                         iconSize: 12
                         iconColor: index === root.selectedIndex ? Theme.accent : "#2c7ad6"
                     }
                     Label {
                         height: parent.height
-                        text: modelData[1]
+                        text: treeRow.rowLabel
                         verticalAlignment: Text.AlignVCenter
                         color: index === root.selectedIndex ? Theme.accentDark : Theme.secondaryText
-                        font.pixelSize: 10
+                        font.pixelSize: root.rowFontPixelSize
                     }
                 }
 
@@ -84,7 +100,10 @@ Item {
                     id: mouseArea
                     anchors.fill: parent
                     hoverEnabled: true
-                    onClicked: root.selectedIndex = index
+                    onClicked: {
+                        root.selectedIndex = index
+                        root.rowActivated(treeRow.index, treeRow.modelData)
+                    }
                 }
             }
         }

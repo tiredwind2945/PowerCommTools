@@ -1,6 +1,8 @@
 #pragma once
 
 #include "communicationlogcontroller.h"
+#include "iec61850networkhelper.h"
+#include "iec61850networkmodels.h"
 #include "iec61850servermodels.h"
 
 #include <QFutureWatcher>
@@ -18,6 +20,8 @@ class Iec61850ServerController : public QObject
     Q_PROPERTY(bool hasModel READ hasModel NOTIFY modelChanged)
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
+    Q_PROPERTY(bool networkBusy READ networkBusy NOTIFY stateChanged)
+    Q_PROPERTY(bool networkHealthy READ networkHealthy NOTIFY stateChanged)
     Q_PROPERTY(QString stateText READ stateText NOTIFY stateChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY messageChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY messageChanged)
@@ -31,9 +35,20 @@ class Iec61850ServerController : public QObject
     Q_PROPERTY(int category READ category WRITE setCategory NOTIFY filterChanged)
     Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged)
     Q_PROPERTY(int visiblePointCount READ visiblePointCount NOTIFY filterChanged)
+    Q_PROPERTY(bool dualNetworkAvailable READ dualNetworkAvailable NOTIFY networkConfigurationChanged)
+    Q_PROPERTY(bool useBNetwork READ useBNetwork WRITE setUseBNetwork NOTIFY networkConfigurationChanged)
+    Q_PROPERTY(int selectedNetworkAdapter READ selectedNetworkAdapter NOTIFY networkConfigurationChanged)
+    Q_PROPERTY(QString selectedAdapterName READ selectedAdapterName NOTIFY networkConfigurationChanged)
+    Q_PROPERTY(QString selectedAdapterAddress READ selectedAdapterAddress NOTIFY networkConfigurationChanged)
+    Q_PROPERTY(QString selectedAdapterNetmask READ selectedAdapterNetmask NOTIFY networkConfigurationChanged)
+    Q_PROPERTY(int networkIedCount READ networkIedCount NOTIFY networkConfigurationChanged)
+    Q_PROPERTY(int selectedNetworkIedCount READ selectedNetworkIedCount NOTIFY networkConfigurationChanged)
+    Q_PROPERTY(bool cleanupNetworkOnStop READ cleanupNetworkOnStop WRITE setCleanupNetworkOnStop NOTIFY networkConfigurationChanged)
     Q_PROPERTY(QVariantList categoryCounts READ categoryCounts NOTIFY pointsChanged)
     Q_PROPERTY(QAbstractItemModel *iedModel READ iedModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *pointModel READ pointModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *networkAdapterModel READ networkAdapterModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *networkIedModel READ networkIedModel CONSTANT)
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
 
 public:
@@ -44,6 +59,8 @@ public:
     bool hasModel() const { return !m_filePath.isEmpty(); }
     bool running() const;
     bool busy() const;
+    bool networkBusy() const { return m_networkBusy; }
+    bool networkHealthy() const { return m_networkHealthy; }
     QString stateText() const;
     QString errorText() const { return m_errorText; }
     QString statusText() const { return m_statusText; }
@@ -57,21 +74,42 @@ public:
     int category() const { return m_category; }
     int pointCount() const { return m_points.rowCount(); }
     int visiblePointCount() const { return m_pointFilter.rowCount(); }
+    bool dualNetworkAvailable() const { return m_dualNetworkAvailable; }
+    bool useBNetwork() const { return m_useBNetwork; }
+    int selectedNetworkAdapter() const { return m_selectedNetworkAdapter; }
+    QString selectedAdapterName() const;
+    QString selectedAdapterAddress() const;
+    QString selectedAdapterNetmask() const;
+    int networkIedCount() const { return m_networkIeds.availableCount(); }
+    int selectedNetworkIedCount() const { return m_networkIeds.selectedCount(); }
+    bool cleanupNetworkOnStop() const { return m_cleanupNetworkOnStop; }
     QVariantList categoryCounts() const;
     QAbstractItemModel *iedModel() { return &m_iedFilter; }
     QAbstractItemModel *pointModel() { return &m_pointFilter; }
+    QAbstractItemModel *networkAdapterModel() { return &m_networkAdapters; }
+    QAbstractItemModel *networkIedModel() { return &m_networkIeds; }
     CommunicationLogController *logController() { return &m_log; }
 
     void setCategory(int category);
+    void setUseBNetwork(bool useBNetwork);
+    void setCleanupNetworkOnStop(bool cleanup);
 
     Q_INVOKABLE void openModel(const QUrl &fileUrl);
     Q_INVOKABLE bool selectIed(int visibleRow);
     Q_INVOKABLE void setIedSearchText(const QString &text);
     Q_INVOKABLE void setPointSearchText(const QString &text);
+    Q_INVOKABLE void setPointColumnFilter(int column, const QString &text);
     Q_INVOKABLE int categoryCount(int category) const;
+    Q_INVOKABLE bool prepareNetworkConfiguration();
+    Q_INVOKABLE void refreshNetworkAdapters();
+    Q_INVOKABLE bool selectNetworkAdapter(int row);
+    Q_INVOKABLE bool setNetworkIedSelected(int row, bool selected);
+    Q_INVOKABLE void selectAllNetworkIeds(bool selected);
+    Q_INVOKABLE bool applyNetworkAndStart(const QString &port);
     Q_INVOKABLE bool start(const QString &address, const QString &port);
     Q_INVOKABLE void stop();
     Q_INVOKABLE bool updatePoint(int visibleRow, const QString &valueText);
+    Q_INVOKABLE bool requestClose();
 
 signals:
     void loadingChanged();
@@ -83,14 +121,19 @@ signals:
     void filterChanged();
     void pointsChanged();
     void messageChanged();
+    void networkConfigurationChanged();
+    void networkConfigurationFinished(bool started);
+    void closeReady();
 
 private:
     struct LoadResult {
         QString path;
         QString error;
         PowerComm::Data::SclModel model;
+        QVector<PowerComm::Data::IEDInfo> iedAddresses;
     };
     struct PendingUpdate {
+        QString iedName;
         QString accessPoint;
         QString reference;
         QString displayReference;
@@ -100,7 +143,13 @@ private:
     void rebuildPoints();
     void startValueRefresh();
     void refreshValueBatch();
+    void checkNetworkHealth();
     bool applyConfiguration(const QString &address, const QString &port);
+    bool startConfiguredIeds(
+        const QStringList &iedNames,
+        const QVector<PowerComm::Iec61850::IedNetworkBinding> &bindings = {});
+    void finishNetworkOperation();
+    void beginNetworkCleanup();
     QVariant parsedValue(const Iec61850PointRow &point, const QString &text,
                          bool *ok) const;
     void appendEvent(const QString &categoryKey, const QString &categoryLabel,
@@ -114,6 +163,7 @@ private:
     void setStatus(const QString &message);
 
     QFutureWatcher<LoadResult> m_loadWatcher;
+    QFutureWatcher<Iec61850NetworkOperationResult> m_networkWatcher;
     bool m_loading = false;
     QString m_filePath;
     PowerComm::Data::SclModel m_document;
@@ -123,13 +173,31 @@ private:
     Iec61850IedFilterModel m_iedFilter;
     Iec61850PointModel m_points;
     Iec61850PointFilterModel m_pointFilter;
+    Iec61850NetworkAdapterModel m_networkAdapters;
+    Iec61850ServiceAddressModel m_networkIeds;
     PowerComm::Iec61850::Iec61850Server m_server;
     CommunicationLogController m_log;
     QTimer m_refreshTimer;
+    QTimer m_networkMonitorTimer;
     int m_refreshRow = 0;
     QHash<quint64, PendingUpdate> m_pendingUpdates;
     QString m_listenAddress = QStringLiteral("0.0.0.0");
     int m_listenPort = 102;
     QString m_errorText;
     QString m_statusText;
+    bool m_dualNetworkAvailable = false;
+    bool m_useBNetwork = false;
+    int m_selectedNetworkAdapter = -1;
+    bool m_cleanupNetworkOnStop = true;
+    bool m_networkBusy = false;
+    bool m_networkCleanupOperation = false;
+    bool m_networkHealthy = true;
+    bool m_shutdownRequested = false;
+    int m_networkFailureCount = 0;
+    Iec61850NetworkOperation m_appliedNetworkOperation;
+    Iec61850NetworkOperation m_pendingNetworkOperation;
+    Iec61850NetworkOperation m_activeNetworkOperation;
+    QStringList m_pendingIedNames;
+    QVector<PowerComm::Iec61850::IedNetworkBinding> m_pendingIedBindings;
+    QStringList m_activeIedNames;
 };

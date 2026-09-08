@@ -648,8 +648,8 @@ IEC104：
 
 - [ ] IEC104 批量模拟
 - [ ] IEC104 离线报文解析
-- [ ] IEC61850 Client
-- [ ] IEC61850 模型浏览
+- [x] IEC61850 Client（IED 级四遥浏览、读写/控制、报告订阅与通信日志）
+- [x] IEC61850 Server 模型浏览与四遥模拟
 - [x] SCD / ICD / CID / SSD 只读解析
 - [x] SCD Viewer
 - [x] RCD Viewer
@@ -665,7 +665,7 @@ IEC104：
 
 - [ ] IEC61850 Report
 - [ ] IEC61850 Control
-- [ ] IEC61850 Server
+- [x] IEC61850 Server（SCD/ICD/CID、多 IED、A/B 地址映射与启停清理）
 - [ ] 数据集工具
 - [ ] RCB 工具
 

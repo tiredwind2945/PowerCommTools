@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 #include "iec104servercontroller.h"
 #include "iec104clientcontroller.h"
+#include "iec61850clientcontroller.h"
 #include "iec61850servercontroller.h"
 #include "languageservice.h"
 #include "settingsservice.h"
@@ -27,6 +28,7 @@ class ApplicationNavigationTest : public QObject
 private slots:
     void assemblesPagesAndRoutesHomeLinks();
     void homeLayoutAndToolEntries();
+    void iec61850ClientPageLayout();
     void iec61850WorkspaceLayout();
     void languageSwitchPreservesConnectedWorkspace();
 };
@@ -51,9 +53,26 @@ QByteArray iec61850WorkspaceScd()
 
     return QByteArray(R"(<SCL xmlns="http://www.iec.ch/61850/2003/SCL" version="2007">
 <Header id="workspace-preview"/>
+<Communication>
+  <SubNetwork name="StationBus-A" type="8-MMS">
+    <ConnectedAP iedName="PL2201" apName="S1"><Address><P type="IP">192.168.10.11</P></Address></ConnectedAP>
+    <ConnectedAP iedName="PT2201" apName="S1"><Address><P type="IP">192.168.10.12</P></Address></ConnectedAP>
+    <ConnectedAP iedName="BCU2201" apName="S1"><Address><P type="IP">192.168.10.13</P></Address></ConnectedAP>
+  </SubNetwork>
+  <SubNetwork name="StationBus-B" type="8-MMS">
+    <ConnectedAP iedName="PL2201" apName="S1"><Address><P type="IP">192.168.20.11</P></Address></ConnectedAP>
+    <ConnectedAP iedName="PT2201" apName="S1"><Address><P type="IP">192.168.20.12</P></Address></ConnectedAP>
+    <ConnectedAP iedName="BCU2201" apName="S1"><Address><P type="IP">192.168.20.13</P></Address></ConnectedAP>
+  </SubNetwork>
+</Communication>
 <IED name="PL2201" manufacturer="PowerComm" desc="220 kV 线路保护测控装置">
   <AccessPoint name="S1"><Server><LDevice inst="LD0">
-    <LN lnClass="GGIO" inst="1" lnType="GGIO-T"/>
+    <LN lnClass="GGIO" inst="1" lnType="GGIO-T">
+      <DataSet name="dsEvents"><FCDA ldInst="LD0" lnClass="GGIO" lnInst="1" doName="Ind1" daName="stVal" fc="ST"/></DataSet>
+      <ReportControl name="brcbEvents" datSet="dsEvents" buffered="true" rptID="PL2201/Events">
+        <TrgOps dchg="true" qchg="true" gi="true"/>
+      </ReportControl>
+    </LN>
   </LDevice></Server></AccessPoint>
 </IED>
 <IED name="PT2201" manufacturer="PowerComm" desc="220 kV 母线保护装置">
@@ -230,6 +249,29 @@ void ApplicationNavigationTest::iec61850WorkspaceLayout()
     QCOMPARE(controller->categoryCount(1), 8);
     QCOMPARE(controller->categoryCount(2), 2);
     QCOMPARE(controller->categoryCount(3), 2);
+    const auto findItem = [item](const QString &objectName) -> QQuickItem * {
+        QList<QQuickItem *> pending = item->childItems();
+        while (!pending.isEmpty()) {
+            QQuickItem *candidate = pending.takeFirst();
+            if (candidate->objectName() == objectName)
+                return candidate;
+            pending.append(candidate->childItems());
+        }
+        return nullptr;
+    };
+    for (int column = 0; column < 8; ++column) {
+        const QString objectName = QStringLiteral("le_61850_pointfilter_%1").arg(column);
+        QTRY_VERIFY_WITH_TIMEOUT(findItem(objectName), 1000);
+        auto *filter = findItem(objectName);
+        QVERIFY(filter->property("height").toReal() >= 20.0);
+    }
+    auto *nameFilter = findItem(QStringLiteral("le_61850_pointfilter_0"));
+    nameFilter->setProperty("text", QStringLiteral("开关位置 1"));
+    QVERIFY(QMetaObject::invokeMethod(nameFilter, "textEdited"));
+    QTRY_COMPARE(controller->visiblePointCount(), 4);
+    nameFilter->setProperty("text", QString());
+    QVERIFY(QMetaObject::invokeMethod(nameFilter, "textEdited"));
+    QTRY_COMPARE(controller->visiblePointCount(), 12);
     QTest::qWait(200);
 
     const QImage capture = window.grabWindow();
@@ -245,6 +287,208 @@ void ApplicationNavigationTest::iec61850WorkspaceLayout()
     QTRY_COMPARE(controller->visiblePointCount(), 2);
     QTest::qWait(100);
     QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-adjust-workspace.png")));
+
+    QVERIFY(controller->dualNetworkAvailable());
+    QCOMPARE(controller->selectedNetworkIedCount(), 3);
+    controller->refreshNetworkAdapters();
+    auto *networkDialog = page->findChild<QObject *>(QStringLiteral("dlg_61850_networkconfig"));
+    QVERIFY(networkDialog);
+    QVERIFY(QMetaObject::invokeMethod(networkDialog, "open"));
+    QTRY_VERIFY(networkDialog->property("visible").toBool());
+    QTest::qWait(200);
+    QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-network-config.png")));
+    QVERIFY(QMetaObject::invokeMethod(networkDialog, "close"));
+}
+
+void ApplicationNavigationTest::iec61850ClientPageLayout()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("client-substation.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    const QByteArray modelContents = iec61850WorkspaceScd();
+    QCOMPARE(modelFile.write(modelContents), modelContents.size());
+    modelFile.close();
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/Iec61850ClientPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    QVERIFY(item);
+    auto *controller = page->findChild<Iec61850ClientController *>();
+    QVERIFY(controller);
+
+    QQuickWindow window;
+    const QSize workspaceSize(1360, 930);
+    window.resize(workspaceSize);
+    item->setParentItem(window.contentItem());
+    item->setSize(workspaceSize);
+    window.show();
+    controller->openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller->loading(), 5000);
+    QVERIFY2(controller->hasModel(), qPrintable(controller->errorText()));
+    QCOMPARE(controller->iedCount(), 3);
+    QCOMPARE(controller->categoryCount(0), 12);
+    QCOMPARE(controller->categoryCount(1), 8);
+    QCOMPARE(controller->categoryCount(2), 2);
+    QCOMPARE(controller->categoryCount(3), 2);
+    QCOMPARE(controller->reportCount(), 1);
+    QTest::qWait(250);
+
+    auto *connectButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_connect"));
+    auto *sectionTabs = page->findChild<QObject *>(QStringLiteral("tab_61850_client_sections"));
+    auto *signalList = page->findChild<QObject *>(QStringLiteral("lsv_61850_client_signal"));
+    auto *iedTree = page->findChild<QObject *>(QStringLiteral("tree_61850_client_ieds"));
+    auto *fullModelButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_fullmodel"));
+    auto *fullModelDialog = page->findChild<QObject *>(QStringLiteral("dlg_61850_client_fullmodel"));
+    QVERIFY(connectButton);
+    QVERIFY(sectionTabs);
+    QVERIFY(signalList);
+    QVERIFY(iedTree);
+    QVERIFY(fullModelButton);
+    QVERIFY(fullModelDialog);
+    QCOMPARE(page->property("connected").toBool(), false);
+    QCOMPARE(sectionTabs->property("currentIndex").toInt(), 0);
+    const auto *points = controller->pointModel();
+    const int descriptionRole = points->roleNames().key("pointName");
+    const int referenceRole = points->roleNames().key("pointReference");
+    QVERIFY(descriptionRole >= Qt::UserRole);
+    QVERIFY(referenceRole >= Qt::UserRole);
+    QVERIFY(points->rowCount() > 0);
+    QVERIFY(points->data(points->index(0, 0), descriptionRole)
+                .toString().startsWith(QStringLiteral("开关位置")));
+    QVERIFY(points->data(points->index(0, 0), referenceRole)
+                .toString().contains(QStringLiteral("GGIO1.Ind")));
+
+    const auto findItem = [item](const QString &objectName) -> QQuickItem * {
+        QList<QQuickItem *> pending = item->childItems();
+        while (!pending.isEmpty()) {
+            QQuickItem *candidate = pending.takeFirst();
+            if (candidate->objectName() == objectName)
+                return candidate;
+            pending.append(candidate->childItems());
+        }
+        return nullptr;
+    };
+    for (int column = 0; column < 7; ++column) {
+        const QString objectName = QStringLiteral("le_61850_client_pointfilter_%1").arg(column);
+        QTRY_VERIFY_WITH_TIMEOUT(findItem(objectName), 1000);
+        QVERIFY(findItem(objectName)->property("height").toReal() >= 20.0);
+    }
+    auto *descriptionFilter = findItem(QStringLiteral("le_61850_client_pointfilter_0"));
+    descriptionFilter->setProperty("text", QStringLiteral("开关位置 1"));
+    QVERIFY(QMetaObject::invokeMethod(descriptionFilter, "textEdited"));
+    QTRY_COMPARE(controller->visiblePointCount(), 4);
+    descriptionFilter->setProperty("text", QString());
+    QVERIFY(QMetaObject::invokeMethod(descriptionFilter, "textEdited"));
+    QTRY_COMPARE(controller->visiblePointCount(), 12);
+
+    const QImage capture = window.grabWindow();
+    QVERIFY(!capture.isNull());
+    QVERIFY(capture.save(QStringLiteral("iec61850-client-page.png")));
+
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "selectIed", Q_ARG(QVariant, 1)));
+    QTRY_COMPARE(page->property("currentIedName").toString(), QStringLiteral("PT2201"));
+    QCOMPARE(page->property("currentIedAddress").toString(), QStringLiteral("192.168.10.12"));
+    QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-ied2.png")));
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "selectIed", Q_ARG(QVariant, 0)));
+    QTRY_COMPARE(page->property("currentIedName").toString(), QStringLiteral("PL2201"));
+
+    QVERIFY(QMetaObject::invokeMethod(fullModelButton, "clicked"));
+    QTRY_VERIFY(fullModelDialog->property("visible").toBool());
+    QTest::qWait(100);
+    QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-fullmodel.png")));
+    QVERIFY(QMetaObject::invokeMethod(fullModelDialog, "close"));
+
+    Iec61850ServerController device;
+    device.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY_WITH_TIMEOUT(!device.loading(), 5000);
+    QVERIFY2(device.hasModel(), qPrintable(device.errorText()));
+    QTcpServer probe;
+    QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
+    const quint16 devicePort = probe.serverPort();
+    probe.close();
+    QVERIFY2(device.start(QStringLiteral("127.0.0.1"), QString::number(devicePort)),
+             qPrintable(device.errorText()));
+    QTRY_VERIFY_WITH_TIMEOUT(device.running(), 5000);
+    QVERIFY(controller->connectToIed(QStringLiteral("127.0.0.1"),
+                                     QString::number(devicePort)));
+    QTRY_VERIFY_WITH_TIMEOUT(controller->connected(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(!controller->busy(), 10000);
+    sectionTabs->setProperty("currentIndex", 0);
+    QTest::qWait(150);
+    QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-page.png")));
+    QCOMPARE(connectButton->property("text").toString(), QStringLiteral("断开连接"));
+
+    sectionTabs->setProperty("currentIndex", 1);
+    QTRY_COMPARE(sectionTabs->property("currentIndex").toInt(), 1);
+    auto *telemetryList = page->findChild<QObject *>(QStringLiteral("lsv_61850_client_telemetry"));
+    QVERIFY(telemetryList);
+    QTRY_COMPARE(controller->category(), 1);
+    QCOMPARE(controller->visiblePointCount(), 8);
+    QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-telemetry.png")));
+
+    sectionTabs->setProperty("currentIndex", 2);
+    QTRY_COMPARE(sectionTabs->property("currentIndex").toInt(), 2);
+    QTRY_COMPARE(controller->category(), 2);
+    QCOMPARE(controller->visiblePointCount(), 2);
+    QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-controls.png")));
+    auto *operateButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_operate"));
+    auto *operateDialog = page->findChild<QObject *>(QStringLiteral("dlg_61850_client_operate"));
+    QVERIFY(operateButton);
+    QVERIFY(operateDialog);
+    QVERIFY(operateButton->property("enabled").toBool());
+    QVERIFY(QMetaObject::invokeMethod(operateButton, "clicked"));
+    QTRY_VERIFY(operateDialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(operateDialog, "close"));
+
+    sectionTabs->setProperty("currentIndex", 3);
+    QTRY_COMPARE(sectionTabs->property("currentIndex").toInt(), 3);
+    QTRY_COMPARE(controller->category(), 3);
+    QCOMPARE(controller->visiblePointCount(), 2);
+    QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-adjust.png")));
+    auto *adjustButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_adjust"));
+    auto *adjustDialog = page->findChild<QObject *>(QStringLiteral("dlg_61850_client_adjust"));
+    QVERIFY(adjustButton);
+    QVERIFY(adjustDialog);
+    QVERIFY(adjustButton->property("enabled").toBool());
+    QVERIFY(QMetaObject::invokeMethod(adjustButton, "clicked"));
+    QTRY_VERIFY(adjustDialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(adjustDialog, "close"));
+
+    sectionTabs->setProperty("currentIndex", 4);
+    QTRY_COMPARE(sectionTabs->property("currentIndex").toInt(), 4);
+    QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-reports.png")));
+    auto *subscribeButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_subscribe"));
+    QVERIFY(subscribeButton);
+    QVERIFY(subscribeButton->property("enabled").toBool());
+
+    QQmlComponent workspaceComponent(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/Iec61850Workspace.qml")));
+    QScopedPointer<QObject> workspace(workspaceComponent.create());
+    QVERIFY2(workspace, qPrintable(workspaceComponent.errorString()));
+    auto *workspaceItem = qobject_cast<QQuickItem *>(workspace.get());
+    QVERIFY(workspaceItem);
+    auto *roleTabs = workspace->findChild<QObject *>(QStringLiteral("tab_61850_role"));
+    QVERIFY(roleTabs);
+    QCOMPARE(roleTabs->property("currentIndex").toInt(), 0);
+
+    QQuickWindow workspaceWindow;
+    workspaceWindow.resize(workspaceSize);
+    workspaceItem->setParentItem(workspaceWindow.contentItem());
+    workspaceItem->setSize(workspaceSize);
+    workspaceWindow.show();
+    QTest::qWait(200);
+    QVERIFY(workspaceWindow.grabWindow().save(QStringLiteral("iec61850-client-workspace.png")));
+
+    roleTabs->setProperty("currentIndex", 1);
+    QTRY_COMPARE(roleTabs->property("currentIndex").toInt(), 1);
+    controller->disconnectFromIed();
+    device.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!device.running() && !device.busy(), 5000);
 }
 
 void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()

@@ -1,0 +1,162 @@
+#pragma once
+
+#include "communicationlogcontroller.h"
+#include "iec61850clientmodels.h"
+#include "iec61850servermodels.h"
+
+#include <QFutureWatcher>
+#include <QHash>
+#include <QQueue>
+#include <QTimer>
+#include <QUrl>
+
+#include <powercomm/data/model/scdmodel.h>
+#include <powercomm/iec61850/iec61850client.h>
+
+class Iec61850ClientController : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
+    Q_PROPERTY(bool connected READ connected NOTIFY stateChanged)
+    Q_PROPERTY(bool connecting READ connecting NOTIFY stateChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
+    Q_PROPERTY(bool hasModel READ hasModel NOTIFY modelChanged)
+    Q_PROPERTY(QString stateText READ stateText NOTIFY stateChanged)
+    Q_PROPERTY(QString statusText READ statusText NOTIFY messageChanged)
+    Q_PROPERTY(QString errorText READ errorText NOTIFY messageChanged)
+    Q_PROPERTY(QString fileName READ fileName NOTIFY modelChanged)
+    Q_PROPERTY(QString currentIedName READ currentIedName NOTIFY selectionChanged)
+    Q_PROPERTY(QString currentIedAddress READ currentIedAddress NOTIFY selectionChanged)
+    Q_PROPERTY(int iedCount READ iedCount NOTIFY modelChanged)
+    Q_PROPERTY(int category READ category WRITE setCategory NOTIFY filterChanged)
+    Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged)
+    Q_PROPERTY(int visiblePointCount READ visiblePointCount NOTIFY filterChanged)
+    Q_PROPERTY(bool autoRefresh READ autoRefresh WRITE setAutoRefresh NOTIFY autoRefreshChanged)
+    Q_PROPERTY(QVariantList iedTreeRows READ iedTreeRows NOTIFY modelChanged)
+    Q_PROPERTY(QVariantList modelTreeRows READ modelTreeRows NOTIFY pointsChanged)
+    Q_PROPERTY(QVariantList categoryCounts READ categoryCounts NOTIFY pointsChanged)
+    Q_PROPERTY(QStringList localAddressOptions READ localAddressOptions CONSTANT)
+    Q_PROPERTY(QStringList visiblePointOptions READ visiblePointOptions NOTIFY filterChanged)
+    Q_PROPERTY(QAbstractItemModel *pointModel READ pointModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *reportModel READ reportModel CONSTANT)
+    Q_PROPERTY(int reportCount READ reportCount NOTIFY reportsChanged)
+    Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
+
+public:
+    explicit Iec61850ClientController(QObject *parent = nullptr);
+    ~Iec61850ClientController() override;
+
+    bool loading() const { return m_loading; }
+    bool connected() const;
+    bool connecting() const;
+    bool busy() const;
+    bool hasModel() const { return !m_filePath.isEmpty(); }
+    QString stateText() const;
+    QString statusText() const { return m_statusText; }
+    QString errorText() const { return m_errorText; }
+    QString fileName() const;
+    QString currentIedName() const;
+    QString currentIedAddress() const;
+    int iedCount() const { return m_ieds.rowCount(); }
+    int category() const { return m_category; }
+    int pointCount() const { return m_points.rowCount(); }
+    int visiblePointCount() const { return m_pointFilter.rowCount(); }
+    bool autoRefresh() const { return m_autoRefresh; }
+    QVariantList iedTreeRows() const;
+    QVariantList modelTreeRows() const;
+    QVariantList categoryCounts() const;
+    QStringList localAddressOptions() const { return m_localAddressOptions; }
+    QStringList visiblePointOptions() const;
+    QAbstractItemModel *pointModel() { return &m_pointFilter; }
+    QAbstractItemModel *reportModel() { return &m_reports; }
+    int reportCount() const { return m_reports.rowCount(); }
+    CommunicationLogController *logController() { return &m_log; }
+
+    void setCategory(int category);
+    void setAutoRefresh(bool enabled);
+
+    Q_INVOKABLE void openModel(const QUrl &fileUrl);
+    Q_INVOKABLE bool selectIed(int visibleRow);
+    Q_INVOKABLE void setIedSearchText(const QString &text);
+    Q_INVOKABLE void setPointSearchText(const QString &text);
+    Q_INVOKABLE void setPointColumnFilter(int column, const QString &text);
+    Q_INVOKABLE int categoryCount(int category) const;
+    Q_INVOKABLE bool connectToIed(const QString &address, const QString &port,
+                                  const QString &localAddress = {});
+    Q_INVOKABLE void disconnectFromIed();
+    Q_INVOKABLE bool readPoint(int visibleRow);
+    Q_INVOKABLE bool readVisiblePoints();
+    Q_INVOKABLE bool writePoint(int visibleRow, const QString &valueText);
+    Q_INVOKABLE bool operatePoint(int visibleRow, bool value, bool selectOnly = false);
+    Q_INVOKABLE QVariantMap pointDetails(int visibleRow) const;
+    Q_INVOKABLE bool setReportEnabled(int row, bool enabled);
+    Q_INVOKABLE bool triggerGeneralInterrogation(int row);
+    Q_INVOKABLE bool requestClose();
+
+signals:
+    void loadingChanged();
+    void modelChanged();
+    void selectionChanged();
+    void stateChanged();
+    void filterChanged();
+    void pointsChanged();
+    void reportsChanged();
+    void messageChanged();
+    void autoRefreshChanged();
+
+private:
+    struct LoadResult {
+        QString path;
+        QString error;
+        PowerComm::Data::SclModel model;
+        QVector<PowerComm::Data::IEDInfo> addresses;
+    };
+
+    void applyLoadResult(LoadResult result);
+    void rebuildPoints();
+    void rebuildReports();
+    void startOnlineDiscovery();
+    void requestNextDomain();
+    void finishOnlineDiscovery();
+    void appendDiscoveredPoints(const QString &domain, const QStringList &names);
+    void startNextRead();
+    void finishReadQueue();
+    void clearReadQueue();
+    void appendEvent(const QString &categoryKey, const QString &categoryLabel,
+                     const QString &summary, const QString &severity = QStringLiteral("info"),
+                     const QString &detail = {});
+    void appendFrame(const QByteArray &raw, bool sent);
+    void setError(const QString &message);
+    void setStatus(const QString &message);
+    const Iec61850PointRow *visiblePoint(int visibleRow, int *sourceRow = nullptr) const;
+    static QVariant parsedValue(const QString &text, bool *ok);
+
+    QFutureWatcher<LoadResult> m_loadWatcher;
+    bool m_loading = false;
+    QString m_filePath;
+    PowerComm::Data::SclModel m_document;
+    QHash<QString, QString> m_iedAddresses;
+    int m_selectedIed = -1;
+    int m_category = Iec61850PointRow::TeleSignal;
+    Iec61850IedModel m_ieds;
+    Iec61850IedFilterModel m_iedFilter;
+    Iec61850PointModel m_points;
+    Iec61850PointFilterModel m_pointFilter;
+    Iec61850ClientReportModel m_reports;
+    PowerComm::Iec61850::Iec61850Client m_client;
+    CommunicationLogController m_log;
+    QTimer m_refreshTimer;
+    bool m_autoRefresh = false;
+    bool m_discovering = false;
+    bool m_commandPending = false;
+    QStringList m_pendingDomains;
+    QString m_activeDomain;
+    QVector<Iec61850PointRow> m_discoveredPoints;
+    QQueue<QPair<QString, QString>> m_readQueue;
+    QString m_activeReadReference;
+    QString m_connectedAddress;
+    QStringList m_localAddressOptions;
+    int m_connectedPort = 102;
+    QString m_statusText;
+    QString m_errorText;
+};

@@ -20,6 +20,12 @@ file(GLOB_RECURSE _translation_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec104/*.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec104/*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec104/*.h"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/Iec61850Page.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/Iec61850NetworkConfigDialog.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850servercontroller.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850servermodels.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850networkmodels.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850networkhelper.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../communicationlog/*.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../communicationlog/*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../communicationlog/*.h")

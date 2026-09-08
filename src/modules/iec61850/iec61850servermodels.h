@@ -5,6 +5,8 @@
 #include <QSortFilterProxyModel>
 #include <QVariant>
 
+#include <array>
+
 struct Iec61850IedRow
 {
     QString name;
@@ -71,6 +73,7 @@ public:
         NameRole = Qt::UserRole + 1,
         ReferenceRole,
         FcRole,
+        CdcRole,
         TypeRole,
         ValueRole,
         UnitRole,
@@ -79,7 +82,8 @@ public:
         CategoryRole,
         EditableRole,
         EditorKindRole,
-        PendingRole
+        PendingRole,
+        AttributeRole
     };
 
     explicit Iec61850PointModel(QObject *parent = nullptr);
@@ -104,9 +108,23 @@ class Iec61850PointFilterModel : public QSortFilterProxyModel
 {
     Q_OBJECT
 public:
+    enum FilterColumn {
+        NameColumn = 0,
+        ReferenceColumn,
+        FcColumn,
+        TypeColumn,
+        ValueColumn,
+        QualityColumn,
+        TimeColumn,
+        AttributeColumn,
+        CdcColumn,
+        FilterColumnCount
+    };
+
     explicit Iec61850PointFilterModel(QObject *parent = nullptr);
     void setCategory(int category);
     void setSearchText(const QString &text);
+    bool setColumnFilter(int column, const QString &text);
 
 protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
@@ -114,4 +132,5 @@ protected:
 private:
     int m_category = Iec61850PointRow::TeleSignal;
     QString m_searchText;
+    std::array<QString, FilterColumnCount> m_columnFilters;
 };

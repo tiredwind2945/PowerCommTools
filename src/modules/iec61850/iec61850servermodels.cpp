@@ -84,6 +84,7 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
     case NameRole: return item->name;
     case ReferenceRole: return item->displayReference;
     case FcRole: return item->fc;
+    case CdcRole: return item->cdc;
     case TypeRole: return item->basicType;
     case ValueRole: return valueText(item->value);
     case UnitRole: return item->unit;
@@ -98,6 +99,10 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
             || item->category == Iec61850PointRow::Telemetry;
     case EditorKindRole: return editorKind(item->basicType);
     case PendingRole: return item->pending;
+    case AttributeRole:
+        return (item->category == Iec61850PointRow::TeleSignal
+                || item->category == Iec61850PointRow::Telemetry)
+            ? tr("模拟可改") : tr("客户端请求");
     default: return {};
     }
 }
@@ -105,11 +110,13 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> Iec61850PointModel::roleNames() const
 {
     return {{NameRole, "pointName"}, {ReferenceRole, "pointReference"},
-            {FcRole, "functionalConstraint"}, {TypeRole, "basicType"},
+            {FcRole, "functionalConstraint"}, {CdcRole, "commonDataClass"},
+            {TypeRole, "basicType"},
             {ValueRole, "pointValue"}, {UnitRole, "unit"},
             {QualityRole, "qualityText"}, {TimeRole, "updatedTime"},
             {CategoryRole, "pointCategory"}, {EditableRole, "editable"},
-            {EditorKindRole, "editorKind"}, {PendingRole, "pending"}};
+            {EditorKindRole, "editorKind"}, {PendingRole, "pending"},
+            {AttributeRole, "attributeText"}};
 }
 
 void Iec61850PointModel::setRows(QVector<Iec61850PointRow> rows)
@@ -224,21 +231,64 @@ void Iec61850PointFilterModel::setSearchText(const QString &text)
     invalidateFilter();
 }
 
+bool Iec61850PointFilterModel::setColumnFilter(int column, const QString &text)
+{
+    if (column < 0 || column >= FilterColumnCount)
+        return false;
+    const QString normalized = text.trimmed();
+    if (m_columnFilters.at(column) == normalized)
+        return false;
+    m_columnFilters.at(column) = normalized;
+    invalidateFilter();
+    return true;
+}
+
 bool Iec61850PointFilterModel::filterAcceptsRow(
     int sourceRow, const QModelIndex &sourceParent) const
 {
     const QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
     if (index.data(Iec61850PointModel::CategoryRole).toInt() != m_category)
         return false;
-    if (m_searchText.isEmpty())
-        return true;
-    for (int role : {Iec61850PointModel::NameRole,
-                     Iec61850PointModel::ReferenceRole,
-                     Iec61850PointModel::FcRole,
-                     Iec61850PointModel::TypeRole,
-                     Iec61850PointModel::ValueRole}) {
-        if (index.data(role).toString().contains(m_searchText, Qt::CaseInsensitive))
-            return true;
+    if (!m_searchText.isEmpty()) {
+        bool matches = false;
+        for (int role : {Iec61850PointModel::NameRole,
+                         Iec61850PointModel::ReferenceRole,
+                         Iec61850PointModel::FcRole,
+                         Iec61850PointModel::CdcRole,
+                         Iec61850PointModel::TypeRole,
+                         Iec61850PointModel::ValueRole}) {
+            if (index.data(role).toString().contains(m_searchText, Qt::CaseInsensitive)) {
+                matches = true;
+                break;
+            }
+        }
+        if (!matches)
+            return false;
     }
-    return false;
+
+    for (int column = 0; column < FilterColumnCount; ++column) {
+        const QString &filter = m_columnFilters.at(column);
+        if (filter.isEmpty())
+            continue;
+
+        QString value;
+        switch (column) {
+        case NameColumn: value = index.data(Iec61850PointModel::NameRole).toString(); break;
+        case ReferenceColumn: value = index.data(Iec61850PointModel::ReferenceRole).toString(); break;
+        case FcColumn: value = index.data(Iec61850PointModel::FcRole).toString(); break;
+        case TypeColumn: value = index.data(Iec61850PointModel::TypeRole).toString(); break;
+        case ValueColumn:
+            value = index.data(Iec61850PointModel::ValueRole).toString()
+                + QLatin1Char(' ') + index.data(Iec61850PointModel::UnitRole).toString();
+            break;
+        case QualityColumn: value = index.data(Iec61850PointModel::QualityRole).toString(); break;
+        case TimeColumn: value = index.data(Iec61850PointModel::TimeRole).toString(); break;
+        case AttributeColumn: value = index.data(Iec61850PointModel::AttributeRole).toString(); break;
+        case CdcColumn: value = index.data(Iec61850PointModel::CdcRole).toString(); break;
+        default: break;
+        }
+        if (!value.contains(filter, Qt::CaseInsensitive))
+            return false;
+    }
+    return true;
 }

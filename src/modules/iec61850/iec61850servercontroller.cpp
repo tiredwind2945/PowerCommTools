@@ -4,6 +4,10 @@
 
 #include <QFileInfo>
 #include <QHostAddress>
+#include <QNetworkAddressEntry>
+#include <QNetworkInterface>
+#include <QSet>
+#include <QTcpServer>
 #include <QtConcurrentRun>
 
 #include <algorithm>
@@ -114,6 +118,29 @@ QString updateResultText(Iec61850Server::DataUpdateResult result)
     return QObject::tr("未知结果");
 }
 
+bool isVirtualInterface(const QNetworkInterface &interface)
+{
+    const QString normalized = (interface.name() + QLatin1Char(' ')
+                                + interface.humanReadableName()).toLower();
+    if (normalized.contains(QLatin1Char('*')))
+        return true;
+    static const QStringList markers = {
+        QStringLiteral("vmware"), QStringLiteral("virtualbox"),
+        QStringLiteral("virtual"), QStringLiteral("hyper-v"),
+        QStringLiteral("loopback"), QStringLiteral("wintun"),
+        QStringLiteral("tap-"), QStringLiteral("hamachi"),
+        QStringLiteral("zerotier"), QStringLiteral("tailscale"),
+        QStringLiteral("nordvpn"), QStringLiteral("docker"),
+        QStringLiteral("veth"), QStringLiteral("virbr"),
+        QStringLiteral("vboxnet"), QStringLiteral("vmnet"),
+        QStringLiteral("vethernet"), QStringLiteral("vgate"),
+        QStringLiteral("bluetooth")};
+    return std::any_of(markers.cbegin(), markers.cend(),
+                       [&normalized](const QString &marker) {
+                           return normalized.contains(marker);
+                       });
+}
+
 QPair<QString, QString> trafficFunctionText(TrafficFrameFunction function)
 {
     switch (function) {
@@ -144,13 +171,17 @@ QPair<QString, QString> trafficFunctionText(TrafficFrameFunction function)
 Iec61850ServerController::Iec61850ServerController(QObject *parent)
     : QObject(parent)
     , m_loadWatcher(this)
+    , m_networkWatcher(this)
     , m_ieds(this)
     , m_iedFilter(this)
     , m_points(this)
     , m_pointFilter(this)
+    , m_networkAdapters(this)
+    , m_networkIeds(this)
     , m_server(this)
     , m_log(this)
     , m_refreshTimer(this)
+    , m_networkMonitorTimer(this)
 {
     m_iedFilter.setSourceModel(&m_ieds);
     m_pointFilter.setSourceModel(&m_points);
@@ -158,26 +189,63 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
     m_refreshTimer.setInterval(0);
     connect(&m_refreshTimer, &QTimer::timeout,
             this, &Iec61850ServerController::refreshValueBatch);
+    m_networkMonitorTimer.setInterval(2000);
+    connect(&m_networkMonitorTimer, &QTimer::timeout,
+            this, &Iec61850ServerController::checkNetworkHealth);
 
     const QVariantMap settings = SettingsService::readGroup(QStringLiteral("iec61850server"));
     m_listenAddress = settings.value(QStringLiteral("address"), m_listenAddress).toString();
     m_listenPort = settings.value(QStringLiteral("port"), m_listenPort).toInt();
+    m_useBNetwork = settings.value(QStringLiteral("useBNetwork"), false).toBool();
+    m_cleanupNetworkOnStop = settings.value(QStringLiteral("cleanupNetworkOnStop"), true).toBool();
 
     connect(&m_loadWatcher, &QFutureWatcher<LoadResult>::finished, this, [this] {
         applyLoadResult(m_loadWatcher.result());
         m_loading = false;
         emit loadingChanged();
     });
+    connect(&m_networkWatcher, &QFutureWatcher<Iec61850NetworkOperationResult>::finished,
+            this, &Iec61850ServerController::finishNetworkOperation);
     connect(&m_server, &Iec61850Server::stateChanged, this,
             [this](Iec61850Server::ServerState state) {
         if (state == Iec61850Server::Running) {
-            setStatus(tr("%1 已在 %2:%3 启动").arg(currentIedName(), m_listenAddress)
-                          .arg(m_listenPort));
+            m_networkHealthy = true;
+            m_networkFailureCount = 0;
+            if (!m_activeNetworkOperation.addresses.isEmpty()) {
+                checkNetworkHealth();
+                m_networkMonitorTimer.start();
+            }
+            setStatus(m_activeIedNames.size() > 1
+                          ? tr("%1 个 IED 服务已启动 · 端口 %2")
+                                .arg(m_activeIedNames.size()).arg(m_listenPort)
+                          : tr("%1 已在 %2:%3 启动")
+                                .arg(currentIedName(), m_listenAddress)
+                                .arg(m_listenPort));
             startValueRefresh();
         } else if (state == Iec61850Server::Stopped) {
             m_refreshTimer.stop();
+            m_networkMonitorTimer.stop();
+            m_networkHealthy = true;
+            m_networkFailureCount = 0;
             m_pendingUpdates.clear();
             emit pointsChanged();
+            if (!m_appliedNetworkOperation.addresses.isEmpty() && m_cleanupNetworkOnStop
+                && !m_networkBusy) {
+                beginNetworkCleanup();
+            } else if (!m_cleanupNetworkOnStop) {
+                m_appliedNetworkOperation = {};
+                m_activeNetworkOperation = {};
+                m_activeIedNames.clear();
+                setStatus(tr("服务已停止，辅助 IP 按设置保留"));
+                if (m_shutdownRequested)
+                    emit closeReady();
+            } else {
+                m_activeNetworkOperation = {};
+                m_activeIedNames.clear();
+                setStatus(tr("服务已停止"));
+                if (m_shutdownRequested)
+                    emit closeReady();
+            }
         }
         emit stateChanged();
         emit sessionsChanged();
@@ -219,18 +287,18 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
     });
     connect(&m_server, &Iec61850Server::errorOccurred, this,
             [this](const PowerComm::Error &error) { setError(error.message); });
-    connect(&m_server, &Iec61850Server::writeRequested, this,
-            [this](const QString &reference, const QVariant &value) {
+    connect(&m_server, &Iec61850Server::writeRequestedAtAccessPoint, this,
+            [this](const QString &iedName, const QString &accessPoint,
+                   const QString &reference, const QVariant &value) {
         appendEvent(QStringLiteral("write"), tr("写入"),
-                    tr("客户端写入 %1 = %2")
-                        .arg(reference, Iec61850PointModel::valueText(value)));
-        for (int row = 0; row < m_points.rowCount(); ++row) {
-            const auto *point = m_points.row(row);
-            if (point && point->reference == reference)
-                m_points.setValue(point->accessPoint, reference, value,
-                                  QDateTime::currentDateTimeUtc());
+                    tr("客户端写入 %1/%2 · %3 = %4")
+                        .arg(iedName, accessPoint, reference,
+                             Iec61850PointModel::valueText(value)));
+        if (iedName == currentIedName()) {
+            m_points.setValue(accessPoint, reference, value,
+                              QDateTime::currentDateTimeUtc());
+            emit pointsChanged();
         }
-        emit pointsChanged();
     });
     connect(&m_server, &Iec61850Server::reportSubmitted, this,
             [this](const PowerComm::Iec61850::ReportDispatchInfo &dispatch) {
@@ -260,13 +328,17 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
         const auto pending = m_pendingUpdates.take(requestId);
         if (pending.reference.isEmpty())
             return;
-        m_points.setPending(pending.accessPoint, pending.reference, false);
+        const bool currentModel = pending.iedName == currentIedName();
+        if (currentModel)
+            m_points.setPending(pending.accessPoint, pending.reference, false);
         QVariant value;
         if (result == Iec61850Server::DataUpdateResult::Updated
-            && m_server.readData(currentIedName(), pending.accessPoint,
+            && m_server.readData(pending.iedName, pending.accessPoint,
                                  pending.reference, &value)) {
-            m_points.setValue(pending.accessPoint, pending.reference, value,
-                              QDateTime::currentDateTimeUtc());
+            if (currentModel) {
+                m_points.setValue(pending.accessPoint, pending.reference, value,
+                                  QDateTime::currentDateTimeUtc());
+            }
         }
         const bool success = result == Iec61850Server::DataUpdateResult::Updated;
         appendEvent(QStringLiteral("simulation"), tr("模拟"),
@@ -284,6 +356,7 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
 Iec61850ServerController::~Iec61850ServerController()
 {
     m_refreshTimer.stop();
+    m_networkMonitorTimer.stop();
     m_server.shutdownAndWait();
 }
 
@@ -294,19 +367,40 @@ bool Iec61850ServerController::running() const
 
 bool Iec61850ServerController::busy() const
 {
-    return m_server.state() == Iec61850Server::Starting
+    return m_networkBusy || m_server.state() == Iec61850Server::Starting
         || m_server.state() == Iec61850Server::Stopping;
 }
 
 QString Iec61850ServerController::stateText() const
 {
+    if (m_networkBusy)
+        return m_networkCleanupOperation ? tr("清理网络中") : tr("配置网络中");
     switch (m_server.state()) {
     case Iec61850Server::Starting: return tr("启动中");
-    case Iec61850Server::Running: return tr("运行中");
+    case Iec61850Server::Running:
+        return m_networkHealthy ? tr("运行中") : tr("网络中断");
     case Iec61850Server::Stopping: return tr("停止中");
     case Iec61850Server::Stopped: return tr("已停止");
     }
     return tr("已停止");
+}
+
+QString Iec61850ServerController::selectedAdapterName() const
+{
+    const auto *row = m_networkAdapters.row(m_selectedNetworkAdapter);
+    return row ? row->displayName : QString();
+}
+
+QString Iec61850ServerController::selectedAdapterAddress() const
+{
+    const auto *row = m_networkAdapters.row(m_selectedNetworkAdapter);
+    return row ? row->primaryAddress : QString();
+}
+
+QString Iec61850ServerController::selectedAdapterNetmask() const
+{
+    const auto *row = m_networkAdapters.row(m_selectedNetworkAdapter);
+    return row ? row->netmask : QString();
 }
 
 QString Iec61850ServerController::fileName() const
@@ -347,6 +441,50 @@ void Iec61850ServerController::setCategory(int category)
     emit filterChanged();
 }
 
+void Iec61850ServerController::setUseBNetwork(bool useBNetwork)
+{
+    if (!m_dualNetworkAvailable)
+        useBNetwork = false;
+    if (m_useBNetwork == useBNetwork)
+        return;
+    m_useBNetwork = useBNetwork;
+    m_networkIeds.setUseBNetwork(m_useBNetwork);
+    const QVariantMap settings = SettingsService::readGroup(QStringLiteral("iec61850server"));
+    const QString savedName = settings.value(m_useBNetwork ? QStringLiteral("networkAdapterB")
+                                                           : QStringLiteral("networkAdapterA"))
+                                  .toString();
+    m_selectedNetworkAdapter = -1;
+    for (int row = 0; row < m_networkAdapters.rowCount(); ++row) {
+        const auto *adapter = m_networkAdapters.row(row);
+        if (adapter && adapter->systemName == savedName) {
+            m_selectedNetworkAdapter = row;
+            break;
+        }
+    }
+    if (m_selectedNetworkAdapter < 0) {
+        for (int row = 0; row < m_networkAdapters.rowCount(); ++row) {
+            const auto *adapter = m_networkAdapters.row(row);
+            if (adapter && adapter->up && !adapter->primaryAddress.isEmpty()) {
+                m_selectedNetworkAdapter = row;
+                break;
+            }
+        }
+    }
+    SettingsService::writeGroup(QStringLiteral("iec61850server"),
+                                {{QStringLiteral("useBNetwork"), m_useBNetwork}});
+    emit networkConfigurationChanged();
+}
+
+void Iec61850ServerController::setCleanupNetworkOnStop(bool cleanup)
+{
+    if (m_cleanupNetworkOnStop == cleanup)
+        return;
+    m_cleanupNetworkOnStop = cleanup;
+    SettingsService::writeGroup(QStringLiteral("iec61850server"),
+                                {{QStringLiteral("cleanupNetworkOnStop"), cleanup}});
+    emit networkConfigurationChanged();
+}
+
 void Iec61850ServerController::openModel(const QUrl &fileUrl)
 {
     if (m_loading || running() || busy()) {
@@ -379,6 +517,7 @@ void Iec61850ServerController::openModel(const QUrl &fileUrl)
             return result;
         }
         result.model = parser.model();
+        result.iedAddresses = parser.getIED();
         if (result.model.ieds.isEmpty())
             result.error = QObject::tr("文件中没有可用的 IED");
         return result;
@@ -399,6 +538,23 @@ void Iec61850ServerController::applyLoadResult(LoadResult result)
         rows.append({ied.name, ied.desc.isEmpty() ? ied.type : ied.desc,
                      ied.manufacturer});
     m_ieds.setRows(std::move(rows));
+    QVector<Iec61850ServiceAddressRow> addressRows;
+    for (const auto &ied : result.iedAddresses) {
+        for (const auto &accessPoint : ied.accessPoints) {
+            if (accessPoint.ip.isEmpty() && accessPoint.ipB.isEmpty())
+                continue;
+            addressRows.append({ied.name, accessPoint.name, accessPoint.ip,
+                                accessPoint.ipB, true});
+        }
+    }
+    m_dualNetworkAvailable = std::any_of(
+        addressRows.cbegin(), addressRows.cend(), [](const auto &row) {
+            return !row.ipB.isEmpty();
+        });
+    if (!m_dualNetworkAvailable)
+        m_useBNetwork = false;
+    m_networkIeds.setRows(std::move(addressRows));
+    m_networkIeds.setUseBNetwork(m_useBNetwork);
     m_selectedIed = m_document.ieds.isEmpty() ? -1 : 0;
     rebuildPoints();
     m_errorText.clear();
@@ -406,13 +562,14 @@ void Iec61850ServerController::applyLoadResult(LoadResult result)
     appendEvent(QStringLiteral("model"), tr("模型"), m_statusText);
     emit modelChanged();
     emit selectionChanged();
+    emit networkConfigurationChanged();
     emit messageChanged();
 }
 
 bool Iec61850ServerController::selectIed(int visibleRow)
 {
-    if (running() || busy()) {
-        setStatus(tr("服务运行期间不能切换 IED"));
+    if (busy()) {
+        setStatus(tr("当前操作完成后再切换 IED"));
         return false;
     }
     const QModelIndex proxyIndex = m_iedFilter.index(visibleRow, 0);
@@ -421,11 +578,132 @@ bool Iec61850ServerController::selectIed(int visibleRow)
     const int sourceRow = m_iedFilter.mapToSource(proxyIndex).row();
     if (sourceRow < 0 || sourceRow >= m_document.ieds.size())
         return false;
+    if (running() && !m_activeIedNames.contains(m_document.ieds.at(sourceRow).name)) {
+        setStatus(tr("该 IED 未在本次服务中启动"));
+        return false;
+    }
     m_selectedIed = sourceRow;
     rebuildPoints();
+    if (running())
+        startValueRefresh();
     setStatus(tr("已选择 IED：%1").arg(currentIedName()));
     emit selectionChanged();
     return true;
+}
+
+bool Iec61850ServerController::prepareNetworkConfiguration()
+{
+    if (m_loading || running() || busy() || !hasModel()) {
+        setError(!hasModel() ? tr("请先加载 SCD、ICD 或 CID 模型")
+                             : tr("当前状态不能配置网络"));
+        return false;
+    }
+    if (m_networkIeds.rowCount() == 0) {
+        setError(tr("模型的 Communication 节中没有可用的 MMS IED 地址"));
+        return false;
+    }
+    refreshNetworkAdapters();
+    if (m_networkAdapters.rowCount() == 0) {
+        setError(tr("未发现可用的物理网卡"));
+        return false;
+    }
+    m_errorText.clear();
+    setStatus(tr("请选择承载网卡和要模拟的 IED 地址"));
+    emit messageChanged();
+    return true;
+}
+
+void Iec61850ServerController::refreshNetworkAdapters()
+{
+    const QVariantMap settings = SettingsService::readGroup(QStringLiteral("iec61850server"));
+    const QString savedName = settings.value(m_useBNetwork ? QStringLiteral("networkAdapterB")
+                                                           : QStringLiteral("networkAdapterA"))
+                                  .toString();
+    QVector<Iec61850NetworkAdapterRow> rows;
+    for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
+        if (!interface.isValid() || interface.flags().testFlag(QNetworkInterface::IsLoopBack)
+            || (interface.type() != QNetworkInterface::Ethernet
+                && interface.type() != QNetworkInterface::Wifi)
+            || isVirtualInterface(interface)) {
+            continue;
+        }
+        Iec61850NetworkAdapterRow row;
+        row.interfaceIndex = interface.index();
+        row.systemName = interface.name();
+        row.displayName = interface.humanReadableName().isEmpty()
+            ? interface.name() : interface.humanReadableName();
+        row.up = interface.flags().testFlag(QNetworkInterface::IsUp)
+            && interface.flags().testFlag(QNetworkInterface::IsRunning);
+        for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
+            if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol
+                || entry.ip().isLoopback()) {
+                continue;
+            }
+            row.ipv4Addresses.append(entry.ip().toString());
+            QHostAddress currentPrimary(row.primaryAddress);
+            if (row.primaryAddress.isEmpty()
+                || (currentPrimary.isLinkLocal() && !entry.ip().isLinkLocal())) {
+                row.primaryAddress = entry.ip().toString();
+                row.netmask = entry.netmask().toString();
+            }
+        }
+        rows.append(std::move(row));
+    }
+    std::sort(rows.begin(), rows.end(), [](const auto &left, const auto &right) {
+        const int leftRank = (left.up ? 0 : 2) + (left.primaryAddress.isEmpty() ? 1 : 0);
+        const int rightRank = (right.up ? 0 : 2) + (right.primaryAddress.isEmpty() ? 1 : 0);
+        return leftRank == rightRank ? left.displayName < right.displayName
+                                     : leftRank < rightRank;
+    });
+    m_networkAdapters.setRows(std::move(rows));
+    m_selectedNetworkAdapter = -1;
+    for (int row = 0; row < m_networkAdapters.rowCount(); ++row) {
+        const auto *adapter = m_networkAdapters.row(row);
+        if (adapter && adapter->systemName == savedName) {
+            m_selectedNetworkAdapter = row;
+            break;
+        }
+    }
+    if (m_selectedNetworkAdapter < 0) {
+        for (int row = 0; row < m_networkAdapters.rowCount(); ++row) {
+            const auto *adapter = m_networkAdapters.row(row);
+            if (adapter && adapter->up && !adapter->primaryAddress.isEmpty()) {
+                m_selectedNetworkAdapter = row;
+                break;
+            }
+        }
+    }
+    emit networkConfigurationChanged();
+}
+
+bool Iec61850ServerController::selectNetworkAdapter(int row)
+{
+    if (m_networkBusy || !m_networkAdapters.row(row))
+        return false;
+    m_selectedNetworkAdapter = row;
+    const auto *adapter = m_networkAdapters.row(row);
+    SettingsService::writeGroup(
+        QStringLiteral("iec61850server"),
+        {{m_useBNetwork ? QStringLiteral("networkAdapterB")
+                        : QStringLiteral("networkAdapterA"), adapter->systemName}});
+    emit networkConfigurationChanged();
+    return true;
+}
+
+bool Iec61850ServerController::setNetworkIedSelected(int row, bool selected)
+{
+    if (m_networkBusy || !m_networkIeds.setSelected(row, selected))
+        return false;
+    emit networkConfigurationChanged();
+    return true;
+}
+
+void Iec61850ServerController::selectAllNetworkIeds(bool selected)
+{
+    if (m_networkBusy)
+        return;
+    m_networkIeds.selectAll(selected);
+    emit networkConfigurationChanged();
 }
 
 void Iec61850ServerController::setIedSearchText(const QString &text)
@@ -437,6 +715,12 @@ void Iec61850ServerController::setPointSearchText(const QString &text)
 {
     m_pointFilter.setSearchText(text);
     emit filterChanged();
+}
+
+void Iec61850ServerController::setPointColumnFilter(int column, const QString &text)
+{
+    if (m_pointFilter.setColumnFilter(column, text))
+        emit filterChanged();
 }
 
 int Iec61850ServerController::categoryCount(int category) const
@@ -525,8 +809,24 @@ bool Iec61850ServerController::start(const QString &address, const QString &port
     }
     if (m_server.state() != Iec61850Server::Stopped || !applyConfiguration(address, port))
         return false;
+    QVector<PowerComm::Iec61850::IedNetworkBinding> bindings;
+    if (m_listenAddress != QLatin1String("0.0.0.0")) {
+        bindings.append({m_listenAddress, currentIedName(), QString(), QString()});
+    }
+    return startConfiguredIeds({currentIedName()}, bindings);
+}
+
+bool Iec61850ServerController::startConfiguredIeds(
+    const QStringList &iedNames,
+    const QVector<PowerComm::Iec61850::IedNetworkBinding> &bindings)
+{
+    if (iedNames.isEmpty()) {
+        setError(tr("请至少选择一个有服务地址的 IED"));
+        return false;
+    }
     m_server.setScdFile(m_filePath);
-    m_server.setIedFilter({currentIedName()});
+    m_server.setIedFilter(iedNames);
+    m_server.setIedBindings(bindings);
     m_server.setBatchedMonitoringEnabled(true);
     PowerComm::Iec61850::ServerServiceOptions options;
     options.maxMmsConnections = 5;
@@ -542,8 +842,174 @@ bool Iec61850ServerController::start(const QString &address, const QString &port
         setError(status.error().message);
         return false;
     }
+    m_activeIedNames = iedNames;
     emit stateChanged();
     return true;
+}
+
+bool Iec61850ServerController::applyNetworkAndStart(const QString &port)
+{
+    if (m_loading || !hasModel() || running() || busy()) {
+        setError(tr("当前状态不能启动服务"));
+        return false;
+    }
+    if (!m_appliedNetworkOperation.addresses.isEmpty()) {
+        setError(tr("检测到上次未完成清理的辅助 IP，正在先尝试安全清理；完成后请再次启动。"));
+        beginNetworkCleanup();
+        return false;
+    }
+    if (!applyConfiguration(QStringLiteral("0.0.0.0"), port))
+        return false;
+    const auto *adapter = m_networkAdapters.row(m_selectedNetworkAdapter);
+    if (!adapter || !adapter->up || adapter->primaryAddress.isEmpty()) {
+        setError(tr("请选择一张已连接且配置了 IPv4 的物理网卡"));
+        return false;
+    }
+    const QStringList addresses = m_networkIeds.selectedAddresses();
+    const QStringList iedNames = m_networkIeds.selectedIedNames();
+    if (addresses.isEmpty() || iedNames.isEmpty()) {
+        setError(tr("请至少选择一个有服务地址的 IED"));
+        return false;
+    }
+    QSet<QString> uniqueAddresses;
+    for (const auto &row : m_networkIeds.selectedRows()) {
+        const QString address = m_useBNetwork ? row.ipB : row.ipA;
+        if (uniqueAddresses.contains(address)) {
+            setError(tr("所选 IED 存在重复服务地址：%1").arg(address));
+            return false;
+        }
+        uniqueAddresses.insert(address);
+    }
+#ifdef Q_OS_LINUX
+    if (m_listenPort < 1024) {
+        QTcpServer permissionProbe;
+        if (!permissionProbe.listen(QHostAddress::AnyIPv4, quint16(m_listenPort))) {
+            setError(permissionProbe.serverError() == QAbstractSocket::SocketAccessError
+                         ? tr("Linux 上监听 %1 端口需要 CAP_NET_BIND_SERVICE 或以 root 运行；网络尚未修改。")
+                               .arg(m_listenPort)
+                         : tr("端口 %1 当前不可用：%2；网络尚未修改。")
+                               .arg(m_listenPort).arg(permissionProbe.errorString()));
+            return false;
+        }
+        permissionProbe.close();
+    }
+#endif
+    m_pendingIedNames = iedNames;
+    m_pendingIedBindings.clear();
+    for (const auto &row : m_networkIeds.selectedRows()) {
+        PowerComm::Iec61850::IedNetworkBinding binding;
+        binding.serviceIp = m_useBNetwork ? row.ipB : row.ipA;
+        binding.iedName = row.iedName;
+        binding.networkLeg = m_useBNetwork ? QStringLiteral("B") : QStringLiteral("A");
+        binding.accessPoint = row.accessPoint;
+        m_pendingIedBindings.append(std::move(binding));
+    }
+    m_networkCleanupOperation = false;
+    m_networkBusy = true;
+    m_errorText.clear();
+    setStatus(tr("正在申请管理员权限并配置 %1 个 IED 服务地址…").arg(addresses.size()));
+    emit stateChanged();
+    emit networkConfigurationChanged();
+    Iec61850NetworkOperation operation;
+    operation.interfaceIndex = adapter->interfaceIndex;
+    operation.systemName = adapter->systemName;
+    operation.displayName = adapter->displayName;
+    operation.addresses = addresses;
+    m_pendingNetworkOperation = operation;
+    m_networkWatcher.setFuture(QtConcurrent::run([operation] {
+        return executeIec61850NetworkOperation(operation);
+    }));
+    return true;
+}
+
+void Iec61850ServerController::finishNetworkOperation()
+{
+    const Iec61850NetworkOperationResult result = m_networkWatcher.result();
+    const bool wasCleanup = m_networkCleanupOperation;
+    const Iec61850NetworkOperation pendingOperation = m_pendingNetworkOperation;
+    m_networkBusy = false;
+    m_networkCleanupOperation = false;
+    if (!result.success) {
+        m_pendingNetworkOperation = {};
+        if (wasCleanup) {
+            setError(tr("服务已停止，但辅助 IP 清理失败：%1").arg(result.error));
+            m_activeIedNames.clear();
+            m_shutdownRequested = false;
+        } else {
+            if (!result.changedAddresses.isEmpty()) {
+                m_appliedNetworkOperation = pendingOperation;
+                m_appliedNetworkOperation.addresses = result.changedAddresses;
+            }
+            setError(result.error);
+        }
+        emit stateChanged();
+        emit networkConfigurationChanged();
+        emit networkConfigurationFinished(false);
+        if (m_shutdownRequested && !wasCleanup) {
+            if (!m_appliedNetworkOperation.addresses.isEmpty() && m_cleanupNetworkOnStop)
+                beginNetworkCleanup();
+            else
+                emit closeReady();
+        }
+        return;
+    }
+    if (wasCleanup) {
+        m_appliedNetworkOperation = {};
+        m_activeNetworkOperation = {};
+        m_activeIedNames.clear();
+        m_errorText.clear();
+        setStatus(tr("服务已停止，已移除本次添加的辅助 IP"));
+        emit messageChanged();
+        emit stateChanged();
+        emit networkConfigurationChanged();
+        if (m_shutdownRequested)
+            emit closeReady();
+        return;
+    }
+
+    m_appliedNetworkOperation.interfaceIndex = m_pendingNetworkOperation.interfaceIndex;
+    m_appliedNetworkOperation.systemName = m_pendingNetworkOperation.systemName;
+    m_appliedNetworkOperation.displayName = m_pendingNetworkOperation.displayName;
+    m_appliedNetworkOperation.addresses = result.changedAddresses;
+    m_appliedNetworkOperation.remove = false;
+    m_activeNetworkOperation = m_pendingNetworkOperation;
+    m_pendingNetworkOperation = {};
+    if (m_shutdownRequested) {
+        m_pendingIedNames.clear();
+        m_pendingIedBindings.clear();
+        if (!m_appliedNetworkOperation.addresses.isEmpty() && m_cleanupNetworkOnStop)
+            beginNetworkCleanup();
+        else
+            emit closeReady();
+        emit networkConfigurationFinished(false);
+        return;
+    }
+    const bool started = startConfiguredIeds(m_pendingIedNames, m_pendingIedBindings);
+    m_pendingIedNames.clear();
+    m_pendingIedBindings.clear();
+    if (!started && !m_appliedNetworkOperation.addresses.isEmpty()
+        && m_cleanupNetworkOnStop) {
+        beginNetworkCleanup();
+    }
+    emit stateChanged();
+    emit networkConfigurationChanged();
+    emit networkConfigurationFinished(started);
+}
+
+void Iec61850ServerController::beginNetworkCleanup()
+{
+    if (m_networkBusy || m_appliedNetworkOperation.addresses.isEmpty())
+        return;
+    Iec61850NetworkOperation operation = m_appliedNetworkOperation;
+    operation.remove = true;
+    m_networkCleanupOperation = true;
+    m_networkBusy = true;
+    setStatus(tr("正在清理本次添加的辅助 IP…"));
+    emit stateChanged();
+    emit networkConfigurationChanged();
+    m_networkWatcher.setFuture(QtConcurrent::run([operation] {
+        return executeIec61850NetworkOperation(operation);
+    }));
 }
 
 void Iec61850ServerController::stop()
@@ -553,6 +1019,26 @@ void Iec61850ServerController::stop()
         m_server.stopServer();
         emit stateChanged();
     }
+}
+
+bool Iec61850ServerController::requestClose()
+{
+    m_shutdownRequested = true;
+    if (m_networkBusy)
+        return false;
+    if (m_server.state() == Iec61850Server::Running
+        || m_server.state() == Iec61850Server::Starting) {
+        m_server.stopServer();
+        emit stateChanged();
+        return false;
+    }
+    if (m_server.state() == Iec61850Server::Stopping)
+        return false;
+    if (!m_appliedNetworkOperation.addresses.isEmpty() && m_cleanupNetworkOnStop) {
+        beginNetworkCleanup();
+        return false;
+    }
+    return true;
 }
 
 QVariant Iec61850ServerController::parsedValue(
@@ -626,7 +1112,7 @@ bool Iec61850ServerController::updatePoint(int visibleRow, const QString &valueT
         return false;
     }
     m_pendingUpdates.insert(requestId,
-                            {point->accessPoint, point->reference,
+                            {point->iedName, point->accessPoint, point->reference,
                              point->displayReference});
     m_points.setPending(point->accessPoint, point->reference, true);
     emit pointsChanged();
@@ -659,6 +1145,48 @@ void Iec61850ServerController::refreshValueBatch()
     if (m_refreshRow >= m_points.rowCount()) {
         m_refreshTimer.stop();
         emit pointsChanged();
+    }
+}
+
+void Iec61850ServerController::checkNetworkHealth()
+{
+    if (!running() || m_activeNetworkOperation.addresses.isEmpty())
+        return;
+    const QNetworkInterface networkInterface =
+        QNetworkInterface::interfaceFromIndex(m_activeNetworkOperation.interfaceIndex);
+    bool healthy = networkInterface.isValid()
+        && networkInterface.name() == m_activeNetworkOperation.systemName
+        && networkInterface.flags().testFlag(QNetworkInterface::IsUp)
+        && networkInterface.flags().testFlag(QNetworkInterface::IsRunning);
+    QSet<QString> currentAddresses;
+    if (healthy) {
+        for (const QNetworkAddressEntry &entry : networkInterface.addressEntries()) {
+            if (entry.ip().protocol() == QAbstractSocket::IPv4Protocol)
+                currentAddresses.insert(entry.ip().toString());
+        }
+        for (const QString &address : m_activeNetworkOperation.addresses) {
+            if (!currentAddresses.contains(address)) {
+                healthy = false;
+                break;
+            }
+        }
+    }
+    if (!healthy) {
+        if (++m_networkFailureCount < 2 || !m_networkHealthy)
+            return;
+        m_networkHealthy = false;
+        setStatus(tr("承载网卡断开或服务 IP 已丢失，IEC 61850 网络中断"));
+        appendEvent(QStringLiteral("network"), tr("网络"), m_statusText,
+                    QStringLiteral("error"));
+        emit stateChanged();
+        return;
+    }
+    m_networkFailureCount = 0;
+    if (!m_networkHealthy) {
+        m_networkHealthy = true;
+        setStatus(tr("承载网卡和服务 IP 已恢复"));
+        appendEvent(QStringLiteral("network"), tr("网络"), m_statusText);
+        emit stateChanged();
     }
 }
 

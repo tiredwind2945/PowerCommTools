@@ -13,8 +13,11 @@ class Iec61850ServerControllerTest : public QObject
 private slots:
     void loadsIedsAndClassifiesFourTelemetryGroups();
     void filtersAndSelectsIedLeaves();
+    void filtersPointsByIndividualColumns();
     void rejectsUnsupportedAndMalformedModels();
     void startsSelectedIedWithCoreServer();
+    void loadsDualNetworkAddressesSelectedByDefault();
+    void recognizesNetworkHelperInvocationExactly();
 };
 
 namespace {
@@ -48,8 +51,28 @@ QByteArray testScd()
   <DAType id="BoolOperate"><BDA name="ctlVal" bType="BOOLEAN"/></DAType>
   <DAType id="FloatOperate"><BDA name="ctlVal" bType="FLOAT32"/></DAType>
   <EnumType id="VendorEnum"><EnumVal ord="1000">vendor-high</EnumVal></EnumType>
+  <EnumType id="multiplier"><EnumVal ord="0"/></EnumType>
 </DataTypeTemplates>
 </SCL>)";
+}
+
+QByteArray dualNetworkScd()
+{
+    QByteArray contents = testScd();
+    const QByteArray communication = R"(
+<Communication>
+  <SubNetwork name="StationBus-A" type="8-MMS">
+    <ConnectedAP iedName="IED_A" apName="S1"><Address><P type="IP">192.168.10.11</P><P type="IP-SUBNET">255.255.255.0</P></Address></ConnectedAP>
+    <ConnectedAP iedName="IED_B" apName="S1"><Address><P type="IP">192.168.10.12</P><P type="IP-SUBNET">255.255.255.0</P></Address></ConnectedAP>
+  </SubNetwork>
+  <SubNetwork name="StationBus-B" type="8-MMS">
+    <ConnectedAP iedName="IED_A" apName="S1"><Address><P type="IP">192.168.20.11</P><P type="IP-SUBNET">255.255.255.0</P></Address></ConnectedAP>
+    <ConnectedAP iedName="IED_B" apName="S1"><Address><P type="IP">192.168.20.12</P><P type="IP-SUBNET">255.255.255.0</P></Address></ConnectedAP>
+  </SubNetwork>
+</Communication>
+)";
+    contents.replace("<IED name=\"IED_A\"", communication + "<IED name=\"IED_A\"");
+    return contents;
 }
 
 QString writeFile(QTemporaryDir &directory, const QString &name, const QByteArray &contents)
@@ -83,6 +106,8 @@ void Iec61850ServerControllerTest::loadsIedsAndClassifiesFourTelemetryGroups()
     QCOMPARE(controller.categoryCount(2), 1);
     QCOMPARE(controller.categoryCount(3), 1);
     QCOMPARE(controller.pointCount(), 4);
+    QVERIFY(!controller.prepareNetworkConfiguration());
+    QVERIFY(controller.errorText().contains(QStringLiteral("Communication")));
     QVERIFY(!controller.updatePoint(0, QStringLiteral("true")));
     QVERIFY(controller.errorText().contains(QStringLiteral("启动服务")));
 }
@@ -101,6 +126,52 @@ void Iec61850ServerControllerTest::filtersAndSelectsIedLeaves()
     QVERIFY(controller.selectIed(0));
     QCOMPARE(controller.currentIedName(), QStringLiteral("IED_B"));
     QCOMPARE(controller.currentIedDescription(), QStringLiteral("线路二测控"));
+}
+
+void Iec61850ServerControllerTest::filtersPointsByIndividualColumns()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = writeFile(directory, QStringLiteral("station.scd"), testScd());
+    Iec61850ServerController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+    QCOMPARE(controller.visiblePointCount(), 1);
+
+    const QList<QPair<int, QString>> matchingFilters = {
+        {0, QStringLiteral("保护动作")},
+        {1, QStringLiteral("Ind1")},
+        {2, QStringLiteral("st")},
+        {3, QStringLiteral("boolean")},
+        {4, QStringLiteral("—")},
+        {5, QStringLiteral("未读取")},
+        {6, QStringLiteral("—")},
+        {7, QStringLiteral("模拟可改")},
+    };
+    for (const auto &[column, text] : matchingFilters) {
+        controller.setPointColumnFilter(column, text);
+        QCOMPARE(controller.visiblePointCount(), 1);
+        controller.setPointColumnFilter(column, QStringLiteral("not-present"));
+        QCOMPARE(controller.visiblePointCount(), 0);
+        controller.setPointColumnFilter(column, {});
+        QCOMPARE(controller.visiblePointCount(), 1);
+    }
+
+    controller.setPointColumnFilter(0, QStringLiteral("保护"));
+    controller.setPointColumnFilter(2, QStringLiteral("ST"));
+    QCOMPARE(controller.visiblePointCount(), 1);
+    controller.setPointColumnFilter(3, QStringLiteral("FLOAT"));
+    QCOMPARE(controller.visiblePointCount(), 0);
+    controller.setPointColumnFilter(3, {});
+    controller.setPointColumnFilter(0, {});
+    controller.setPointColumnFilter(2, {});
+
+    controller.setCategory(2);
+    controller.setPointColumnFilter(7, QStringLiteral("客户端请求"));
+    QCOMPARE(controller.visiblePointCount(), 1);
+    controller.setPointColumnFilter(7, {});
+    controller.setPointColumnFilter(-1, QStringLiteral("ignored"));
+    QCOMPARE(controller.visiblePointCount(), 1);
 }
 
 void Iec61850ServerControllerTest::rejectsUnsupportedAndMalformedModels()
@@ -145,8 +216,63 @@ void Iec61850ServerControllerTest::startsSelectedIedWithCoreServer()
     QTRY_COMPARE_WITH_TIMEOUT(
         controller.pointModel()->data(controller.pointModel()->index(0, 0), valueRole).toString(),
         QStringLiteral("true"), 5000);
-    controller.stop();
+    QSignalSpy closeReady(&controller, &Iec61850ServerController::closeReady);
+    QVERIFY(!controller.requestClose());
     QTRY_VERIFY_WITH_TIMEOUT(!controller.running() && !controller.busy(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(closeReady.count(), 1, 5000);
+    QVERIFY(controller.requestClose());
+}
+
+void Iec61850ServerControllerTest::loadsDualNetworkAddressesSelectedByDefault()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = writeFile(directory, QStringLiteral("dual-network.scd"),
+                                   dualNetworkScd());
+    QVERIFY(!path.isEmpty());
+
+    Iec61850ServerController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    QVERIFY(controller.dualNetworkAvailable());
+    QVERIFY(!controller.useBNetwork());
+    QCOMPARE(controller.networkIedCount(), 2);
+    QCOMPARE(controller.selectedNetworkIedCount(), 2);
+
+    const int addressRole = controller.networkIedModel()->roleNames().key("serviceAddress");
+    const int selectedRole = controller.networkIedModel()->roleNames().key("selected");
+    QCOMPARE(controller.networkIedModel()->data(controller.networkIedModel()->index(0, 0),
+                                                addressRole).toString(),
+             QStringLiteral("192.168.10.11"));
+    QVERIFY(controller.networkIedModel()->data(controller.networkIedModel()->index(0, 0),
+                                               selectedRole).toBool());
+
+    controller.setUseBNetwork(true);
+    QCOMPARE(controller.networkIedModel()->data(controller.networkIedModel()->index(0, 0),
+                                                addressRole).toString(),
+             QStringLiteral("192.168.20.11"));
+    QVERIFY(controller.setNetworkIedSelected(0, false));
+    QCOMPARE(controller.selectedNetworkIedCount(), 1);
+    controller.selectAllNetworkIeds(false);
+    QCOMPARE(controller.selectedNetworkIedCount(), 0);
+    controller.selectAllNetworkIeds(true);
+    QCOMPARE(controller.selectedNetworkIedCount(), 2);
+}
+
+void Iec61850ServerControllerTest::recognizesNetworkHelperInvocationExactly()
+{
+    char executable[] = "powercommtools";
+    char helper[] = "--apply-iec61850-network";
+    char endpoint[] = "endpoint";
+    char identity[] = "identity";
+    char unrelated[] = "--unrelated";
+    char *valid[] = {executable, helper, endpoint, identity};
+    char *wrongCommand[] = {executable, unrelated, endpoint, identity};
+
+    QVERIFY(isIec61850NetworkHelperInvocation(4, valid));
+    QVERIFY(!isIec61850NetworkHelperInvocation(3, valid));
+    QVERIFY(!isIec61850NetworkHelperInvocation(4, wrongCommand));
 }
 
 QTEST_GUILESS_MAIN(Iec61850ServerControllerTest)

@@ -40,7 +40,7 @@ if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
     set(POWERCOMM_BUILD_FILETRANSFER OFF CACHE BOOL
         "Build PowerCommCore file transfer" FORCE)
     set(POWERCOMM_BUILD_IEC61850 ON CACHE BOOL "Build PowerCommCore IEC61850" FORCE)
-    set(POWERCOMM_BUILD_IEC61850_CLIENT OFF CACHE BOOL
+    set(POWERCOMM_BUILD_IEC61850_CLIENT ON CACHE BOOL
         "Build PowerCommCore IEC61850 client" FORCE)
     set(POWERCOMM_BUILD_IEC61850_SERVER ON CACHE BOOL
         "Build PowerCommCore IEC61850 server" FORCE)
@@ -50,7 +50,7 @@ if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
     add_subdirectory("${POWERCOMMCORE_SOURCE_DIR}"
         "${CMAKE_CURRENT_BINARY_DIR}/powercommcore" EXCLUDE_FROM_ALL)
 else()
-    find_package(PowerCommCore CONFIG REQUIRED COMPONENTS Data IEC104 IEC61850Server)
+    find_package(PowerCommCore CONFIG REQUIRED COMPONENTS Data IEC104 IEC61850Client IEC61850Server)
 endif()
 
 add_subdirectory(src)

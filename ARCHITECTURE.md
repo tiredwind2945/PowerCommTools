@@ -27,10 +27,10 @@ PowerCommCore
 ## 2. 当前重要边界
 
 PowerCommTools 采用 Qt 6。同级 PowerCommCore 默认仍使用 Qt 5.15，但已提供并验证
-Common、DataModel、Data、IEC104 与 IEC61850 Server 的 Qt 6 构建路径；本项目在进程内
+Common、DataModel、Data、IEC104 与 IEC61850 Client/Server 的 Qt 6 构建路径；本项目在进程内
 启用 Data（SCL、RCD、CIM/E、XLS/XLSX/CSV 点表、CCD、COMTRADE CFG/DAT 与 SVG 结构
-解析）、IEC104 和基于 libiec61850 后端的 IEC61850 Server 公共目标。Core 的 IEC103、
-FileTransfer、TimeSync、IEC61850 Client 与 GOOSE 模块仍不得与本项目混合链接，除非
+解析）、IEC104、IEC61850 Client 和基于 libiec61850 后端的 IEC61850 Server 公共目标。Core 的 IEC103、
+FileTransfer、TimeSync 与 GOOSE 模块仍不得与本项目混合链接，除非
 后续分别完成 Qt 6 迁移和回归；保留 Qt 5 的能力必须通过独立进程和稳定 IPC 契约隔离。
 
 禁止把 Core 协议代码复制到本仓库作为临时绕过。
@@ -73,10 +73,25 @@ IEC104 入口由模块内 `Iec104Workspace.qml` 组合 Client/Server 标签页�
 `powercommtools_iec104pointtable`；使用 QtConcurrent 调度 Core 的 `PointTableParser`，
 只处理 IOA 映射、容量和重复点等产品导入策略。Client/Server 分别应用结果，彼此不依赖。
 解析任务仅捕获值，页面关闭不等待文件解析；GUI 线程发布模型，服务端分批提交点值且完成前禁止启动监听。
-IEC61850 Server 页面只在左侧列出当前 SCD/ICD/CID 中的 IED；选中 IED 后，产品层根据
-Core 解析出的 FC、CDC 和数据属性形成遥信、遥测、遥控、遥调展示模型。页面启动时将
-所选 IED 过滤条件和模型文件交给 Core，运行期间锁定 IED 选择；模拟值通过 Core 异步
-更新接口提交，协议事件和原始帧适配到统一通信日志。
+IEC61850 Server 页面在左侧列出当前 SCD/ICD/CID 中的 IED；选中 IED 后，产品层根据
+Core 解析出的 FC、CDC 和数据属性形成遥信、遥测、遥控、遥调展示模型。启动前由模块内
+网络配置流程列出物理网卡及 Core 解析出的 MMS A/B 网服务地址，当前网络侧的有效地址
+默认全选；平台提权助手只把所选地址作为 `/32` 辅助地址增量挂载到承载网卡，不修改现有
+主地址、DHCP、网关或 DNS，并在回读成功后才把模型文件和所选 IED 过滤条件交给 Core。
+管理员操作在独立的非 GUI 助手进程执行：Windows 使用校验双方进程身份的受限命名管道，
+Linux 使用 `pkexec` 的标准管道；管理员侧在修改前保存仅管理员可写的易失恢复记录，崩溃后
+的下一次网络操作先恢复遗留地址。Controller 通过后台任务串联应用、失败回滚、服务启动、
+可选停止清理及应用退出等待，QML 不执行系统命令。服务运行期间持续回读承载网卡和服务
+地址，并可以在本次已启动的 IED 间切换展示；模拟值和带 IED/AccessPoint 身份的客户端写入
+通过 Core 精确接口关联，协议事件和原始帧适配到统一通信日志。
+IEC61850 入口由模块内 `Iec61850Workspace.qml` 组合 Client/Server 标签页。Client 通过独立
+Controller 接入 Core 的 Qt 6 `IEC61850Client`，负责关联、在线模型枚举、顺序读写、控制、
+报告订阅和通信日志适配；点表与报告列表由 C++ Model 持有。主工作区按遥信、遥测、遥控、
+遥调分类，报告订阅作为独立入口。Client 默认导航以 IED 为最小节点，选中 IED 后切换其
+全部四遥和报告信息；LD/LN/DO/DA 协议层级只在辅助的完整模型对话框中展开，不占用日常
+调试主流程。SCD/ICD/CID 提供可靠的 IED 名称、点描述、CDC 和基本类型，MMS 在线枚举负责
+确认远端模型并更新运行值；没有工程模型时允许直接连接并在线浏览，但协议未提供的描述和
+CDC 显示为 `—`，不得根据对象引用伪造业务描述。
 
 ## 4. QML 与 C++ 边界
 

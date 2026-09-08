@@ -18,17 +18,17 @@ Panel {
     readonly property int rowHeight: compact ? 30 : 37
     readonly property int gutter: compact ? 12 : 22
     readonly property int tableGutter: compact ? 12 : 32
-    readonly property int bodySize: compact ? 12 : 15
+    readonly property int bodySize: compact ? Theme.fontSmall : Theme.fontBody
     readonly property int timeWidth: compact ? 100 : 132
     readonly property int directionWidth: compact ? 44 : 103
     readonly property int categoryWidth: compact ? 68 : 113
     readonly property int functionWidth: compact ? 90 : 184
-    readonly property color ink: "#182337"
-    readonly property color ruleColor: "#dbe3ee"
+    readonly property color ink: Theme.primaryText
+    readonly property color ruleColor: Theme.divider
     property int exportTab: 0
     signal exportRequested(string recordKind)
     contentPadding: 0
-    radius: 0
+    radius: Theme.radius
     clip: true
     function selectEvent(row, modifiers) {
         currentTab = 0;
@@ -80,8 +80,8 @@ Panel {
             elide: Text.ElideRight
         }
         background: Rectangle {
-            radius: 3
-            color: actionControl.down || actionControl.hovered ? "#edf4ff" : "transparent"
+            radius: Theme.radiusSmall
+            color: actionControl.down || actionControl.hovered ? Theme.accentSoft : "transparent"
             border.width: actionControl.outlined || actionControl.activeFocus ? 1 : 0
             border.color: actionControl.accent || actionControl.activeFocus ? Theme.accent : root.ruleColor
         }
@@ -114,7 +114,7 @@ Panel {
             name: "chevron"; rotation: 90; iconSize: 14; iconColor: root.ink
             x: filterControl.width - 24; y: (filterControl.height - height) / 2
         }
-        background: Rectangle { color: "white"; radius: 2; border.color: filterControl.activeFocus ? Theme.accent : "#cfd8e5" }
+        background: Rectangle { color: Theme.surface; radius: Theme.radiusSmall; border.color: filterControl.activeFocus ? Theme.accent : Theme.border }
     }
     component Toggle: CheckBox {
         id: toggleControl
@@ -124,8 +124,8 @@ Panel {
         indicator: Rectangle {
             x: toggleControl.leftPadding; y: (toggleControl.height - height) / 2
             width: root.compact ? 18 : 21; height: width; radius: 1
-            color: toggleControl.checked ? Theme.accent : "white"
-            border.color: toggleControl.activeFocus ? Theme.accent : toggleControl.checked ? Theme.accent : "#b7c3d3"
+            color: toggleControl.checked ? Theme.accent : Theme.surface
+            border.color: toggleControl.activeFocus ? Theme.accent : toggleControl.checked ? Theme.accent : Theme.border
             ModernIcon { anchors.centerIn: parent; name: "check"; iconSize: 17; iconColor: "white"; visible: toggleControl.checked }
         }
         contentItem: Text {
@@ -351,13 +351,13 @@ Panel {
         spacing: 0
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: root.compact ? 36 : 60
-            color: "white"
+            Layout.preferredHeight: root.compact ? 38 : 46
+            color: Theme.surface
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter
-                spacing: root.compact ? 10 : 16
-                Cell { text: qsTr("通信日志"); font.pixelSize: root.compact ? 16 : 24; font.weight: Font.DemiBold }
-                Cell { text: root.logController.protocolDisplayName; color: "#5b677b"; Layout.fillWidth: true }
+                spacing: root.compact ? 8 : 12
+                Cell { text: qsTr("通信日志"); font.pixelSize: root.compact ? Theme.fontSection : 16; font.weight: Font.Bold }
+                Cell { text: root.logController.protocolDisplayName; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; Layout.fillWidth: true }
                 Toggle {
                     objectName: "btn_communicationlog_pause"
                     text: qsTr("暂停显示"); checked: root.logController.paused
@@ -365,6 +365,14 @@ Panel {
                     ToolTip.visible: hovered; ToolTip.text: qsTr("暂停显示不会停止协议采集")
                 }
                 Toggle { objectName: "chk_communicationlog_autoscroll"; text: qsTr("自动跟随"); checked: root.autoScroll; onClicked: { root.autoScroll = !root.autoScroll; if (root.autoScroll) root.scrollToLatest(); } }
+                Action {
+                    outlined: true
+                    text: qsTr("导出…")
+                    implicitWidth: root.compact ? 72 : 92
+                    rightPadding: 26
+                    onClicked: exportMenu.popup()
+                    ModernIcon { name: "chevron"; rotation: 90; iconSize: 12; iconColor: root.ink; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
+                }
                 Rectangle { width: 1; height: 22; color: root.ruleColor }
                 Action {
                     implicitWidth: 30
@@ -377,11 +385,11 @@ Panel {
         }
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: root.compact ? 38 : 58
-            color: "white"
+            Layout.preferredHeight: root.compact ? 34 : 42
+            color: Theme.surface
             RowLayout {
-                anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: 12
-                Cell { text: qsTr("通信对象"); font.weight: Font.Medium }
+                anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: root.compact ? 8 : 12
+                Cell { visible: !root.compact; text: qsTr("通信对象"); font.weight: Font.Medium }
                 FilterBox {
                     objectName: "cmb_communicationlog_channel"
                     visible: choices.length > 1 || filterValue.length > 0
@@ -404,23 +412,15 @@ Panel {
                     implicitHeight: root.compact ? 28 : 34
                     leftPadding: 36
                     font.pixelSize: root.bodySize
-                    color: root.ink; placeholderTextColor: "#748094"
+                    color: root.ink; placeholderTextColor: Theme.mutedText
                     selectByMouse: true
                     text: root.logController.eventSearchText
                     placeholderText: qsTr("搜索事件或报文")
                     onTextEdited: searchDelay.restart()
-                    ModernIcon { name: "search"; iconColor: "#69778b"; iconSize: 18; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter }
-                    background: Rectangle { color: "white"; radius: 2; border.color: globalSearch.activeFocus ? Theme.accent : "#cfd8e5" }
+                    ModernIcon { name: "search"; iconColor: Theme.secondaryText; iconSize: 18; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter }
+                    background: Rectangle { color: Theme.surface; radius: Theme.radiusSmall; border.color: globalSearch.activeFocus ? Theme.accent : Theme.border }
                 }
                 Item { Layout.fillWidth: true }
-                Action {
-                    outlined: true
-                    text: qsTr("导出…")
-                    implicitWidth: root.compact ? 80 : 124
-                    rightPadding: 30
-                    onClicked: exportMenu.popup()
-                    ModernIcon { name: "chevron"; rotation: 90; iconSize: 14; iconColor: root.ink; anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter }
-                }
             }
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
         }
@@ -438,7 +438,7 @@ Panel {
             clip: true
             handle: Rectangle {
                 implicitWidth: root.compact ? 2 : 12
-                color: SplitHandle.hovered ? Theme.accentSoft : "white"
+                color: SplitHandle.hovered ? Theme.accentSoft : Theme.surface
                 Rectangle { anchors.left: parent.left; width: 1; height: parent.height; color: root.ruleColor }
                 Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: root.ruleColor }
             }
@@ -450,19 +450,20 @@ Panel {
                 SplitView.fillHeight: true
                 spacing: 0
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 40 : 56
-                    color: "white"
+                    Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 28 : 38
+                    color: Theme.surface
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: 12; spacing: 12
-                        Cell { text: (root.logController.relatedEventsOnly ? qsTr("关联事件  %1") : qsTr("通信事件  %1")).arg(root.logController.eventCount); font.pixelSize: root.compact ? 14 : 16; font.weight: Font.DemiBold; color: Theme.primaryText; Layout.fillWidth: true }
+                        Cell { text: (root.logController.relatedEventsOnly ? qsTr("关联事件  %1") : qsTr("通信事件  %1")).arg(root.logController.eventCount); font.pixelSize: root.compact ? Theme.fontSmall : Theme.fontSection; font.weight: Font.Bold; color: Theme.primaryText; Layout.fillWidth: true }
                         FilterBox { caption: qsTr("全部级别"); severityLabels: true; choices: root.logController.eventSeverityOptions; filterValue: root.logController.eventSeverityFilter; Layout.preferredWidth: root.compact ? 104 : 150; onChosen: value => root.logController.eventSeverityFilter = value }
                         FilterBox { caption: qsTr("全部分类"); choices: root.logController.eventCategoryOptions; labels: root.logController.eventCategoryLabels; filterValue: root.logController.eventCategoryFilter; Layout.preferredWidth: root.compact ? 122 : eventPane.width * 0.40; onChosen: value => root.logController.eventCategoryFilter = value }
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
                 }
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 26 : 36
-                    color: "#fbfcfe"
+                    visible: !root.compact
+                    Layout.fillWidth: true; Layout.preferredHeight: 32
+                    color: Theme.surfaceMuted
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: root.tableGutter; anchors.rightMargin: root.tableGutter; spacing: 8
                         Cell { text: qsTr("时间"); Layout.preferredWidth: root.timeWidth; font.weight: Font.DemiBold }
@@ -497,15 +498,15 @@ ListView {
                         required property bool selected
                         width: eventList.width
                         height: root.rowHeight
-                        color: selected ? "#e4f0ff" : "white"
+                        color: selected ? Theme.accentSoft : (index % 2 ? "#fbfdff" : Theme.surface)
  Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
  Rectangle { visible: selected; width: 3; height: parent.height; color: Theme.accent }
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: root.tableGutter; anchors.rightMargin: root.tableGutter; spacing: 8
-                            Cell { text: timestampText; Layout.preferredWidth: root.timeWidth; font.family: "Microsoft YaHei" }
+                            Cell { text: timestampText; Layout.preferredWidth: root.timeWidth; color: Theme.secondaryText; font.pixelSize: root.compact ? 10 : root.bodySize }
                             Cell { text: root.severityText(severity); Layout.preferredWidth: root.directionWidth; color: severity === "error" ? Theme.danger : severity === "warning" ? "#976000" : (severity === "info" ? Theme.accent : root.ink) }
-                            Cell { text: categoryLabel; Layout.preferredWidth: root.categoryWidth }
-                            Cell { text: summary; Layout.fillWidth: true }
+                            Cell { text: categoryLabel; Layout.preferredWidth: root.categoryWidth; color: Theme.secondaryText }
+                            Cell { text: summary; Layout.fillWidth: true; color: Theme.secondaryText }
                         }
                         MouseArea {
                             anchors.fill: parent
@@ -530,11 +531,11 @@ ListView {
                 SplitView.minimumWidth: root.sideBySide ? 440 : 0
                 spacing: 0
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 40 : 56
-                    color: "white"
+                    Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 28 : 38
+                    color: Theme.surface
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: 24
-                        Cell { text: (root.logController.followSelectedEvent ? qsTr("关联报文  %1") : qsTr("协议报文  %1")).arg(root.logController.frameCount); font.pixelSize: root.compact ? 14 : 16; font.weight: Font.DemiBold; color: Theme.primaryText; Layout.preferredWidth: root.compact ? 104 : 164 }
+                        Cell { text: (root.logController.followSelectedEvent ? qsTr("关联报文  %1") : qsTr("协议报文  %1")).arg(root.logController.frameCount); font.pixelSize: root.compact ? Theme.fontSmall : Theme.fontSection; font.weight: Font.Bold; color: Theme.primaryText; Layout.preferredWidth: root.compact ? 104 : 164 }
                         Action {
                             objectName: "btn_communicationlog_related"
                             outlined: true; accent: true
@@ -550,8 +551,9 @@ ListView {
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
                 }
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 26 : 36
-                    color: "#fbfcfe"
+                    visible: !root.compact
+                    Layout.fillWidth: true; Layout.preferredHeight: 32
+                    color: Theme.surfaceMuted
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: root.tableGutter; anchors.rightMargin: root.tableGutter; spacing: 8
                         Cell { text: qsTr("时间"); Layout.preferredWidth: root.timeWidth; font.weight: Font.DemiBold }
@@ -592,15 +594,15 @@ ListView {
                         required property bool selected
                         width: frameList.width
                         height: root.rowHeight
-                        color: selected ? "#e4f0ff" : "white"
+                        color: selected ? Theme.accentSoft : (index % 2 ? "#fbfdff" : Theme.surface)
  Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
  Rectangle { visible: selected; width: 3; height: parent.height; color: Theme.accent }
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: root.tableGutter; anchors.rightMargin: root.tableGutter; spacing: 8
-                            Cell { text: timestampText; Layout.preferredWidth: root.timeWidth; font.family: "Microsoft YaHei" }
+                            Cell { text: timestampText; Layout.preferredWidth: root.timeWidth; color: Theme.secondaryText; font.pixelSize: root.compact ? 10 : root.bodySize }
                             Cell { text: direction.toLowerCase() === "tx" ? qsTr("发送") : direction.toLowerCase() === "rx" ? qsTr("接收") : direction; Layout.preferredWidth: root.directionWidth; color: direction.toLowerCase() === "tx" ? Theme.accent : "#087c62" }
-                            Cell { text: functionLabel; Layout.preferredWidth: root.functionWidth }
-                            Cell { text: summary; Layout.fillWidth: true }
+                            Cell { text: functionLabel; Layout.preferredWidth: root.functionWidth; font.family: "Consolas" }
+                            Cell { text: summary; Layout.fillWidth: true; color: Theme.secondaryText }
 
                         }
                         MouseArea {
@@ -623,19 +625,19 @@ ListView {
         }
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: root.compact ? 26 : 50
-            color: "white"
+            Layout.preferredHeight: root.compact ? 24 : 38
+            color: Theme.surface
             Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: root.ruleColor }
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: 12
                 Cell {
                     text: root.logController.followSelectedEvent ? qsTr("当前关联条件：所选事件") : root.logController.relatedEventsOnly ? qsTr("当前关联条件：所选报文") : qsTr("事件 %1 · 报文 %2").arg(root.logController.eventCount).arg(root.logController.frameCount)
-                    color: "#6b788c"
+                    color: Theme.secondaryText
                 }
                 Cell { text: root.logController.errorMessage; color: Theme.danger; Layout.fillWidth: true }
                 Action { visible: root.eventFollowSuspended || root.frameFollowSuspended; text: qsTr("跳到最新"); accent: true; onClicked: root.scrollToLatest() }
-                Cell { visible: root.logController.pendingEventCount + root.logController.pendingFrameCount + root.logController.omittedEventCount + root.logController.omittedFrameCount > 0; text: qsTr("待刷新 %1 · 已省略 %2").arg(root.logController.pendingEventCount + root.logController.pendingFrameCount).arg(root.logController.omittedEventCount + root.logController.omittedFrameCount); color: "#6b788c" }
-                Cell { text: root.logController.paused ? qsTr("显示已暂停") : qsTr("实时显示"); color: "#6b788c" }
+                Cell { visible: root.logController.pendingEventCount + root.logController.pendingFrameCount + root.logController.omittedEventCount + root.logController.omittedFrameCount > 0; text: qsTr("待刷新 %1 · 已省略 %2").arg(root.logController.pendingEventCount + root.logController.pendingFrameCount).arg(root.logController.omittedEventCount + root.logController.omittedFrameCount); color: Theme.secondaryText }
+                Cell { text: root.logController.paused ? qsTr("显示已暂停") : qsTr("实时显示"); color: Theme.secondaryText }
             }
         }
     }

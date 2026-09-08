@@ -10,6 +10,12 @@ Item {
     id: root
     readonly property alias controller: controller
     readonly property var columnFractions: [0.15, 0.30, 0.05, 0.09, 0.14, 0.08, 0.11, 0.08]
+    readonly property var categoryDataLabels: [qsTr("遥信数据"), qsTr("遥测数据"), qsTr("遥控数据"), qsTr("遥调数据")]
+    signal closeReady()
+
+    function requestClose() {
+        return controller.requestClose()
+    }
 
     Iec61850ServerController { id: controller }
     FileDialog {
@@ -28,29 +34,88 @@ Item {
         modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
         contentItem: Label {
-            text: qsTr("将断开 %1 个客户端，当前模型和模拟值表将保留。").arg(controller.clientCount)
+            text: controller.cleanupNetworkOnStop
+                ? qsTr("将断开 %1 个客户端，并移除本次添加的辅助 IP；可能再次请求管理员权限。当前模型和模拟值表将保留。").arg(controller.clientCount)
+                : qsTr("将断开 %1 个客户端；本次添加的辅助 IP 将保留。当前模型和模拟值表将保留。").arg(controller.clientCount)
             wrapMode: Text.WordWrap
             color: Theme.primaryText
         }
         onAccepted: controller.stop()
     }
+    AppDialog {
+        id: startErrorDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        implicitWidth: 460
+        title: qsTr("IEC 61850 操作失败")
+        modal: true
+        standardButtons: Dialog.Ok
+        contentItem: Label {
+            text: controller.errorText
+            wrapMode: Text.WordWrap
+            color: Theme.primaryText
+        }
+    }
+    Connections {
+        target: controller
+        function onCloseReady() { root.closeReady() }
+        function onMessageChanged() {
+            if (controller.errorText && !networkConfigDialog.visible
+                    && !controller.running && !controller.loading)
+                startErrorDialog.open()
+        }
+    }
+    Iec61850NetworkConfigDialog {
+        id: networkConfigDialog
+        controller: root.controller
+        listenPortText: portField.text
+    }
 
     component HeaderCell: Rectangle {
+        id: headerCell
         required property string label
+        required property int filterColumn
+        required property string filterObjectName
         property real cellWidth: 100
         width: cellWidth
-        height: Theme.tableHeaderHeight
-        color: "#edf5ff"
-        Label {
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 6
-            text: parent.label
-            color: Theme.secondaryText
-            font.pixelSize: Theme.fontSmall
-            font.weight: Font.DemiBold
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
+        height: Theme.tableHeaderHeight + 31
+        color: Theme.surface
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: Theme.tableHeaderHeight
+            color: "#edf5ff"
+            Label {
+                anchors.fill: parent
+                anchors.leftMargin: 9
+                anchors.rightMargin: 5
+                text: parent.parent.label
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+        }
+        AppTextField {
+            objectName: headerCell.filterObjectName
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 3
+            height: 25
+            leftPadding: 6
+            rightPadding: 5
+            placeholderText: qsTr("过滤")
+            font.pixelSize: 10
+            Accessible.name: qsTr("按%1过滤").arg(headerCell.label)
+            onTextEdited: controller.setPointColumnFilter(headerCell.filterColumn, text)
+            background: Rectangle {
+                radius: 4
+                color: parent.activeFocus ? Theme.accentSoft
+                    : parent.hovered ? Theme.surfaceBlue : Theme.surfaceMuted
+            }
         }
     }
     component DataCell: Label {
@@ -69,41 +134,6 @@ Item {
         anchors.fill: parent
         anchors.margins: 18
         spacing: 8
-
-        PageHeader {
-            Layout.fillWidth: true
-            title: qsTr("IEC61850 服务端")
-            subtitle: qsTr("从 SCD / ICD / CID 选择 IED，模拟四遥数据并验证 MMS 通信")
-            iconName: "cube"
-            Rectangle {
-                implicitWidth: statusLabel.implicitWidth + 34
-                implicitHeight: 30
-                radius: 15
-                color: controller.running ? Theme.successSoft
-                    : controller.busy ? Theme.orangeSoft : Theme.surfaceMuted
-                border.color: controller.running ? "#c9f3e4"
-                    : controller.busy ? "#ffd9b8" : Theme.border
-                RowLayout {
-                    anchors.centerIn: parent
-                    spacing: 6
-                    Rectangle {
-                        Layout.preferredWidth: 8
-                        Layout.preferredHeight: 8
-                        radius: 4
-                        color: controller.running ? Theme.success
-                            : controller.busy ? Theme.orange : Theme.mutedText
-                    }
-                    Label {
-                        id: statusLabel
-                        text: qsTr("%1 · %2 个连接").arg(controller.stateText).arg(controller.clientCount)
-                        color: controller.running ? Theme.success
-                            : controller.busy ? Theme.orange : Theme.secondaryText
-                        font.pixelSize: Theme.fontSmall
-                        font.weight: Font.DemiBold
-                    }
-                }
-            }
-        }
 
         Panel {
             Layout.fillWidth: true
@@ -131,13 +161,43 @@ Item {
                     elide: Text.ElideRight
                 }
                 Item { Layout.fillWidth: true }
-                Label { text: qsTr("监听 IP"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
-                AppTextField {
-                    id: addressField
-                    objectName: "le_61850_listenaddress"
-                    Layout.preferredWidth: 142
-                    text: controller.listenAddress
-                    enabled: !controller.running && !controller.busy
+                Rectangle {
+                    implicitWidth: statusLabel.implicitWidth + 34
+                    implicitHeight: 30
+                    radius: 15
+                    color: controller.running && controller.networkHealthy ? Theme.successSoft
+                        : controller.running ? "#fff0f2"
+                        : controller.busy ? Theme.orangeSoft : Theme.surfaceMuted
+                    border.color: controller.running && controller.networkHealthy ? "#c9f3e4"
+                        : controller.running ? Theme.danger
+                        : controller.busy ? "#ffd9b8" : Theme.border
+                    RowLayout {
+                        anchors.centerIn: parent
+                        spacing: 6
+                        Rectangle {
+                            Layout.preferredWidth: 8
+                            Layout.preferredHeight: 8
+                            radius: 4
+                            color: controller.running && controller.networkHealthy ? Theme.success
+                                : controller.running ? Theme.danger
+                                : controller.busy ? Theme.orange : Theme.mutedText
+                        }
+                        Label {
+                            id: statusLabel
+                            text: qsTr("%1 · %2 个连接").arg(controller.stateText).arg(controller.clientCount)
+                            color: controller.running && controller.networkHealthy ? Theme.success
+                                : controller.running ? Theme.danger
+                                : controller.busy ? Theme.orange : Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+                Label { text: qsTr("服务地址"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
+                Label {
+                    text: qsTr("由 SCD 与网卡映射决定")
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
                 }
                 Label { text: qsTr("端口"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                 AppTextField {
@@ -146,7 +206,7 @@ Item {
                     Layout.preferredWidth: 72
                     text: String(controller.listenPort)
                     validator: IntValidator { bottom: 1; top: 65535 }
-                    enabled: addressField.enabled
+                    enabled: !controller.running && !controller.busy
                 }
                 AppButton {
                     objectName: "btn_61850_server"
@@ -156,8 +216,16 @@ Item {
                     primary: !controller.running
                     compact: true
                     enabled: !controller.loading && !controller.busy && controller.hasModel
-                    onClicked: controller.running ? stopDialog.open()
-                                                  : controller.start(addressField.text, portField.text)
+                    onClicked: {
+                        if (controller.running) {
+                            stopDialog.open()
+                        } else {
+                            if (controller.prepareNetworkConfiguration())
+                                networkConfigDialog.open()
+                            else
+                                startErrorDialog.open()
+                        }
+                    }
                 }
             }
         }
@@ -242,6 +310,13 @@ Item {
                                 readonly property bool selected: iedName === controller.currentIedName
                                 color: selected ? Theme.accentSoft
                                     : iedMouse.containsMouse ? Theme.surfaceMuted : Theme.surface
+                                border.width: activeFocus ? 2 : 0
+                                border.color: Theme.accent
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Button
+                                Accessible.name: qsTr("IED %1，%2")
+                                    .arg(iedRow.iedName)
+                                    .arg(iedRow.iedDescription || iedRow.manufacturer || qsTr("未提供描述"))
                                 Rectangle { visible: iedRow.selected; anchors.left: parent.left; width: 3; height: parent.height; color: Theme.accent }
                                 RowLayout {
                                     anchors.fill: parent
@@ -274,9 +349,11 @@ Item {
                                     id: iedMouse
                                     anchors.fill: parent
                                     hoverEnabled: true
-                                    cursorShape: controller.running || controller.busy ? Qt.ForbiddenCursor : Qt.PointingHandCursor
+                                    cursorShape: controller.busy ? Qt.ForbiddenCursor : Qt.PointingHandCursor
                                     onClicked: controller.selectIed(iedRow.index)
                                 }
+                                Keys.onSpacePressed: controller.selectIed(iedRow.index)
+                                Keys.onReturnPressed: controller.selectIed(iedRow.index)
                             }
                             Label {
                                 anchors.centerIn: parent
@@ -300,69 +377,62 @@ Item {
                     }
                 }
 
-                Panel {
-                    id: pointPanel
+                ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    contentPadding: 0
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 0
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 14
-                            Layout.rightMargin: 12
-                            Layout.topMargin: 10
-                            Label {
-                                text: controller.currentIedName || qsTr("未选择 IED")
-                                color: Theme.primaryText
-                                font.pixelSize: Theme.fontHeading
-                                font.weight: Font.Bold
-                            }
-                            Label {
+                    spacing: 7
+                    SectionTabs {
+                        Layout.fillWidth: true
+                        titles: [qsTr("遥信  %1").arg(controller.categoryCounts[0]),
+                                 qsTr("遥测  %1").arg(controller.categoryCounts[1]),
+                                 qsTr("遥控  %1").arg(controller.categoryCounts[2]),
+                                 qsTr("遥调  %1").arg(controller.categoryCounts[3])]
+                        currentIndex: controller.category
+                        onCurrentIndexChanged: controller.category = currentIndex
+                    }
+                    Panel {
+                        id: pointPanel
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        contentPadding: 0
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: 0
+                            RowLayout {
                                 Layout.fillWidth: true
-                                text: controller.currentIedDescription
-                                color: Theme.mutedText
-                                font.pixelSize: Theme.fontBody
-                                elide: Text.ElideRight
+                                Layout.margins: 11
+                                Layout.preferredHeight: Theme.controlHeight
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: qsTr("%1 · %2 · %3 项")
+                                        .arg(controller.currentIedName || qsTr("未选择 IED"))
+                                        .arg(root.categoryDataLabels[controller.category])
+                                        .arg(controller.visiblePointCount)
+                                    color: Theme.primaryText
+                                    font.pixelSize: Theme.fontSection
+                                    font.weight: Font.Bold
+                                    elide: Text.ElideRight
+                                }
+                                Label {
+                                    visible: controller.hasModel
+                                    text: controller.category < 2
+                                        ? qsTr("双击当前值可修改模拟值")
+                                        : qsTr("值由 MMS 客户端请求更新")
+                                    color: Theme.mutedText
+                                    font.pixelSize: Theme.fontSmall
+                                }
                             }
-                        }
-                        SectionTabs {
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 12
-                            Layout.rightMargin: 12
-                            titles: [qsTr("遥信  %1").arg(controller.categoryCounts[0]),
-                                     qsTr("遥测  %1").arg(controller.categoryCounts[1]),
-                                     qsTr("遥控  %1").arg(controller.categoryCounts[2]),
-                                     qsTr("遥调  %1").arg(controller.categoryCounts[3])]
-                            currentIndex: controller.category
-                            onCurrentIndexChanged: controller.category = currentIndex
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.margins: 10
-                            AppTextField {
-                                objectName: "le_61850_pointsearch"
-                                Layout.fillWidth: true
-                                placeholderText: qsTr("搜索点名、引用路径、FC 或当前值…")
-                                onTextEdited: controller.setPointSearchText(text)
-                            }
-                            Label {
-                                text: qsTr("双击可修改模拟值")
-                                visible: controller.category < 2
-                                color: Theme.mutedText
-                                font.pixelSize: Theme.fontSmall
-                            }
-                        }
                         Row {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: Theme.tableHeaderHeight
+                            Layout.preferredHeight: Theme.tableHeaderHeight + 31
                             Repeater {
                                 model: [qsTr("名称"), qsTr("引用路径"), "FC", qsTr("数据类型"), qsTr("当前值"), qsTr("品质"), qsTr("更新时间"), qsTr("属性")]
                                 HeaderCell {
                                     required property int index
                                     required property string modelData
                                     label: modelData
+                                    filterColumn: index
+                                    filterObjectName: "le_61850_pointfilter_" + index
                                     cellWidth: pointPanel.width * root.columnFractions[index]
                                 }
                             }
@@ -390,10 +460,19 @@ Item {
                                 required property bool editable
                                 required property string editorKind
                                 required property bool pending
+                                required property string attributeText
                                 width: pointList.width
                                 height: Theme.tableRowHeight
                                 readonly property bool editing: pointList.currentIndex === index && editable && controller.running
                                 color: editing || pointHover.hovered ? Theme.accentSoft : index % 2 ? "#fbfdff" : Theme.surface
+                                border.width: activeFocus ? 2 : 0
+                                border.color: Theme.accent
+                                activeFocusOnTab: pointRow.editable
+                                Accessible.role: pointRow.editable ? Accessible.Button : Accessible.StaticText
+                                Accessible.name: qsTr("%1，%2，当前值 %3")
+                                    .arg(pointRow.pointName)
+                                    .arg(pointRow.pointReference)
+                                    .arg(pointRow.pointValue)
                                 Row {
                                     anchors.fill: parent
                                     DataCell { cellWidth: pointPanel.width * root.columnFractions[0]; text: pointRow.pointName; color: Theme.primaryText; font.weight: Font.Medium }
@@ -474,7 +553,7 @@ Item {
                                     }
                                     DataCell { cellWidth: pointPanel.width * root.columnFractions[5]; text: pointRow.qualityText; color: pointRow.qualityText === qsTr("良好") ? Theme.success : Theme.mutedText }
                                     DataCell { cellWidth: pointPanel.width * root.columnFractions[6]; text: pointRow.updatedTime }
-                                    DataCell { cellWidth: pointPanel.width * root.columnFractions[7]; text: pointRow.editable ? qsTr("模拟可改") : qsTr("客户端请求"); color: pointRow.editable ? Theme.accent : Theme.secondaryText }
+                                    DataCell { cellWidth: pointPanel.width * root.columnFractions[7]; text: pointRow.attributeText; color: pointRow.editable ? Theme.accent : Theme.secondaryText }
                                 }
                                 Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.divider }
                                 HoverHandler { id: pointHover }
@@ -483,6 +562,10 @@ Item {
                                     onDoubleTapped: if (pointRow.editable && controller.running)
                                         pointList.currentIndex = pointRow.index
                                 }
+                                Keys.onReturnPressed: if (pointRow.editable && controller.running)
+                                    pointList.currentIndex = pointRow.index
+                                Keys.onSpacePressed: if (pointRow.editable && controller.running)
+                                    pointList.currentIndex = pointRow.index
                             }
                             Label {
                                 anchors.centerIn: parent
@@ -511,6 +594,7 @@ Item {
                             Label { text: qsTr("Enter 确认 · Esc 取消"); visible: pointList.currentIndex >= 0; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
                         }
                     }
+                }
                 }
             }
 

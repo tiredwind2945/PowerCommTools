@@ -26,6 +26,22 @@ ApplicationWindow {
 
     property int currentPage: 0
     readonly property var navigationItems: appPages.navigationItems
+    property bool closeAfterCleanup: false
+
+    onClosing: close => {
+        if (!closeAfterCleanup && !appPages.requestClose())
+            close.accepted = false
+    }
+
+    Connections {
+        target: appPages
+        function onCloseReady() {
+            if (appPages.requestClose()) {
+                window.closeAfterCleanup = true
+                window.close()
+            }
+        }
+    }
 
     Rectangle {
         anchors.fill: parent

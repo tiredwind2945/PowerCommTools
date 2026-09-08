@@ -98,6 +98,156 @@ final result: passed
 
 ---
 
+# IEC 61850 Server 列筛选表头 Design QA
+
+日期：2026-09-08
+
+## 视觉证据
+
+- 交互参考：`C:/Users/wangjun/AppData/Local/Temp/codex-clipboard-e0643bd5-3d06-45f7-80f3-9634ead90b5f.png`。
+- 正式实现：`D:/Code/powercommtools/.build/iec61850-network-tests/iec61850-workspace.png`。
+- 表格区域并排对照：`D:/Code/powercommtools/.build/iec61850-network-tests/iec61850-server-header-filter-comparison.png`。
+- 参考图用于确认“列标题下方逐列筛选”的交互结构；颜色、字体和列内容继续使用 PowerCommTools 既有蓝白主题与 IEC 61850 字段。
+
+## 核验结论
+
+- 服务端原有统一搜索框已移除；名称、引用路径、FC、数据类型、当前值、品质、更新时间和属性八列表头下均有独立筛选框。
+- 筛选框与对应数据列严格对齐，窄列仍可完整显示“过滤”提示；标题、输入框和数据行之间无裁切、重叠或异常留白。
+- 多列条件按“并且”组合，匹配不区分大小写；当前值筛选同时覆盖单位，属性筛选使用界面实际显示的“模拟可改/客户端请求”。
+- 遥信、遥测、遥控、遥调共用同一双层表头，页签切换和模拟值编辑行为保持不变。
+- 未发现新的 P0、P1 或 P2 问题。
+
+final result: passed
+
+---
+
+# IEC 61850 Server 无边框表头 Design QA
+
+日期：2026-09-09
+
+## 视觉证据
+
+- 调整前：`C:/Users/wangjun/AppData/Local/Temp/codex-clipboard-680e17a7-5c26-4843-854e-b3c2bd4b94ec.png`。
+- 调整后：`D:/Code/powercommtools/.build/iec61850-network-tests/iec61850-workspace.png`。
+- 同区域并排对照：`D:/Code/powercommtools/.build/iec61850-network-tests/iec61850-server-borderless-header-comparison.png`。
+
+## 核验结论
+
+- 四遥 Tab 的单项描边已移除，保留浅色选中背景和底部蓝色选中指示线。
+- 八个列筛选框的描边已移除，默认使用浅底色，悬停与键盘聚焦使用更明显的主题底色反馈。
+- 表头、筛选行和数据行仍保持列对齐，没有裁切、重叠或交互区域丢失。
+- 改动仅应用于 IEC 61850 Server 四遥页；其他页面继续保持原有 Tab 样式。
+- 未发现新的 P0、P1 或 P2 问题。
+
+final result: passed
+
+---
+
+# IEC 61850 Server/Client 四遥内容结构一致性 Design QA
+
+日期：2026-09-09
+
+## 视觉证据
+
+- 客户端目标结构：`C:/Users/wangjun/AppData/Local/Temp/codex-clipboard-8ca47893-52a9-4801-bcd7-5b57ec36c2b9.png`。
+- 服务端调整前：`C:/Users/wangjun/AppData/Local/Temp/codex-clipboard-ab28ba23-a741-4476-8bd4-cd566d442672.png`。
+- 服务端调整后：`D:/Code/powercommtools/.build/iec61850-network-tests/iec61850-workspace.png`。
+- 客户端目标与服务端实现并排对照：`D:/Code/powercommtools/.build/iec61850-network-tests/iec61850-server-client-tab-layout-comparison.png`。
+
+## 核验结论
+
+- 服务端四遥 Tab 已与客户端一样脱离内容卡片，Tab 与卡片之间采用相同的 7 px 间距。
+- 服务端内容卡片新增“当前 IED · 当前四遥类型 · 可见项数”标题栏，层级、字号、字重和内边距与客户端一致。
+- 表头和数据列表完整收纳在独立圆角卡片内；底部状态栏继续保留服务端模拟语义。
+- 按用户上一轮要求，服务端仍使用逐列表头筛选，不恢复客户端的单一搜索框和 CDC 下拉框。
+- 未发现新的 P0、P1 或 P2 问题。
+
+final result: passed
+
+---
+
+# IEC 61850 Client 正式页面 Design QA
+
+日期：2026-09-08
+
+## 视觉证据
+
+- 参考原型：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-prototype.png`。
+- 正式实现：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-page.png`。
+- 全页面对照：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-final-compare.png`。
+- 表格聚焦对照：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-table-compare.png`。
+- 参考与实现均为 1360 × 930、密度 1 的 Qt Quick 原生窗口。两者均处于已连接、首个 IED、遥信页签状态；正式实现展示真实测试 SCL 和通信数据，因此点数与原型模拟数据不同。
+
+## 核验结论
+
+- 左侧保持“分组 → IED”两级结构，IED 是默认导航的最小叶节点；完整 LD/LN/DO/DA 层级保留在“查看完整模型”弹窗中。
+- 中间表格第一列为“描述”，第二列为“对象引用”，随后依次为 FC、CDC、当前值、质量和更新时间；聚焦截图确认列顺序、表头和内容均完整可见。
+- 遥信、遥测、遥控、遥调和报告订阅五个工作面均使用当前 IED 的真实模型数据，切换 IED 时地址、计数和内容同步更新。
+- 控制、设点、报告和底部通信日志已接入 PowerCommCore IEC 61850 Client，不保留原型模拟操作或模拟报文。
+
+## 发现与修复
+
+- 首轮正式截图发现 IED 叶节点为空（P1）：原因是 QML 树节点继续按数组下标读取，而正式控制器返回命名字段。已统一改为 `depth`、`label`、`expanded`、`icon` 字段并复测通过。
+- 未发现剩余 P0、P1 或 P2 视觉与交互问题。
+- P3：高 DPI、Linux 字体栅格化和真实站端超大模型压力未纳入本轮视觉核验。
+
+final result: passed
+
+---
+
+# IEC 61850 Client 正式页面 Design QA
+
+日期：2026-09-08
+
+**比较目标**
+
+- 视觉真值：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-prototype.png`，1360 × 930 px。
+- 正式实现：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-page.png`，1360 × 930 px。
+- 全页并排证据：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-final-compare.png`，2720 × 930 px。
+- 点表重点证据：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-table-compare.png`，1524 × 488 px。
+- 视口、CSS 与密度：两张图均来自 1360 × 930 Qt Quick 窗口，设备缩放 1；不是网页，不涉及 CSS 或浏览器外壳，也不需要密度归一化。
+- 状态：两侧均为已关联、选中首个 IED、遥信分类。原型使用四条固定示例，正式页连接本机 libiec61850 测试服务并读取 SCL 中的十二个遥信点；数据量差异是从原型到真实模型的预期变化。
+
+**全页比较证据**
+
+- 正式页保留原型的标题、单行连接栏、IED 叶子列表、四遥/报告分页、主点表、右侧详情和底部双栏通信日志，主要区域比例和层级没有漂移。
+- 连接状态、表格选中态、主按钮、边框、圆角、字号与间距继续复用项目 Theme 和现有控件；真实数据增加后通过列表滚动承载，没有挤压固定操作区。
+- 左树仍以 IED 为最小节点；LD/LN/DO/DA 只在辅助模型对话框呈现。
+
+**重点区域比较证据**
+
+- 点表并排图确认新增“描述”第一列，对象引用移动到第二列；FC、CDC、当前值、质量、更新时间顺序保持稳定。
+- 描述、CDC、基本类型来自 SCD/ICD/CID，运行值和质量来自 MMS 读响应；在线浏览缺少工程模型时以 `—` 呈现未知元数据，没有根据引用伪造描述。
+- 遥控、遥调和报告截图分别验证真实点选择、二次确认、写入/控制入口和 RCB 状态模型；通信日志显示本次关联、枚举和读取产生的真实事件与原始帧。
+- 本页没有照片、插画或品牌位图；图标继续使用项目既有图标体系，无占位图、表情或自制图形替代。
+
+**必查表面**
+
+- 字体与排版：标题、表头、正文及等宽引用保持原型层级；七列表头和长引用使用省略与滚动，未发生重叠或裁切关键操作。
+- 间距与布局：外边距、面板间距、工具栏高度、左/中/右比例和底部日志高度与原型一致；新增列通过重新分配列宽完成，没有扩大主区域。
+- 颜色与令牌：浅蓝表头、蓝色选中、绿色良好/在线、灰色未读取及边框均沿用 Theme 语义色，状态同时有文字，不只依赖颜色。
+- 图像与资产：无新增栅格资产；既有图标清晰且尺寸一致。
+- 文案与内容：移除“原型”提示和固定 IED1/示例值；状态、计数、描述、引用和日志均由 Controller/Model 提供。
+
+**发现与修复历史**
+
+1. 首轮正式实现截图中，左侧 IED 行只显示空白图标和空白文字（P1）；原因是 C++ `QVariantList` 行数据与原型 JS 数组的委托访问方式不一致。
+2. 将树行契约改为具名字段 `depth/label/expanded/icon`，并让委托显式绑定这些字段。
+3. 复测截图显示 PL2201、PT2201、BCU2201 名称和地址完整显示；未发现剩余 P0/P1/P2。
+
+**验证**
+
+- `iec61850clientcontroller`：4 passed、0 failed、0 skipped；覆盖非法端点、真实 TCP/COTP/ACSE/MMS 关联、在线模型枚举、四遥分类、单点读取和无工程描述回退。
+- `applicationnavigation`：7 passed、0 failed、0 skipped；覆盖 SCL 描述位于点模型首要角色、三 IED 切换、四遥分页、完整模型、真实本机 Client/Server 关联、读值、遥控/遥调确认入口、报告列表与页面截图。
+- Qt Quick 离屏运行无 QML warning；原生页面没有浏览器控制台。
+
+**后续 P3**
+
+- 高 DPI、Linux 字体栅格化与真实站端大模型压力尚未纳入本轮视觉核验，不影响当前 1360 × 930 Windows 基线。
+
+final result: passed
+---
+
 # CommunicationLogPanel 第 3 版还原核验
 
 日期：2026-09-08
@@ -147,3 +297,130 @@ final result: passed
 - 原图未明确区分采集与显示状态，当前保留产品真实语义。暂停只暂停显示，不能据此假定采集已连接。
 - P3：Qt 字体栅格化与生成图有细微区别；未进行 Linux、高 DPI 和屏幕阅读器验证。
 - 本次不新增任何协议接入或解析能力，保留其他模块已有改动。
+
+---
+
+# IEC 61850 Client Prototype Design QA
+
+**Comparison target**
+
+- Source visual truth: `D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-workspace.png`
+- Implementation screenshot: `D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-prototype.png`
+- Combined comparison: `D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-design-compare.png`
+- Viewport and pixels: source and implementation are both 1360 × 930 px at a 1360 × 930 Qt Quick window; density normalization was not required.
+- State: source shows the IEC 61850 server with the 遥信 category selected; implementation shows the client connected to an IED with the 遥信 category selected. The feature content differs intentionally, so the comparison treats the source as the visual-system and four-remote information-architecture truth rather than requiring identical rows.
+
+**Full-view comparison evidence**
+
+- The implementation preserves the source hierarchy: page header, one-row primary toolbar, left navigation rail, dominant data workspace, right contextual detail, and a bottom communication-log region.
+- Panel radii, one-pixel blue-gray borders, restrained shadows, light-blue selection, blue primary action, green connection state, and compact table density map to the existing Theme tokens and shared controls.
+- The client now mirrors the source's four-remote hierarchy with 遥信、遥测、遥控、遥调 tabs, while keeping report subscription as a fifth peer entry and preserving the point-details rail.
+- The default navigation is now a two-level remote-device tree whose IED rows are terminal leaves. Selecting an IED updates the endpoint, status, summary counts and all visible object references without exposing protocol internals in the primary path.
+
+**Focused region comparison evidence**
+
+- Header and connection toolbar: title scale, subtitle weight, icon tile, status pill, field heights, and primary-action placement match the source rhythm.
+- Model/data workspace: four-remote tab spacing, selected-category treatment, tree indentation, table header fill, row density, monospace object references, quality color, and contextual detail spacing remain legible at the target viewport.
+- Remote-control and remote-adjustment focused captures show separate confirmation-oriented workflows; the adjustment form exposes current value, target setpoint, step, range, FC and CDC without conflating it with binary control.
+- `iec61850-client-ied2.png` verifies that selecting IED2 updates the active row, endpoint, header status, counts, table references and activity feedback. The interaction test also verifies that the auxiliary LD/LN/DO/DA model dialog opens and closes safely.
+- Communication log: the two-pane event/frame structure and low-height rows preserve the source hierarchy while using realistic MMS client services.
+
+**Findings**
+
+- No actionable P0, P1, or P2 differences remain.
+- [P3] Several tertiary labels and log cells use 10 px text to retain the source's dense engineering-tool character. A later accessibility polish pass could offer a compact/comfortable density preference without changing this prototype's default layout.
+
+**Open Questions**
+
+- Product review should still confirm whether report subscription is primarily RCB-centric, dataset-centric, or should support both navigation modes.
+
+**Comparison history**
+
+1. Initial capture found blank data/report table headers and missing control execution-step rows (P2), caused by bound delegate context not declaring `modelData`.
+2. The delegates were corrected to require their index and model data explicitly.
+3. Post-fix captures show all headers and all three Select/Operate/final-state steps; the combined comparison contains no remaining P0/P1/P2 issue.
+4. Product review identified the missing four-remote classification as a P1 information-architecture gap. The generic real-time/report/control tabs also left remote adjustment without a complete path.
+5. The workspace was reorganized into 遥信、遥测、遥控、遥调、报告订阅. Read-only categories have separate ST/MX datasets, binary control retains SBO confirmation, and remote adjustment now has range validation, setpoint confirmation and readback. Post-fix captures show all five states without overflow.
+6. Product review identified the deep protocol tree as unnecessary detail in the default task flow (P1 information-architecture issue).
+7. The left navigation was reduced to remote group → IED leaves. IED selection now switches all four-remote/report content, while the former LD/LN/DO/DA hierarchy is available through a focused “查看完整模型” dialog. Post-fix IED1 and IED2 captures show the simpler hierarchy and correct context switching without layout drift.
+
+**Implementation Checklist**
+
+- [x] Match the existing IEC 61850 server visual language.
+- [x] Keep connect, browse, four-remote, report subscription, and log workflows visible and interactive.
+- [x] Verify signal, telemetry, control, adjustment, and report states at 1360 × 930.
+- [x] Verify Client/Server role-tab assembly.
+- [x] Verify connect/disconnect, report subscribe toggle, control confirmation, and adjustment confirmation interactions.
+- [x] Verify IED selection switches address, counts and object references across the workspace.
+- [x] Verify full protocol hierarchy remains accessible outside the primary path.
+
+**Follow-up Polish**
+
+- Consider a user-selectable density mode when the prototype becomes production UI.
+
+final result: passed
+
+---
+
+# IEC 61850 Client IED 树字号调整 Design QA
+
+日期：2026-09-08
+
+## 视觉证据
+
+- 调整前：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-page-before-tree-font.png`。
+- 调整后：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-page.png`。
+- 同状态对照：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-tree-font-compare.png`。
+- 两侧均为 1360 × 930、密度 1、已连接且选中 PL2201 遥信页签的 Qt Quick 原生窗口。
+
+## 核验结论
+
+- IED 树文字由 10 px 调整为 12 px，行高由 26 px 调整为 30 px，提升可读性且不产生文字裁切或节点重叠。
+- 左侧搜索框、标题、底部当前 IED 状态和中间表格保持原有字号，视觉变化只作用于树节点。
+- 字体层级、间距、颜色、图标质量和业务文案均保持现有设计语言；三条 IED 在当前视口中完整可见。
+- 未发现新的 P0、P1 或 P2 问题。
+
+final result: passed
+
+---
+
+# IEC 61850 Client 完整模型字号调整 Design QA
+
+日期：2026-09-08
+
+## 视觉证据
+
+- 调整前：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-fullmodel-before-font.png`。
+- 调整后：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-fullmodel.png`。
+- 同状态对照：`D:/Code/powercommtools/.build/iec61850-network-tests/tests/iec61850-client-fullmodel-font-compare.png`。
+- 两侧均为 1360 × 930、密度 1、PL2201 完整模型弹窗打开状态。
+
+## 核验结论
+
+- 完整模型节点文字由 12 px 调整为 13 px，搜索框和说明文字调整为 12 px，节点行高由 30 px 调整为 34 px。
+- 弹窗由 520 × 610 调整为 620 × 660，为放大后的长对象名称提供足够空间；当前可见节点没有裁切或重叠。
+- 调整通过 `MockTree` 的独立字号和行高属性完成，左侧 IED 列表继续保持已经审核的 12 px / 30 px，不受弹窗配置影响。
+- 字体层级、间距、颜色、现有图标和业务文案均保持原设计语言，未发现新的 P0、P1 或 P2 问题。
+
+final result: passed
+
+---
+
+# IEC 61850 客户端与服务端顶部信息区精简 Design QA
+
+日期：2026-09-09
+
+## 视觉证据
+
+- 服务端：`D:/Code/powercommtools/.build/iec61850-network-tests/iec61850-workspace.png`。
+- 客户端：`D:/Code/powercommtools/.build/iec61850-network-tests/iec61850-client-page.png`。
+- 两个页面均使用 1360 × 930、密度 1 的 Qt Quick 原生离屏窗口渲染。
+
+## 核验结论
+
+- 客户端和服务端顶部的大型图标、模块标题和副标题区域均已移除，连接配置卡片成为页面首个内容区。
+- 服务端运行状态胶囊已移入服务配置卡片，客户端连接状态胶囊已移入连接配置卡片，原有状态颜色、状态文案及业务绑定保持不变。
+- 两端的地址、端口、模型加载、统计信息和启动/连接按钮均无裁切、遮挡或错位。
+- 未发现新的 P0、P1 或 P2 问题。
+
+final result: passed
