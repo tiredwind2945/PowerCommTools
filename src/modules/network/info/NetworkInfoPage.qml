@@ -30,8 +30,8 @@ Item {
         contentWidth: Math.max(width, 1160)
         contentHeight: contentColumn.implicitHeight + 24
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar {}
-        ScrollBar.horizontal: ScrollBar {}
+        ScrollBar.vertical: AppScrollBar {}
+        ScrollBar.horizontal: AppScrollBar {}
 
         ColumnLayout {
             id: contentColumn

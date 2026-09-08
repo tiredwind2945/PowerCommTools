@@ -64,7 +64,7 @@ Panel {
                 width: parent.width; height: parent.height - 30
                 clip: true
                 model: root.controller.events
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: AppScrollBar {}
                 onCountChanged: Qt.callLater(positionViewAtEnd)
                 delegate: Rectangle {
                     id: eventRow

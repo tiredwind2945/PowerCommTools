@@ -1,10 +1,21 @@
 #include "iec104datamodel.h"
 
 #include <QStringList>
+#include <QCoreApplication>
+#include <QEvent>
 
 Iec104DataModel::Iec104DataModel(QObject *parent)
     : QAbstractListModel(parent)
 {
+    QCoreApplication::instance()->installEventFilter(this);
+}
+
+bool Iec104DataModel::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange
+        && !m_rows.isEmpty())
+        emit dataChanged(index(0), index(m_rows.size() - 1), {TypeRole, NameRole, QualityRole});
+    return QAbstractListModel::eventFilter(watched, event);
 }
 
 int Iec104DataModel::rowCount(const QModelIndex &parent) const
@@ -29,13 +40,16 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
         return row.kind == PointKind::Yx ? QStringLiteral("yx")
                                          : QStringLiteral("yc");
     case NameRole:
-        return tr("未命名点");
+        return m_definitionByKey.value(pointKey(row.kind, row.ioa)).name.isEmpty()
+            ? tr("未命名点") : m_definitionByKey.value(pointKey(row.kind, row.ioa)).name;
+    case UnitRole:
+        return m_definitionByKey.value(pointKey(row.kind, row.ioa)).unit;
     case ValueRole:
-        return row.value;
+        return row.timestamp.isValid() ? row.value : QStringLiteral("—");
     case QualityRole:
-        return qualityText(row.quality);
+        return row.timestamp.isValid() ? qualityText(row.quality) : tr("待接收");
     case QualityGoodRole:
-        return row.quality == 0;
+        return row.timestamp.isValid() && row.quality == 0;
     case TimestampRole:
         return row.timestamp.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"));
     default:
@@ -53,7 +67,8 @@ QHash<int, QByteArray> Iec104DataModel::roleNames() const
             {ValueRole, "pointValue"},
             {QualityRole, "qualityText"},
             {QualityGoodRole, "qualityGood"},
-            {TimestampRole, "timestampText"}};
+            {TimestampRole, "timestampText"},
+            {UnitRole, "pointUnit"}};
 }
 
 void Iec104DataModel::updateYx(quint32 ioa, bool value, quint8 quality,
@@ -72,13 +87,48 @@ void Iec104DataModel::updateYc(quint32 ioa, float value, quint8 quality,
 
 void Iec104DataModel::clear()
 {
-    if (m_rows.isEmpty())
-        return;
-
     beginResetModel();
     m_rows.clear();
     m_rowByKey.clear();
     m_nextSequence = 1;
+    for (const auto &point : m_definitions) {
+        const auto kind = point.type == 1 ? PointKind::Yx : PointKind::Yc;
+        m_rowByKey.insert(pointKey(kind, point.ioa), m_rows.size());
+        m_rows.append({m_nextSequence++, quint32(point.ioa), kind, {}, 0x80, {}});
+    }
+    endResetModel();
+}
+
+void Iec104DataModel::setPointDefinitions(const QVector<Iec104PointDefinition> &points)
+{
+    // Keep samples already received; importing descriptions never manufactures data.
+    const auto previousRows = m_rows;
+    const auto previousIndex = m_rowByKey;
+    beginResetModel();
+    m_definitions = points;
+    m_definitionByKey.clear();
+    m_rows.clear();
+    m_rowByKey.clear();
+    m_nextSequence = 1;
+    for (const auto &point : points) {
+        const auto kind = point.type == 1 ? PointKind::Yx : PointKind::Yc;
+        const auto key = pointKey(kind, point.ioa);
+        m_definitionByKey.insert(key, point);
+        Row row{m_nextSequence++, quint32(point.ioa), kind, {}, 0x80, {}};
+        if (previousIndex.contains(key)) {
+            row = previousRows.at(previousIndex.value(key));
+            row.sequence = m_nextSequence - 1;
+        }
+        m_rowByKey.insert(key, m_rows.size());
+        m_rows.append(row);
+    }
+    for (auto row : previousRows) {
+        const auto key = pointKey(row.kind, row.ioa);
+        if (!row.timestamp.isValid() || m_rowByKey.contains(key) || m_rows.size() >= MaximumRows) continue;
+        row.sequence = m_nextSequence++;
+        m_rowByKey.insert(key, m_rows.size());
+        m_rows.append(row);
+    }
     endResetModel();
 }
 
@@ -186,7 +236,7 @@ bool Iec104DataFilterModel::filterAcceptsRow(
         return true;
 
     for (const int role : {Iec104DataModel::IoaRole, Iec104DataModel::TypeRole,
-                           Iec104DataModel::NameRole, Iec104DataModel::ValueRole,
+                           Iec104DataModel::NameRole, Iec104DataModel::UnitRole, Iec104DataModel::ValueRole,
                            Iec104DataModel::QualityRole,
                            Iec104DataModel::TimestampRole}) {
         if (sourceModel()->data(row, role).toString().contains(

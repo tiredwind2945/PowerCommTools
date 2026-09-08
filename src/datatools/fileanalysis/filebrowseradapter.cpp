@@ -5,10 +5,11 @@
 #include <QSet>
 
 #include <powercomm/data/parser/cimeparser.h>
+#include <powercomm/data/parser/ccdparser.h>
 #include <powercomm/data/parser/comtradeparser.h>
 #include <powercomm/data/parser/graphicparser.h>
+#include <powercomm/data/parser/pointtableparser.h>
 #include <powercomm/data/parser/rcdparser.h>
-#include <powercomm/data/parser/xlsxparser.h>
 #include <powercomm/data/validation/cimevalidator.h>
 #include <powercomm/data/validation/rcdvalidator.h>
 
@@ -310,6 +311,8 @@ QVariantList pointTableColumns()
             column(QStringLiteral("bay"), QObject::tr("间隔"), 120),
             column(QStringLiteral("device"), QObject::tr("设备"), 105),
             column(QStringLiteral("ratio"), QObject::tr("变比"), 75),
+            column(QStringLiteral("unit"), QObject::tr("单位"), 75),
+            column(QStringLiteral("sourceRow"), QObject::tr("来源行"), 75),
             column(QStringLiteral("sheet"), QObject::tr("工作表"), 90),
             column(QStringLiteral("status"), QObject::tr("状态"), 70)};
 }
@@ -323,12 +326,15 @@ QVariantMap xlsxRow(const XlsxPoint &point, const XlsxSheetImportInfo &info,
                                item(QObject::tr("间隔"), point.bayName),
                                item(QObject::tr("设备"), point.device),
                                item(QObject::tr("变比"), point.ratio),
+                               item(QObject::tr("单位"), point.unit),
+                               item(QObject::tr("来源行"), point.sourceRow),
                                item(QObject::tr("起始 IOA"), point.startIoa),
                                item(QObject::tr("工作表"), info.sheetName)};
     return {{QStringLiteral("id"), point.id}, {QStringLiteral("signal"), point.signalName},
             {QStringLiteral("category"), category}, {QStringLiteral("startIoa"), point.startIoa},
             {QStringLiteral("bay"), point.bayName}, {QStringLiteral("device"), point.device},
-            {QStringLiteral("ratio"), point.ratio}, {QStringLiteral("sheet"), info.sheetName},
+            {QStringLiteral("ratio"), point.ratio}, {QStringLiteral("unit"), point.unit},
+            {QStringLiteral("sourceRow"), point.sourceRow}, {QStringLiteral("sheet"), info.sheetName},
             {QStringLiteral("status"), QObject::tr("已识别")},
             {QStringLiteral("_details"), details},
             {QStringLiteral("_source"), QVariantList{
@@ -381,14 +387,13 @@ BrowserDocument buildPointTable(const QString &path, QString *error)
     document.viewerKind = QStringLiteral("pointtable");
     document.fileType = QFileInfo(path).suffix().toUpper();
     document.title = QObject::tr("主站点表浏览");
-    document.defaultSection = QStringLiteral("yx");
-#ifdef POWERCOMM_HAS_XLSX
-    const auto result = XlsxParser::parse(path);
+    const auto result = PointTableParser::parse(path);
     if (!result) {
         *error = result.error().message;
         return document;
     }
     const XlsxPointTable table = result.value();
+    const bool csv = document.fileType == QLatin1String("CSV");
     QVariantList yxRows, ycRows, ykRows, allRows;
     for (const XlsxPoint &point : table.yxPoints)
         yxRows.append(xlsxRow(point, table.yxInfo, QObject::tr("遥信")));
@@ -399,16 +404,24 @@ BrowserDocument buildPointTable(const QString &path, QString *error)
     allRows = yxRows;
     for (const QVariant &row : ycRows) allRows.append(row);
     for (const QVariant &row : ykRows) allRows.append(row);
+    document.defaultSection = !yxRows.isEmpty() ? QStringLiteral("yx")
+                              : !ycRows.isEmpty() ? QStringLiteral("yc")
+                              : !ykRows.isEmpty() ? QStringLiteral("yk")
+                                                  : QStringLiteral("all");
     document.navigationItems = {
-        navigationItem(QStringLiteral("all"), QObject::tr("全部工作表"), allRows.size(), 0,
+        navigationItem(QStringLiteral("all"), csv ? QObject::tr("全部点") : QObject::tr("全部工作表"),
+                       allRows.size(), 0,
                        QStringLiteral("document")),
-        navigationItem(QStringLiteral("yx"), table.yxInfo.sheetName.isEmpty()
+        navigationItem(QStringLiteral("yx"), csv ? QObject::tr("遥信点")
+                           : table.yxInfo.sheetName.isEmpty()
                            ? QObject::tr("遥信表") : table.yxInfo.sheetName,
                        yxRows.size(), 0, QStringLiteral("report")),
-        navigationItem(QStringLiteral("yc"), table.ycInfo.sheetName.isEmpty()
+        navigationItem(QStringLiteral("yc"), csv ? QObject::tr("遥测点")
+                           : table.ycInfo.sheetName.isEmpty()
                            ? QObject::tr("遥测表") : table.ycInfo.sheetName,
                        ycRows.size(), 0, QStringLiteral("report")),
-        navigationItem(QStringLiteral("yk"), table.ykInfo.sheetName.isEmpty()
+        navigationItem(QStringLiteral("yk"), csv ? QObject::tr("遥控点")
+                           : table.ykInfo.sheetName.isEmpty()
                            ? QObject::tr("遥控表") : table.ykInfo.sheetName,
                        ykRows.size(), 0, QStringLiteral("report"))};
     document.rowsBySection = {{QStringLiteral("all"), allRows}, {QStringLiteral("yx"), yxRows},
@@ -439,9 +452,6 @@ BrowserDocument buildPointTable(const QString &path, QString *error)
                         {QStringLiteral("secondaryCount"), ycRows.size()},
                         {QStringLiteral("warningCount"), warningCount},
                         {QStringLiteral("errorCount"), errorCount}};
-#else
-    *error = QObject::tr("当前 PowerCommCore 未启用 XLS/XLSX 解析能力。");
-#endif
     return document;
 }
 
@@ -555,8 +565,95 @@ void addSection(BrowserDocument &document, const QString &id, const QString &tit
     document.rowsBySection.insert(id, rows);
     document.columnsBySection.insert(id, columns);
     document.sectionTitles.insert(id, title);
-    if (document.defaultSection.isEmpty())
+    if (document.defaultSection.isEmpty() && !rows.isEmpty())
         document.defaultSection = id;
+}
+
+QVariantList xmlRows(const XmlDocument &document, const QVector<int> &roots)
+{
+    QVariantList rows;
+    QVector<QPair<int, int>> pending;
+    for (auto iterator = roots.crbegin(); iterator != roots.crend(); ++iterator)
+        pending.append({*iterator, 0});
+    while (!pending.isEmpty()) {
+        const auto [index, depth] = pending.takeLast();
+        if (index < 0 || index >= document.nodes.size())
+            continue;
+        const XmlNode &node = document.nodes.at(index);
+        QVariantList attributes;
+        QStringList attributeText;
+        for (auto iterator = node.attributes.cbegin(); iterator != node.attributes.cend(); ++iterator) {
+            attributes.append(item(iterator.key(), iterator.value()));
+            attributeText.append(iterator.key() + QLatin1Char('=') + iterator.value());
+        }
+        const QString element = node.name.isEmpty() ? QStringLiteral("#text") : node.qualifiedName;
+        rows.append(QVariantMap{{QStringLiteral("index"), index},
+            {QStringLiteral("depth"), depth}, {QStringLiteral("element"), element},
+            {QStringLiteral("name"), node.attributes.value(QStringLiteral("name"))},
+            {QStringLiteral("reference"), node.attributes.value(QStringLiteral("iedName"),
+                 node.attributes.value(QStringLiteral("ref")))},
+            {QStringLiteral("text"), node.text.trimmed()},
+            {QStringLiteral("attributes"), attributeText.join(QStringLiteral("; "))},
+            {QStringLiteral("_details"), QVariantList{
+                 item(QObject::tr("节点索引"), index), item(QObject::tr("层级"), depth),
+                 item(QObject::tr("父节点索引"), node.parent),
+                 item(QObject::tr("命名空间"), node.namespaceUri), item(QObject::tr("文本"), node.text)}},
+            {QStringLiteral("_source"), attributes}});
+        for (auto iterator = node.children.crbegin(); iterator != node.children.crend(); ++iterator)
+            pending.append({*iterator, depth + 1});
+    }
+    return rows;
+}
+
+BrowserDocument buildCcd(const QString &path, QString *error)
+{
+    BrowserDocument document;
+    document.viewerKind = QStringLiteral("ccd");
+    document.fileType = QStringLiteral("CCD");
+    document.title = QObject::tr("CCD 装置配置浏览");
+    const auto parsed = CcdParser::parse(path);
+    if (!parsed) {
+        *error = parsed.error().message;
+        return document;
+    }
+    const CcdDocument &ccd = parsed.value();
+    const QVariantList columns{
+        column(QStringLiteral("index"), QObject::tr("节点"), 70),
+        column(QStringLiteral("depth"), QObject::tr("层级"), 60),
+        column(QStringLiteral("element"), QObject::tr("元素"), 150),
+        column(QStringLiteral("name"), QObject::tr("名称"), 180),
+        column(QStringLiteral("reference"), QObject::tr("关联"), 180),
+        column(QStringLiteral("text"), QObject::tr("文本"), 160),
+        column(QStringLiteral("attributes"), QObject::tr("属性"), 420)};
+    struct Section {
+        QString id;
+        QString title;
+        QVector<int> roots;
+    };
+    const QVector<Section> sections{
+        {QStringLiteral("goosepub"), QObject::tr("GOOSE 发布"), ccd.goosePublications},
+        {QStringLiteral("goosesub"), QObject::tr("GOOSE 订阅"), ccd.gooseSubscriptions},
+        {QStringLiteral("svpub"), QObject::tr("SV 发布"), ccd.svPublications},
+        {QStringLiteral("svsub"), QObject::tr("SV 订阅"), ccd.svSubscriptions},
+        {QStringLiteral("crc"), QObject::tr("CRC"), ccd.checksums},
+        {QStringLiteral("extensions"), QObject::tr("扩展配置"), ccd.extensions}};
+    int rowCount = 0;
+    int populatedSections = 0;
+    for (const Section &section : sections) {
+        const QVariantList rows = xmlRows(ccd.document, section.roots);
+        if (!section.roots.isEmpty())
+            ++populatedSections;
+        rowCount += rows.size();
+        addSection(document, section.id, section.title, columns, rows);
+    }
+    if (document.defaultSection.isEmpty())
+        document.defaultSection = QStringLiteral("goosepub");
+    document.summary = {{QStringLiteral("rowCount"), rowCount},
+                        {QStringLiteral("primaryCount"), populatedSections},
+                        {QStringLiteral("secondaryCount"), ccd.document.nodes.size()},
+                        {QStringLiteral("iedName"), ccd.iedName},
+                        {QStringLiteral("validationAvailable"), false}};
+    return document;
 }
 
 // Pairing belongs to the file-open use case; decoding remains in Core.
@@ -595,6 +692,15 @@ BrowserDocument buildComtrade(const QString &path, QString *error)
         return document;
     }
     const auto &record = parsed.value();
+    document.waveformChannels.reserve(record.analogChannels.size() + record.digitalChannels.size());
+    for (const auto &channel : record.analogChannels)
+        document.waveformChannels.append(
+            {QStringLiteral("A%1 · %2").arg(channel.number).arg(channel.name),
+             channel.unit, false, {}});
+    for (const auto &channel : record.digitalChannels)
+        document.waveformChannels.append(
+            {QStringLiteral("D%1 · %2").arg(channel.number).arg(channel.name),
+             QString(), true, {}});
     QVariantList metadata;
     const QVariantList fields = {
         item(QObject::tr("厂站"), record.station), item(QObject::tr("装置"), record.device),
@@ -644,9 +750,16 @@ BrowserDocument buildComtrade(const QString &path, QString *error)
     for (const auto &sample : record.samples) {
         QVariantMap row{{"number", sample.number}, {"time", sample.timeSeconds}};
         for (int i = 0; i < sample.analog.size(); ++i)
+        {
             row.insert(QStringLiteral("a%1").arg(i), sample.analog[i]);
+            document.waveformChannels[i].samples.append({sample.timeSeconds, sample.analog[i]});
+        }
         for (int i = 0; i < sample.digital.size(); ++i)
+        {
             row.insert(QStringLiteral("d%1").arg(i), sample.digital[i] ? 1 : 0);
+            document.waveformChannels[record.analogChannels.size() + i].samples.append(
+                {sample.timeSeconds, sample.digital[i] ? 1.0 : 0.0});
+        }
         samples.append(row);
     }
     addSection(document, "samples", QObject::tr("采样数据（a × 原始值 + b）"), sampleColumns, samples);
@@ -705,10 +818,12 @@ QString viewerKind(const QString &path)
 {
     const QString suffix = QFileInfo(path).suffix().toLower();
     if (suffix == QLatin1String("svg")) return QStringLiteral("svg");
+    if (suffix == QLatin1String("ccd")) return QStringLiteral("ccd");
     if (suffix == QLatin1String("cfg") || suffix == QLatin1String("dat"))
         return QStringLiteral("comtrade");
     if (suffix == QLatin1String("rcd")) return QStringLiteral("rcd");
-    if (suffix == QLatin1String("xls") || suffix == QLatin1String("xlsx"))
+    if (suffix == QLatin1String("xls") || suffix == QLatin1String("xlsx")
+        || suffix == QLatin1String("csv"))
         return QStringLiteral("pointtable");
     if (suffix == QLatin1String("e") || suffix == QLatin1String("cime"))
         return QStringLiteral("cime");
@@ -718,6 +833,7 @@ QString viewerKind(const QString &path)
 BrowserDocument load(const QString &path, const QString &kind, QString *error)
 {
     if (kind == QLatin1String("comtrade")) return buildComtrade(path, error);
+    if (kind == QLatin1String("ccd")) return buildCcd(path, error);
     if (kind == QLatin1String("svg")) return buildSvg(path, error);
     if (kind == QLatin1String("rcd"))
         return buildRcd(path, error);

@@ -1,3 +1,4 @@
+include(../src/modules/iec104/pointtable/sources.cmake)
 find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
 
 include(../src/modules/iec104/client/sources.cmake)
@@ -15,7 +16,7 @@ set_source_files_properties(../src/qml/theme/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
     QT_RESOURCE_ALIAS qml/theme/Theme.qml
 )
-foreach(_component AppButton AppIcon ModernIcon Panel)
+foreach(_component AppTextField AppToolButton AppScrollBar AppMenu AppMenuItem AppDialog AppCheckBox AppComboBox AppSwitch AppButton AppIcon ModernIcon Panel)
     set_source_files_properties(../src/qml/components/${_component}.qml PROPERTIES
         QT_RESOURCE_ALIAS qml/components/${_component}.qml
     )
@@ -32,6 +33,15 @@ qt_add_qml_module(communicationlogtest
     NO_GENERATE_EXTRA_QMLDIRS
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/communicationlogqml/PowerCommTools
     QML_FILES
+        ../src/qml/components/AppCheckBox.qml
+        ../src/qml/components/AppComboBox.qml
+        ../src/qml/components/AppSwitch.qml
+        ../src/qml/components/AppTextField.qml
+        ../src/qml/components/AppToolButton.qml
+        ../src/qml/components/AppScrollBar.qml
+        ../src/qml/components/AppMenu.qml
+        ../src/qml/components/AppMenuItem.qml
+        ../src/qml/components/AppDialog.qml
         ../src/qml/components/AppButton.qml
         ../src/qml/components/AppIcon.qml
         ../src/services/communicationlog/CommunicationLogPanel.qml
@@ -78,7 +88,7 @@ set_source_files_properties(../src/qml/theme/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
     QT_RESOURCE_ALIAS qml/theme/Theme.qml
 )
-foreach(_component AppButton AppIcon ModernIcon PageHeader Panel)
+foreach(_component AppTextField AppToolButton AppScrollBar AppMenu AppMenuItem AppDialog AppCheckBox AppComboBox AppSwitch AppButton AppIcon ModernIcon PageHeader Panel)
     set_source_files_properties(../src/qml/components/${_component}.qml PROPERTIES
         QT_RESOURCE_ALIAS qml/components/${_component}.qml
     )
@@ -90,6 +100,15 @@ qt_add_qml_module(networkdiagnostichelperstest
     NO_CACHEGEN
     NO_GENERATE_EXTRA_QMLDIRS
     QML_FILES
+        ../src/qml/components/AppCheckBox.qml
+        ../src/qml/components/AppComboBox.qml
+        ../src/qml/components/AppSwitch.qml
+        ../src/qml/components/AppTextField.qml
+        ../src/qml/components/AppToolButton.qml
+        ../src/qml/components/AppScrollBar.qml
+        ../src/qml/components/AppMenu.qml
+        ../src/qml/components/AppMenuItem.qml
+        ../src/qml/components/AppDialog.qml
         ../src/qml/components/AppButton.qml
         ../src/qml/components/AppIcon.qml
         ../src/qml/components/ModernIcon.qml
@@ -128,7 +147,7 @@ set_source_files_properties(../src/qml/theme/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
     QT_RESOURCE_ALIAS qml/theme/Theme.qml
 )
-foreach(_component AppButton AppIcon ModernIcon PageHeader Panel SectionTabs)
+foreach(_component AppTextField AppToolButton AppScrollBar AppMenu AppMenuItem AppDialog AppCheckBox AppComboBox AppSwitch AppButton AppIcon ModernIcon PageHeader Panel SectionTabs)
     set_source_files_properties(../src/qml/components/${_component}.qml PROPERTIES
         QT_RESOURCE_ALIAS qml/components/${_component}.qml
     )
@@ -141,6 +160,15 @@ qt_add_qml_module(scdviewercontrollertest
     NO_GENERATE_EXTRA_QMLDIRS
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/scdqml/PowerCommTools
     QML_FILES
+        ../src/qml/components/AppCheckBox.qml
+        ../src/qml/components/AppComboBox.qml
+        ../src/qml/components/AppSwitch.qml
+        ../src/qml/components/AppTextField.qml
+        ../src/qml/components/AppToolButton.qml
+        ../src/qml/components/AppScrollBar.qml
+        ../src/qml/components/AppMenu.qml
+        ../src/qml/components/AppMenuItem.qml
+        ../src/qml/components/AppDialog.qml
         ../src/qml/components/AppButton.qml
         ../src/qml/components/AppIcon.qml
         ../src/qml/components/ModernIcon.qml
@@ -207,7 +235,7 @@ set_source_files_properties(../src/qml/theme/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
     QT_RESOURCE_ALIAS qml/theme/Theme.qml
 )
-foreach(_component AppButton AppIcon ModernIcon FormField PageHeader Panel)
+foreach(_component AppTextField AppToolButton AppScrollBar AppMenu AppMenuItem AppDialog AppCheckBox AppComboBox AppSwitch AppButton AppIcon ModernIcon FormField PageHeader Panel)
     set_source_files_properties(../src/qml/components/${_component}.qml PROPERTIES
         QT_RESOURCE_ALIAS qml/components/${_component}.qml
     )
@@ -219,15 +247,27 @@ qt_add_qml_module(iec104clienttest
     NO_CACHEGEN
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/iec104qml/PowerCommTools
     QML_FILES
+        ../src/services/communicationlog/CommunicationLogPanel.qml
+        ../src/qml/components/AppCheckBox.qml
+        ../src/qml/components/AppComboBox.qml
+        ../src/qml/components/AppSwitch.qml
+        ../src/qml/components/AppTextField.qml
+        ../src/qml/components/AppToolButton.qml
+        ../src/qml/components/AppScrollBar.qml
+        ../src/qml/components/AppMenu.qml
+        ../src/qml/components/AppMenuItem.qml
+        ../src/qml/components/AppDialog.qml
         ../src/qml/components/AppButton.qml
         ../src/qml/components/AppIcon.qml
         ../src/qml/components/ModernIcon.qml
         ../src/qml/components/FormField.qml
         ../src/qml/components/PageHeader.qml
         ../src/qml/components/Panel.qml
+        ${powercommtools_iec104pointtable_qml_files}
         ${powercommtools_iec104client_qml_files}
         ../src/qml/theme/Theme.qml
     SOURCES
+        ${powercommtools_communicationlog_qml_types}
         ${powercommtools_iec104client_qml_types}
 )
 
@@ -277,10 +317,12 @@ qt_add_qml_module(applicationnavigationtest
         ${powercommtools_iec104server_qml_files}
         ../src/services/communicationlog/CommunicationLogPanel.qml
         ${powercommtools_iec61850_qml_files}
+        ${powercommtools_iec104pointtable_qml_files}
         ${powercommtools_iec104client_qml_files}
         ${powercommtools_network_qml_files}
         ${powercommtools_fileanalysis_qml_files}
     SOURCES
+        ../src/services/language/languageqmltypes.h
         ${powercommtools_iec104client_qml_types}
         ${powercommtools_iec104server_qml_types}
         ${powercommtools_communicationlog_qml_types}
@@ -288,6 +330,7 @@ qt_add_qml_module(applicationnavigationtest
         ${powercommtools_fileanalysis_qml_types}
 )
 target_link_libraries(applicationnavigationtest PRIVATE
+    powercommtools_language
     powercommtools_iec104client powercommtools_network powercommtools_fileanalysis
     powercommtools_iec104server powercommtools_communicationlog
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test
@@ -314,3 +357,14 @@ endif()
 
 # Keep the additional host's generated qmldir resource in its own build directory.
 add_subdirectory(iec104server)
+
+add_subdirectory(controls)
+add_subdirectory(language)
+
+qt_add_executable(iec104pointimporttest tstiec104pointimport.cpp)
+target_link_libraries(iec104pointimporttest PRIVATE powercommtools_iec104client
+    powercommtools_iec104server QXlsx::QXlsx Qt6::Test)
+add_test(NAME iec104pointimport COMMAND iec104pointimporttest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-point-import-test.txt,txt)
+set_tests_properties(iec104pointimport PROPERTIES TIMEOUT 40
+    ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")

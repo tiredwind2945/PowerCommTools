@@ -21,7 +21,8 @@ Button {
     background: Rectangle {
         radius: Theme.radiusSmall
         color: root.down ? (root.primary ? Theme.accentDark : Theme.accentSoft) : (root.hovered || root.forcedHover) ? (root.primary ? "#2c86ff" : "#f0f6ff") : root.primary ? root.accentColor : root.subtle ? Theme.surfaceMuted : Theme.surface
-        border.color: root.primary ? root.accentColor : Theme.border
+        border.width: root.visualFocus ? 2 : 1
+        border.color: root.visualFocus ? Theme.accentDark : root.primary ? root.accentColor : Theme.border
         opacity: root.enabled ? 1.0 : 0.48
     }
 

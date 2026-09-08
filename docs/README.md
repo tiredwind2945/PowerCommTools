@@ -3,6 +3,7 @@
 - [项目架构](../ARCHITECTURE.md)
 - [开发约束](../AGENTS.md)
 - [构建说明](build.md)
+- [界面语言与翻译](internationalization.md)
 - [网络工具实现说明](networktools.md)
 - [IEC104 客户端实现说明](iec104client.md)
 - [IEC104 服务端实现说明](iec104server.md)
@@ -13,3 +14,5 @@
 - [网卡、IP 与路由需求](design/network/networkinforequirements.md)
 
 模块设计文档应随对应功能落地，不提前创建空白设计层。
+
+- [IEC104 点表导入](iec104pointimport.md)：两端导入规则、CSV 示例、地址换算与错误处理。

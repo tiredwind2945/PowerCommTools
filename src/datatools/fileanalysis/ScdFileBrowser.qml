@@ -84,7 +84,7 @@ SplitView {
                     font.pixelSize: 15
                     font.weight: Font.Bold
                 }
-                ComboBox {
+                AppComboBox {
                     Layout.preferredWidth: 108
                     implicitHeight: 30
                     model: [qsTr("逻辑模型")]
@@ -92,7 +92,7 @@ SplitView {
                 }
             }
 
-            TextField {
+            AppTextField {
                 id: searchField
                 objectName: "le_scd_search"
                 Layout.fillWidth: true
@@ -128,7 +128,7 @@ SplitView {
                 clip: true
                 model: root.controller.treeModel
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
                 delegate: Item {
                     id: treeDelegate
@@ -158,7 +158,7 @@ SplitView {
                         anchors.rightMargin: 4
                         spacing: 6
 
-                        ToolButton {
+                        AppToolButton {
                             width: 18
                             height: parent.height
                             visible: treeDelegate.isTreeNode && treeDelegate.hasChildren
@@ -292,7 +292,7 @@ SplitView {
                         subtle: true
                         onClicked: root.scdDetailsVisible = !root.scdDetailsVisible
                     }
-                    ToolButton {
+                    AppToolButton {
                         id: copyButton
                         implicitWidth: 30
                         implicitHeight: 30
@@ -395,7 +395,7 @@ SplitView {
                     clip: true
                     model: root.controller.detailRows
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                     delegate: Rectangle {
                         id: detailRow
                         required property int index
@@ -544,8 +544,8 @@ SplitView {
                     columnWidthProvider: column => root.dataObjectColumnWidth(column)
                     rowHeightProvider: () => 36
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                    ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                    ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+                    ScrollBar.horizontal: AppScrollBar { policy: ScrollBar.AsNeeded }
                     delegate: Rectangle {
                         id: objectCell
                         required property int row

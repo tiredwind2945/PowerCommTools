@@ -96,8 +96,8 @@ Item {
                 contentHeight: Math.max(height, svgImage.height)
                 boundsBehavior: Flickable.StopAtBounds
                 interactive: root.ready
-                ScrollBar.horizontal: ScrollBar {}
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.horizontal: AppScrollBar {}
+                ScrollBar.vertical: AppScrollBar {}
 
                 Item {
                     id: svgImage

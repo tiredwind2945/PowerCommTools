@@ -5,20 +5,43 @@
 #include <powercomm/common/error.h>
 
 #include <QHostAddress>
+#include <QCoreApplication>
+#include <QEvent>
 #include <QTimer>
 #include <QVariantMap>
 
 Iec104ClientController::Iec104ClientController(QObject *parent)
     : QObject(parent)
+    , m_importer(this)
     , m_client(this)
     , m_dataModel(this)
     , m_filterModel(this)
+    , m_log(this)
 {
+    connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ClientController::importChanged);
+    connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
+        if (!result.error.isEmpty()) {
+            m_importMessage = result.error;
+            setErrorText(result.error);
+        } else {
+            m_dataModel.setPointDefinitions(result.points);
+            setErrorText({});
+            m_importMessage = tr("已导入 %1 个点，未接收点显示为待接收；忽略 %2 个遥控点。")
+                .arg(result.points.size()).arg(result.ignoredControls);
+            updateStatusDetail(m_importMessage);
+        }
+        emit importChanged();
+    });
     loadConfiguration();
+    QCoreApplication::instance()->installEventFilter(this);
+    m_log.setProtocolDisplayName(tr("IEC104 客户端通信"));
     m_filterModel.setSourceModel(&m_dataModel);
 
     connect(&m_client, &PowerComm::Iec104::Iec104Client::stateChanged,
             this, [this](PowerComm::Iec104::Iec104Client::ConnState state) {
+        if (state == PowerComm::Iec104::Iec104Client::Connecting)
+            ++m_logSession;
+        logEvent(stateText(), QStringLiteral("info"), QStringLiteral("connection"), tr("连接状态"));
         if (state == PowerComm::Iec104::Iec104Client::Connected) {
             setErrorText({});
             m_statisticsTimer.start();
@@ -38,14 +61,19 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         setErrorText(error.message);
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::eventOccurred,
-            this, &Iec104ClientController::updateStatusDetail);
+            this, [this](const QString &message) {
+        updateStatusDetail(message);
+        logEvent(message, QStringLiteral("info"), QStringLiteral("protocol"), tr("协议事件"));
+    });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::frameReceived,
             this, [this](const QByteArray &frame) {
+        logFrame(frame, false);
         m_bytesSinceLastTick += static_cast<quint64>(frame.size());
         emit statisticsChanged();
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::frameSent,
             this, [this](const QByteArray &frame) {
+        logFrame(frame, true);
         m_bytesSinceLastTick += static_cast<quint64>(frame.size());
         emit statisticsChanged();
     });
@@ -85,6 +113,16 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
 bool Iec104ClientController::connected() const
 {
     return m_client.isConnected();
+}
+
+bool Iec104ClientController::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
+        m_log.setProtocolDisplayName(tr("IEC104 客户端通信"));
+        emit connectionStateChanged();
+        emit statisticsChanged();
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 bool Iec104ClientController::connecting() const
@@ -215,6 +253,11 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
     setErrorText({});
     m_bytesSinceLastTick = 0;
     m_bitsPerSecond = 0;
+    // Snapshot the active connection; saving future settings must not relabel its logs.
+    m_logRemoteEndpoint = QHostAddress(m_serverAddress).protocol() == QAbstractSocket::IPv6Protocol
+        ? QStringLiteral("[%1]:%2").arg(m_serverAddress).arg(m_serverPort)
+        : QStringLiteral("%1:%2").arg(m_serverAddress).arg(m_serverPort);
+    m_logLocalEndpoint = m_localAddress;
     m_client.setLocalAddress(m_localAddress);
     m_client.setAsduAddr(static_cast<quint16>(m_commonAddress));
     m_client.connectTo(m_serverAddress, m_serverPort);
@@ -307,6 +350,8 @@ bool Iec104ClientController::applyConfiguration(
 
 void Iec104ClientController::setErrorText(const QString &error)
 {
+    if (!error.isEmpty())
+        logEvent(error, QStringLiteral("error"), QStringLiteral("error"), tr("错误"));
     if (m_errorText == error)
         return;
     m_errorText = error;
@@ -344,4 +389,45 @@ QString Iec104ClientController::formatDuration(qint64 seconds)
         .arg(hours, 2, 10, QLatin1Char('0'))
         .arg(minutes, 2, 10, QLatin1Char('0'))
         .arg(remainingSeconds, 2, 10, QLatin1Char('0'));
+}
+
+void Iec104ClientController::logEvent(const QString &summary, const QString &severity,
+                                      const QString &categoryKey, const QString &categoryLabel)
+{
+    CommunicationEventRecord record;
+    record.protocol = QStringLiteral("IEC104");
+    record.channelId = QStringLiteral("client");
+    record.sessionId = m_logSession ? QString::number(m_logSession) : QString();
+    record.remoteEndpoint = m_logRemoteEndpoint;
+    record.localEndpoint = m_logLocalEndpoint;
+    record.severity = severity;
+    record.categoryKey = categoryKey;
+    record.categoryLabel = categoryLabel;
+    record.summary = summary;
+    m_log.enqueueEvent(std::move(record));
+}
+
+void Iec104ClientController::logFrame(const QByteArray &frame, bool sent)
+{
+    ProtocolFrameRecord record;
+    record.protocol = QStringLiteral("IEC104");
+    record.channelId = QStringLiteral("client");
+    record.sessionId = QString::number(m_logSession);
+    record.remoteEndpoint = m_logRemoteEndpoint;
+    record.localEndpoint = m_logLocalEndpoint;
+    record.direction = sent ? QStringLiteral("TX") : QStringLiteral("RX");
+    record.layerKey = record.layerLabel = QStringLiteral("APDU");
+    record.functionKey = QStringLiteral("raw");
+    record.functionLabel = tr("原始报文");
+    record.summary = tr("%1 · %2 字节").arg(m_logRemoteEndpoint).arg(frame.size());
+    record.rawBytes = frame;
+    record.originalByteCount = frame.size();
+    m_log.enqueueFrame(std::move(record));
+}
+
+bool Iec104ClientController::importPointTable(const QUrl &url, bool useHeaderStart, const QString &encoding)
+{
+    if (importing()) return false;
+    m_importMessage = tr("正在解析点表…");
+    return m_importer.load(url, useHeaderStart, encoding, 50000, false);
 }

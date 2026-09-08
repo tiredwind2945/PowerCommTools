@@ -4,6 +4,9 @@
 
 本机推荐 Qt 6.10.3 + MSVC 2022 x64：
 
+Qt 安装需要包含 LinguistTools（`lupdate` / `lrelease`），构建时将中英文翻译嵌入程序。
+翻译维护及独立语言测试见 [界面语言与翻译](internationalization.md)。
+
 ```powershell
 cmake --preset windows-msvc-debug
 cmake --build --preset windows-msvc-debug
@@ -61,3 +64,17 @@ ctest --test-dir .build/architecturetestsqt610 -C Debug -R "^(iec104servercontro
 Server 测试在 `tests/iec104server` 使用独立 CMake 二进制目录，避免同一 QML URI 的
 宿主覆盖彼此生成的 qmldir 资源。Core 扩展还应在 Core 独立构建中验证协议与安装消费；
 不以主程序构建替代这些测试。
+
+## 独立共享控件测试
+
+控件测试也由 `tests/CMakeLists.txt` 的 `controls` 子目录登记。
+只验证共享 QML 控件时，可以单独配置，不依赖协议和文件解析模块：
+
+```powershell
+cmake -S tests/controls -B .build/controlsqt610 -G "Visual Studio 17 2022" -A x64 -DCMAKE_PREFIX_PATH=<Qt6.10目录>
+cmake --build .build/controlsqt610 --config Debug --target styledcontrolstest --parallel 4
+ctest --test-dir .build/controlsqt610 -C Debug -R "^styledcontrols$" --output-on-failure
+```
+
+测试覆盖输入、只读、禁用、键盘选择、滚动条拖动、菜单触发、弹窗确认/取消，
+并在测试目录生成控件截图；不创建主窗口或启动主程序。

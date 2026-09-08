@@ -18,10 +18,15 @@ Item {
     readonly property bool loading: session.loading
     readonly property bool hasDocument: session.hasDocument
     readonly property bool svgActive: structuredActive && session.structuredController.viewerKind === "svg"
+    readonly property bool comtradeActive: structuredActive
+                                            && session.structuredController.viewerKind === "comtrade"
     property bool svgStructureVisible: false
+    property bool comtradeTableVisible: false
     onLoadingChanged: {
-        if (loading)
+        if (loading) {
             svgStructureVisible = false
+            comtradeTableVisible = false
+        }
     }
     readonly property string fileName: session.fileName
     readonly property string filePath: activeController.filePath
@@ -71,13 +76,14 @@ Item {
         id: openDialog
         title: qsTr("打开工程数据文件")
         nameFilters: [
-            qsTr("支持的文件 (*.scd *.cid *.icd *.ssd *.rcd *.e *.cime *.xls *.xlsx *.cfg *.dat *.svg)"),
+            qsTr("支持的文件 (*.scd *.cid *.icd *.ssd *.ccd *.rcd *.e *.cime *.xls *.xlsx *.csv *.cfg *.dat *.svg)"),
             qsTr("SCL 文件（SCD / ICD / CID / SSD） (*.scd *.cid *.icd *.ssd)"),
+            qsTr("CCD 装置配置 (*.ccd)"),
             qsTr("COMTRADE 录波 (*.cfg *.dat)"),
             qsTr("SVG 图形结构 (*.svg)"),
             qsTr("RCD 文件 (*.rcd)"),
             qsTr("CIM/E 文件 (*.e *.cime)"),
-            qsTr("主站点表 (*.xls *.xlsx)"),
+            qsTr("主站点表 (*.xls *.xlsx *.csv)"),
             qsTr("所有文件 (*)")
         ]
         onAccepted: root.openSelectedFile(selectedFile)
@@ -95,7 +101,7 @@ Item {
             subtitle: qsTr("电力标准化文件解析、校验与点表转换工具")
             iconName: "document"
             highlighted: true
-            badgeText: qsTr("SCD/ICD/CID · RCD · CIM/E · 点表 · CFG/DAT · SVG")
+            badgeText: qsTr("SCL/CCD · RCD · CIM/E · 点表 · CFG/DAT · SVG")
 
             AppButton {
                 objectName: "btn_fileanalysis_open"
@@ -165,7 +171,7 @@ Item {
                     font.pixelSize: 11
                     elide: Text.ElideRight
                 }
-                ToolButton {
+                AppToolButton {
                     id: statusCloseButton
                     objectName: "btn_fileanalysis_status_close"
                     visible: root.activeController.hasDocument && !root.activeController.loading
@@ -220,8 +226,41 @@ Item {
             source: root.hasDocument && root.svgActive ? root.sourceFileUrl : ""
         }
 
+        RowLayout {
+            visible: root.hasDocument && root.comtradeActive
+            Layout.fillWidth: true
+            Label {
+                Layout.fillWidth: true
+                text: root.fileName
+                color: Theme.primaryText
+                elide: Text.ElideMiddle
+            }
+            AppButton {
+                objectName: "btn_comtrade_waveform"
+                text: qsTr("波形")
+                primary: !root.comtradeTableVisible
+                onClicked: root.comtradeTableVisible = false
+            }
+            AppButton {
+                objectName: "btn_comtrade_table"
+                text: qsTr("数据表")
+                primary: root.comtradeTableVisible
+                onClicked: root.comtradeTableVisible = true
+            }
+        }
+
+        ComtradeWaveformBrowser {
+            objectName: "pnl_comtrade_waveform"
+            visible: root.hasDocument && root.comtradeActive && !root.comtradeTableVisible
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            controller: session.structuredController
+        }
+
         StructuredFileBrowser {
-            visible: root.hasDocument && root.structuredActive && (!root.svgActive || root.svgStructureVisible)
+            visible: root.hasDocument && root.structuredActive
+                     && (!root.svgActive || root.svgStructureVisible)
+                     && (!root.comtradeActive || root.comtradeTableVisible)
             Layout.fillWidth: true
             Layout.fillHeight: true
             controller: session.structuredController
@@ -274,7 +313,7 @@ Item {
                     Layout.fillWidth: true
                     text: root.loading
                           ? root.fileName
-                          : qsTr("打开 SCD/ICD/CID、RCD、CIM/E、点表、CFG/DAT 或 SVG 开始浏览")
+                          : qsTr("打开 SCL/CCD、RCD、CIM/E、点表、CFG/DAT 或 SVG 开始浏览")
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.secondaryText
                     font.pixelSize: 13

@@ -92,7 +92,7 @@ Item {
                     }
                 }
 
-                ToolButton {
+                AppToolButton {
                     objectName: "btn_validation_close"
                     Layout.preferredWidth: 34
                     Layout.preferredHeight: 34
@@ -155,7 +155,7 @@ Item {
                 Layout.fillWidth: true
                 spacing: 8
 
-                TextField {
+                AppTextField {
                     id: issueSearch
                     objectName: "le_validation_search"
                     Layout.fillWidth: true
@@ -179,7 +179,7 @@ Item {
                     }
                 }
 
-                ComboBox {
+                AppComboBox {
                     id: severityFilter
                     objectName: "cmb_validation_severity"
                     Layout.preferredWidth: 112
@@ -207,7 +207,7 @@ Item {
                 spacing: 8
                 model: root.controller.validationModel
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
                 delegate: Rectangle {
                     id: issueDelegate

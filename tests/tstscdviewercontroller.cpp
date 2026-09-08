@@ -33,6 +33,7 @@ private slots:
     void rendersSvgDetailAtCurrentZoom();
     void previewsSvgAndSwitchesViews();
     void browsesComtradeAndSvg();
+    void browsesCsvAndCcd();
     void rejectsInvalidNewFormats();
     void loadsAndBrowsesModel();
     void filtersTree();
@@ -308,6 +309,18 @@ void ScdViewerControllerTest::browsesComtradeAndSvg()
         QCOMPARE(session.fileType(), QStringLiteral("CFG/DAT"));
         auto *controller = session.structuredController();
         QCOMPARE(controller->viewerKind(), QStringLiteral("comtrade"));
+        QCOMPARE(controller->waveformChannels().size(), 2);
+        QCOMPARE(controller->waveformChannels().at(0).toMap().value("name").toString(),
+                 QStringLiteral("A1 · Voltage"));
+        const QVariantMap analog = controller->waveformSeries(0, 1);
+        QCOMPARE(analog.value("points").toList().size(), 2);
+        QCOMPARE(analog.value("minimum").toDouble(), 7.0);
+        QCOMPARE(analog.value("maximum").toDouble(), 9.0);
+        const QVariantMap digital = controller->waveformSeries(1, 100);
+        QVERIFY(digital.value("digital").toBool());
+        QCOMPARE(digital.value("minimum").toDouble(), 0.0);
+        QCOMPARE(digital.value("maximum").toDouble(), 1.0);
+        QVERIFY(controller->waveformSeries(-1, 100).isEmpty());
         controller->selectSection("channels");
         QCOMPARE(controller->rowCount(), 2);
         controller->selectSection("samples");
@@ -340,17 +353,109 @@ void ScdViewerControllerTest::browsesComtradeAndSvg()
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
-    for (const QString &path : {cfg, dat, svg}) {
-        QVERIFY(openPageFile(page.data(), QUrl::fromLocalFile(path)));
-        QTRY_VERIFY_WITH_TIMEOUT(!page->property("loading").toBool(), 5000);
-        QVERIFY(page->property("hasDocument").toBool());
-        QVERIFY(page->property("structuredActive").toBool());
-    }
+    auto *pageItem = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(pageItem);
+    QQuickWindow window;
+    window.resize(1200, 800);
+    pageItem->setParentItem(window.contentItem());
+    pageItem->setSize(QSizeF(1200, 800));
+    window.show();
+    QVERIFY(openPageFile(page.data(), QUrl::fromLocalFile(cfg)));
+    QTRY_VERIFY_WITH_TIMEOUT(!page->property("loading").toBool(), 5000);
+    QVERIFY(page->property("hasDocument").toBool());
+    QVERIFY(page->property("structuredActive").toBool());
+    auto *waveform = page->findChild<QQuickItem *>("pnl_comtrade_waveform");
+    QVERIFY(waveform && waveform->isVisible());
+    auto *plot = page->findChild<QQuickItem *>("plot_comtrade_waveform");
+    QVERIFY(plot);
+    QTRY_VERIFY(plot->width() > 100 && plot->height() > 100);
+    QTRY_VERIFY(!waveform->property("seriesData").toMap().value("points").toList().isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(waveform, "zoomAt",
+                                     Q_ARG(QVariant, QVariant(0.5)),
+                                     Q_ARG(QVariant, QVariant(0.5))));
+    QVERIFY(waveform->property("visibleFraction").toDouble() < 0.6);
+    auto *resetWaveform = page->findChild<QObject *>("btn_comtrade_waveform_reset");
+    QVERIFY(resetWaveform && QMetaObject::invokeMethod(resetWaveform, "clicked"));
+    QCOMPARE(waveform->property("visibleFraction").toDouble(), 1.0);
+    auto *tableButton = page->findChild<QObject *>("btn_comtrade_table");
+    QVERIFY(tableButton && QMetaObject::invokeMethod(tableButton, "clicked"));
+    QVERIFY(page->property("comtradeTableVisible").toBool());
+    QVERIFY(!waveform->isVisible());
     QVERIFY(!writeScd(directory, "record.DaT", "invalid sample\n").isEmpty());
     QVERIFY(session.openFile(QUrl::fromLocalFile(cfg)));
     QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
     QVERIFY(!session.hasDocument());
     QVERIFY(!session.errorMessage().isEmpty());
+}
+
+void ScdViewerControllerTest::browsesCsvAndCcd()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString csv = writeScd(directory, QStringLiteral("主站点表.CSV"),
+        QString::fromUtf8("点号,信号名称,类型,间隔,设备,变比,单位\n"
+                         "0,断路器合位,YX,220kV,CB1,1,\n"
+                         "1,A相电压,YC,220kV,PT1,0.1,kV\n"
+                         "2,跳闸,YK,220kV,CB1,1,\n").toUtf8());
+    const QString ccd = writeScd(directory, QStringLiteral("装置.CcD"),
+        "<IED name='P1'><GOOSEPUB><GSEControl name='gcb' appID='123'>"
+        "<DataSet><FCDA doName='Trip'/></DataSet></GSEControl></GOOSEPUB>"
+        "<GOOSESUB><ExtRef iedName='P2' intAddr='trip'/></GOOSESUB>"
+        "<SVPUB/><SVSUB/><CRC id='1'>abcd</CRC><Private type='vendor'/></IED>");
+    QVERIFY(!csv.isEmpty() && !ccd.isEmpty());
+    FileAnalysisSession session;
+
+    QVERIFY(session.openFile(QUrl::fromLocalFile(csv)));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY2(session.hasDocument(), qPrintable(session.errorMessage()));
+    QVERIFY(session.structuredActive());
+    auto *controller = session.structuredController();
+    QCOMPARE(controller->viewerKind(), QStringLiteral("pointtable"));
+    QCOMPARE(controller->fileType(), QStringLiteral("CSV"));
+    QCOMPARE(controller->summary().value("rowCount").toInt(), 3);
+    controller->selectSection(QStringLiteral("yc"));
+    QCOMPARE(controller->rowCount(), 1);
+    QCOMPARE(controller->tableModel()->index(0, 7).data(Qt::DisplayRole).toString(),
+             QStringLiteral("kV"));
+    QCOMPARE(controller->tableModel()->index(0, 8).data(Qt::DisplayRole).toInt(), 3);
+
+    const QString ycOnly = writeScd(directory, "yc-only.csv",
+                                    "id,name,type\n3,Current,YC\n");
+    QVERIFY(session.openFile(QUrl::fromLocalFile(ycOnly)));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY(session.hasDocument());
+    QCOMPARE(session.structuredController()->selectedSection(), QStringLiteral("yc"));
+    QCOMPARE(session.structuredController()->rowCount(), 1);
+
+    QVERIFY(session.openFile(QUrl::fromLocalFile(ccd)));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY2(session.hasDocument(), qPrintable(session.errorMessage()));
+    controller = session.structuredController();
+    QCOMPARE(controller->viewerKind(), QStringLiteral("ccd"));
+    QCOMPARE(controller->fileType(), QStringLiteral("CCD"));
+    QCOMPARE(controller->summary().value("iedName").toString(), QStringLiteral("P1"));
+    QCOMPARE(controller->navigationItems().size(), 6);
+    QCOMPARE(controller->selectedSection(), QStringLiteral("goosepub"));
+    QCOMPARE(controller->rowCount(), 4);
+    controller->setSearchText(QStringLiteral("Trip"));
+    QCOMPARE(controller->rowCount(), 1);
+    controller->selectRow(0);
+    QVERIFY(!controller->sourceRows().isEmpty());
+    controller->resetFilters();
+    controller->selectSection(QStringLiteral("svpub"));
+    QCOMPARE(controller->rowCount(), 1);
+    controller->selectSection(QStringLiteral("extensions"));
+    QCOMPARE(controller->rowCount(), 1);
+
+    const QString badCsv = writeScd(directory, "bad.csv", "id,name\n1,missing-type\n");
+    const QString badCcd = writeScd(directory, "bad.ccd", "<CCD/>");
+    for (const QString &path : {badCsv, badCcd}) {
+        QVERIFY(session.openFile(QUrl::fromLocalFile(path)));
+        QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+        QVERIFY(!session.hasDocument());
+        QVERIFY(!session.errorMessage().isEmpty());
+        QVERIFY(session.closeFile());
+    }
 }
 
 void ScdViewerControllerTest::rejectsInvalidNewFormats()

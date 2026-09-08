@@ -58,7 +58,7 @@ Panel {
         Label { text: qsTr("目标 IP 路由查询"); color: Theme.primaryText; font.pixelSize: Theme.fontBody; font.bold: true }
         RowLayout {
             Layout.fillWidth: true
-            TextField {
+            AppTextField {
                 id: targetIp
                 objectName: "le_network_route_target"
                 Layout.fillWidth: true

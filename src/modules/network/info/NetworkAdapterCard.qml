@@ -65,7 +65,7 @@ Panel {
             contentHeight: height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.horizontal: ScrollBar {}
+            ScrollBar.horizontal: AppScrollBar {}
 
             Column {
                 width: tableViewport.contentWidth
@@ -97,7 +97,7 @@ Panel {
                     height: parent.height - 34
                     clip: true
                     model: root.controller.adapters
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: AppScrollBar {}
                     delegate: Rectangle {
                         id: adapterRow
                         required property int index

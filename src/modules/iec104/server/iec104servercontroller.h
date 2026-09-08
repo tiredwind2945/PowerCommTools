@@ -2,12 +2,15 @@
 
 #include "iec104servermodels.h"
 #include "communicationlogcontroller.h"
+#include "iec104pointimporter.h"
 #include <powercomm/iec104/iec104server.h>
 #include <QSet>
 
 class Iec104ServerController : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool importing READ importing NOTIFY importChanged)
+    Q_PROPERTY(QString importMessage READ importMessage NOTIFY importChanged)
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(bool sending READ sending NOTIFY pointsChanged)
@@ -32,6 +35,10 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(quint32 sendCount READ sendCount NOTIFY statisticsChanged)
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
 public:
+    bool importing() const { return m_importer.loading() || m_importApplying; }
+    QString importMessage() const { return m_importMessage; }
+    Q_INVOKABLE bool importPointTable(const QUrl &url, bool useHeaderStart = true,
+                                     const QString &encoding = QStringLiteral("UTF-8"));
     explicit Iec104ServerController(QObject *parent = nullptr);
     bool running() const { return m_phase == Listening; }
     bool busy() const { return m_phase == Starting || m_phase == Stopping; }
@@ -75,6 +82,7 @@ public:
     Q_INVOKABLE bool sendSelected(const QString &targetKey);
     Q_INVOKABLE void clearError();
 signals:
+    void importChanged();
     void stateChanged();
     void messageChanged();
     void configurationChanged();
@@ -82,6 +90,14 @@ signals:
     void pointsChanged();
     void statisticsChanged();
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    Iec104PointImporter m_importer;
+    QString m_importMessage;
+    bool m_importApplying = false;
+    QVector<Iec104PointDefinition> m_importPoints;
+    int m_importOffset = 0;
+    int m_importIgnored = 0;
+    void applyImportBatch();
     enum Phase { Stopped, Starting, Listening, Stopping };
     bool applyConfiguration(const QString &address, const QString &port,
                             const QString &ca, const QString &maximum);

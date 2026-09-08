@@ -41,18 +41,21 @@ Rectangle {
             spacing: 4
 
             Label {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
                 text: root.title
-                color: Theme.primaryText
+                color: "#243247"
                 font.pixelSize: 15
                 font.weight: Font.Bold
             }
             Label {
                 Layout.fillWidth: true
                 text: root.subtitle
-                color: Theme.secondaryText
-                font.pixelSize: 11
+                color: "#596579"
+                font.pixelSize: 13
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2
+                elide: Text.ElideRight
             }
         }
 

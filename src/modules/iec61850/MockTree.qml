@@ -13,7 +13,7 @@ Item {
         anchors.fill: parent
         spacing: 7
 
-        TextField {
+        AppTextField {
             Layout.fillWidth: true
             implicitHeight: 30
             placeholderText: root.searchPlaceholder
@@ -41,7 +41,7 @@ Item {
             model: root.rows
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar {
+            ScrollBar.vertical: AppScrollBar {
                 policy: ScrollBar.AsNeeded
             }
 

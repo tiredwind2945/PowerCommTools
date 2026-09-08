@@ -1,0 +1,24 @@
+import QtQuick
+import QtQuick.Controls
+import PowerCommTools
+
+TextField {
+    id: control
+    implicitHeight: 34
+    leftPadding: 10
+    rightPadding: 10
+    font.pixelSize: Theme.fontBody
+    color: enabled ? Theme.primaryText : Theme.mutedText
+    placeholderTextColor: "#73839a"
+    selectionColor: Theme.accent
+    selectedTextColor: Theme.surface
+    selectByMouse: true
+    background: Rectangle {
+        implicitWidth: 160
+        implicitHeight: 34
+        radius: Theme.radiusSmall
+        color: !control.enabled || control.readOnly ? Theme.surfaceMuted : Theme.surface
+        border.width: control.activeFocus ? 2 : 1
+        border.color: control.activeFocus ? Theme.accent : control.hovered ? "#8faed4" : "#bdcbdc"
+    }
+}

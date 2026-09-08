@@ -17,7 +17,7 @@ RowLayout {
         color: Theme.secondaryText
         font.pixelSize: 11
     }
-    TextField {
+    AppTextField {
         id: editor
         Layout.fillWidth: true
         implicitHeight: 30

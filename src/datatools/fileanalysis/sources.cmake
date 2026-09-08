@@ -1,4 +1,5 @@
 set(powercommtools_fileanalysis_qml_files
+    ${CMAKE_CURRENT_LIST_DIR}/ComtradeWaveformBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/SvgFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/ScdFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisPage.qml
@@ -6,6 +7,9 @@ set(powercommtools_fileanalysis_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/StructuredFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/ValidationIssuesPanel.qml
 )
+
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/ComtradeWaveformBrowser.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/components/ComtradeWaveformBrowser.qml)
 
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/SvgFileBrowser.qml
     PROPERTIES QT_RESOURCE_ALIAS qml/components/SvgFileBrowser.qml)

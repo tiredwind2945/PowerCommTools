@@ -102,6 +102,12 @@ void Iec104ClientControllerTest::rejectsInvalidConnectionParameters()
     QVERIFY(!controller.connectToServer(QStringLiteral("127.0.0.1"), 2404,
                                         QString(), 65536));
     QVERIFY(controller.errorText().contains(QStringLiteral("0–65535")));
+    QTRY_COMPARE(controller.logController()->eventModelObject()->rowCount(), 4);
+    QCOMPARE(controller.logController()->frameModelObject()->rowCount(), 0);
+    for (const auto &record : controller.logController()->eventModelObject()->visibleRecords()) {
+        QCOMPARE(record.severity, QStringLiteral("error"));
+        QVERIFY(record.sessionId.isEmpty());
+    }
 }
 
 void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
@@ -125,6 +131,23 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     QVERIFY(controller.receiveCount() > 0);
     QVERIFY(controller.sendCount() > 0);
 
+    auto *log = controller.logController();
+    QTRY_VERIFY(log->eventModelObject()->rowCount() > 0);
+    QTRY_VERIFY(log->frameModelObject()->rowCount() > 0);
+    log->setFrameDirectionFilter(QStringLiteral("TX"));
+    QTRY_VERIFY(log->frameModelObject()->rowCount() > 0);
+    log->setFrameDirectionFilter(QStringLiteral("RX"));
+    QTRY_VERIFY(log->frameModelObject()->rowCount() > 0);
+    log->setFrameDirectionFilter({});
+    for (const auto &frame : log->frameModelObject()->visibleRecords()) {
+        QCOMPARE(frame.protocol, QStringLiteral("IEC104"));
+        QCOMPARE(frame.channelId, QStringLiteral("client"));
+        QCOMPARE(frame.sessionId, QStringLiteral("1"));
+        QCOMPARE(frame.remoteEndpoint, QStringLiteral("127.0.0.1:%1").arg(port));
+        QVERIFY(!frame.rawBytes.isEmpty());
+        QCOMPARE(frame.originalByteCount, frame.rawBytes.size());
+    }
+
     auto *model = controller.realTimeDataModel();
     QCOMPARE(model->rowCount(), 2);
     controller.setTypeFilter(QStringLiteral("yc"));
@@ -134,6 +157,16 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     controller.clearData();
     QCOMPARE(controller.totalDataCount(), 0);
 
+    controller.disconnectFromServer();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
+    const int previousFrames = log->frameModelObject()->rowCount();
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+    QTRY_VERIFY(log->frameModelObject()->rowCount() > previousFrames);
+    log->setSessionFilter(QStringLiteral("2"));
+    QTRY_VERIFY(log->frameModelObject()->rowCount() > 0);
+    for (const auto &frame : log->frameModelObject()->visibleRecords())
+        QCOMPARE(frame.sessionId, QStringLiteral("2"));
     controller.disconnectFromServer();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
     server.stop();
@@ -162,6 +195,9 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY2(page, qPrintable(component.errorString()));
     auto *controller = page->findChild<Iec104ClientController *>();
     QVERIFY(controller);
+    auto *panel = page->findChild<QObject *>(QStringLiteral("pnl_104_client_log"));
+    QVERIFY(panel);
+    QCOMPARE(panel->property("logController").value<CommunicationLogController *>(), controller->logController());
     QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_server_address")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_server_port")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_common_address")));
@@ -178,6 +214,22 @@ void Iec104ClientControllerTest::loadsIec104Page()
     item->setParentItem(window.contentItem());
     item->setSize(QSizeF(1200, 720));
     window.show();
+    auto *importButton = page->findChild<QObject *>("btn_104_import");
+    QVERIFY(importButton);
+    auto *importDialog = page->findChild<QObject *>("dlg_104_point_import");
+    QVERIFY(importDialog);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        QVERIFY(QMetaObject::invokeMethod(importButton, "clicked"));
+        QTRY_VERIFY(importDialog->property("visible").toBool());
+        const QString importCapture = qEnvironmentVariable("IEC104_IMPORT_QA_CAPTURE");
+        if (attempt == 0 && !importCapture.isEmpty()) {
+            QVERIFY(QTest::qWaitForWindowExposed(&window));
+            QTest::qWait(80);
+            QVERIFY(window.grabWindow().save(importCapture));
+        }
+        QVERIFY(QMetaObject::invokeMethod(importDialog, "close"));
+        QTRY_VERIFY(!importDialog->property("visible").toBool());
+    }
     QVERIFY(controller->connectToServer(QStringLiteral("127.0.0.1"), port,
                                         QString(), 1));
     QTRY_COMPARE_WITH_TIMEOUT(controller->totalDataCount(), 1, 5000);

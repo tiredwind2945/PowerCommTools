@@ -1,5 +1,40 @@
 # Design QA
 
+## 其余原生控件统一 — 2026-09-08
+
+- 新增 AppTextField、AppToolButton、AppScrollBar、AppMenu、AppMenuItem、AppDialog；沿用现有 Qt 控件行为，统一颜色、圆角、焦点和禁用样式。
+- 接入应用页面中的输入框、工具按钮、滚动条、菜单和 QML 弹窗；已有局部视觉覆盖保持有效，系统文件选择器保持系统原生行为。
+- 模拟点保存及文件来源视图按钮复用 AppButton；标准弹窗的确认按钮使用主色，取消按钮保留描边。
+- 保留已有专用数字输入、多行日志、导航与标签页样式，不新增未使用的滑块或单选控件。
+- 最终共享控件由独立 styledcontrols 测试验证：4 项通过、0 失败、0 跳过；已检查 `.build/controlsqt610/remainingcontrols.png`。离屏字体路径有提示，显式加载的 Windows 字体显示正常。
+- 本次已构建的 communicationlog、scdviewercontroller、networkdiagnostichelpers、iec104clientcontroller、iec104servercontroller 回归全部通过。最终确认按钮主色调整由独立控件测试覆盖。
+- 工作区并行进行的 IEC104 点表导入改动曾导致缺少包含路径及 QML 资源别名，阻碍全套目标再次构建；未修改该改动，不能将以上结果视为最新全部工作区集成验证。
+- 主程序未构建、未启动；Linux、高 DPI 和系统文件选择器未验证。
+
+
+## 共享表单控件 — 2026-09-08
+
+- 新增 AppCheckBox、AppSwitch、AppComboBox，复用 Qt Quick Controls 的交互语义，仅定制视觉部件。
+- 统一蓝色选中态、浅色边框、小圆角、键盘焦点与禁用状态；复选框支持部分选中，下拉框保留 textRole/valueRole 与可编辑输入。
+- 接入 IEC104 客户端/服务端、文件浏览/校验及网络页面；日志面板和网络页内已有专用样式不重置。
+- 共享组件位于 src/qml/components，由应用与独立测试目标共同登记。
+- 验证：applicationnavigation、iec104clientcontroller、iec104servercontroller、networkdiagnostichelpers、scdviewercontroller 均通过；文件模块首次 20 秒超时，完整单独运行 22 项通过，随后原 CTest 用例 18.06 秒通过，未改变超时和断言。
+- 新增鼠标/空格切换、禁用、部分选中、角色模型选择、弹出/取消、空模型和可编辑输入测试；已检查 `.build/architecturetestsqt610/tests/styledcontrols.png`。
+- 首页顶部卡片已移除。验证未构建或启动主程序；Linux 与高 DPI 尚未实测。
+
+
+## 首页信息层级调整 — 2026-09-08
+
+- 移除顶部品牌卡片和欢迎提示，首页直接展示工具入口。
+- 首页卡片正文使用中性深灰，说明增至 13 px；IEC104 图标与导航一致。
+- 工具入口按可用宽度切换为三列、两列或单列，保持原页面标识和导航。
+- 移除写死的最近记录、工作目录和运行时长；历史服务尚未接入，展示明确空状态，不承诺恢复历史文件或连接。
+- 明确 IEC61850 为界面预览，IEC103 和独立报文监视尚未接入；不改变入口行为。
+- 独立 applicationnavigation 测试通过：页面装配、六个入口重复导航、1260/760/480 px 宽度下卡片水平边界；0 失败、0 跳过。
+- 已检查 `.build/architecturetestsqt610/tests/home-{1260,760,480}.png`：三列、两列和单列排版正常。离屏环境字体与实际桌面可能不同，未验证完整主窗口和 DPI 缩放。
+- 此记录取代下方旧首页的模拟数据与文字样式结论；主程序不构建、不启动。
+
+
 ## Network diagnostics revision — 2026-09-06
 
 This revision supersedes the earlier three-column Ping workspace assessment below.

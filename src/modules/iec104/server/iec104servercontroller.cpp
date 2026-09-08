@@ -2,16 +2,47 @@
 #include "settingsservice.h"
 
 #include <QHostAddress>
+#include <QCoreApplication>
+#include <QEvent>
+#include <QTimer>
 #include <cmath>
 #include <limits>
 
 using PowerComm::Iec104::Iec104Server;
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
-    : QObject(parent), m_server(this), m_points(this), m_filter(this),
+    : QObject(parent), m_importer(this), m_server(this), m_points(this), m_filter(this),
       m_sessions(this), m_log(this)
 {
     m_filter.setSourceModel(&m_points);
+    QCoreApplication::instance()->installEventFilter(this);
+    connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ServerController::importChanged);
+    connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
+        QString error = result.error;
+        if (error.isEmpty() && m_points.rowCount() + result.points.size() > Iec104ServerPointModel::MaximumPoints)
+            error = tr("导入后超过 10000 点，原表未修改。");
+        if (error.isEmpty()) {
+            for (const auto &point : result.points) {
+                if (m_points.point(point.ioa)) {
+                    error = tr("%1：IOA %2 已存在，整批未导入；请调整点表后重试。")
+                        .arg(point.source).arg(point.ioa);
+                    break;
+                }
+            }
+        }
+        if (!error.isEmpty()) {
+            m_importMessage = error;
+            fail(error);
+            emit importChanged();
+            return;
+        }
+        m_importApplying = true;
+        m_importPoints = result.points;
+        m_importIgnored = result.ignoredControls;
+        m_importOffset = 0;
+        clearError();
+        applyImportBatch();
+    });
     m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
     const auto config = SettingsService::readGroup(QStringLiteral("iec104server"));
     if (!config.isEmpty()) {
@@ -102,6 +133,15 @@ QString Iec104ServerController::stateText() const
     default: return tr("已停止");
     }
 }
+
+bool Iec104ServerController::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
+        m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
+        emit stateChanged();
+    }
+    return QObject::eventFilter(watched, event);
+}
 void Iec104ServerController::setPhase(Phase phase)
 {
     m_phase = phase;
@@ -151,7 +191,7 @@ bool Iec104ServerController::applyConfiguration(const QString &address, const QS
 bool Iec104ServerController::start(const QString &address, const QString &port,
                                   const QString &ca, const QString &maximum)
 {
-    if (m_phase != Stopped) return false;
+    if (m_phase != Stopped || importing()) return false;
     if (!applyConfiguration(address, port, ca, maximum)) return false;
     m_server.setServerOptions(m_maximum, true);
     m_server.setResponseOptions(m_interrogation, m_clockSync);
@@ -199,6 +239,7 @@ bool Iec104ServerController::savePoint(int originalIoa, const QString &ioaText, 
                                       const QString &name, const QString &valueText,
                                       const QString &unit, int quality)
 {
+    if (importing()) return fail(tr("请等待点表导入完成"));
     if (sending()) return fail(tr("请等待当前上送请求完成"));
     bool ioaOk = false, valueOk = false;
     const int ioa = ioaText.toInt(&ioaOk);
@@ -264,4 +305,44 @@ bool Iec104ServerController::sendSelected(const QString &targetKey)
     emit pointsChanged();
     for (int ioa : ioas) m_server.sendPoint(ioa, id);
     return true;
+}
+
+bool Iec104ServerController::importPointTable(const QUrl &url, bool useHeaderStart, const QString &encoding)
+{
+    if (importing()) return false;
+    if (m_phase != Stopped || sending()) {
+        m_importMessage = tr("请先停止监听，再导入模拟点表。");
+        emit importChanged();
+        return false;
+    }
+    m_importMessage = tr("正在解析点表…");
+    return m_importer.load(url, useHeaderStart, encoding, Iec104ServerPointModel::MaximumPoints, true);
+}
+
+void Iec104ServerController::applyImportBatch()
+{
+    // Bounded GUI commits keep controls responsive; listening and edits stay locked.
+    const int end = qMin(m_importOffset + 200, int(m_importPoints.size()));
+    for (; m_importOffset < end; ++m_importOffset) {
+        const auto &definition = m_importPoints.at(m_importOffset);
+        Iec104ServerPoint point;
+        point.ioa = definition.ioa;
+        point.type = definition.type;
+        point.name = definition.name;
+        point.unit = definition.unit;
+        point.quality = 0x80;
+        m_points.upsert(point);
+        m_server.setPointValue(point.ioa, point.type, false, 0, 0x80, false);
+    }
+    emit pointsChanged();
+    if (m_importOffset < m_importPoints.size()) {
+        QTimer::singleShot(0, this, &Iec104ServerController::applyImportBatch);
+        return;
+    }
+    m_importMessage = tr("已新增 %1 个模拟点（初值 0，质量 IV）；忽略 %2 个遥控点。编辑数值和质量后再启用。")
+        .arg(m_importPoints.size()).arg(m_importIgnored);
+    m_importPoints.clear();
+    m_importApplying = false;
+    event(m_importMessage);
+    emit importChanged();
 }

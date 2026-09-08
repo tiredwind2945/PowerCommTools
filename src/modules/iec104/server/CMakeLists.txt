@@ -2,7 +2,7 @@ include(sources.cmake)
 add_library(powercommtools_iec104server STATIC ${powercommtools_iec104server_sources})
 target_include_directories(powercommtools_iec104server PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(powercommtools_iec104server
-    PUBLIC PowerComm::IEC104 powercommtools_communicationlog Qt6::Core
+    PUBLIC powercommtools_iec104pointtable PowerComm::IEC104 powercommtools_communicationlog Qt6::Core
     PRIVATE powercommtools_settings
 )
 qt_extract_metatypes(powercommtools_iec104server)

@@ -36,7 +36,7 @@ Panel {
             AppIcon { name: "layers"; iconColor: Theme.accent; iconSize: 24 }
             Label { text: qsTr("IPv4 路由表"); color: Theme.primaryText; font.pixelSize: 17; font.bold: true }
             Item { Layout.fillWidth: true }
-            ComboBox {
+            AppComboBox {
                 id: adapterFilter
                 Layout.preferredWidth: 150
                 model: root.controller.adapterChoices
@@ -45,7 +45,7 @@ Panel {
                 Accessible.name: qsTr("按网卡筛选路由")
                 onCurrentValueChanged: root.applyFilter()
             }
-            TextField {
+            AppTextField {
                 id: routeSearch
                 objectName: "le_network_route_search"
                 Layout.preferredWidth: 190
@@ -64,7 +64,7 @@ Panel {
             contentWidth: Math.max(width, 760)
             contentHeight: height
             clip: true
-            ScrollBar.horizontal: ScrollBar {}
+            ScrollBar.horizontal: AppScrollBar {}
             Column {
                 width: routeViewport.contentWidth
                 height: routeViewport.height
@@ -87,7 +87,7 @@ Panel {
                     width: parent.width; height: parent.height - 34
                     clip: true
                     model: root.controller.routes
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: AppScrollBar {}
                     delegate: Rectangle {
                         id: routeRow
                         required property int index

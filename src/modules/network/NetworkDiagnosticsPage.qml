@@ -111,7 +111,7 @@ Item {
             }
         }
     }
-    component Field: TextField {
+    component Field: AppTextField {
         implicitHeight: 38
         font.pixelSize: Theme.fontBody
         color: Theme.primaryText
@@ -226,7 +226,7 @@ Item {
         nameFilters: [qsTr("日志 (*.log)"), qsTr("文本 (*.txt)")]
         onAccepted: controller.saveLogs(selectedFile)
     }
-    Dialog {
+    AppDialog {
         id: presetDialog
         title: qsTr("自定义协议端口")
         modal: true
@@ -261,7 +261,7 @@ Item {
         clip: true
         contentWidth: width
         contentHeight: Math.max(height, 760)
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: AppScrollBar {}
         ColumnLayout {
             x: 12
             y: 12
@@ -307,7 +307,7 @@ Item {
                                 placeholderText: qsTr("输入 IP 或域名")
                                 onAccepted: root.start()
                             }
-                            ComboBox {
+                            AppComboBox {
                                 id: source
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -500,7 +500,7 @@ Item {
                             clip: true
                             contentWidth: Math.max(width, 740)
                             contentHeight: height
-                            ScrollBar.horizontal: ScrollBar {}
+                            ScrollBar.horizontal: AppScrollBar {}
                             Column {
                                 width: resultHorizontal.contentWidth
                                 height: resultHorizontal.height
@@ -529,7 +529,7 @@ Item {
                                     height: parent.height - 34
                                     clip: true
                                     model: controller.results
-                                    ScrollBar.vertical: ScrollBar {}
+                                    ScrollBar.vertical: AppScrollBar {}
                                     onCountChanged: if (resultAuto.checked)
                                         Qt.callLater(positionViewAtEnd)
                                     delegate: Rectangle {
@@ -688,7 +688,7 @@ Item {
                             Layout.fillHeight: true
                             clip: true
                             model: controller.presets
-                            ScrollBar.vertical: ScrollBar {}
+                            ScrollBar.vertical: AppScrollBar {}
                             delegate: Rectangle {
                                 id: presetRow
                                 required property var modelData

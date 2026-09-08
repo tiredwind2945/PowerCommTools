@@ -1,0 +1,164 @@
+#include "languageservice.h"
+#include "settingsservice.h"
+
+#include <QtTest>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickStyle>
+#include <QSettings>
+#include <QTemporaryDir>
+#include <QFile>
+#include <QRegularExpression>
+#include <QXmlStreamReader>
+
+class LanguageServiceTest : public QObject
+{
+    Q_OBJECT
+private slots:
+    void init() { QSettings().clear(); }
+    void resolvesSystemLanguages_data();
+    void resolvesSystemLanguages();
+    void persistsAndRejectsInvalidSelection();
+    void settingsPageRetranslatesInPlace();
+    void catalogsPreservePlaceholders();
+    void catalogsAreComplete();
+};
+
+void LanguageServiceTest::resolvesSystemLanguages_data()
+{
+    QTest::addColumn<QString>("selection");
+    QTest::addColumn<QStringList>("languages");
+    QTest::addColumn<QString>("expected");
+    QTest::newRow("explicit-en") << "en" << QStringList{"zh-CN"} << "en";
+    QTest::newRow("explicit-zh") << "zh-CN" << QStringList{"en-US"} << "zh-CN";
+    QTest::newRow("simplified") << "system" << QStringList{"zh-Hans-CN"} << "zh-CN";
+    QTest::newRow("singapore") << "system" << QStringList{"zh-SG"} << "zh-CN";
+    QTest::newRow("traditional") << "system" << QStringList{"zh-Hant-TW"} << "en";
+    QTest::newRow("secondary") << "system" << QStringList{"fr-FR", "zh-CN"} << "zh-CN";
+    QTest::newRow("priority") << "system" << QStringList{"en-GB", "zh-CN"} << "en";
+    QTest::newRow("unsupported") << "system" << QStringList{"de-DE"} << "en";
+    QTest::newRow("empty") << "system" << QStringList{} << "en";
+    QTest::newRow("malformed") << "system" << QStringList{"not-a-locale"} << "en";
+}
+
+void LanguageServiceTest::resolvesSystemLanguages()
+{
+    QFETCH(QString, selection);
+    QFETCH(QStringList, languages);
+    QFETCH(QString, expected);
+    QCOMPARE(LanguageService::resolveLanguage(selection, languages), expected);
+}
+
+void LanguageServiceTest::persistsAndRejectsInvalidSelection()
+{
+    SettingsService::writeGroup("interface", {{"language", "invalid"}, {"unrelated", 42}});
+    const QLocale originalLocale;
+    {
+        LanguageService service;
+        QCOMPARE(service.language(), "system");
+        QVERIFY(!service.effectiveLanguage().isEmpty());
+        QVERIFY(service.setLanguage("en"));
+        QCOMPARE(QCoreApplication::translate("Iec104Page", "连接"), "Connect");
+        QSignalSpy changed(&service, &LanguageService::languageChanged);
+        QVERIFY(service.setLanguage("en"));
+        QCOMPARE(changed.count(), 0);
+        for (const QString &invalid : {QString(), QString("fr"), QString("../../bad"), QString("EN")})
+            QVERIFY(!service.setLanguage(invalid));
+        QCOMPARE(service.language(), "en");
+        QCOMPARE(changed.count(), 0);
+        QCOMPARE(SettingsService::readGroup("interface").value("language").toString(), "en");
+        QVERIFY(service.setLanguage("zh-CN"));
+        QCOMPARE(service.effectiveLanguage(), "zh-CN");
+        QCOMPARE(QCoreApplication::translate("SettingsPage", "Settings"), QStringLiteral("设置"));
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(QLocale().name(), originalLocale.name());
+    }
+    LanguageService restored;
+    QCOMPARE(restored.language(), "zh-CN");
+    QCOMPARE(SettingsService::readGroup("interface").value("unrelated").toInt(), 42);
+    QVERIFY(restored.setLanguage("system"));
+    QCOMPARE(SettingsService::readGroup("interface").value("language").toString(), "system");
+}
+
+void LanguageServiceTest::settingsPageRetranslatesInPlace()
+{
+    SettingsService::writeGroup("interface", {{"language", "en"}});
+    QQmlEngine engine;
+    auto *service = engine.singletonInstance<LanguageService *>("PowerCommTools", "LanguageService");
+    QVERIFY(service);
+    QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerCommTools/qml/pages/SettingsPage.qml"));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    QObject *combo = page->findChild<QObject *>("cmb_settings_language");
+    QVERIFY(combo);
+    QCOMPARE(page->property("title").toString(), "Settings");
+    QCOMPARE(combo->property("currentIndex").toInt(), 2);
+    for (int repeat = 0; repeat < 3; ++repeat) {
+        combo->setProperty("currentIndex", 1);
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, 1)));
+        QTRY_COMPARE(page->property("title").toString(), QStringLiteral("设置"));
+        QCOMPARE(service->language(), "zh-CN");
+        QVERIFY(service->setLanguage("en"));
+        QTRY_COMPARE(page->property("title").toString(), "Settings");
+        QCOMPARE(combo->property("currentIndex").toInt(), 2);
+        QCOMPARE(page->findChild<QObject *>("cmb_settings_language"), combo);
+    }
+}
+
+void LanguageServiceTest::catalogsPreservePlaceholders()
+{
+    LanguageService service;
+    QVERIFY(service.setLanguage("en"));
+    const QString source = QStringLiteral("接收：%1    发送：%2    速率：%3");
+    QCOMPARE(QCoreApplication::translate("Iec104Page", source.toUtf8()).arg(2).arg(3).arg("4 bit/s"),
+             "RX: 2    TX: 3    Rate: 4 bit/s");
+    QCOMPARE(QCoreApplication::translate("SettingsPage", "Missing English source"), "Missing English source");
+}
+
+void LanguageServiceTest::catalogsAreComplete()
+{
+    const auto placeholders = [](const QString &text) {
+        QStringList result;
+        auto matches = QRegularExpression(QStringLiteral("%L?(?:[1-9][0-9]?|n)")).globalMatch(text);
+        while (matches.hasNext()) result.append(matches.next().captured());
+        result.sort();
+        return result;
+    };
+    for (const QString &catalog : {QString("powercommtoolsen"), QString("powercommtoolszhcn")}) {
+        QFile file(":/testtranslations/" + catalog + ".ts");
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QXmlStreamReader xml(&file);
+        QString source;
+        int count = 0;
+        while (!xml.atEnd()) {
+            xml.readNext();
+            if (!xml.isStartElement()) continue;
+            if (xml.name() == QStringLiteral("source")) source = xml.readElementText();
+            if (xml.name() == QStringLiteral("translation")) {
+                QVERIFY2(xml.attributes().value("type").isEmpty(), qPrintable(source));
+                const auto translated = xml.readElementText();
+                QVERIFY2(!translated.isEmpty(), qPrintable(source));
+                QCOMPARE(placeholders(translated), placeholders(source));
+                ++count;
+            }
+        }
+        QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
+        QVERIFY(count > 0);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    QCoreApplication::setOrganizationName("PowerCommToolsTests");
+    QCoreApplication::setApplicationName("LanguageService");
+    QTemporaryDir settings;
+    if (!settings.isValid()) return 1;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    QQuickStyle::setStyle("Basic");
+    LanguageServiceTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "tstlanguageservice.moc"

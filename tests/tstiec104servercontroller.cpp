@@ -153,6 +153,16 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     auto *item = qobject_cast<QQuickItem *>(page.get()); QVERIFY(item);
     item->setParentItem(window.contentItem()); item->setSize(QSizeF(1260, 780));
     window.show();
+    auto *importButton = page->findChild<QObject *>("btn_104srv_import");
+    QVERIFY(importButton);
+    auto *importDialog = page->findChild<QObject *>("dlg_104_point_import");
+    QVERIFY(importDialog);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        QVERIFY(QMetaObject::invokeMethod(importButton, "clicked"));
+        QTRY_VERIFY(importDialog->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(importDialog, "close"));
+        QTRY_VERIFY(!importDialog->property("visible").toBool());
+    }
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *c = page->findChild<Iec104ServerController *>(); QVERIFY(c);
     auto *listen = page->findChild<QObject *>("btn_104srv_listen"); QVERIFY(listen);

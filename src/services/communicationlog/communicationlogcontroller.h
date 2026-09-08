@@ -20,6 +20,10 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(QStringList eventCategoryOptions READ eventCategoryOptions NOTIFY optionsChanged)
     Q_PROPERTY(QStringList frameLayerOptions READ frameLayerOptions NOTIFY optionsChanged)
     Q_PROPERTY(QStringList frameFunctionOptions READ frameFunctionOptions NOTIFY optionsChanged)
+    Q_PROPERTY(QVariantMap eventCategoryLabels READ eventCategoryLabels NOTIFY optionsChanged)
+    Q_PROPERTY(QVariantMap frameLayerLabels READ frameLayerLabels NOTIFY optionsChanged)
+    Q_PROPERTY(QVariantMap frameFunctionLabels READ frameFunctionLabels NOTIFY optionsChanged)
+    Q_PROPERTY(QVariantMap sessionLabels READ sessionLabels NOTIFY optionsChanged)
     Q_PROPERTY(QString channelFilter READ channelFilter WRITE setChannelFilter NOTIFY scopeFilterChanged)
     Q_PROPERTY(QString sessionFilter READ sessionFilter WRITE setSessionFilter NOTIFY scopeFilterChanged)
     Q_PROPERTY(QString eventSearchText READ eventSearchText WRITE setEventSearchText NOTIFY eventFilterChanged)
@@ -30,6 +34,8 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(QString frameLayerFilter READ frameLayerFilter WRITE setFrameLayerFilter NOTIFY frameFilterChanged)
     Q_PROPERTY(QString frameFunctionFilter READ frameFunctionFilter WRITE setFrameFunctionFilter NOTIFY frameFilterChanged)
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY pausedChanged)
+    Q_PROPERTY(bool followSelectedEvent READ followSelectedEvent WRITE setFollowSelectedEvent NOTIFY followSelectedEventChanged)
+    Q_PROPERTY(bool relatedEventsOnly READ relatedEventsOnly NOTIFY eventFilterChanged)
     Q_PROPERTY(int previewByteLimit READ previewByteLimit WRITE setPreviewByteLimit NOTIFY previewByteLimitChanged)
     Q_PROPERTY(int eventCount READ eventCount NOTIFY countsChanged)
     Q_PROPERTY(int eventTotalCount READ eventTotalCount NOTIFY countsChanged)
@@ -45,6 +51,9 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(int pendingFrameCount READ pendingFrameCount NOTIFY pendingStateChanged)
     Q_PROPERTY(QString selectedEventSummary READ selectedEventSummary NOTIFY selectedEventChanged)
     Q_PROPERTY(QString selectedEventDetail READ selectedEventDetail NOTIFY selectedEventChanged)
+    Q_PROPERTY(QString selectedEventContext READ selectedEventContext NOTIFY selectedEventChanged)
+    Q_PROPERTY(QVariantMap selectedEventData READ selectedEventData NOTIFY selectedEventChanged)
+    Q_PROPERTY(QVariantMap selectedFrameData READ selectedFrameData NOTIFY selectedFrameChanged)
     Q_PROPERTY(QString selectedEventCorrelationId READ selectedEventCorrelationId NOTIFY selectedEventChanged)
     Q_PROPERTY(bool selectedEventHasRelatedFrames READ selectedEventHasRelatedFrames NOTIFY selectedEventChanged)
     Q_PROPERTY(QString selectedFrameSummary READ selectedFrameSummary NOTIFY selectedFrameChanged)
@@ -75,6 +84,10 @@ public:
     QStringList eventCategoryOptions() const { return m_eventModel.categoryOptions(); }
     QStringList frameLayerOptions() const { return m_frameModel.layerOptions(); }
     QStringList frameFunctionOptions() const { return m_frameModel.functionOptions(); }
+    QVariantMap eventCategoryLabels() const { return m_eventModel.categoryLabels(); }
+    QVariantMap frameLayerLabels() const { return m_frameModel.layerLabels(); }
+    QVariantMap frameFunctionLabels() const { return m_frameModel.functionLabels(); }
+    QVariantMap sessionLabels() const;
 
     QString channelFilter() const { return m_channelFilter; }
     void setChannelFilter(const QString &channelId);
@@ -96,6 +109,9 @@ public:
     void setFrameFunctionFilter(const QString &functionKey);
 
     bool paused() const { return m_paused; }
+    bool followSelectedEvent() const { return m_followSelectedEvent; }
+    bool relatedEventsOnly() const { return !m_eventCorrelationFilter.isEmpty(); }
+    void setFollowSelectedEvent(bool enabled);
     void setPaused(bool paused);
     int previewByteLimit() const { return m_frameModel.previewByteLimit(); }
     void setPreviewByteLimit(int bytes);
@@ -115,6 +131,9 @@ public:
 
     QString selectedEventSummary() const;
     QString selectedEventDetail() const;
+    QString selectedEventContext() const;
+    QVariantMap selectedEventData() const;
+    QVariantMap selectedFrameData() const;
     QString selectedEventCorrelationId() const;
     bool selectedEventHasRelatedFrames() const;
     QString selectedFrameSummary() const;
@@ -155,6 +174,7 @@ signals:
     void eventFilterChanged();
     void frameFilterChanged();
     void pausedChanged();
+    void followSelectedEventChanged();
     void previewByteLimitChanged();
     void countsChanged();
     void selectionChanged();
@@ -169,6 +189,7 @@ private:
     void scheduleFlush();
     void flushPending();
     void updateScopeFilters();
+    void updateRelatedFrameFilter();
     void setStatusMessage(const QString &message);
     void setErrorMessage(const QString &message);
     bool validateEvent(const CommunicationEventRecord &record, QString *error) const;
@@ -185,6 +206,7 @@ private:
     int m_pendingLimit = 500;
     int m_batchSize = 64;
     bool m_paused = false;
+    bool m_followSelectedEvent = false;
     quint64 m_nextEventSequence = 1;
     quint64 m_nextFrameSequence = 1;
     quint64 m_queueOmittedEvents = 0;

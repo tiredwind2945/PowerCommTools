@@ -162,7 +162,9 @@ bool Iec104ServerSessionModel::isActive(quint64 id) const
 }
 QVariantList Iec104ServerSessionModel::targets() const
 {
-    QVariantList result{QVariantMap{{"key", "0"}, {"text", tr("全部传输中客户端")}}};
+    // The QML combo translates this source label without replacing its selected target.
+    QVariantList result{QVariantMap{{"key", "0"},
+        {"text", QString::fromUtf8(QT_TR_NOOP("全部传输中客户端"))}}};
     for (const auto &s : m_sessions)
         if (s.active) result.append(QVariantMap{{"key", QString::number(s.id)}, {"text", s.endpoint}});
     return result;

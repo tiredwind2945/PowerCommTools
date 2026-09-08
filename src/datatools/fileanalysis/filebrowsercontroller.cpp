@@ -4,6 +4,9 @@
 #include <QFileInfo>
 #include <QtConcurrentRun>
 
+#include <cmath>
+#include <limits>
+
 namespace {
 
 QString fileSizeText(qint64 bytes)
@@ -80,6 +83,19 @@ QVariantList FileBrowserController::detailRows() const { return m_detailRows; }
 QVariantList FileBrowserController::sourceRows() const { return m_sourceRows; }
 QVariantList FileBrowserController::diagnostics() const { return m_document.diagnostics; }
 QVariantMap FileBrowserController::summary() const { return m_document.summary; }
+QVariantList FileBrowserController::waveformChannels() const
+{
+    QVariantList channels;
+    channels.reserve(m_document.waveformChannels.size());
+    for (int index = 0; index < m_document.waveformChannels.size(); ++index) {
+        const BrowserWaveformChannel &channel = m_document.waveformChannels.at(index);
+        channels.append(QVariantMap{{QStringLiteral("index"), index},
+                                    {QStringLiteral("name"), channel.name},
+                                    {QStringLiteral("unit"), channel.unit},
+                                    {QStringLiteral("digital"), channel.digital}});
+    }
+    return channels;
+}
 QAbstractItemModel *FileBrowserController::tableModel() { return &m_tableModel; }
 QAbstractItemModel *FileBrowserController::validationModel() { return &m_validationIssueModel; }
 QVariantMap FileBrowserController::validationSummary() const
@@ -102,7 +118,7 @@ void FileBrowserController::openFile(const QUrl &fileUrl)
     const QString path = QFileInfo(fileUrl.toLocalFile()).absoluteFilePath();
     const QString kind = FileBrowserAdapter::viewerKind(path);
     if (kind.isEmpty()) {
-        m_errorMessage = tr("请选择 RCD、CIM/E、XLS/XLSX、CFG/DAT 或 SVG 文件。");
+        m_errorMessage = tr("请选择 CCD、RCD、CIM/E、XLS/XLSX/CSV、CFG/DAT 或 SVG 文件。");
         emit errorMessageChanged();
         return;
     }
@@ -281,6 +297,67 @@ bool FileBrowserController::locateValidationIssue(int row)
         : tr("已定位到相关分类：%1。").arg(currentSectionTitle());
     emit statusMessageChanged();
     return true;
+}
+
+QVariantMap FileBrowserController::waveformSeries(int channelIndex, int pixelWidth,
+                                                   double startFraction,
+                                                   double endFraction) const
+{
+    if (channelIndex < 0 || channelIndex >= m_document.waveformChannels.size())
+        return {};
+    const BrowserWaveformChannel &channel = m_document.waveformChannels.at(channelIndex);
+    if (channel.samples.isEmpty())
+        return {};
+
+    startFraction = qBound(0.0, startFraction, 1.0);
+    endFraction = qBound(0.0, endFraction, 1.0);
+    if (startFraction > endFraction)
+        std::swap(startFraction, endFraction);
+    const int last = channel.samples.size() - 1;
+    const int firstIndex = qBound(0, static_cast<int>(std::floor(startFraction * last)), last);
+    const int lastIndex = qBound(firstIndex, static_cast<int>(std::ceil(endFraction * last)), last);
+    const int count = lastIndex - firstIndex + 1;
+    const int bucketCount = qBound(1, pixelWidth, count);
+    QVariantList points;
+    points.reserve(qMin(count, bucketCount * 2));
+    double minimum = std::numeric_limits<double>::infinity();
+    double maximum = -std::numeric_limits<double>::infinity();
+    for (int bucket = 0; bucket < bucketCount; ++bucket) {
+        const int begin = firstIndex + bucket * count / bucketCount;
+        const int end = firstIndex + (bucket + 1) * count / bucketCount;
+        int minimumIndex = -1;
+        int maximumIndex = -1;
+        for (int index = begin; index < end; ++index) {
+            const double value = channel.samples.at(index).y();
+            if (!std::isfinite(value))
+                continue;
+            if (minimumIndex < 0 || value < channel.samples.at(minimumIndex).y())
+                minimumIndex = index;
+            if (maximumIndex < 0 || value > channel.samples.at(maximumIndex).y())
+                maximumIndex = index;
+            minimum = qMin(minimum, value);
+            maximum = qMax(maximum, value);
+        }
+        if (minimumIndex < 0)
+            continue;
+        if (minimumIndex == maximumIndex) {
+            points.append(channel.samples.at(minimumIndex));
+        } else if (minimumIndex < maximumIndex) {
+            points.append(channel.samples.at(minimumIndex));
+            points.append(channel.samples.at(maximumIndex));
+        } else {
+            points.append(channel.samples.at(maximumIndex));
+            points.append(channel.samples.at(minimumIndex));
+        }
+    }
+    if (!std::isfinite(minimum) || !std::isfinite(maximum))
+        return {};
+    return {{QStringLiteral("points"), points}, {QStringLiteral("minimum"), minimum},
+            {QStringLiteral("maximum"), maximum},
+            {QStringLiteral("startTime"), channel.samples.at(firstIndex).x()},
+            {QStringLiteral("endTime"), channel.samples.at(lastIndex).x()},
+            {QStringLiteral("digital"), channel.digital},
+            {QStringLiteral("unit"), channel.unit}};
 }
 
 void FileBrowserController::applyLoadResult(LoadResult result)

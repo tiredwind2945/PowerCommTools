@@ -182,12 +182,13 @@ Item {
                         text: root.controller.viewerKind === "pointtable" ? qsTr("工作表")
                               : root.controller.viewerKind === "cime" ? qsTr("模型树")
                                                                      : root.controller.viewerKind === "comtrade" ? qsTr("录波数据")
-                              : root.controller.viewerKind === "svg" ? qsTr("图形结构") : qsTr("点表分类")
+                              : root.controller.viewerKind === "svg" ? qsTr("图形结构")
+                              : root.controller.viewerKind === "ccd" ? qsTr("配置分区") : qsTr("点表分类")
                         color: Theme.primaryText
                         font.pixelSize: 18
                         font.weight: Font.Bold
                     }
-                    TextField {
+                    AppTextField {
                         id: navigationSearch
                         Layout.fillWidth: true
                         implicitHeight: 36
@@ -220,7 +221,7 @@ Item {
                         model: root.controller.navigationItems
                         spacing: 2
                         boundsBehavior: Flickable.StopAtBounds
-                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                        ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                         delegate: Rectangle {
                             id: navigationDelegate
                             required property var modelData
@@ -368,9 +369,11 @@ Item {
                         font.weight: Font.Bold
                         elide: Text.ElideRight
                     }
-                    ComboBox {
+                    AppComboBox {
                         id: statusCombo
-                        visible: root.controller.viewerKind !== "comtrade" && root.controller.viewerKind !== "svg"
+                        visible: root.controller.viewerKind !== "comtrade"
+                                 && root.controller.viewerKind !== "svg"
+                                 && root.controller.viewerKind !== "ccd"
                         implicitWidth: 105
                         implicitHeight: 34
                         model: [qsTr("全部状态"), qsTr("正常"), qsTr("已识别"),
@@ -438,8 +441,8 @@ Item {
                             columnWidthProvider: columnIndex => root.resolvedColumnWidth(columnIndex)
                             rowHeightProvider: () => 34
                             boundsBehavior: Flickable.StopAtBounds
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-                            ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+                            ScrollBar.horizontal: AppScrollBar { policy: ScrollBar.AsNeeded }
                             delegate: Rectangle {
                                 id: browserCell
                                 required property int row
@@ -504,11 +507,11 @@ Item {
                                 font.pixelSize: 18
                                 font.weight: Font.Bold
                             }
-                            Button {
+                            AppButton {
                                 objectName: "btn_filebrowser_source_view"
                                 visible: root.sourceViewAvailable
                                 text: root.showingSourceView ? qsTr("标准视图") : qsTr("来源视图")
-                                flat: true
+                                subtle: true
                                 font.pixelSize: 13
                                 onClicked: root.sourceView = !root.sourceView
                             }
@@ -520,7 +523,7 @@ Item {
                             model: root.showingSourceView ? root.controller.sourceRows
                                                           : root.controller.detailRows
                             boundsBehavior: Flickable.StopAtBounds
-                            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                             delegate: Rectangle {
                                 id: detailDelegate
                                 required property int index

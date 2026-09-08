@@ -63,11 +63,7 @@ Item {
     }
     Component {
         id: settingsPage
-        PlaceholderPage {
-            title: qsTr("设置")
-            subtitle: qsTr("主题、日志、工作区与通用参数配置")
-            iconName: "settings"
-        }
+        SettingsPage {}
     }
 
     StackLayout {
@@ -76,11 +72,12 @@ Item {
 
         Repeater {
             id: pageRepeater
-            model: root.navigationItems
+            // Translation changes labels, never the number or identity of pages.
+            model: root.navigationItems.length
 
             Loader {
-                required property var modelData
-                sourceComponent: modelData.page
+                required property int index
+                sourceComponent: root.navigationItems[index].page
             }
         }
     }

@@ -72,6 +72,8 @@ public:
     QStringList sessionOptions(const QString &channelId = {}) const;
     QStringList severityOptions() const;
     QStringList categoryOptions() const;
+    QVariantMap categoryLabels() const;
+    QVariantMap sessionLabels(const QString &channelId = {}) const;
 
 signals:
     void countChanged();
@@ -159,6 +161,7 @@ public:
     void setCapacity(int maximumRows, int trimmedRows);
     void setPreviewByteLimit(int bytes);
     void setScopeFilter(const QString &channelId, const QString &sessionId);
+    void setAssociationScope(const QString &protocol, const QString &channel, const QString &session);
     void setSearchText(const QString &text);
     void setDirectionFilter(const QString &direction);
     void setLayerFilter(const QString &layerKey);
@@ -178,6 +181,9 @@ public:
     QStringList directionOptions() const;
     QStringList layerOptions() const;
     QStringList functionOptions() const;
+    QVariantMap layerLabels() const;
+    QVariantMap functionLabels() const;
+    QVariantMap sessionLabels(const QString &channelId = {}) const;
 
 signals:
     void countChanged();
@@ -203,6 +209,9 @@ private:
     quint64 m_discardedCount = 0;
     QString m_channelFilter;
     QString m_sessionFilter;
+    QString m_associationProtocol;
+    QString m_associationChannel;
+    QString m_associationSession;
     QString m_searchText;
     QString m_directionFilter;
     QString m_layerFilter;

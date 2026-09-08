@@ -71,6 +71,57 @@ CommunicationLogController::CommunicationLogController(QObject *parent)
             this, &CommunicationLogController::pendingStateChanged);
     connect(&m_frameModel, &ProtocolFrameModel::discardedCountChanged,
             this, &CommunicationLogController::pendingStateChanged);
+    connect(this, &CommunicationLogController::selectedEventChanged,
+            this, &CommunicationLogController::updateRelatedFrameFilter);
+}
+
+void CommunicationLogController::setFollowSelectedEvent(bool enabled)
+{
+    if (m_followSelectedEvent == enabled)
+        return;
+    m_followSelectedEvent = enabled;
+    if (enabled) {
+        updateRelatedFrameFilter();
+    } else {
+        m_frameModel.setAssociationScope({}, {}, {});
+        m_frameCorrelationFilter.clear();
+        m_frameModel.setCorrelationFilter({});
+        m_frameModel.setSequenceFilter({});
+        clearFrameSelection();
+        emit frameFilterChanged();
+    }
+    emit followSelectedEventChanged();
+}
+
+void CommunicationLogController::updateRelatedFrameFilter()
+{
+    if (!m_followSelectedEvent)
+        return;
+    const auto *event = m_eventModel.recordBySequence(m_selectedEventSequence);
+    m_frameModel.setAssociationScope(event ? event->protocol : QString(),
+                                    event ? event->channelId : QString(),
+                                    event ? event->sessionId : QString());
+    m_frameCorrelationFilter = event ? event->correlationId : QString();
+    m_frameModel.setCorrelationFilter(m_frameCorrelationFilter);
+    QSet<quint64> sequences;
+    if (m_frameCorrelationFilter.isEmpty()) {
+        if (event)
+            sequences = QSet<quint64>(event->relatedFrameIds.cbegin(), event->relatedFrameIds.cend());
+        // Assigned record sequences start at one. A missing association must match nothing.
+        if (sequences.isEmpty())
+            sequences.insert(0);
+    }
+    m_frameModel.setSequenceFilter(sequences);
+    bool selectionVisible = false;
+    for (int row = 0; row < m_frameModel.rowCount(); ++row) {
+        if (m_frameModel.recordAt(row)->sequence == m_selectedFrameSequence) {
+            selectionVisible = true;
+            break;
+        }
+    }
+    if (!selectionVisible)
+        clearFrameSelection();
+    emit frameFilterChanged();
 }
 
 void CommunicationLogController::setProtocolDisplayName(const QString &name)
@@ -92,6 +143,17 @@ QStringList CommunicationLogController::sessionOptions() const
 {
     return mergedOptions(m_eventModel.sessionOptions(m_channelFilter),
                          m_frameModel.sessionOptions(m_channelFilter));
+}
+
+QVariantMap CommunicationLogController::sessionLabels() const
+{
+    auto labels = m_eventModel.sessionLabels(m_channelFilter);
+    const auto frames = m_frameModel.sessionLabels(m_channelFilter);
+    for (auto it = frames.cbegin(); it != frames.cend(); ++it) {
+        if (!labels.contains(it.key()) || it.value().toString() != it.key())
+            labels.insert(it.key(), it.value());
+    }
+    return labels;
 }
 
 void CommunicationLogController::setChannelFilter(const QString &channelId)
@@ -227,6 +289,45 @@ QString CommunicationLogController::selectedEventCorrelationId() const
 {
     const auto *record = m_eventModel.recordBySequence(m_selectedEventSequence);
     return record ? record->correlationId : QString();
+}
+
+QString CommunicationLogController::selectedEventContext() const
+{
+    const auto *record = m_eventModel.recordBySequence(m_selectedEventSequence);
+    if (!record)
+        return {};
+    return tr("协议：%1 · 通道：%2 · 会话：%3\n本地：%4\n对端：%5\n来源：%6")
+        .arg(displayValue(record->protocol), displayValue(record->channelId),
+             displayValue(record->sessionId), displayValue(record->localEndpoint),
+             displayValue(record->remoteEndpoint), displayValue(record->sourceText));
+}
+
+QVariantMap CommunicationLogController::selectedEventData() const
+{
+    const auto *record = m_eventModel.recordBySequence(m_selectedEventSequence);
+    if (!record)
+        return {};
+    return {{QStringLiteral("remoteEndpoint"), record->remoteEndpoint},
+            {QStringLiteral("localEndpoint"), record->localEndpoint},
+            {QStringLiteral("timestamp"), record->observedAtUtc.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))},
+            {QStringLiteral("category"), record->categoryLabel},
+            {QStringLiteral("summary"), record->summary},
+            {QStringLiteral("detail"), record->detail},
+            {QStringLiteral("session"), record->sessionId}};
+}
+
+QVariantMap CommunicationLogController::selectedFrameData() const
+{
+    const auto *record = m_frameModel.recordBySequence(m_selectedFrameSequence);
+    if (!record)
+        return {};
+    return {{QStringLiteral("remoteEndpoint"), record->remoteEndpoint},
+            {QStringLiteral("localEndpoint"), record->localEndpoint},
+            {QStringLiteral("timestamp"), record->observedAtUtc.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))},
+            {QStringLiteral("direction"), record->direction.toLower()},
+            {QStringLiteral("function"), record->functionLabel},
+            {QStringLiteral("summary"), record->summary},
+            {QStringLiteral("byteCount"), record->originalByteCount}};
 }
 
 bool CommunicationLogController::selectedEventHasRelatedFrames() const
@@ -456,6 +557,7 @@ void CommunicationLogController::clearFrames()
 
 void CommunicationLogController::resetFilters()
 {
+    setFollowSelectedEvent(false);
     m_channelFilter.clear();
     m_sessionFilter.clear();
     m_eventSearchText.clear();
@@ -491,14 +593,8 @@ void CommunicationLogController::showRelatedFrames()
         setErrorMessage(tr("当前事件没有可定位的关联编号"));
         return;
     }
-    m_frameModel.setSequenceFilter({});
-    m_frameCorrelationFilter = event->correlationId;
-    m_frameModel.setCorrelationFilter(event->correlationId);
-    if (event->correlationId.isEmpty()) {
-        m_frameModel.setSequenceFilter(QSet<quint64>(event->relatedFrameIds.cbegin(),
-                                                     event->relatedFrameIds.cend()));
-    }
-    emit frameFilterChanged();
+    setFollowSelectedEvent(true);
+    updateRelatedFrameFilter();
     emit viewRequested(1);
     setStatusMessage(event->correlationId.isEmpty()
         ? tr("正在显示 %1 条指定关联报文").arg(event->relatedFrameIds.size())
@@ -521,6 +617,7 @@ void CommunicationLogController::showRelatedEvents()
 
 void CommunicationLogController::clearCorrelationFilter()
 {
+    setFollowSelectedEvent(false);
     m_eventCorrelationFilter.clear();
     m_frameCorrelationFilter.clear();
     m_eventModel.setCorrelationFilter({});

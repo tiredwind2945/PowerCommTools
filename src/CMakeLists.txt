@@ -1,4 +1,5 @@
 add_subdirectory(services)
+add_subdirectory(modules/iec104/pointtable)
 add_subdirectory(modules/iec104/client)
 add_subdirectory(modules/iec104/server)
 add_subdirectory(modules/network)
@@ -12,6 +13,7 @@ qt_add_executable(powercommtools
 
 include(qml/sources.cmake)
 include(modules/iec61850/sources.cmake)
+include(modules/iec104/pointtable/sources.cmake)
 include(modules/iec104/client/sources.cmake)
 include(modules/iec104/server/sources.cmake)
 include(modules/iec104/sources.cmake)
@@ -42,11 +44,13 @@ qt_add_qml_module(powercommtools
         ${powercommtools_iec61850_qml_files}
         services/communicationlog/CommunicationLogPanel.qml
         ${powercommtools_fileanalysis_qml_files}
+        ${powercommtools_iec104pointtable_qml_files}
         ${powercommtools_iec104client_qml_files}
         ${powercommtools_iec104server_qml_files}
         ${powercommtools_iec104_qml_files}
         ${powercommtools_network_qml_files}
     SOURCES
+        services/language/languageqmltypes.h
         ${powercommtools_communicationlog_qml_types}
         ${powercommtools_iec104client_qml_types}
         ${powercommtools_iec104server_qml_types}
@@ -59,6 +63,7 @@ qt_add_qml_module(powercommtools
 )
 
 target_link_libraries(powercommtools PRIVATE
+    powercommtools_language
     powercommtools_iec104client powercommtools_network
     powercommtools_iec104server
     powercommtools_fileanalysis powercommtools_communicationlog

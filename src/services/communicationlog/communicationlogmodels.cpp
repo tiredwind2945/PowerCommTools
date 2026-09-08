@@ -17,6 +17,34 @@ bool contains(const QString &value, const QString &needle)
     return value.contains(needle, Qt::CaseInsensitive);
 }
 
+template<typename Record, typename Key, typename Label>
+QVariantMap optionLabels(const QVector<Record> &records, Key key, Label label)
+{
+    QVariantMap result;
+    for (const auto &record : records) {
+        const QString id = key(record);
+        if (!id.isEmpty())
+            result.insert(id, label(record).isEmpty() ? id : label(record));
+    }
+    return result;
+}
+
+template<typename Record>
+QVariantMap sessionLabelsFor(const QVector<Record> &records, const QString &channel)
+{
+    QVariantMap result;
+    for (const auto &record : records) {
+        if (record.sessionId.isEmpty() || (!channel.isEmpty() && channel != record.channelId))
+            continue;
+        const QString label = record.remoteEndpoint.isEmpty()
+            ? record.sessionId : record.remoteEndpoint + QStringLiteral(" · ") + record.sessionId;
+        // Events may omit endpoints; don't replace a useful frame endpoint with a bare ID.
+        if (!result.contains(record.sessionId) || !record.remoteEndpoint.isEmpty())
+            result.insert(record.sessionId, label);
+    }
+    return result;
+}
+
 template<typename Record, typename Value>
 QStringList distinctOptions(const QVector<Record> &records, Value value)
 {
@@ -37,6 +65,34 @@ QStringList distinctOptions(const QVector<Record> &records, Value value)
 CommunicationEventModel::CommunicationEventModel(QObject *parent)
     : QAbstractListModel(parent)
 {
+}
+
+QVariantMap CommunicationEventModel::categoryLabels() const
+{
+    return optionLabels(m_records, [](const auto &r) { return r.categoryKey; },
+                        [](const auto &r) { return r.categoryLabel; });
+}
+
+QVariantMap CommunicationEventModel::sessionLabels(const QString &channelId) const
+{
+    return sessionLabelsFor(m_records, channelId);
+}
+
+QVariantMap ProtocolFrameModel::layerLabels() const
+{
+    return optionLabels(m_records, [](const auto &r) { return r.layerKey; },
+                        [](const auto &r) { return r.layerLabel; });
+}
+
+QVariantMap ProtocolFrameModel::functionLabels() const
+{
+    return optionLabels(m_records, [](const auto &r) { return r.functionKey; },
+                        [](const auto &r) { return r.functionLabel; });
+}
+
+QVariantMap ProtocolFrameModel::sessionLabels(const QString &channelId) const
+{
+    return sessionLabelsFor(m_records, channelId);
 }
 
 int CommunicationEventModel::rowCount(const QModelIndex &parent) const
@@ -466,6 +522,18 @@ void ProtocolFrameModel::setPreviewByteLimit(int bytes)
     emit previewByteLimitChanged();
 }
 
+void ProtocolFrameModel::setAssociationScope(const QString &protocol, const QString &channel,
+                                              const QString &session)
+{
+    if (m_associationProtocol == protocol && m_associationChannel == channel
+        && m_associationSession == session)
+        return;
+    m_associationProtocol = protocol;
+    m_associationChannel = channel;
+    m_associationSession = session;
+    rebuildVisible();
+}
+
 void ProtocolFrameModel::setScopeFilter(const QString &channelId, const QString &sessionId)
 {
     if (m_channelFilter == channelId && m_sessionFilter == sessionId)
@@ -625,6 +693,12 @@ QStringList ProtocolFrameModel::functionOptions() const
 
 bool ProtocolFrameModel::matches(const ProtocolFrameRecord &record) const
 {
+    if (!m_associationProtocol.isEmpty() && record.protocol != m_associationProtocol)
+        return false;
+    if (!m_associationChannel.isEmpty() && record.channelId != m_associationChannel)
+        return false;
+    if (!m_associationSession.isEmpty() && record.sessionId != m_associationSession)
+        return false;
     if (!m_channelFilter.isEmpty() && record.channelId != m_channelFilter)
         return false;
     if (!m_sessionFilter.isEmpty() && record.sessionId != m_sessionFilter)

@@ -37,6 +37,7 @@ class FileBrowserController : public QObject
     Q_PROPERTY(QVariantList sourceRows READ sourceRows NOTIFY selectionChanged)
     Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY documentChanged)
     Q_PROPERTY(QVariantMap summary READ summary NOTIFY documentChanged)
+    Q_PROPERTY(QVariantList waveformChannels READ waveformChannels NOTIFY documentChanged)
     Q_PROPERTY(QAbstractItemModel *tableModel READ tableModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *validationModel READ validationModel CONSTANT)
     Q_PROPERTY(QVariantMap validationSummary READ validationSummary NOTIFY validationChanged)
@@ -67,6 +68,7 @@ public:
     QVariantList sourceRows() const;
     QVariantList diagnostics() const;
     QVariantMap summary() const;
+    QVariantList waveformChannels() const;
     QAbstractItemModel *tableModel();
     QAbstractItemModel *validationModel();
     QVariantMap validationSummary() const;
@@ -84,6 +86,9 @@ public:
     Q_INVOKABLE void setValidationSeverityFilter(const QString &severity);
     Q_INVOKABLE void setValidationTextFilter(const QString &text);
     Q_INVOKABLE bool locateValidationIssue(int row);
+    Q_INVOKABLE QVariantMap waveformSeries(int channelIndex, int pixelWidth,
+                                           double startFraction = 0.0,
+                                           double endFraction = 1.0) const;
 
 signals:
     void loadingChanged();

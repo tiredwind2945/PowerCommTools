@@ -31,7 +31,7 @@ Panel {
             contentWidth: width
             contentHeight: detailColumn.implicitHeight
             clip: true
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: AppScrollBar {}
 
             ColumnLayout {
                 id: detailColumn
@@ -82,7 +82,7 @@ Panel {
                                 ToolTip.text: text
                                 HoverHandler { id: valueHover }
                             }
-                            ToolButton {
+                            AppToolButton {
                                 visible: detailRow.modelData.copy && detailRow.modelData.value !== "-"
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter

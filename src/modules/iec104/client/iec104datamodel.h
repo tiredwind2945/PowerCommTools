@@ -1,5 +1,7 @@
 #pragma once
 
+#include "iec104pointimporter.h"
+
 #include <QAbstractListModel>
 #include <QDateTime>
 #include <QHash>
@@ -20,7 +22,8 @@ public:
         ValueRole,
         QualityRole,
         QualityGoodRole,
-        TimestampRole
+        TimestampRole,
+        UnitRole
     };
     Q_ENUM(Role)
 
@@ -37,8 +40,10 @@ public:
     void updateYc(quint32 ioa, float value, quint8 quality,
                   const QDateTime &timestamp);
     Q_INVOKABLE void clear();
+    void setPointDefinitions(const QVector<Iec104PointDefinition> &points);
 
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     static constexpr int MaximumRows = 50000;
     static constexpr int TrimRows = 5000;
 
@@ -58,6 +63,8 @@ private:
     static QString qualityText(quint8 quality);
 
     QVector<Row> m_rows;
+    QVector<Iec104PointDefinition> m_definitions;
+    QHash<quint64, Iec104PointDefinition> m_definitionByKey;
     QHash<quint64, int> m_rowByKey;
     int m_nextSequence = 1;
 };

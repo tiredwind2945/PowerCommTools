@@ -1,6 +1,8 @@
 #pragma once
 
 #include "iec104datamodel.h"
+#include "communicationlogcontroller.h"
+#include "iec104pointimporter.h"
 
 #include <powercomm/iec104/iec104client.h>
 
@@ -11,7 +13,10 @@
 class Iec104ClientController : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool importing READ importing NOTIFY importChanged)
+    Q_PROPERTY(QString importMessage READ importMessage NOTIFY importChanged)
 
+    Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
     Q_PROPERTY(bool connected READ connected NOTIFY connectionStateChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectionStateChanged)
     Q_PROPERTY(QString stateText READ stateText NOTIFY connectionStateChanged)
@@ -34,8 +39,13 @@ class Iec104ClientController : public QObject
                    NOTIFY typeFilterChanged)
 
 public:
+    bool importing() const { return m_importer.loading(); }
+    QString importMessage() const { return m_importMessage; }
+    Q_INVOKABLE bool importPointTable(const QUrl &url, bool useHeaderStart = true,
+                                     const QString &encoding = QStringLiteral("UTF-8"));
     explicit Iec104ClientController(QObject *parent = nullptr);
 
+    CommunicationLogController *logController() { return &m_log; }
     bool connected() const;
     bool connecting() const;
     QString stateText() const;
@@ -71,6 +81,7 @@ public:
     Q_INVOKABLE void clearData();
 
 signals:
+    void importChanged();
     void connectionStateChanged();
     void statusDetailChanged();
     void errorTextChanged();
@@ -82,11 +93,17 @@ signals:
     void dataArrived();
 
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    Iec104PointImporter m_importer;
+    QString m_importMessage;
     bool applyConfiguration(const QString &serverAddress, int serverPort,
                             const QString &localAddress, int commonAddress,
                             QString *error);
     void setErrorText(const QString &error);
     void loadConfiguration();
+    void logEvent(const QString &summary, const QString &severity,
+                  const QString &categoryKey, const QString &categoryLabel);
+    void logFrame(const QByteArray &frame, bool sent);
     void updateStatusDetail(const QString &detail);
     static QString formatDuration(qint64 seconds);
 
@@ -94,6 +111,10 @@ private:
     Iec104DataModel m_dataModel;
     Iec104DataFilterModel m_filterModel;
     QTimer m_statisticsTimer;
+    CommunicationLogController m_log;
+    quint64 m_logSession = 0;
+    QString m_logRemoteEndpoint;
+    QString m_logLocalEndpoint;
     QString m_statusDetail;
     QString m_errorText;
     QString m_serverAddress = QStringLiteral("192.168.1.100");
