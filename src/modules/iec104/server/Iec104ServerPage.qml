@@ -94,10 +94,10 @@ Item {
                             clip: true
                             ColumnLayout {
                                 width: parent.width
-                                spacing: 10
+                                spacing: 7
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    Label { text: qsTr("监听参数"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.bold: true }
+                                    Label { text: qsTr("监听参数"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold }
                                     Item { Layout.fillWidth: true }
                                     AppButton {
                                         text: qsTr("保存配置")
@@ -139,20 +139,23 @@ Item {
                                     text: String(controller.maximumClients)
                                     enabled: addressField.enabled
                                 }
-                                AppButton {
-                                    objectName: "btn_104srv_listen"
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    primary: !controller.running
-                                    text: controller.busy ? controller.stateText : controller.running ? qsTr("停止监听") : qsTr("启动监听")
-                                    enabled: !controller.busy && !controller.importing
-                                    onClicked: {
-                                        if (controller.running) stopDialog.open()
-                                        else if (controller.pointCount === 0) {
-                                            importDialog.startAfterImport = true
-                                            importDialog.open()
-                                        } else {
-                                            controller.start(addressField.text, portField.text,
-                                                             caField.text, maximumField.text)
+                                    AppButton {
+                                        objectName: "btn_104srv_listen"
+                                        Layout.fillWidth: true
+                                        primary: !controller.running
+                                        text: controller.busy ? controller.stateText : controller.running ? qsTr("停止监听") : qsTr("启动监听")
+                                        enabled: !controller.busy && !controller.importing
+                                        onClicked: {
+                                            if (controller.running) stopDialog.open()
+                                            else if (controller.pointCount === 0) {
+                                                importDialog.startAfterImport = true
+                                                importDialog.open()
+                                            } else {
+                                                controller.start(addressField.text, portField.text,
+                                                                 caField.text, maximumField.text)
+                                            }
                                         }
                                     }
                                 }
@@ -232,6 +235,7 @@ Item {
                                     wrapMode: Text.Wrap
                                     font.pixelSize: Theme.fontSmall
                                 }
+                                Item { Layout.fillHeight: true }
                             }
                         }
                     }
@@ -344,6 +348,9 @@ Item {
                                                 required property bool pointSelected
                                                 required property bool pending
                                                 required property string submittedTime
+                                                readonly property string displayValue: pointType === 1
+                                                    ? (pointValue === "1" ? qsTr("合") : qsTr("分"))
+                                                    : pointValue
                                                 width: pointView.width
                                                 height: Theme.tableRowHeight
                                                 color: pointSelected ? Theme.accentSoft : index % 2 ? "#fbfdff" : Theme.surface
@@ -358,7 +365,7 @@ Item {
                                                     }
                                                     Repeater {
                                                         model: [String(ioa), pointType === 1 ? qsTr("遥信") : pointType === 2 ? qsTr("遥测") : qsTr("遥控反馈"), pointName,
-                                                                pointValue + (unit.length ? " " + unit : "") + (pending ? " *" : ""),
+                                                                displayValue + (unit.length ? " " + unit : "") + (pending ? " *" : ""),
                                                                 quality === 0 ? qsTr("有效") : quality === 128 ? "IV" : quality === 16 ? "BL" : "0x" + quality.toString(16), submittedTime]
                                                         Label {
                                                             required property int index
@@ -392,6 +399,8 @@ Item {
                                 AppButton { text: qsTr("取消选择"); compact: true; onClicked: controller.selectVisible(false) }
                                 Label { text: qsTr("已选 %1").arg(controller.selectedCount); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
                                 Item { Layout.fillWidth: true }
+                                Label { text: qsTr("接收：%1 APDU    发送：%2 APDU").arg(controller.receiveCount).arg(controller.sendCount); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                Item { Layout.fillWidth: true }
                                 AppComboBox {
                                     id: targetField
                                     Layout.preferredWidth: 170
@@ -414,8 +423,8 @@ Item {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    Label { Layout.fillWidth: true; text: controller.statusText.length ? controller.statusText : qsTr("* 表示尚未手动上送；提交时间不代表对端确认。"); elide: Text.ElideRight; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
-                    Label { text: qsTr("接收：%1 APDU    发送：%2 APDU").arg(controller.receiveCount).arg(controller.sendCount); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                    visible: controller.statusText.length > 0
+                    Label { Layout.fillWidth: true; text: controller.statusText; elide: Text.ElideRight; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
                 }
             }
 

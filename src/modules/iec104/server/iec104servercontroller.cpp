@@ -10,6 +10,8 @@
 
 using PowerComm::Iec104::Iec104Server;
 
+// PointType::YK / PointType::YX come from <powercomm/common/pointtype.h> (global namespace).
+
 Iec104ServerController::Iec104ServerController(QObject *parent)
     : QObject(parent), m_importer(this), m_server(this), m_points(this), m_filter(this),
       m_sessions(this), m_log(this)
@@ -122,6 +124,9 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         const auto *existing = m_points.point(ioa);
         const bool controlFeedback = existing && existing->type == PointType::YK
             && type == PointType::YX && m_controlIoas.contains(ioa);
+        // Core must not send YK-typed pointUpdated for feedback IOAs;
+        // doing so would strip the YK type and break command mapping.
+        Q_ASSERT(!m_controlIoas.contains(ioa) || type != PointType::YK);
         if (existing && existing->type != type && !controlFeedback)
             invalidateControlMappingForFeedback(ioa, type);
         auto point = existing ? *existing : Iec104ServerPoint{};

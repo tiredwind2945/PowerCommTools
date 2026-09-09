@@ -46,7 +46,11 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
     case UnitRole:
         return m_definitionByKey.value(pointKey(row.kind, row.ioa)).unit;
     case ValueRole:
-        return row.timestamp.isValid() ? row.value : QStringLiteral("—");
+        if (!row.timestamp.isValid())
+            return QStringLiteral("—");
+        if (row.kind == PointKind::Yx)
+            return row.value == QStringLiteral("1") ? tr("合") : tr("分");
+        return row.value;
     case QualityRole:
         return row.timestamp.isValid() ? qualityText(row.quality) : tr("待接收");
     case QualityGoodRole:
@@ -166,11 +170,11 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
 void Iec104DataModel::trimOldestRows()
 {
     beginRemoveRows({}, 0, TrimRows - 1);
+    for (int i = 0; i < TrimRows; ++i)
+        m_rowByKey.remove(pointKey(m_rows.at(i).kind, m_rows.at(i).ioa));
     m_rows.remove(0, TrimRows);
-    m_rowByKey.clear();
-    for (int index = 0; index < m_rows.size(); ++index)
-        m_rowByKey.insert(pointKey(m_rows.at(index).kind, m_rows.at(index).ioa),
-                          index);
+    for (auto it = m_rowByKey.begin(); it != m_rowByKey.end(); ++it)
+        it.value() -= TrimRows;
     endRemoveRows();
 }
 

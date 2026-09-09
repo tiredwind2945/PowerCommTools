@@ -38,13 +38,13 @@ void Iec104ClientControllerTest::modelUpsertsAndDescribesQuality()
     QCOMPARE(model.data(model.index(0, 0), Iec104DataModel::IoaRole).toUInt(),
              quint32(1001));
     QCOMPARE(model.data(model.index(0), Iec104DataModel::ValueRole).toString(),
-             QStringLiteral("0"));
+             QStringLiteral("分"));
     QVERIFY(model.data(model.index(0), Iec104DataModel::QualityGoodRole).toBool());
 
     model.updateYx(1001, true, 0x80, {});
     QCOMPARE(model.rowCount(), 1);
     QCOMPARE(model.data(model.index(0), Iec104DataModel::ValueRole).toString(),
-             QStringLiteral("1"));
+             QStringLiteral("合"));
     QVERIFY(!model.data(model.index(0), Iec104DataModel::QualityGoodRole).toBool());
     QVERIFY(model.data(model.index(0), Iec104DataModel::QualityRole).toString()
                 .contains(QStringLiteral("无效")));

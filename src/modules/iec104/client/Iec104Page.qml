@@ -349,9 +349,7 @@ Item {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            Layout.leftMargin: 12
-                            Layout.rightMargin: 12
-                            Layout.preferredHeight: 40
+                            Layout.margins: 10
                             AppButton {
                                 text: qsTr("总召刷新")
                                 iconName: "refresh"
