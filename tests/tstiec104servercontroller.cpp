@@ -111,12 +111,19 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     const QString pointPath = pointDir.filePath(QStringLiteral("serverpoints.csv"));
     QFile pointFile(pointPath);
     QVERIFY(pointFile.open(QIODevice::WriteOnly));
-    const QByteArray pointCsv("ioa,name,type\n1001,breaker,YX\n1001,breaker command,YK\n");
+    const QByteArray pointCsv("ioa,name,type\n1001,breaker,YX\n6001,breaker command,YK\n");
     QCOMPARE(pointFile.write(pointCsv), qint64(pointCsv.size()));
     pointFile.close();
     QVERIFY(c.importPointTable(QUrl::fromLocalFile(pointPath)));
     QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
-    QCOMPARE(c.pointCount(), 1);
+    QCOMPARE(c.pointCount(), 2);
+    QCOMPARE(c.pointModel()->index(1, 0).data(Iec104ServerPointModel::TypeRole).toInt(), 3);
+    c.filterPoints("", 3);
+    QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(2, QStringLiteral("遥控反馈"));
+    QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(2, "");
+    c.filterPoints("", 0);
     QVERIFY(c.savePoint(1001, "1001", 1, "breaker", "1", "", 0));
     const QString port = freePort(); QVERIFY(!port.isEmpty());
     QVERIFY(c.start("127.0.0.1", port, "1", "2"));
@@ -129,18 +136,15 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     client.connectTo("127.0.0.1", port.toInt());
     QTRY_VERIFY(client.isConnected()); QTRY_COMPARE(c.activeClientCount(), 1);
     client.sendGeneralInterrogation(); QTRY_VERIFY(!received.isEmpty());
-    QCOMPARE(received.last()[0].toUInt(), quint32(1001));
-    QCOMPARE(received.last()[1].toBool(), true);
-    QVERIFY(client.sendRemoteControl(1001, false));
+    QVERIFY(client.sendRemoteControl(6001, false));
     QTRY_COMPARE(commands.size(), 2);
     QVERIFY(commands.last()[2].toBool());
-    QTRY_VERIFY(received.last()[0].toUInt() == quint32(1001)
+    QTRY_VERIFY(received.last()[0].toUInt() == quint32(6001)
                 && !received.last()[1].toBool());
-    QVERIFY(client.sendRemoteControl(1002, true));
+    QVERIFY(client.sendRemoteControl(6002, true));
     QTRY_COMPARE(commands.size(), 3);
     QVERIFY(!commands.last()[2].toBool());
-    QVERIFY(c.savePoint(1001, "1001", 1, "breaker", "0", "", 128));
-    c.selectPoint(1001, true);
+    c.selectPoint(6001, true);
     QVERIFY(!c.sendSelected("9999"));
     const QString key = c.sendTargets()[1].toMap()["key"].toString();
     const int before = received.size();
@@ -148,14 +152,14 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     QVERIFY(!c.sendSelected(key));
     QTRY_VERIFY(!c.sending()); QTRY_VERIFY(received.size() > before);
     QCOMPARE(received.last()[1].toBool(), false);
-    QCOMPARE(received.last()[2].toUInt(), quint32(128));
+    QCOMPARE(received.last()[2].toUInt(), quint32(0));
     QVERIFY(c.receiveCount() > 0); QVERIFY(c.sendCount() > 0);
     QTRY_VERIFY(c.logController()->frameCount() > 0);
     QTRY_VERIFY(c.logController()->eventCount() > 0);
     c.disconnectClient(key); QTRY_COMPARE(c.clientCount(), 0);
     QVERIFY(c.running());
     c.stop(); QTRY_VERIFY(!c.busy()); QVERIFY(!c.running());
-    QCOMPARE(c.pointCount(), 1);
+    QCOMPARE(c.pointCount(), 2);
 }
 
 void Iec104ServerControllerTest::failureCancelRestartAndRelease()

@@ -1,9 +1,11 @@
 #include "iec104pointimporter.h"
 
 #include <powercomm/data/parser/pointtableparser.h>
+#include <powercomm/data/parser/rcdparser.h>
 #include <QFileInfo>
 #include <QHash>
 #include <QPointer>
+#include <QSet>
 #include <QtConcurrentRun>
 
 Iec104PointImporter::Iec104PointImporter(QObject *parent)
@@ -33,7 +35,7 @@ bool Iec104PointImporter::load(const QUrl &url, bool useHeaderStart,
                                            uniqueAcrossTypes, includeControls] {
         if (!url.isLocalFile()) {
             Iec104PointImportResult result;
-            result.error = tr("请选择本地 XLS、XLSX 或 CSV 点表。");
+            result.error = tr("请选择本地 XLS、XLSX、CSV 或 RCD 点表。");
             return result;
         }
         return read(url.toLocalFile(), useHeaderStart, encoding, maximumPoints,
@@ -58,6 +60,53 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path, bool useH
         output.error = tr("文件不存在或超过 32 MiB：%1").arg(file.fileName());
         return output;
     }
+    const QString extension = file.suffix().toLower();
+    const bool excelFile = extension == QStringLiteral("xls")
+        || extension == QStringLiteral("xlsx");
+    if (extension == QStringLiteral("rcd")) {
+        RcdParser parser;
+        const auto status = parser.parse(path);
+        if (!status) {
+            output.error = tr("%1：%2").arg(file.fileName(), status.error().message);
+            return output;
+        }
+        QHash<int, int> rows;
+        const auto appendRcdPoint = [&](int pointNo, int type, const QString &description,
+                                        const QString &alias, const QString &reference) {
+            int ioa = pointNo;
+            if (useHeaderStart && type == 2 && ioa > 0 && ioa < 0x4000)
+                ioa += 0x4000;
+            if (ioa < 1 || ioa > 0xffffff)
+                return;
+            QString name = description.trimmed();
+            if (name.isEmpty()) name = alias.trimmed();
+            if (name.isEmpty()) name = reference.trimmed();
+            if (name.isEmpty()) name = tr("IOA %1").arg(ioa);
+            if (name.size() > 80) name.truncate(80);
+            Iec104PointDefinition definition{ioa, type, name, {},
+                tr("RCD 点号 %1").arg(pointNo)};
+            const auto existing = rows.constFind(ioa);
+            if (existing == rows.cend()) {
+                rows.insert(ioa, output.points.size());
+                output.points.append(std::move(definition));
+            } else {
+                output.points[existing.value()] = std::move(definition);
+                ++output.overwrittenRows;
+            }
+        };
+        for (const auto &point : parser.yxList())
+            appendRcdPoint(point.yxNo, 1, point.des, point.alias, point.reference);
+        for (const auto &point : parser.ycList())
+            appendRcdPoint(point.ycNo, 2, point.des, point.alias, point.reference);
+        output.ignoredControls = parser.ykList().size();
+        if (output.points.size() > maximumPoints) {
+            output.points.clear();
+            output.error = tr("导入点数超过上限 %1，原表未修改。").arg(maximumPoints);
+        } else if (output.points.isEmpty()) {
+            output.error = tr("未从 RCD 中找到可导入的遥信或遥测点。");
+        }
+        return output;
+    }
     CsvPointTableOptions options;
     options.encoding = encoding.toLatin1();
     const auto parsed = PointTableParser::parse(path, options);
@@ -69,58 +118,88 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path, bool useH
         return output;
     }
     const auto &table = parsed.value();
-    output.ignoredControls = table.ykPoints.size();
-    if (table.yxPoints.size() + table.ycPoints.size() > maximumPoints) {
-        output.error = tr("导入点数超过上限 %1，原表未修改。").arg(maximumPoints);
-        return output;
-    }
-    QHash<quint64, QString> seen;
-    const auto append = [&](const QList<XlsxPoint> &points, const XlsxSheetImportInfo &info, int type) {
-        if (info.skippedRowCount() || info.candidateSheetCount > 1) {
-            output.error = tr("%1：存在 %2 行无效数据或多个同类工作表，请修正后导入；不导入不完整点表。")
-                .arg(info.sheetName).arg(info.skippedRowCount());
-            return false;
-        }
+    output.ignoredControls = includeControls ? 0 : table.ykPoints.size();
+    QHash<quint64, int> seenRows;
+    QHash<quint64, QString> seenSources;
+    const auto append = [&](const QList<XlsxPoint> &points, const XlsxSheetImportInfo &info,
+                            int type, QVector<Iec104PointDefinition> &destination) {
+        output.skippedRows += info.skippedRowCount();
         for (const auto &point : points) {
             const QString source = tr("%1，第 %2 行，点号 %3").arg(info.sheetName).arg(point.sourceRow).arg(point.id);
-            const qint64 ioa = useHeaderStart && point.startIoa > 0
-                ? qint64(point.startIoa) + point.id - 1 : qint64(point.id);
-            if (ioa < 1 || ioa > 0xffffff || (useHeaderStart && point.startIoa > 0 && point.id < 1)
-                || point.signalName.trimmed().isEmpty() || point.signalName.size() > 80 || point.unit.size() > 16) {
+            qint64 ioa = point.id;
+            if (excelFile && useHeaderStart) {
+                if (type == 2 && ioa > 0 && ioa < 0x4000)
+                    ioa += 0x4000;
+                else if (type == 3 && point.startIoa > 0)
+                    ioa = qint64(point.startIoa) + point.id - 1;
+            }
+            // 现场 Excel 常以 0 为首个序号；参考 104 服务端行为跳过不能形成
+            // 有效 IOA 的零号遥信/遥测，而 CSV 中的显式 IOA=0 仍视为错误。
+            if (excelFile && ioa == 0) {
+                ++output.skippedRows;
+                continue;
+            }
+            if (ioa < 1 || ioa > 0xffffff || point.signalName.trimmed().isEmpty()
+                || point.signalName.size() > 80 || point.unit.size() > 16) {
                 output.error = tr("%1：IOA 必须为 1–16777215，名称为 1–80 字，单位不超过 16 字。").arg(source);
                 return false;
             }
             const quint64 key = (uniqueAcrossTypes ? 0 : quint64(type) << 32) | quint64(ioa);
-            if (seen.contains(key)) {
-                output.error = tr("%1：IOA %2 重复，与 %3 冲突。整批未导入。").arg(source).arg(ioa).arg(seen.value(key));
-                return false;
+            Iec104PointDefinition definition{int(ioa), type, point.signalName.trimmed(),
+                                              point.unit.trimmed(), source};
+            if (seenRows.contains(key)) {
+                if (!excelFile) {
+                    output.error = tr("%1：IOA %2 重复，与 %3 冲突。整批未导入。")
+                        .arg(source).arg(ioa).arg(seenSources.value(key));
+                    return false;
+                }
+                destination[seenRows.value(key)] = std::move(definition);
+                seenSources[key] = source;
+                ++output.overwrittenRows;
+                continue;
             }
-            seen.insert(key, source);
-            output.points.append({int(ioa), type, point.signalName.trimmed(), point.unit.trimmed(), source});
+            seenRows.insert(key, destination.size());
+            seenSources.insert(key, source);
+            destination.append(std::move(definition));
         }
         return true;
     };
-    if (!append(table.yxPoints, table.yxInfo, 1) || !append(table.ycPoints, table.ycInfo, 2)) {
+    if (!append(table.yxPoints, table.yxInfo, 1, output.points)
+        || !append(table.ycPoints, table.ycInfo, 2, output.points)) {
         output.points.clear();
         return output;
     }
     if (includeControls) {
-        seen.clear();
-        if (table.ykPoints.size() > maximumPoints
-            || !append(table.ykPoints, table.ykInfo, 3)) {
+        seenRows.clear();
+        seenSources.clear();
+        if (!append(table.ykPoints, table.ykInfo, 3, output.controls)) {
             output.points.clear();
             output.controls.clear();
-            if (output.error.isEmpty())
-                output.error = tr("遥控点超过上限 %1，原表未修改。").arg(maximumPoints);
             return output;
         }
-        output.controls = output.points.mid(table.yxPoints.size() + table.ycPoints.size());
-        output.points.resize(table.yxPoints.size() + table.ycPoints.size());
+        if (uniqueAcrossTypes && !output.controls.isEmpty()) {
+            QSet<int> controlIoas;
+            for (const auto &control : output.controls)
+                controlIoas.insert(control.ioa);
+            QVector<Iec104PointDefinition> remainingPoints;
+            remainingPoints.reserve(output.points.size());
+            for (auto &point : output.points) {
+                if (controlIoas.contains(point.ioa))
+                    ++output.overwrittenRows;
+                else
+                    remainingPoints.append(std::move(point));
+            }
+            output.points = std::move(remainingPoints);
+        }
     }
-    if (output.points.isEmpty()) {
+    if (output.points.size() + output.controls.size() > maximumPoints) {
+        output.points.clear();
+        output.controls.clear();
+        output.error = tr("导入点数超过上限 %1，原表未修改。").arg(maximumPoints);
+    } else if (output.points.isEmpty() && output.controls.isEmpty()) {
         output.controls.clear();
         output.error = includeControls
-            ? tr("未找到遥信或遥测点；遥控必须存在同地址遥信点。")
+            ? tr("未找到可导入的遥信、遥测或遥控点。")
             : tr("未找到可导入的遥信或遥测点；遥控点当前不接入。");
     }
     return output;

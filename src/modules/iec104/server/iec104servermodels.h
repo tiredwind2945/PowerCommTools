@@ -33,6 +33,8 @@ public:
     QHash<int, QByteArray> roleNames() const override;
     const Iec104ServerPoint *point(int ioa) const;
     bool upsert(const Iec104ServerPoint &point);
+    void clear();
+    QList<int> ioas() const;
     void select(int ioa, bool selected);
     QList<int> selectedIoas() const;
     void markSubmitted(int ioa);

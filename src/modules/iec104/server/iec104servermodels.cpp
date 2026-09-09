@@ -49,6 +49,18 @@ bool Iec104ServerPointModel::upsert(const Iec104ServerPoint &p)
     }
     return true;
 }
+void Iec104ServerPointModel::clear()
+{
+    if (m_points.isEmpty()) return;
+    beginResetModel();
+    m_points.clear();
+    m_rows.clear();
+    endResetModel();
+}
+QList<int> Iec104ServerPointModel::ioas() const
+{
+    return m_rows.keys();
+}
 void Iec104ServerPointModel::select(int ioa, bool selected)
 {
     if (const auto *p = point(ioa)) {
@@ -126,7 +138,7 @@ bool Iec104ServerPointFilter::filterAcceptsRow(int row, const QModelIndex &paren
         case 1: matched = roleMatches(Iec104ServerPointModel::IoaRole, filter); break;
         case 2: {
             const int type = idx.data(Iec104ServerPointModel::TypeRole).toInt();
-            matched = (type == 1 ? tr("遥信") : tr("遥测"))
+            matched = (type == 1 ? tr("遥信") : type == 2 ? tr("遥测") : tr("遥控反馈"))
                           .contains(filter, Qt::CaseInsensitive);
             break;
         }

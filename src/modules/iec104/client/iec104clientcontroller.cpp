@@ -28,6 +28,10 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             setErrorText({});
             m_importMessage = tr("已导入 %1 个点，未接收点显示为待接收；忽略 %2 个遥控点。")
                 .arg(result.points.size()).arg(result.ignoredControls);
+            if (result.skippedRows > 0)
+                m_importMessage += tr(" 已跳过 %1 行无效或零号数据。").arg(result.skippedRows);
+            if (result.overwrittenRows > 0)
+                m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(result.overwrittenRows);
             updateStatusDetail(m_importMessage);
         }
         emit importChanged();

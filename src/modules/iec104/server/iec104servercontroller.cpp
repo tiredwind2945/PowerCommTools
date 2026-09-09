@@ -19,38 +19,14 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ServerController::importChanged);
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
         QString error = result.error;
-        if (error.isEmpty() && m_points.rowCount() + result.points.size() > Iec104ServerPointModel::MaximumPoints)
-            error = tr("导入后超过 10000 点，原表未修改。");
-        if (error.isEmpty() && m_controlIoas.size() + result.controls.size() > Iec104ServerPointModel::MaximumPoints)
-            error = tr("导入后超过 10000 个遥控点，原表未修改。");
         if (error.isEmpty()) {
-            for (const auto &point : result.points) {
-                if (m_points.point(point.ioa)) {
-                    error = tr("%1：IOA %2 已存在，整批未导入；请调整点表后重试。")
-                        .arg(point.source).arg(point.ioa);
-                    break;
-                }
-            }
-        }
-        QHash<int, int> importedPointTypes;
-        if (error.isEmpty()) {
+            QSet<int> importedIoas;
             for (const auto &point : result.points)
-                importedPointTypes.insert(point.ioa, point.type);
-            for (const auto &control : result.controls) {
-                if (m_controlIoas.contains(control.ioa)) {
-                    error = tr("%1：控制 IOA %2 已存在，整批未导入；请调整点表后重试。")
-                        .arg(control.source).arg(control.ioa);
-                    break;
-                }
-                const auto *existingPoint = m_points.point(control.ioa);
-                const int feedbackType = existingPoint ? existingPoint->type
-                    : importedPointTypes.value(control.ioa, 0);
-                if (feedbackType != 1) {
-                    error = tr("%1：遥控 IOA %2 未找到同地址遥信点，整批未导入。")
-                        .arg(control.source).arg(control.ioa);
-                    break;
-                }
-            }
+                importedIoas.insert(point.ioa);
+            for (const auto &control : result.controls)
+                importedIoas.insert(control.ioa);
+            if (importedIoas.size() > Iec104ServerPointModel::MaximumPoints)
+                error = tr("导入后超过 10000 点，原表未修改。");
         }
         if (!error.isEmpty()) {
             m_importMessage = error;
@@ -61,8 +37,17 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_importApplying = true;
         m_importPoints = result.points;
         m_importControls = result.controls;
+        m_importSkippedRows = result.skippedRows;
+        m_importOverwrittenRows = result.overwrittenRows;
         m_importOffset = 0;
         m_importControlOffset = 0;
+        for (int ioa : m_controlIoas)
+            m_server.removeCommandMapping(ioa, PointType::YK);
+        for (int ioa : m_points.ioas())
+            m_server.removePoint(ioa);
+        m_controlIoas.clear();
+        m_points.clear();
+        emit pointsChanged();
         clearError();
         applyImportBatch();
     });
@@ -135,11 +120,13 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::pointUpdated, this,
             [this](int ioa, int type, bool on, float value, quint8 quality) {
         const auto *existing = m_points.point(ioa);
-        if (existing && existing->type != type)
+        const bool controlFeedback = existing && existing->type == PointType::YK
+            && type == PointType::YX && m_controlIoas.contains(ioa);
+        if (existing && existing->type != type && !controlFeedback)
             invalidateControlMappingForFeedback(ioa, type);
         auto point = existing ? *existing : Iec104ServerPoint{};
         point.ioa = ioa;
-        point.type = type;
+        point.type = controlFeedback ? PointType::YK : type;
         point.value = type == 2 ? double(value) : double(on);
         point.quality = quality;
         point.pending = true;
@@ -389,18 +376,32 @@ void Iec104ServerController::applyImportBatch()
         const int end = qMin(m_importControlOffset + 200, int(m_importControls.size()));
         for (; m_importControlOffset < end; ++m_importControlOffset) {
             const auto &definition = m_importControls.at(m_importControlOffset);
+            Iec104ServerPoint point;
+            point.ioa = definition.ioa;
+            point.type = PointType::YK;
+            point.name = definition.name;
+            point.quality = 0x80;
+            if (m_points.point(point.ioa))
+                m_server.removePoint(point.ioa);
+            m_points.upsert(point);
+            m_server.setPointValue(point.ioa, PointType::YX, false, 0, 0x80, false);
             m_controlIoas.insert(definition.ioa);
             m_server.setCommandMapping(definition.ioa, PointType::YK, definition.ioa);
         }
+        emit pointsChanged();
     }
     if (m_importControlOffset < m_importControls.size()) {
         QTimer::singleShot(0, this, &Iec104ServerController::applyImportBatch);
         return;
     }
-    const int importedPoints = m_importPoints.size();
-    const int importedControls = m_importControls.size();
-    m_importMessage = tr("已导入 %1 个数据点，并启用 %2 个同地址遥控；数据点初值 0、质量 IV。")
+    const int importedControls = m_controlIoas.size();
+    const int importedPoints = m_points.rowCount() - importedControls;
+    m_importMessage = tr("已替换点表：%1 个遥信/遥测，%2 个遥控反馈；初值 0、质量 IV。")
         .arg(importedPoints).arg(importedControls);
+    if (m_importSkippedRows > 0)
+        m_importMessage += tr(" 已跳过 %1 行无效或零号数据。").arg(m_importSkippedRows);
+    if (m_importOverwrittenRows > 0)
+        m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(m_importOverwrittenRows);
     m_importPoints.clear();
     m_importControls.clear();
     m_importApplying = false;

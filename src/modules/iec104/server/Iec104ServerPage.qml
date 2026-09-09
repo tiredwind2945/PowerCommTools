@@ -298,7 +298,7 @@ Item {
                                     objectName: "cmb_104srv_data_type"
                                     Layout.preferredWidth: 126
                                     translationContext: "Iec104ServerPage"
-                                    model: [QT_TR_NOOP("全部数据"), QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测")]
+                                    model: [QT_TR_NOOP("全部数据"), QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"), QT_TR_NOOP("遥控反馈")]
                                     onActivated: controller.filterPoints("", currentIndex)
                                 }
                             }
@@ -357,7 +357,7 @@ Item {
                                                         Accessible.name: qsTr("选择 IOA %1").arg(ioa)
                                                     }
                                                     Repeater {
-                                                        model: [String(ioa), pointType === 1 ? qsTr("遥信") : qsTr("遥测"), pointName,
+                                                        model: [String(ioa), pointType === 1 ? qsTr("遥信") : pointType === 2 ? qsTr("遥测") : qsTr("遥控反馈"), pointName,
                                                                 pointValue + (unit.length ? " " + unit : "") + (pending ? " *" : ""),
                                                                 quality === 0 ? qsTr("有效") : quality === 128 ? "IV" : quality === 16 ? "BL" : "0x" + quality.toString(16), submittedTime]
                                                         Label {

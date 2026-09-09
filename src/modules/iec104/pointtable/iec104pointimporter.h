@@ -20,6 +20,8 @@ struct Iec104PointImportResult
     QVector<Iec104PointDefinition> controls;
     QString error;
     int ignoredControls = 0;
+    int skippedRows = 0;
+    int overwrittenRows = 0;
 };
 
 // Product import policy and asynchronous scheduling; file syntax belongs to Core.

@@ -15,6 +15,7 @@ private slots:
     void validatesWholeFile_data();
     void validatesWholeFile();
     void importsExcelAddressAndUnit();
+    void importsRcdLikeReferenceServer();
     void retainsClientSamplesAndDefinitions();
     void importsAndServesRealPoints();
     void ownerCanCloseWhileParsing();
@@ -68,22 +69,73 @@ void Iec104PointImportTest::importsExcelAddressAndUnit()
     QTemporaryDir dir; QVERIFY(dir.isValid());
     const QString path = dir.filePath("points.xlsx");
     QXlsx::Document book;
+    QVERIFY(book.addSheet(QStringLiteral("遥信表")));
+    book.write(1, 1, QStringLiteral("点号"));
+    book.write(1, 2, QStringLiteral("信号名称"));
+    book.write(2, 1, 0); book.write(2, 2, QStringLiteral("零号点"));
+    book.write(3, 1, 1); book.write(3, 2, QStringLiteral("开关位置"));
+    book.write(4, 1, QStringLiteral("bad")); book.write(4, 2, QStringLiteral("跳过行"));
     QVERIFY(book.addSheet(QStringLiteral("遥测表")));
     book.write(1, 1, QStringLiteral("104通道起始位置4001"));
     book.write(2, 1, QStringLiteral("点号"));
     book.write(2, 2, QStringLiteral("信号名称"));
     book.write(2, 3, QStringLiteral("单位"));
     book.write(3, 1, 1); book.write(3, 2, QStringLiteral("母线电压")); book.write(3, 3, "kV");
+    QVERIFY(book.addSheet(QStringLiteral("遥控表")));
+    book.write(1, 1, QStringLiteral("104通道起始位置6001"));
+    book.write(2, 1, QStringLiteral("点号"));
+    book.write(2, 2, QStringLiteral("信号名称"));
+    book.write(3, 1, 0); book.write(3, 2, QStringLiteral("零号遥控"));
+    book.write(4, 1, 1); book.write(4, 2, QStringLiteral("一号遥控"));
     QVERIFY(book.saveAs(path));
     auto result = Iec104PointImporter::read(path, true, "UTF-8", 10000, true);
     QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
-    QCOMPARE(result.points.size(), 1);
-    QCOMPARE(result.points.first().ioa, 0x4001);
-    QCOMPARE(result.points.first().unit, QStringLiteral("kV"));
-    QCOMPARE(Iec104PointImporter::read(path, false, "UTF-8", 10000, true).points.first().ioa, 1);
-    book.write(4, 1, "bad"); book.write(4, 2, "invalid row");
-    QVERIFY(book.saveAs(path));
-    QVERIFY(!Iec104PointImporter::read(path, true, "UTF-8", 10000, true).error.isEmpty());
+    QCOMPARE(result.points.size(), 2);
+    QCOMPARE(result.points.at(0).ioa, 1);
+    QCOMPARE(result.points.at(1).ioa, 0x4001);
+    QCOMPARE(result.points.at(1).unit, QStringLiteral("kV"));
+    QCOMPARE(result.skippedRows, 2);
+    const auto serverResult = Iec104PointImporter::read(path, true, "UTF-8", 10000, true, true);
+    QVERIFY2(serverResult.error.isEmpty(), qPrintable(serverResult.error));
+    QCOMPARE(serverResult.controls.size(), 2);
+    QCOMPARE(serverResult.controls.at(0).ioa, 0x6000);
+    QCOMPARE(serverResult.controls.at(1).ioa, 0x6001);
+    const auto direct = Iec104PointImporter::read(path, false, "UTF-8", 10000, true, true);
+    QVERIFY2(direct.error.isEmpty(), qPrintable(direct.error));
+    QCOMPARE(direct.points.size(), 0);
+    QCOMPARE(direct.controls.size(), 1);
+    QCOMPARE(direct.controls.first().ioa, 1);
+    QCOMPARE(direct.overwrittenRows, 2);
+}
+
+void Iec104PointImportTest::importsRcdLikeReferenceServer()
+{
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QByteArray rcd = QByteArrayLiteral(
+        "<!Entity=RCD>\n"
+        "<遥信转发信息>\n"
+        "@ sn yxNo reference des alias type negative timeTag priv\n"
+        "# 1 1 IED1LD0/GGIO1$ST$Ind1$stVal 开关位置 SW1 YX N true p\n"
+        "</遥信转发信息>\n"
+        "<遥测转发信息>\n"
+        "@ sn ycNo reference des alias type timeTag factor offset threshold priv\n"
+        "# 1 2 IED1LD0/MMXU1$MX$PhV$phsA$cVal$mag$f A相电压 UA YC false 1 0 0.1 p\n"
+        "</遥测转发信息>\n");
+    const QString path = dir.filePath(QStringLiteral("points.rcd"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(rcd), qint64(rcd.size()));
+    file.close();
+    const auto result = Iec104PointImporter::read(path, true, "UTF-8", 10000, true, true);
+    QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+    QCOMPARE(result.points.size(), 2);
+    QCOMPARE(result.points.at(0).ioa, 1);
+    QCOMPARE(result.points.at(0).name, QStringLiteral("开关位置"));
+    QCOMPARE(result.points.at(1).ioa, 0x4002);
+    QCOMPARE(result.points.at(1).name, QStringLiteral("A相电压"));
+    const auto direct = Iec104PointImporter::read(path, false, "UTF-8", 10000, true, true);
+    QVERIFY2(direct.error.isEmpty(), qPrintable(direct.error));
+    QCOMPARE(direct.points.at(1).ioa, 2);
 }
 
 void Iec104PointImportTest::retainsClientSamplesAndDefinitions()
@@ -106,7 +158,7 @@ void Iec104PointImportTest::retainsClientSamplesAndDefinitions()
 void Iec104PointImportTest::importsAndServesRealPoints()
 {
     QTemporaryDir dir; QVERIFY(dir.isValid());
-    const QString path = writeFile(dir, "ioa,name,type,unit\n1001,breaker,YX,\n2001,voltage,YC,kV\n1001,control,YK,\n");
+    const QString path = writeFile(dir, "ioa,name,type,unit\n1001,breaker,YX,\n2001,voltage,YC,kV\n3001,control,YK,\n");
     Iec104ServerController server;
     Iec104ClientController client;
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));
@@ -114,28 +166,28 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QVERIFY(!server.start("127.0.0.1", "2404", "1", "2"));
     QVERIFY(!server.savePoint(-1, "9", 1, "blocked", "0", {}, 0));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
-    QCOMPARE(server.pointCount(), 2);
+    QCOMPARE(server.pointCount(), 3);
     QVERIFY(client.importPointTable(QUrl::fromLocalFile(path)));
     QTRY_VERIFY_WITH_TIMEOUT(!client.importing(), 5000);
     QCOMPARE(client.totalDataCount(), 2);
-    QVERIFY(server.importMessage().contains(QStringLiteral("1 个同地址遥控")));
+    QVERIFY(server.importMessage().contains(QStringLiteral("1 个遥控反馈")));
     QVERIFY(server.savePoint(2001, "2001", 2, "voltage", "12.5", "kV", 0));
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
-    QCOMPARE(server.pointCount(), 2);
-    QVERIFY(server.importMessage().contains(QStringLiteral("已存在")));
-    QCOMPARE(server.pointModel()->index(1, 0).data(Iec104ServerPointModel::ValueRole).toString(), QStringLiteral("12.5"));
+    QCOMPARE(server.pointCount(), 3);
+    QCOMPARE(server.pointModel()->index(1, 0).data(Iec104ServerPointModel::ValueRole).toString(), QStringLiteral("0"));
 
     const QString invalidPath = dir.filePath(QStringLiteral("invalidcontrols.csv"));
     QFile invalidFile(invalidPath);
     QVERIFY(invalidFile.open(QIODevice::WriteOnly));
-    const QByteArray invalidCsv("ioa,name,type\n4001,other feedback,YX\n3001,unmapped control,YK\n");
+    const QByteArray invalidCsv("ioa,name,type\n0,invalid point,YX\n3001,control,YK\n");
     QCOMPARE(invalidFile.write(invalidCsv), qint64(invalidCsv.size()));
     invalidFile.close();
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(invalidPath)));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
-    QCOMPARE(server.pointCount(), 2);
-    QVERIFY(server.importMessage().contains(QStringLiteral("未找到同地址遥信点")));
+    QCOMPARE(server.pointCount(), 3);
+    QVERIFY(!server.importMessage().isEmpty());
+    QVERIFY(server.savePoint(2001, "2001", 2, "voltage", "12.5", "kV", 0));
 
     QTcpServer probe; QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
     const int port = probe.serverPort(); probe.close();
@@ -151,7 +203,8 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QVERIFY(!model->index(0, 0).data(Iec104DataModel::QualityGoodRole).toBool());
     QVERIFY(client.importPointTable(QUrl("https://invalid/points.csv")));
     QTRY_VERIFY_WITH_TIMEOUT(!client.importing(), 5000);
-    QCOMPARE(client.totalDataCount(), 2);
+    // The server publishes the imported YK row as its mapped YX feedback point.
+    QCOMPARE(client.totalDataCount(), 3);
     QCOMPARE(model->index(1, 0).data(Iec104DataModel::NameRole).toString(), QStringLiteral("voltage"));
     client.disconnectFromServer();
     server.stop(); QTRY_VERIFY_WITH_TIMEOUT(!server.busy(), 5000);

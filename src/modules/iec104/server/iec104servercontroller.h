@@ -99,6 +99,8 @@ private:
     QVector<Iec104PointDefinition> m_importControls;
     int m_importOffset = 0;
     int m_importControlOffset = 0;
+    int m_importSkippedRows = 0;
+    int m_importOverwrittenRows = 0;
     void applyImportBatch();
     enum Phase { Stopped, Starting, Listening, Stopping };
     bool applyConfiguration(const QString &address, const QString &port,
