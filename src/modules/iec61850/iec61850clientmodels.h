@@ -11,6 +11,8 @@ struct Iec61850ClientReportRow
     QString kind;
     QString dataset;
     QString triggerOptions;
+    QString reportId;
+    bool reservationSupported = false;
     bool enabled = false;
     QDateTime updatedAt;
 };
@@ -25,6 +27,7 @@ public:
         DatasetRole,
         TriggerRole,
         StateRole,
+        EnabledRole,
         UpdatedRole
     };
 
@@ -35,8 +38,8 @@ public:
     void setRows(QVector<Iec61850ClientReportRow> rows);
     const Iec61850ClientReportRow *row(int index) const;
     void setEnabled(const QString &domain, const QString &reference, bool enabled);
-    void markUpdated(const QString &domain, const QString &reference,
-                     const QDateTime &updatedAt);
+    void clearEnabled();
+    void markUpdated(const QString &reportId, const QDateTime &updatedAt);
 
 private:
     QVector<Iec61850ClientReportRow> m_rows;

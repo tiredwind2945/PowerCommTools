@@ -21,6 +21,7 @@ QVariant Iec61850ClientReportModel::data(const QModelIndex &index, int role) con
     case DatasetRole: return item->dataset;
     case TriggerRole: return item->triggerOptions;
     case StateRole: return item->enabled ? tr("已订阅") : tr("未订阅");
+    case EnabledRole: return item->enabled;
     case UpdatedRole:
         return item->updatedAt.isValid()
             ? item->updatedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss"))
@@ -33,7 +34,8 @@ QHash<int, QByteArray> Iec61850ClientReportModel::roleNames() const
 {
     return {{ReferenceRole, "rcb"}, {KindRole, "kind"},
             {DatasetRole, "dataset"}, {TriggerRole, "trigger"},
-            {StateRole, "state"}, {UpdatedRole, "updated"}};
+            {StateRole, "state"}, {EnabledRole, "subscribed"},
+            {UpdatedRole, "updated"}};
 }
 
 void Iec61850ClientReportModel::setRows(QVector<Iec61850ClientReportRow> rows)
@@ -56,18 +58,34 @@ void Iec61850ClientReportModel::setEnabled(const QString &domain,
         if (row.domain != domain || row.reference != reference)
             continue;
         row.enabled = enabled;
-        emit dataChanged(this->index(index), this->index(index), {StateRole});
+        emit dataChanged(this->index(index), this->index(index),
+                         {StateRole, EnabledRole});
         return;
     }
 }
 
-void Iec61850ClientReportModel::markUpdated(const QString &domain,
-                                            const QString &reference,
+void Iec61850ClientReportModel::clearEnabled()
+{
+    bool changed = false;
+    for (auto &row : m_rows) {
+        if (!row.enabled)
+            continue;
+        row.enabled = false;
+        changed = true;
+    }
+    if (changed && !m_rows.isEmpty())
+        emit dataChanged(index(0), index(m_rows.size() - 1), {StateRole, EnabledRole});
+}
+
+void Iec61850ClientReportModel::markUpdated(const QString &reportId,
                                             const QDateTime &updatedAt)
 {
+    if (reportId.isEmpty())
+        return;
     for (int index = 0; index < m_rows.size(); ++index) {
         auto &row = m_rows[index];
-        if (row.domain != domain || !reference.contains(row.reference))
+        const QString objectReference = row.domain + QLatin1Char('/') + row.reference;
+        if (row.reportId != reportId && objectReference != reportId)
             continue;
         row.updatedAt = updatedAt;
         emit dataChanged(this->index(index), this->index(index), {UpdatedRole});

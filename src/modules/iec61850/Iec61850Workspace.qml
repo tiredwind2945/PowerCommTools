@@ -1,12 +1,18 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import PowerCommTools
 
-ColumnLayout {
+Item {
     id: root
-    spacing: 0
+    property string currentTool: "iec61850-client"
     signal closeReady()
+
+    readonly property var toolKeys: ["iec61850-client", "iec61850-server", "iec61850-log"]
+
+    function toolIndex(key) {
+        const index = toolKeys.indexOf(key)
+        return index >= 0 ? index : 0
+    }
 
     function requestClose() {
         const clientReady = clientPage.requestClose()
@@ -14,19 +20,9 @@ ColumnLayout {
         return clientReady && serverReady
     }
 
-    SectionTabs {
-        id: tabs
-        objectName: "tab_61850_role"
-        Layout.fillWidth: true
-        Layout.leftMargin: 18
-        Layout.rightMargin: 18
-        titles: [qsTr("客户端 Client"), qsTr("服务端 Server")]
-    }
-
     StackLayout {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        currentIndex: tabs.currentIndex
+        anchors.fill: parent
+        currentIndex: root.toolIndex(root.currentTool)
 
         Iec61850ClientPage {
             id: clientPage
@@ -34,6 +30,12 @@ ColumnLayout {
         Iec61850Page {
             id: serverPage
             onCloseReady: root.closeReady()
+        }
+        PlaceholderPage {
+            objectName: "page_61850_loganalysis"
+            title: qsTr("IEC 61850 communication log analysis")
+            subtitle: qsTr("Offline log import and frame analysis are not available yet")
+            iconName: "document"
         }
     }
 }

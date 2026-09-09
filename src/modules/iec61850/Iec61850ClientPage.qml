@@ -17,7 +17,6 @@ Item {
     property alias autoRefresh: controller.autoRefresh
     property int selectedDataIndex: 0
     property int selectedReportIndex: 0
-    property int currentIedIndex: 0
     readonly property string currentIedName: controller.currentIedName.length > 0
         ? controller.currentIedName : qsTr("未选择 IED")
     readonly property string currentIedAddress: controller.currentIedAddress
@@ -25,17 +24,26 @@ Item {
         const visibleCount = controller.visiblePointCount
         return visibleCount > 0 ? controller.pointDetails(selectedDataIndex) : ({})
     }
-    readonly property var dataColumnFractions: [0.20, 0.30, 0.07, 0.08, 0.13, 0.10, 0.12]
-    readonly property var reportColumnFractions: [0.22, 0.14, 0.15, 0.18, 0.13, 0.18]
-    readonly property var iedRows: controller.iedTreeRows
+    readonly property var categoryLabels: [qsTr("遥信"), qsTr("遥测"), qsTr("遥控"), qsTr("遥调")]
     readonly property var fullModelRows: controller.modelTreeRows
+    property bool reportsVisible: false
 
     function selectIed(index) {
         if (!controller.selectIed(index))
             return
-        currentIedIndex = index
         selectedDataIndex = 0
         addressField.text = controller.currentIedAddress
+    }
+
+    function selectCategory(category) {
+        reportsVisible = false
+        selectedDataIndex = 0
+        controller.category = category
+    }
+
+    function toggleReports() {
+        reportsVisible = !reportsVisible
+        selectedDataIndex = 0
     }
 
     Iec61850ClientController {
@@ -50,89 +58,44 @@ Item {
     }
 
 
-    component TableHeaderCell: Rectangle {
-        required property string label
-        property real cellWidth: 100
-        width: cellWidth
-        height: Theme.tableHeaderHeight
-        color: "#edf5ff"
-        border.color: Theme.divider
-        Label {
-            anchors.fill: parent
-            anchors.leftMargin: 9
-            anchors.rightMargin: 5
-            text: parent.label
-            color: Theme.secondaryText
-            font.pixelSize: Theme.fontSmall
-            font.weight: Font.DemiBold
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-        }
-    }
-
-    component FilterTableHeaderCell: Rectangle {
-        id: filterHeaderCell
-        required property string label
-        required property int filterColumn
-        required property string filterObjectName
-        property real cellWidth: 100
-        width: cellWidth
-        height: Theme.tableHeaderHeight + 31
-        color: Theme.surface
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: Theme.tableHeaderHeight
-            color: "#edf5ff"
-            Label {
-                anchors.fill: parent
-                anchors.leftMargin: 9
-                anchors.rightMargin: 5
-                text: filterHeaderCell.label
-                color: Theme.secondaryText
-                font.pixelSize: Theme.fontSmall
-                font.weight: Font.DemiBold
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-            }
-        }
-        AppTextField {
-            objectName: filterHeaderCell.filterObjectName
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 3
-            height: 25
-            leftPadding: 6
-            rightPadding: 5
-            placeholderText: qsTr("过滤")
-            font.pixelSize: 10
-            Accessible.name: qsTr("按%1过滤").arg(filterHeaderCell.label)
-            onTextEdited: controller.setPointColumnFilter(filterHeaderCell.filterColumn, text)
-            background: Rectangle {
-                radius: 4
-                color: parent.activeFocus ? Theme.accentSoft
-                    : parent.hovered ? Theme.surfaceBlue : Theme.surfaceMuted
-            }
-        }
-    }
-
     component SummaryChip: Rectangle {
         required property string label
         required property string value
         property color tone: Theme.accent
         implicitWidth: chipRow.implicitWidth + 20
-        implicitHeight: 28
-        radius: 14
+        implicitHeight: 30
+        radius: 15
         color: Qt.alpha(tone, 0.09)
         border.color: Qt.alpha(tone, 0.2)
         RowLayout {
             id: chipRow
             anchors.centerIn: parent
             spacing: 5
-            Label { text: parent.parent.label; color: Theme.secondaryText; font.pixelSize: 10 }
-            Label { text: parent.parent.value; color: parent.parent.tone; font.pixelSize: 11; font.weight: Font.Bold }
+            Label { text: parent.parent.label; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+            Label { text: parent.parent.value; color: parent.parent.tone; font.pixelSize: Theme.fontBody; font.weight: Font.Bold }
+        }
+    }
+
+    component WorkspaceNavigation: RowLayout {
+        property string selectorObjectName
+        property string reportButtonObjectName
+        spacing: 6
+
+        AppButton {
+            objectName: parent.reportButtonObjectName
+            text: qsTr("报告订阅  %1").arg(controller.reportCount)
+            iconName: "document"
+            compact: true
+            primary: root.reportsVisible
+            subtle: !root.reportsVisible
+            onClicked: root.toggleReports()
+        }
+        Iec61850CategorySelector {
+            objectName: parent.selectorObjectName
+            labels: root.categoryLabels
+            counts: controller.categoryCounts
+            category: controller.category
+            onCategorySelected: category => root.selectCategory(category)
         }
     }
 
@@ -194,13 +157,14 @@ Item {
                     [qsTr("控制对象"), root.selectedPointDetails.reference || "—"],
                     [qsTr("描述"), root.selectedPointDetails.description || "—"],
                     [qsTr("控制值"), qsTr("分闸 off")],
-                    [qsTr("控制模式"), "SBO with enhanced security"],
+                    [qsTr("控制模式"), qsTr("按在线模型自动选择 Direct / SBO / SBOw")],
                     [qsTr("操作员"), "Engineer / Local"]
                 ]
             }
         }
         onAccepted: controller.operatePoint(root.selectedDataIndex,
-                                            controlValueBox.currentIndex === 1, false)
+                                            controlValueBox.currentIndex === 1, false,
+                                            controlEncodingBox.currentIndex - 1)
     }
 
     AppDialog {
@@ -243,7 +207,7 @@ Item {
 
         Panel {
             Layout.fillWidth: true
-            Layout.preferredHeight: 62
+            Layout.preferredHeight: 58
             contentPadding: 10
             RowLayout {
                 anchors.fill: parent
@@ -255,14 +219,14 @@ Item {
                     objectName: "le_61850_client_address"
                     Layout.preferredWidth: 154
                     text: root.currentIedAddress
-                    enabled: !root.connected
+                    enabled: !root.connected && !controller.connecting && !controller.loading
                 }
                 Label { text: qsTr("端口"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                 AppTextField {
                     id: portField
-                    Layout.preferredWidth: 68
+                    Layout.preferredWidth: 72
                     text: "102"
-                    enabled: !root.connected
+                    enabled: !root.connected && !controller.connecting && !controller.loading
                     validator: IntValidator { bottom: 1; top: 65535 }
                 }
                 Label { text: qsTr("本地网卡"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
@@ -270,14 +234,14 @@ Item {
                     id: localAddressBox
                     Layout.preferredWidth: 202
                     model: controller.localAddressOptions
-                    enabled: !root.connected
+                    enabled: !root.connected && !controller.connecting && !controller.loading
                 }
                 AppButton {
                     text: controller.hasModel ? controller.fileName : qsTr("加载工程模型…")
                     iconName: "folder"
                     compact: true
                     subtle: true
-                    enabled: !root.connected
+                    enabled: !root.connected && !controller.connecting && !controller.loading
                     onClicked: modelFileDialog.open()
                 }
                 Item { Layout.fillWidth: true }
@@ -310,13 +274,15 @@ Item {
                 SummaryChip { label: qsTr("IED"); value: String(controller.iedCount); tone: Theme.purple }
                 AppButton {
                     objectName: "btn_61850_client_connect"
-                    text: root.connected ? qsTr("断开连接") : qsTr("连接 IED")
-                    iconName: root.connected ? "stop" : "play"
-                    primary: !root.connected
+                    text: root.connected ? qsTr("断开连接")
+                        : controller.connecting ? qsTr("取消连接") : qsTr("连接 IED")
+                    iconName: root.connected || controller.connecting ? "stop" : "play"
+                    primary: !root.connected && !controller.connecting
                     compact: true
-                    accentColor: root.connected ? Theme.danger : Theme.accent
+                    accentColor: root.connected || controller.connecting
+                        ? Theme.danger : Theme.accent
                     onClicked: {
-                        if (root.connected)
+                        if (root.connected || controller.connecting)
                             controller.disconnectFromIed()
                         else
                             controller.connectToIed(addressField.text, portField.text,
@@ -326,10 +292,45 @@ Item {
             }
         }
 
+        Rectangle {
+            visible: controller.errorText.length > 0 || controller.statusText.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? 36 : 0
+            radius: Theme.radiusSmall
+            color: controller.errorText.length > 0 ? Theme.dangerSoft : Theme.surfaceBlue
+            border.color: controller.errorText.length > 0 ? Theme.danger : Theme.border
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 11
+                anchors.rightMargin: 11
+                spacing: 8
+
+                AppIcon {
+                    name: controller.errorText.length > 0 ? "question" : "bell"
+                    iconSize: Theme.iconSmall
+                    iconColor: controller.errorText.length > 0 ? Theme.danger : Theme.accent
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: controller.errorText.length > 0
+                        ? controller.errorText : controller.statusText
+                    color: controller.errorText.length > 0 ? Theme.danger : Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                    elide: Text.ElideRight
+                }
+            }
+        }
+
         SplitView {
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Vertical
+            handle: Rectangle {
+                implicitWidth: 6
+                implicitHeight: 8
+                color: SplitHandle.hovered ? Theme.accentSoft : Theme.windowBackground
+            }
 
             RowLayout {
                 SplitView.fillHeight: true
@@ -337,95 +338,52 @@ Item {
                 spacing: 10
 
                 Panel {
-                    Layout.preferredWidth: 264
+                    Layout.preferredWidth: 265
                     Layout.minimumWidth: 220
-                    Layout.maximumWidth: 330
+                    Layout.maximumWidth: 340
                     Layout.fillHeight: true
-                    contentPadding: 11
+                    contentPadding: 0
 
-                    ColumnLayout {
+                    Iec61850IedTree {
+                        objectName: "tree_61850_client_ieds"
                         anchors.fill: parent
-                        spacing: 8
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: qsTr("远端 IED 列表")
-                                color: Theme.primaryText
-                                font.pixelSize: Theme.fontSection
-                                font.weight: Font.Bold
-                            }
-                            Label {
-                                text: root.connected ? qsTr("在线") : qsTr("快照")
-                                color: root.connected ? Theme.success : Theme.mutedText
-                                font.pixelSize: Theme.fontSmall
-                                font.weight: Font.DemiBold
-                            }
-                        }
-                        MockTree {
-                            id: iedTree
-                            objectName: "tree_61850_client_ieds"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            rows: root.iedRows
-                            selectedIndex: controller.iedCount > 0 ? root.currentIedIndex + 1 : 0
-                            searchPlaceholder: qsTr("搜索 IED 名称或地址…")
-                            onRowActivated: (rowIndex, rowData) => {
-                                if (rowIndex > 0)
-                                    root.selectIed(rowIndex - 1)
-                            }
-                        }
-                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            AppIcon { name: "refresh"; iconSize: 13; iconColor: Theme.accent }
-                            Label {
-                                Layout.fillWidth: true
-                                text: qsTr("当前：%1").arg(root.currentIedName)
-                                color: Theme.mutedText
-                                font.pixelSize: 10
-                            }
-                            AppButton {
-                                objectName: "btn_61850_client_fullmodel"
-                                text: qsTr("查看完整模型")
-                                iconName: "tree"
-                                compact: true
-                                subtle: true
-                                enabled: controller.pointCount > 0
-                                onClicked: fullModelDialog.open()
-                            }
-                        }
+                        iedModel: controller.iedModel
+                        title: qsTr("IED 列表")
+                        statusText: qsTr("%1 个").arg(controller.iedCount)
+                        fileName: controller.fileName || qsTr("尚未加载 SCD / ICD / CID")
+                        currentIedName: root.currentIedName
+                        iedCount: controller.iedCount
+                        hasModel: controller.hasModel
+                        interactionEnabled: !controller.busy
+                            && !controller.connected && !controller.connecting
+                        viewMode: "client"
+                        clientConnected: controller.connected
+                        clientConnecting: controller.connecting
+                        showFullModelAction: true
+                        searchObjectName: "le_61850_client_iedsearch"
+                        listObjectName: "lsv_61850_client_ieds"
+                        searchPlaceholder: qsTr("搜索 IED 名称或描述…")
+                        emptyText: qsTr("加载模型后在这里选择要连接的 IED")
+                        noMatchText: qsTr("没有匹配的 IED")
+                        footerText: qsTr("已选择 %1").arg(root.currentIedName)
+                        fullModelActionText: qsTr("查看完整模型")
+                        fullModelActionObjectName: "btn_61850_client_fullmodel"
+                        onSearchTextEdited: text => controller.setIedSearchText(text)
+                        onIedActivated: row => root.selectIed(row)
+                        onFullModelRequested: fullModelDialog.open()
                     }
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 7
-
-                    SectionTabs {
-                        id: workspaceTabs
-                        objectName: "tab_61850_client_sections"
-                        Layout.fillWidth: true
-                        titles: [
-                            qsTr("遥信  %1").arg(controller.categoryCounts[0] || 0),
-                            qsTr("遥测  %1").arg(controller.categoryCounts[1] || 0),
-                            qsTr("遥控  %1").arg(controller.categoryCounts[2] || 0),
-                            qsTr("遥调  %1").arg(controller.categoryCounts[3] || 0),
-                            qsTr("报告订阅  %1").arg(controller.reportCount)
-                        ]
-                        onCurrentIndexChanged: {
-                            root.selectedDataIndex = 0
-                            if (currentIndex < 4)
-                                controller.category = currentIndex
-                        }
-                    }
+                    spacing: 0
 
                     StackLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        currentIndex: workspaceTabs.currentIndex >= 0 && workspaceTabs.currentIndex < 5
-                            ? [0, 0, 2, 3, 1][workspaceTabs.currentIndex] : 0
+                        currentIndex: root.reportsVisible ? 1
+                            : [0, 0, 2, 3][controller.category]
 
                         RowLayout {
                             spacing: 10
@@ -441,34 +399,39 @@ Item {
                                     RowLayout {
                                         Layout.fillWidth: true
                                         Layout.margins: 11
+                                        Layout.preferredHeight: Theme.controlHeight
                                         Label {
                                             Layout.fillWidth: true
-                                            text: workspaceTabs.currentIndex === 0
+                                            text: controller.category === 0
                                                 ? qsTr("%1 · 遥信数据  ·  %2 项").arg(root.currentIedName).arg(controller.visiblePointCount)
                                                 : qsTr("%1 · 遥测数据  ·  %2 项").arg(root.currentIedName).arg(controller.visiblePointCount)
                                             color: Theme.primaryText
                                             font.pixelSize: Theme.fontSection
                                             font.weight: Font.Bold
                                         }
+                                        WorkspaceNavigation {
+                                            selectorObjectName: "cmb_61850_client_category"
+                                            reportButtonObjectName: "btn_61850_client_reports"
+                                        }
                                     }
-                                    Row {
+                                    Iec61850ResizableHeader {
+                                        id: dataHeader
+                                        objectName: "header_61850_client_points"
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: Theme.tableHeaderHeight + 31
-                                        Repeater {
-                                            model: [qsTr("描述"), qsTr("对象引用"), "FC", "CDC", qsTr("当前值"), qsTr("质量"), qsTr("更新时间")]
-                                            FilterTableHeaderCell {
-                                                required property int index
-                                                required property var modelData
-                                                label: modelData
-                                                filterColumn: index
-                                                filterObjectName: "le_61850_client_pointfilter_" + index
-                                                cellWidth: dataList.width * root.dataColumnFractions[index]
-                                            }
-                                        }
+                                        labels: [qsTr("描述"), qsTr("对象引用"), "FC", "CDC", qsTr("当前值"), qsTr("质量"), qsTr("更新时间")]
+                                        defaultFractions: [0.20, 0.30, 0.07, 0.08, 0.13, 0.10, 0.12]
+                                        minimumColumnWidths: [80, 130, 44, 48, 76, 58, 72]
+                                        headerObjectNamePrefix: "header_61850_client_points_"
+                                        filterObjectNamePrefix: "le_61850_client_pointfilter_"
+                                        filterPlaceholder: qsTr("过滤")
+                                        filterAccessibleName: qsTr("按%1过滤")
+                                        onFilterTextEdited: (column, text) =>
+                                            controller.setPointColumnFilter(column, text)
                                     }
                                     ListView {
                                         id: dataList
-                                        objectName: workspaceTabs.currentIndex === 0
+                                        objectName: controller.category === 0
                                             ? "lsv_61850_client_signal" : "lsv_61850_client_telemetry"
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
@@ -502,16 +465,16 @@ Item {
                                                     Label {
                                                         required property int index
                                                         required property var modelData
-                                                        width: dataList.width * root.dataColumnFractions[index]
+                                                        width: dataHeader.columnWidth(index, dataList.width)
                                                         height: Theme.tableRowHeight
-                                                        leftPadding: 9
-                                                        rightPadding: 5
+                                                        leftPadding: 10
+                                                        rightPadding: 6
                                                         text: index === 5 ? "●  " + modelData : modelData
                                                         color: index === 5
                                                             ? (modelData === qsTr("良好") ? Theme.success : Theme.mutedText)
                                                             : index === 4 ? Theme.primaryText : Theme.secondaryText
                                                         font.pixelSize: Theme.fontSmall
-                                                        font.family: index === 1 ? "Consolas" : "Segoe UI"
+                                                        font.family: index === 1 ? "Cascadia Mono" : "Segoe UI"
                                                         verticalAlignment: Text.AlignVCenter
                                                         elide: Text.ElideRight
                                                     }
@@ -532,7 +495,8 @@ Item {
                                             text: qsTr("读取所选")
                                             iconName: "download"
                                             compact: true
-                                            enabled: root.connected
+                                            enabled: root.connected && controller.visiblePointCount > 0
+                                                && !controller.busy
                                             onClicked: controller.readPoint(root.selectedDataIndex)
                                         }
                                         AppButton {
@@ -540,7 +504,8 @@ Item {
                                             iconName: "refresh"
                                             compact: true
                                             subtle: true
-                                            enabled: root.connected
+                                            enabled: root.connected && controller.visiblePointCount > 0
+                                                && !controller.busy
                                             onClicked: controller.readVisiblePoints()
                                         }
                                         AppSwitch {
@@ -604,7 +569,8 @@ Item {
                                             text: qsTr("立即读取")
                                             primary: true
                                             compact: true
-                                            enabled: root.connected
+                                            enabled: root.connected && controller.visiblePointCount > 0
+                                                && !controller.busy
                                             onClicked: controller.readPoint(root.selectedDataIndex)
                                         }
                                     }
@@ -635,7 +601,8 @@ Item {
                                 spacing: 0
                                 RowLayout {
                                     Layout.fillWidth: true
-                                    Layout.margins: 12
+                                    Layout.margins: 11
+                                    Layout.preferredHeight: Theme.controlHeight
                                     Label {
                                         Layout.fillWidth: true
                                         text: qsTr("%1 · 报告控制块  ·  %2 项").arg(root.currentIedName).arg(controller.reportCount)
@@ -643,28 +610,27 @@ Item {
                                         font.pixelSize: Theme.fontSection
                                         font.weight: Font.Bold
                                     }
-                                    SummaryChip { label: qsTr("已配置"); value: String(controller.reportCount); tone: Theme.success }
+                                    WorkspaceNavigation {}
                                     AppButton {
                                         text: qsTr("启用所选")
                                         iconName: "play"
                                         primary: true
                                         compact: true
-                                        enabled: root.connected && controller.reportCount > 0 && !controller.busy
+                                        enabled: root.connected && reportList.currentItem
+                                            && !reportList.currentItem.subscribed && !controller.busy
                                         onClicked: controller.setReportEnabled(root.selectedReportIndex, true)
                                     }
                                 }
-                                Row {
+                                Iec61850ResizableHeader {
+                                    id: reportHeader
+                                    objectName: "header_61850_client_reports"
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.tableHeaderHeight
-                                    Repeater {
-                                        model: [qsTr("RCB 对象引用"), qsTr("类型"), qsTr("数据集"), qsTr("触发选项"), qsTr("状态"), qsTr("最后报告")]
-                                        TableHeaderCell {
-                                            required property int index
-                                            required property var modelData
-                                            label: modelData
-                                            cellWidth: reportList.width * root.reportColumnFractions[index]
-                                        }
-                                    }
+                                    labels: [qsTr("RCB 对象引用"), qsTr("类型"), qsTr("数据集"), qsTr("触发选项"), qsTr("状态"), qsTr("最后报告")]
+                                    defaultFractions: [0.22, 0.14, 0.15, 0.18, 0.13, 0.18]
+                                    minimumColumnWidths: [110, 58, 76, 84, 64, 82]
+                                    filtersVisible: false
+                                    headerObjectNamePrefix: "header_61850_client_reports_"
                                 }
                                 ListView {
                                     id: reportList
@@ -680,6 +646,7 @@ Item {
                                         required property string dataset
                                         required property string trigger
                                         required property string state
+                                        required property bool subscribed
                                         required property string updated
                                         readonly property var cells: [rcb, kind, dataset, trigger, state, updated]
                                         width: reportList.width
@@ -694,7 +661,7 @@ Item {
                                                 Label {
                                                     required property int index
                                                     required property var modelData
-                                                    width: reportList.width * root.reportColumnFractions[index]
+                                                    width: reportHeader.columnWidth(index, reportList.width)
                                                     height: 44
                                                     leftPadding: 9
                                                     rightPadding: 5
@@ -727,19 +694,20 @@ Item {
                                     }
                                     AppButton {
                                         objectName: "btn_61850_client_subscribe"
-                                        text: reportList.currentItem && reportList.currentItem.state === qsTr("已订阅")
+                                        text: reportList.currentItem && reportList.currentItem.subscribed
                                             ? qsTr("取消订阅") : qsTr("启用订阅")
                                         compact: true
-                                        primary: !(reportList.currentItem && reportList.currentItem.state === qsTr("已订阅"))
-                                        enabled: root.connected && controller.reportCount > 0 && !controller.busy
+                                        primary: !(reportList.currentItem && reportList.currentItem.subscribed)
+                                        enabled: root.connected && reportList.currentItem && !controller.busy
                                         onClicked: controller.setReportEnabled(root.selectedReportIndex,
-                                            !(reportList.currentItem && reportList.currentItem.state === qsTr("已订阅")))
+                                            !(reportList.currentItem && reportList.currentItem.subscribed))
                                     }
                                     AppButton {
                                         text: qsTr("完整性扫描 GI")
                                         iconName: "refresh"
                                         compact: true
-                                        enabled: root.connected && controller.reportCount > 0 && !controller.busy
+                                        enabled: root.connected && reportList.currentItem
+                                            && reportList.currentItem.subscribed && !controller.busy
                                         onClicked: controller.triggerGeneralInterrogation(root.selectedReportIndex)
                                     }
                                 }
@@ -755,7 +723,17 @@ Item {
                                 ColumnLayout {
                                     anchors.fill: parent
                                     spacing: 12
-                                    Label { text: qsTr("控制对象"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: qsTr("控制对象")
+                                            color: Theme.primaryText
+                                            font.pixelSize: Theme.fontSection
+                                            font.weight: Font.Bold
+                                        }
+                                        WorkspaceNavigation {}
+                                    }
                                     AppComboBox {
                                         Layout.fillWidth: true
                                         model: controller.visiblePointOptions
@@ -765,8 +743,12 @@ Item {
                                         Layout.fillWidth: true
                                         ColumnLayout {
                                             Layout.fillWidth: true
-                                            Label { text: qsTr("控制模式"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
-                                            AppComboBox { Layout.fillWidth: true; model: ["SBO with enhanced security", "Direct with enhanced security"] }
+                                            Label { text: qsTr("控制值类型"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
+                                            AppComboBox {
+                                                id: controlEncodingBox
+                                                Layout.fillWidth: true
+                                                model: [qsTr("自动（按 SCL）"), "SPC Boolean", qsTr("DPC 双点")]
+                                            }
                                         }
                                         ColumnLayout {
                                             Layout.fillWidth: true
@@ -801,7 +783,8 @@ Item {
                                             subtle: true
                                             enabled: root.connected && controller.visiblePointCount > 0 && !controller.busy
                                             onClicked: controller.operatePoint(root.selectedDataIndex,
-                                                controlValueBox.currentIndex === 1, true)
+                                                controlValueBox.currentIndex === 1, true,
+                                                controlEncodingBox.currentIndex - 1)
                                         }
                                         AppButton {
                                             objectName: "btn_61850_client_operate"
@@ -874,11 +857,16 @@ Item {
                                 ColumnLayout {
                                     anchors.fill: parent
                                     spacing: 12
-                                    Label {
-                                        text: qsTr("遥调对象")
-                                        color: Theme.primaryText
-                                        font.pixelSize: Theme.fontSection
-                                        font.weight: Font.Bold
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: qsTr("遥调对象")
+                                            color: Theme.primaryText
+                                            font.pixelSize: Theme.fontSection
+                                            font.weight: Font.Bold
+                                        }
+                                        WorkspaceNavigation {}
                                     }
                                     AppComboBox {
                                         Layout.fillWidth: true

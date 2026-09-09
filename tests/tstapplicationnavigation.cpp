@@ -98,6 +98,19 @@ QByteArray iec61850WorkspaceScd()
 </SCL>)");
 }
 
+qreal dragColumnDivider(QQuickWindow &window, QQuickItem *headerCell, int distance)
+{
+    const qreal originalWidth = headerCell->width();
+    const QPoint start = headerCell->mapToScene(
+        QPointF(headerCell->width() - 2, headerCell->height() / 2)).toPoint();
+    QTest::mousePress(&window, Qt::LeftButton, Qt::NoModifier, start);
+    QTest::mouseMove(&window, start + QPoint(distance, 0), 100);
+    QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier,
+                        start + QPoint(distance, 0));
+    QCoreApplication::processEvents();
+    return originalWidth;
+}
+
 } // namespace
 
 void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
@@ -194,12 +207,19 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
                  QStringLiteral("iec104-log"));
     QVERIFY(navigationSpy.isEmpty());
 
+    QVERIFY(QMetaObject::invokeMethod(pages.get(), "openPage",
+                                     Q_ARG(QVariant, QStringLiteral("iec61850-server"))));
+    QCOMPARE(pages->property("currentIec61850Tool").toString(),
+             QStringLiteral("iec61850-server"));
+    QCOMPARE(navigationSpy.count(), 1);
+    QCOMPARE(navigationSpy.takeFirst().at(0).toInt(), indexOf(QStringLiteral("iec61850")));
+
     QQmlComponent navigationComponent(&engine,
         QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/NavigationRail.qml")));
     QScopedPointer<QObject> navigation(navigationComponent.createWithInitialProperties({
         {QStringLiteral("navigationModel"), pages->property("navigationItems")},
-        {QStringLiteral("currentIndex"), indexOf(QStringLiteral("iec104"))},
-        {QStringLiteral("currentSubPage"), QStringLiteral("iec104-troubleshooting")},
+        {QStringLiteral("currentIndex"), indexOf(QStringLiteral("iec61850"))},
+        {QStringLiteral("currentSubPage"), QStringLiteral("iec61850-server")},
         {QStringLiteral("subPageSelections"), pages->property("subPageSelections")}
     }));
     QVERIFY2(navigation, qPrintable(navigationComponent.errorString()));
@@ -211,6 +231,9 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
     navigationItem->setSize(QSizeF(178, 720));
     navigationWindow.show();
     QTest::qWait(100);
+    const QImage navigationCapture = navigationWindow.grabWindow();
+    QVERIFY(!navigationCapture.isNull());
+    QVERIFY(navigationCapture.save(QStringLiteral("navigation-iec61850.png")));
     const auto findNavigationItem = [navigationItem](const QString &objectName) -> QQuickItem * {
         QList<QQuickItem *> pending = navigationItem->childItems();
         while (!pending.isEmpty()) {
@@ -221,6 +244,24 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
         }
         return nullptr;
     };
+    auto *iec61850NavigationGroup = findNavigationItem(
+        QStringLiteral("grp_navigation_iec61850"));
+    QVERIFY(iec61850NavigationGroup);
+    QCOMPARE(iec61850NavigationGroup->property("hasChildren").toBool(), true);
+    QCOMPARE(iec61850NavigationGroup->property("groupExpanded").toBool(), true);
+    QTRY_VERIFY_WITH_TIMEOUT(findNavigationItem(
+                                 QStringLiteral("btn_navigation_iec61850-server")), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(findNavigationItem(
+                                 QStringLiteral("btn_navigation_iec61850-log")), 1000);
+    auto *logNavigation = findNavigationItem(QStringLiteral("btn_navigation_iec61850-log"));
+    QSignalSpy subNavigationSpy(navigation.get(), SIGNAL(navigateSubPage(int,QString)));
+    QVERIFY(QMetaObject::invokeMethod(logNavigation, "clicked"));
+    QCOMPARE(subNavigationSpy.count(), 1);
+    QCOMPARE(subNavigationSpy.takeFirst().at(1).toString(), QStringLiteral("iec61850-log"));
+
+    navigation->setProperty("currentIndex", indexOf(QStringLiteral("iec104")));
+    navigation->setProperty("currentSubPage", QStringLiteral("iec104-troubleshooting"));
+    navigation->setProperty("subPageSelections", pages->property("subPageSelections"));
     auto *iec104NavigationGroup = findNavigationItem(QStringLiteral("grp_navigation_iec104"));
     QVERIFY(iec104NavigationGroup);
     QTRY_COMPARE(iec104NavigationGroup->property("groupExpanded").toBool(), true);
@@ -230,8 +271,8 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
                                  QStringLiteral("btn_navigation_iec104-log")), 1000);
     QTRY_VERIFY_WITH_TIMEOUT(findNavigationItem(
                                  QStringLiteral("btn_navigation_iec104-troubleshooting")), 1000);
+    QVERIFY(navigationWindow.grabWindow().save(QStringLiteral("navigation-iec104.png")));
     auto *serverNavigation = findNavigationItem(QStringLiteral("btn_navigation_iec104-server"));
-    QSignalSpy subNavigationSpy(navigation.get(), SIGNAL(navigateSubPage(int,QString)));
     QVERIFY(QMetaObject::invokeMethod(serverNavigation, "clicked"));
     QCOMPARE(subNavigationSpy.count(), 1);
     QCOMPARE(subNavigationSpy.takeFirst().at(1).toString(), QStringLiteral("iec104-server"));
@@ -336,24 +377,35 @@ void ApplicationNavigationTest::iec61850WorkspaceLayout()
         QVERIFY(filter->property("height").toReal() >= 20.0);
     }
     auto *nameFilter = findItem(QStringLiteral("le_61850_pointfilter_0"));
+    auto *categorySelector = findItem(QStringLiteral("cmb_61850_category"));
+    QVERIFY(categorySelector);
+    QCOMPARE(categorySelector->property("currentIndex").toInt(), 0);
     nameFilter->setProperty("text", QStringLiteral("开关位置 1"));
     QVERIFY(QMetaObject::invokeMethod(nameFilter, "textEdited"));
     QTRY_COMPARE(controller->visiblePointCount(), 4);
     nameFilter->setProperty("text", QString());
     QVERIFY(QMetaObject::invokeMethod(nameFilter, "textEdited"));
     QTRY_COMPARE(controller->visiblePointCount(), 12);
+    auto *serverHeader = findItem(QStringLiteral("header_61850_points_0"));
+    QVERIFY(serverHeader);
+    const qreal serverHeaderWidth = dragColumnDivider(window, serverHeader, 40);
+    QTRY_VERIFY_WITH_TIMEOUT(serverHeader->width() > serverHeaderWidth + 30, 1000);
     QTest::qWait(200);
 
     const QImage capture = window.grabWindow();
     QVERIFY(!capture.isNull());
     QVERIFY(capture.save(QStringLiteral("iec61850-workspace.png")));
 
-    controller->setCategory(2);
+    QVERIFY(QMetaObject::invokeMethod(categorySelector, "activated", Q_ARG(int, 2)));
+    QTRY_COMPARE(categorySelector->property("currentIndex").toInt(), 2);
+    QTRY_COMPARE(controller->category(), 2);
     QTRY_COMPARE(controller->visiblePointCount(), 2);
     QTest::qWait(100);
     QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-control-workspace.png")));
 
-    controller->setCategory(3);
+    QVERIFY(QMetaObject::invokeMethod(categorySelector, "activated", Q_ARG(int, 3)));
+    QTRY_COMPARE(categorySelector->property("currentIndex").toInt(), 3);
+    QTRY_COMPARE(controller->category(), 3);
     QTRY_COMPARE(controller->visiblePointCount(), 2);
     QTest::qWait(100);
     QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-adjust-workspace.png")));
@@ -409,20 +461,28 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
     QTest::qWait(250);
 
     auto *connectButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_connect"));
-    auto *sectionTabs = page->findChild<QObject *>(QStringLiteral("tab_61850_client_sections"));
+    auto *categorySelector = page->findChild<QObject *>(QStringLiteral("cmb_61850_client_category"));
+    auto *reportButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_reports"));
     auto *signalList = page->findChild<QObject *>(QStringLiteral("lsv_61850_client_signal"));
     auto *iedTree = page->findChild<QObject *>(QStringLiteral("tree_61850_client_ieds"));
     auto *fullModelButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_fullmodel"));
     auto *fullModelDialog = page->findChild<QObject *>(QStringLiteral("dlg_61850_client_fullmodel"));
     QVERIFY(connectButton);
-    QVERIFY(sectionTabs);
+    QVERIFY(categorySelector);
+    QVERIFY(reportButton);
     QVERIFY(signalList);
     QVERIFY(iedTree);
     QVERIFY(fullModelButton);
     QVERIFY(fullModelDialog);
     QCOMPARE(page->property("connected").toBool(), false);
-    QCOMPARE(sectionTabs->property("currentIndex").toInt(), 0);
+    QCOMPARE(categorySelector->property("currentIndex").toInt(), 0);
+    QCOMPARE(page->property("reportsVisible").toBool(), false);
     const auto *points = controller->pointModel();
+    const int iedAddressRole = controller->iedModel()->roleNames().key("iedAddress");
+    QVERIFY(iedAddressRole >= Qt::UserRole);
+    QCOMPARE(controller->iedModel()->data(controller->iedModel()->index(0, 0),
+                                          iedAddressRole).toString(),
+             QStringLiteral("192.168.10.11"));
     const int descriptionRole = points->roleNames().key("pointName");
     const int referenceRole = points->roleNames().key("pointReference");
     QVERIFY(descriptionRole >= Qt::UserRole);
@@ -455,6 +515,10 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
     descriptionFilter->setProperty("text", QString());
     QVERIFY(QMetaObject::invokeMethod(descriptionFilter, "textEdited"));
     QTRY_COMPARE(controller->visiblePointCount(), 12);
+    auto *clientHeader = findItem(QStringLiteral("header_61850_client_points_0"));
+    QVERIFY(clientHeader);
+    const qreal clientHeaderWidth = dragColumnDivider(window, clientHeader, 40);
+    QTRY_VERIFY_WITH_TIMEOUT(clientHeader->width() > clientHeaderWidth + 30, 1000);
 
     const QImage capture = window.grabWindow();
     QVERIFY(!capture.isNull());
@@ -488,21 +552,24 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
                                      QString::number(devicePort)));
     QTRY_VERIFY_WITH_TIMEOUT(controller->connected(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(!controller->busy(), 10000);
-    sectionTabs->setProperty("currentIndex", 0);
+    QTRY_COMPARE_WITH_TIMEOUT(device.iedSessionCounts().value(QStringLiteral("PL2201")).toInt(),
+                              1, 5000);
+    QVERIFY(device.activeIedNames().contains(QStringLiteral("PL2201")));
+    QVERIFY(QMetaObject::invokeMethod(categorySelector, "activated", Q_ARG(int, 0)));
     QTest::qWait(150);
     QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-page.png")));
     QCOMPARE(connectButton->property("text").toString(), QStringLiteral("断开连接"));
 
-    sectionTabs->setProperty("currentIndex", 1);
-    QTRY_COMPARE(sectionTabs->property("currentIndex").toInt(), 1);
+    QVERIFY(QMetaObject::invokeMethod(categorySelector, "activated", Q_ARG(int, 1)));
+    QTRY_COMPARE(categorySelector->property("currentIndex").toInt(), 1);
     auto *telemetryList = page->findChild<QObject *>(QStringLiteral("lsv_61850_client_telemetry"));
     QVERIFY(telemetryList);
     QTRY_COMPARE(controller->category(), 1);
     QCOMPARE(controller->visiblePointCount(), 8);
     QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-telemetry.png")));
 
-    sectionTabs->setProperty("currentIndex", 2);
-    QTRY_COMPARE(sectionTabs->property("currentIndex").toInt(), 2);
+    QVERIFY(QMetaObject::invokeMethod(categorySelector, "activated", Q_ARG(int, 2)));
+    QTRY_COMPARE(categorySelector->property("currentIndex").toInt(), 2);
     QTRY_COMPARE(controller->category(), 2);
     QCOMPARE(controller->visiblePointCount(), 2);
     QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-controls.png")));
@@ -515,8 +582,8 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
     QTRY_VERIFY(operateDialog->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(operateDialog, "close"));
 
-    sectionTabs->setProperty("currentIndex", 3);
-    QTRY_COMPARE(sectionTabs->property("currentIndex").toInt(), 3);
+    QVERIFY(QMetaObject::invokeMethod(categorySelector, "activated", Q_ARG(int, 3)));
+    QTRY_COMPARE(categorySelector->property("currentIndex").toInt(), 3);
     QTRY_COMPARE(controller->category(), 3);
     QCOMPARE(controller->visiblePointCount(), 2);
     QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-adjust.png")));
@@ -529,8 +596,12 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
     QTRY_VERIFY(adjustDialog->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(adjustDialog, "close"));
 
-    sectionTabs->setProperty("currentIndex", 4);
-    QTRY_COMPARE(sectionTabs->property("currentIndex").toInt(), 4);
+    QVERIFY(QMetaObject::invokeMethod(reportButton, "clicked"));
+    QTRY_VERIFY(page->property("reportsVisible").toBool());
+    auto *reportHeader = findItem(QStringLiteral("header_61850_client_reports_0"));
+    QVERIFY(reportHeader);
+    const qreal reportHeaderWidth = dragColumnDivider(window, reportHeader, 40);
+    QTRY_VERIFY_WITH_TIMEOUT(reportHeader->width() > reportHeaderWidth + 30, 1000);
     QVERIFY(window.grabWindow().save(QStringLiteral("iec61850-client-reports.png")));
     auto *subscribeButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_subscribe"));
     QVERIFY(subscribeButton);
@@ -542,9 +613,11 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
     QVERIFY2(workspace, qPrintable(workspaceComponent.errorString()));
     auto *workspaceItem = qobject_cast<QQuickItem *>(workspace.get());
     QVERIFY(workspaceItem);
-    auto *roleTabs = workspace->findChild<QObject *>(QStringLiteral("tab_61850_role"));
-    QVERIFY(roleTabs);
-    QCOMPARE(roleTabs->property("currentIndex").toInt(), 0);
+    QCOMPARE(workspace->property("currentTool").toString(), QStringLiteral("iec61850-client"));
+    QVERIFY(workspace->findChild<Iec61850ClientController *>());
+    QVERIFY(workspace->findChild<Iec61850ServerController *>());
+    auto *logAnalysis = workspace->findChild<QObject *>(QStringLiteral("page_61850_loganalysis"));
+    QVERIFY(logAnalysis);
 
     QQuickWindow workspaceWindow;
     workspaceWindow.resize(workspaceSize);
@@ -554,8 +627,13 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
     QTest::qWait(200);
     QVERIFY(workspaceWindow.grabWindow().save(QStringLiteral("iec61850-client-workspace.png")));
 
-    roleTabs->setProperty("currentIndex", 1);
-    QTRY_COMPARE(roleTabs->property("currentIndex").toInt(), 1);
+    workspace->setProperty("currentTool", QStringLiteral("iec61850-server"));
+    QTRY_COMPARE(workspace->property("currentTool").toString(),
+                 QStringLiteral("iec61850-server"));
+    workspace->setProperty("currentTool", QStringLiteral("iec61850-log"));
+    QTRY_COMPARE(workspace->property("currentTool").toString(), QStringLiteral("iec61850-log"));
+    QCOMPARE(logAnalysis->property("title").toString(),
+             QStringLiteral("IEC 61850 communication log analysis"));
     controller->disconnectFromIed();
     device.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!device.running() && !device.busy(), 5000);

@@ -37,6 +37,7 @@ class Iec61850ClientController : public QObject
     Q_PROPERTY(QVariantList categoryCounts READ categoryCounts NOTIFY pointsChanged)
     Q_PROPERTY(QStringList localAddressOptions READ localAddressOptions CONSTANT)
     Q_PROPERTY(QStringList visiblePointOptions READ visiblePointOptions NOTIFY filterChanged)
+    Q_PROPERTY(QAbstractItemModel *iedModel READ iedModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *pointModel READ pointModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *reportModel READ reportModel CONSTANT)
     Q_PROPERTY(int reportCount READ reportCount NOTIFY reportsChanged)
@@ -67,6 +68,7 @@ public:
     QVariantList categoryCounts() const;
     QStringList localAddressOptions() const { return m_localAddressOptions; }
     QStringList visiblePointOptions() const;
+    QAbstractItemModel *iedModel() { return &m_iedFilter; }
     QAbstractItemModel *pointModel() { return &m_pointFilter; }
     QAbstractItemModel *reportModel() { return &m_reports; }
     int reportCount() const { return m_reports.rowCount(); }
@@ -87,7 +89,8 @@ public:
     Q_INVOKABLE bool readPoint(int visibleRow);
     Q_INVOKABLE bool readVisiblePoints();
     Q_INVOKABLE bool writePoint(int visibleRow, const QString &valueText);
-    Q_INVOKABLE bool operatePoint(int visibleRow, bool value, bool selectOnly = false);
+    Q_INVOKABLE bool operatePoint(int visibleRow, bool value, bool selectOnly = false,
+                                  int valueKindOverride = -1);
     Q_INVOKABLE QVariantMap pointDetails(int visibleRow) const;
     Q_INVOKABLE bool setReportEnabled(int row, bool enabled);
     Q_INVOKABLE bool triggerGeneralInterrogation(int row);
@@ -112,6 +115,22 @@ private:
         QVector<PowerComm::Data::IEDInfo> addresses;
     };
 
+    struct SelectedControl {
+        PowerComm::Iec61850::Iec61850Client::ControlCommand command;
+        PowerComm::Iec61850::Iec61850Client::SelectMode selectMode =
+            PowerComm::Iec61850::Iec61850Client::SelectMode::SelectWithValue;
+        QDateTime expiresAt;
+    };
+
+    struct PendingControl {
+        QString domain;
+        QString object;
+        PowerComm::Iec61850::Iec61850Client::ControlCommand command;
+        PowerComm::Iec61850::Iec61850Client::SelectMode selectMode =
+            PowerComm::Iec61850::Iec61850Client::SelectMode::SelectWithValue;
+        bool operateAfterSelect = false;
+    };
+
     void applyLoadResult(LoadResult result);
     void rebuildPoints();
     void rebuildReports();
@@ -119,6 +138,7 @@ private:
     void requestNextDomain();
     void finishOnlineDiscovery();
     void appendDiscoveredPoints(const QString &domain, const QStringList &names);
+    void reconcileOnlineModel();
     void startNextRead();
     void finishReadQueue();
     void clearReadQueue();
@@ -128,8 +148,18 @@ private:
     void appendFrame(const QByteArray &raw, bool sent);
     void setError(const QString &message);
     void setStatus(const QString &message);
+    void clearControlState();
+    bool submitControl(const QString &domain, const QString &object,
+                       PowerComm::Iec61850::Iec61850Client::ControlAction action,
+                       const PowerComm::Iec61850::Iec61850Client::ControlCommand &command,
+                       PowerComm::Iec61850::Iec61850Client::SelectMode selectMode,
+                       bool operateAfterSelect);
+    bool controlRequiresSelection(const QString &domain, const QString &object) const;
+    PowerComm::Iec61850::Iec61850Client::SelectMode controlSelectMode(
+        const QString &domain, const QString &object) const;
     const Iec61850PointRow *visiblePoint(int visibleRow, int *sourceRow = nullptr) const;
-    static QVariant parsedValue(const QString &text, bool *ok);
+    static QVariant parsedValue(const QString &text, const QString &basicType,
+                                bool *ok, QString *error);
 
     QFutureWatcher<LoadResult> m_loadWatcher;
     bool m_loading = false;
@@ -148,15 +178,21 @@ private:
     QTimer m_refreshTimer;
     bool m_autoRefresh = false;
     bool m_discovering = false;
+    bool m_onlineDiscoveryComplete = false;
+    bool m_modelMatchesRemote = true;
     bool m_commandPending = false;
     QStringList m_pendingDomains;
     QString m_activeDomain;
+    QHash<QString, QStringList> m_onlineVariables;
     QVector<Iec61850PointRow> m_discoveredPoints;
     QQueue<QPair<QString, QString>> m_readQueue;
     QString m_activeReadReference;
     QString m_connectedAddress;
     QStringList m_localAddressOptions;
     int m_connectedPort = 102;
+    quint8 m_controlNumber = 0;
+    QHash<QString, SelectedControl> m_selectedControls;
+    PendingControl m_pendingControl;
     QString m_statusText;
     QString m_errorText;
 };

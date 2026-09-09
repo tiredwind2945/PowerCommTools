@@ -7,6 +7,9 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
+#include <utility>
 
 #include <powercomm/data/parser/scdparser.h>
 
@@ -148,9 +151,13 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             startOnlineDiscovery();
         } else if (state == Iec61850Client::Disconnected) {
             m_discovering = false;
+            m_onlineDiscoveryComplete = false;
             m_commandPending = false;
             m_pendingDomains.clear();
             clearReadQueue();
+            clearControlState();
+            m_reports.clearEnabled();
+            m_points.markAllStale();
             m_refreshTimer.stop();
             if (m_statusText.isEmpty() || m_statusText.contains(tr("正在")))
                 setStatus(tr("连接已断开，保留最后一次模型快照"));
@@ -158,8 +165,22 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         emit stateChanged();
     });
     connect(&m_client, &Iec61850Client::eventOccurred, this,
-            [this](const QString &event) {
-        appendEvent(QStringLiteral("protocol"), tr("协议"), event);
+             [this](const QString &event) {
+        const auto containsKeyword = [&event](const QString &source,
+                                               const QString &translated) {
+            return event.contains(source, Qt::CaseInsensitive)
+                || event.contains(translated, Qt::CaseInsensitive);
+        };
+        const bool error = containsKeyword(QStringLiteral("错误"), tr("错误"))
+            || containsKeyword(QStringLiteral("失败"), tr("失败"))
+            || containsKeyword(QStringLiteral("超时"), tr("超时"))
+            || containsKeyword(QStringLiteral("异常"), tr("异常"));
+        appendEvent(QStringLiteral("protocol"), tr("协议"), event,
+                    error ? QStringLiteral("error") : QStringLiteral("info"));
+        if (error) {
+            m_errorText = event;
+            emit messageChanged();
+        }
     });
     connect(&m_client, &Iec61850Client::nameListReceived, this,
             [this](const QString &domain, const QStringList &names,
@@ -188,6 +209,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                    const PowerComm::Error &error) {
         const QString reference = domain + QLatin1Char('/') + item;
         if (error) {
+            m_points.setReadFailed(domain, reference);
             appendEvent(QStringLiteral("read"), tr("读取"),
                         tr("读取 %1 失败：%2").arg(reference, error.message),
                         QStringLiteral("error"));
@@ -208,6 +230,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         if (error)
             setError(tr("写入 %1/%2 失败：%3").arg(domain, item, error.message));
         else {
+            m_errorText.clear();
             setStatus(tr("写入 %1/%2 成功，正在回读确认").arg(domain, item));
             m_readQueue.enqueue({domain, item});
             startNextRead();
@@ -215,14 +238,46 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         emit stateChanged();
     });
     connect(&m_client, &Iec61850Client::controlFinished, this,
-            [this](const QString &domain, const QString &object,
-                   Iec61850Client::ControlAction action, const PowerComm::Error &error) {
-        Q_UNUSED(action)
-        m_commandPending = false;
-        if (error)
+             [this](const QString &domain, const QString &object,
+                    Iec61850Client::ControlAction action, const PowerComm::Error &error) {
+        const QString key = domain + QLatin1Char('/') + object;
+        if (error) {
+            if (action == Iec61850Client::ControlAction::Select)
+                m_selectedControls.remove(key);
+            m_commandPending = false;
+            m_pendingControl = {};
             setError(tr("控制 %1/%2 失败：%3").arg(domain, object, error.message));
-        else
+        } else if (action == Iec61850Client::ControlAction::Select) {
+            m_errorText.clear();
+            m_selectedControls.insert(key, {m_pendingControl.command,
+                                           m_pendingControl.selectMode,
+                                           QDateTime::currentDateTime().addSecs(10)});
+            if (m_pendingControl.operateAfterSelect) {
+                const auto command = m_pendingControl.command;
+                const auto selectMode = m_pendingControl.selectMode;
+                m_pendingControl.operateAfterSelect = false;
+                if (!m_client.control(domain, object,
+                                      Iec61850Client::ControlAction::Operate,
+                                      command, selectMode)) {
+                    m_commandPending = false;
+                    m_pendingControl = {};
+                    setError(tr("Select 成功，但无法提交 Operate 请求"));
+                } else {
+                    setStatus(tr("Select 成功，正在执行 %1/%2…").arg(domain, object));
+                }
+            } else {
+                m_commandPending = false;
+                m_pendingControl = {};
+                setStatus(tr("已选择 %1/%2，请在 10 秒内执行").arg(domain, object));
+            }
+        } else {
+            m_errorText.clear();
+            if (action == Iec61850Client::ControlAction::Operate)
+                m_selectedControls.remove(key);
+            m_commandPending = false;
+            m_pendingControl = {};
             setStatus(tr("控制 %1/%2 已由设备受理").arg(domain, object));
+        }
         emit stateChanged();
     });
     connect(&m_client, &Iec61850Client::reportControlFinished, this,
@@ -233,6 +288,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         if (error) {
             setError(tr("报告控制 %1/%2 失败：%3").arg(domain, reference, error.message));
         } else {
+            m_errorText.clear();
             if (action == Iec61850Client::ReportControlAction::Enable
                 || action == Iec61850Client::ReportControlAction::Disable) {
                 m_reports.setEnabled(domain, reference,
@@ -257,11 +313,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             if (separator > 0)
                 m_points.setValue(item.ref.left(separator), item.ref, item.value, receivedAt);
         }
-        const int reportSeparator = metadata.reportId.indexOf(QLatin1Char('/'));
-        if (reportSeparator > 0) {
-            m_reports.markUpdated(metadata.reportId.left(reportSeparator),
-                                  metadata.reportId.mid(reportSeparator + 1), receivedAt);
-        }
+        m_reports.markUpdated(metadata.reportId, receivedAt);
         appendEvent(QStringLiteral("report"), tr("报告"),
                     tr("收到 %1 · %2 个数据项 · SqNum %3")
                         .arg(dataset).arg(items.size()).arg(metadata.sequenceNumber));
@@ -277,7 +329,6 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
 Iec61850ClientController::~Iec61850ClientController()
 {
     m_loadWatcher.cancel();
-    m_loadWatcher.waitForFinished();
     m_client.disconnect();
 }
 
@@ -481,6 +532,9 @@ void Iec61850ClientController::applyLoadResult(LoadResult result)
     }
     m_filePath = result.path;
     m_document = std::move(result.model);
+    m_onlineVariables.clear();
+    m_onlineDiscoveryComplete = false;
+    m_modelMatchesRemote = true;
     m_iedAddresses.clear();
     for (const auto &ied : result.addresses) {
         for (const auto &accessPoint : ied.accessPoints) {
@@ -493,8 +547,10 @@ void Iec61850ClientController::applyLoadResult(LoadResult result)
     }
     QVector<Iec61850IedRow> rows;
     rows.reserve(m_document.ieds.size());
-    for (const auto &ied : m_document.ieds)
-        rows.append({ied.name, ied.desc.isEmpty() ? ied.type : ied.desc, ied.manufacturer});
+    for (const auto &ied : m_document.ieds) {
+        rows.append({ied.name, ied.desc.isEmpty() ? ied.type : ied.desc,
+                     ied.manufacturer, m_iedAddresses.value(ied.name)});
+    }
     m_ieds.setRows(std::move(rows));
     m_selectedIed = m_document.ieds.isEmpty() ? -1 : 0;
     rebuildPoints();
@@ -669,6 +725,15 @@ void Iec61850ClientController::rebuildReports()
             row.kind = report.buffered ? QStringLiteral("BRCB") : QStringLiteral("URCB");
             row.dataset = report.dataSet;
             row.triggerOptions = report.triggerOptions;
+            row.reportId = report.reportId;
+            if (m_onlineDiscoveryComplete) {
+                const QStringList variables = m_onlineVariables.value(domain);
+                if (!variables.contains(row.reference + QStringLiteral("$RptEna")))
+                    continue;
+                row.reservationSupported = variables.contains(
+                    row.reference + (report.buffered ? QStringLiteral("$ResvTms")
+                                                     : QStringLiteral("$Resv")));
+            }
             rows.append(std::move(row));
         }
     }
@@ -679,8 +744,11 @@ void Iec61850ClientController::rebuildReports()
 void Iec61850ClientController::startOnlineDiscovery()
 {
     m_discovering = true;
+    m_onlineDiscoveryComplete = false;
+    m_modelMatchesRemote = true;
     m_pendingDomains.clear();
     m_activeDomain.clear();
+    m_onlineVariables.clear();
     m_discoveredPoints.clear();
     if (!m_client.requestNameList()) {
         m_discovering = false;
@@ -706,6 +774,11 @@ void Iec61850ClientController::requestNextDomain()
 void Iec61850ClientController::appendDiscoveredPoints(const QString &domain,
                                                        const QStringList &names)
 {
+    m_onlineVariables.insert(domain, names);
+    QSet<QString> discoveredReferences;
+    discoveredReferences.reserve(m_discoveredPoints.size() + names.size());
+    for (const auto &point : std::as_const(m_discoveredPoints))
+        discoveredReferences.insert(point.reference);
     for (const QString &item : names) {
         const QStringList parts = item.split(QLatin1Char('$'));
         if (parts.size() < 3)
@@ -715,6 +788,10 @@ void Iec61850ClientController::appendDiscoveredPoints(const QString &domain,
         if (category < 0)
             continue;
         const QString leaf = parts.last().toLower();
+        if (category == Iec61850PointRow::Telemetry
+            && (leaf == QLatin1String("q") || leaf == QLatin1String("t"))) {
+            continue;
+        }
         if ((category == Iec61850PointRow::TeleSignal
              && leaf != QLatin1String("stval") && leaf != QLatin1String("general"))
             || (category == Iec61850PointRow::TeleControl
@@ -723,11 +800,15 @@ void Iec61850ClientController::appendDiscoveredPoints(const QString &domain,
                 && leaf != QLatin1String("setval") && leaf != QLatin1String("ctlval"))) {
             continue;
         }
+        const QString reference = domain + QLatin1Char('/') + item;
+        if (discoveredReferences.contains(reference))
+            continue;
+        discoveredReferences.insert(reference);
         Iec61850PointRow row;
         row.iedName = currentIedName();
         row.accessPoint = domain;
         row.name = QStringLiteral("—");
-        row.reference = domain + QLatin1Char('/') + item;
+        row.reference = reference;
         row.displayReference = displayReference(domain, item);
         row.fc = fc;
         row.cdc = QStringLiteral("—");
@@ -739,10 +820,12 @@ void Iec61850ClientController::appendDiscoveredPoints(const QString &domain,
 void Iec61850ClientController::finishOnlineDiscovery()
 {
     m_discovering = false;
+    m_onlineDiscoveryComplete = true;
     if (!hasModel()) {
         if (m_ieds.rowCount() == 0) {
             const QString fallbackName = tr("IED @ %1").arg(m_connectedAddress);
-            m_ieds.setRows({{fallbackName, tr("在线浏览模型"), QString()}});
+            m_ieds.setRows({{fallbackName, tr("在线浏览模型"), QString(),
+                             m_connectedAddress}});
             m_iedAddresses.insert(fallbackName, m_connectedAddress);
             m_selectedIed = 0;
             emit modelChanged();
@@ -757,13 +840,96 @@ void Iec61850ClientController::finishOnlineDiscovery()
         m_points.setRows(std::move(m_discoveredPoints));
         emit pointsChanged();
         emit filterChanged();
+    } else {
+        reconcileOnlineModel();
     }
-    setStatus(tr("远端模型浏览完成 · %1 个四遥点").arg(pointCount()));
-    appendEvent(QStringLiteral("model"), tr("模型"), m_statusText);
+    if (m_modelMatchesRemote) {
+        m_errorText.clear();
+        setStatus(tr("远端模型浏览完成 · %1 个四遥点").arg(pointCount()));
+        appendEvent(QStringLiteral("model"), tr("模型"), m_statusText);
+    }
     emit stateChanged();
-    readVisiblePoints();
-    if (m_autoRefresh)
-        m_refreshTimer.start();
+    if (m_modelMatchesRemote) {
+        readVisiblePoints();
+        if (m_autoRefresh)
+            m_refreshTimer.start();
+    }
+}
+
+void Iec61850ClientController::reconcileOnlineModel()
+{
+    QHash<QString, Iec61850PointRow> engineeringPoints;
+    QSet<QString> expectedDomains;
+    for (int index = 0; index < m_points.rowCount(); ++index) {
+        const auto *point = m_points.row(index);
+        if (!point)
+            continue;
+        engineeringPoints.insert(point->reference, *point);
+        expectedDomains.insert(point->accessPoint);
+    }
+    for (int index = 0; index < m_reports.rowCount(); ++index) {
+        const auto *report = m_reports.row(index);
+        if (report)
+            expectedDomains.insert(report->domain);
+    }
+
+    bool domainMatched = expectedDomains.isEmpty();
+    for (const QString &domain : expectedDomains) {
+        if (m_onlineVariables.contains(domain)) {
+            domainMatched = true;
+            break;
+        }
+    }
+
+    QVector<Iec61850PointRow> matchedRows;
+    QVector<Iec61850PointRow> diagnosticRows;
+    matchedRows.reserve(engineeringPoints.size());
+    diagnosticRows.reserve(m_discoveredPoints.size());
+    int matchedPointCount = 0;
+    for (const auto &discovered : std::as_const(m_discoveredPoints)) {
+        if (domainMatched && !expectedDomains.contains(discovered.accessPoint))
+            continue;
+        Iec61850PointRow row = discovered;
+        const auto existing = engineeringPoints.constFind(discovered.reference);
+        if (existing != engineeringPoints.constEnd()) {
+            ++matchedPointCount;
+            row.iedName = existing->iedName;
+            row.name = existing->name;
+            row.basicType = existing->basicType;
+            row.cdc = existing->cdc;
+            row.unit = existing->unit;
+            row.category = existing->category;
+            matchedRows.append(std::move(row));
+        } else {
+            diagnosticRows.append(std::move(row));
+        }
+    }
+    QVector<Iec61850PointRow> rows = engineeringPoints.isEmpty() || matchedRows.isEmpty()
+        ? std::move(diagnosticRows) : std::move(matchedRows);
+    std::sort(rows.begin(), rows.end(), [](const auto &left, const auto &right) {
+        if (left.category != right.category)
+            return left.category < right.category;
+        return left.displayReference < right.displayReference;
+    });
+    m_points.setRows(std::move(rows));
+    bool reportMatched = false;
+    for (int index = 0; index < m_reports.rowCount(); ++index) {
+        const auto *report = m_reports.row(index);
+        if (report && m_onlineVariables.value(report->domain).contains(
+                          report->reference + QStringLiteral("$RptEna"))) {
+            reportMatched = true;
+            break;
+        }
+    }
+    rebuildReports();
+    m_modelMatchesRemote = domainMatched
+        && (engineeringPoints.isEmpty()
+                ? reportMatched : matchedPointCount == engineeringPoints.size());
+    if (!m_modelMatchesRemote) {
+        setError(tr("远端模型与所选 IED 不匹配；已禁止写入、遥控和报告控制"));
+    }
+    emit pointsChanged();
+    emit filterChanged();
 }
 
 const Iec61850PointRow *Iec61850ClientController::visiblePoint(int visibleRow,
@@ -789,6 +955,9 @@ bool Iec61850ClientController::readPoint(int visibleRow)
     if (separator <= 0)
         return false;
     m_readQueue.enqueue({point->reference.left(separator), point->reference.mid(separator + 1)});
+    if (!hasModel() || m_modelMatchesRemote)
+        m_errorText.clear();
+    setStatus(tr("正在读取 %1…").arg(point->displayReference));
     startNextRead();
     return true;
 }
@@ -810,6 +979,8 @@ bool Iec61850ClientController::readVisiblePoints()
         setStatus(tr("当前分类没有可读取的点"));
         return false;
     }
+    if (!hasModel() || m_modelMatchesRemote)
+        m_errorText.clear();
     setStatus(tr("正在读取 %1 个%2点…")
               .arg(m_readQueue.size()).arg(categoryLabel(m_category)));
     startNextRead();
@@ -852,33 +1023,70 @@ void Iec61850ClientController::clearReadQueue()
     m_activeReadReference.clear();
 }
 
-QVariant Iec61850ClientController::parsedValue(const QString &text, bool *ok)
+QVariant Iec61850ClientController::parsedValue(const QString &text,
+                                                const QString &basicType,
+                                                bool *ok, QString *error)
 {
     const QString value = text.trimmed();
-    if (value.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0
-        || value.compare(QLatin1String("on"), Qt::CaseInsensitive) == 0) {
-        *ok = true;
-        return true;
+    const QString type = basicType.trimmed().toUpper();
+    *ok = false;
+    error->clear();
+
+    if (type == QLatin1String("BOOLEAN")) {
+        if (value.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0
+            || value.compare(QLatin1String("on"), Qt::CaseInsensitive) == 0
+            || value == QLatin1String("1")) {
+            *ok = true;
+            return true;
+        }
+        if (value.compare(QLatin1String("false"), Qt::CaseInsensitive) == 0
+            || value.compare(QLatin1String("off"), Qt::CaseInsensitive) == 0
+            || value == QLatin1String("0")) {
+            *ok = true;
+            return false;
+        }
+        *error = tr("BOOLEAN 仅接受 true、false、on、off、1 或 0");
+        return {};
     }
-    if (value.compare(QLatin1String("false"), Qt::CaseInsensitive) == 0
-        || value.compare(QLatin1String("off"), Qt::CaseInsensitive) == 0) {
-        *ok = true;
-        return false;
+
+    if (type == QLatin1String("FLOAT") || type == QLatin1String("FLOAT32")) {
+        bool numberOk = false;
+        const double number = value.toDouble(&numberOk);
+        if (numberOk && std::isfinite(number)) {
+            *ok = true;
+            return number;
+        }
+        *error = tr("%1 需要有限数值").arg(basicType);
+        return {};
     }
-    bool integerOk = false;
-    const qlonglong integer = value.toLongLong(&integerOk);
-    if (integerOk) {
-        *ok = true;
-        return integer;
+
+    if (type.endsWith(QLatin1Char('U')) || type == QLatin1String("UNSIGNED")) {
+        bool integerOk = false;
+        const qulonglong integer = value.toULongLong(&integerOk);
+        if (integerOk && integer <= std::numeric_limits<quint32>::max()) {
+            *ok = true;
+            return QVariant::fromValue(static_cast<quint32>(integer));
+        }
+        *error = tr("%1 需要 0 到 4294967295 之间的整数").arg(basicType);
+        return {};
     }
-    bool numberOk = false;
-    const double number = value.toDouble(&numberOk);
-    if (numberOk) {
-        *ok = true;
-        return number;
+
+    if (type.startsWith(QLatin1String("INT")) || type == QLatin1String("ENUM")
+        || type == QLatin1String("CODEDENUM")) {
+        bool integerOk = false;
+        const qlonglong integer = value.toLongLong(&integerOk);
+        if (integerOk && integer >= std::numeric_limits<qint32>::min()
+            && integer <= std::numeric_limits<qint32>::max()) {
+            *ok = true;
+            return QVariant::fromValue(static_cast<qint32>(integer));
+        }
+        *error = tr("%1 需要 32 位整数").arg(basicType);
+        return {};
     }
-    *ok = !value.isEmpty();
-    return value;
+
+    *error = tr("暂不支持写入基本类型 %1").arg(basicType.isEmpty()
+                                                    ? tr("未知") : basicType);
+    return {};
 }
 
 bool Iec61850ClientController::writePoint(int visibleRow, const QString &valueText)
@@ -891,11 +1099,16 @@ bool Iec61850ClientController::writePoint(int visibleRow, const QString &valueTe
         setError(tr("当前点不支持写入"));
         return false;
     }
+    if (hasModel() && !m_modelMatchesRemote) {
+        setError(tr("远端模型与所选 IED 不匹配，已拒绝写入"));
+        return false;
+    }
     bool ok = false;
-    const QVariant value = parsedValue(valueText, &ok);
+    QString parseError;
+    const QVariant value = parsedValue(valueText, point->basicType, &ok, &parseError);
     const int separator = point->reference.indexOf(QLatin1Char('/'));
     if (!ok || separator <= 0) {
-        setError(tr("写入值格式无效"));
+        setError(parseError.isEmpty() ? tr("写入值格式无效") : parseError);
         return false;
     }
     const QString domain = point->reference.left(separator);
@@ -904,19 +1117,25 @@ bool Iec61850ClientController::writePoint(int visibleRow, const QString &valueTe
         setError(tr("无法提交写入请求"));
         return false;
     }
+    m_errorText.clear();
     m_commandPending = true;
     setStatus(tr("正在写入 %1…").arg(point->displayReference));
     emit stateChanged();
     return true;
 }
 
-bool Iec61850ClientController::operatePoint(int visibleRow, bool value, bool selectOnly)
+bool Iec61850ClientController::operatePoint(int visibleRow, bool value, bool selectOnly,
+                                            int valueKindOverride)
 {
     if (!connected() || busy())
         return false;
     const auto *point = visiblePoint(visibleRow);
     if (!point || point->category != Iec61850PointRow::TeleControl) {
         setError(tr("请选择遥控点"));
+        return false;
+    }
+    if (hasModel() && !m_modelMatchesRemote) {
+        setError(tr("远端模型与所选 IED 不匹配，已拒绝遥控"));
         return false;
     }
     const int separator = point->reference.indexOf(QLatin1Char('/'));
@@ -926,21 +1145,107 @@ bool Iec61850ClientController::operatePoint(int visibleRow, bool value, bool sel
     QString object = point->reference.mid(separator + 1);
     if (object.endsWith(QLatin1String("$ctlVal"), Qt::CaseInsensitive))
         object.chop(7);
+    const QStringList objectParts = object.split(QLatin1Char('$'), Qt::SkipEmptyParts);
+    if (objectParts.size() < 3)
+        return false;
+    object = objectParts.mid(0, 3).join(QLatin1Char('$'));
     Iec61850Client::ControlCommand command;
-    command.value = value;
-    command.valueKind = Iec61850Client::ControlValueKind::Boolean;
+    const bool knownDoublePoint = point->cdc.compare(
+        QLatin1String("DPC"), Qt::CaseInsensitive) == 0
+        || point->basicType.compare(QLatin1String("DBPOS"), Qt::CaseInsensitive) == 0;
+    const bool knownBoolean = point->cdc.compare(
+        QLatin1String("SPC"), Qt::CaseInsensitive) == 0
+        || point->basicType.compare(QLatin1String("BOOLEAN"), Qt::CaseInsensitive) == 0;
+    if (!knownDoublePoint && !knownBoolean && valueKindOverride < 0) {
+        setError(tr("在线模型没有提供控制值类型，请选择 SPC Boolean 或 DPC 双点"));
+        return false;
+    }
+    const bool doublePoint = valueKindOverride >= 0
+        ? valueKindOverride == 1 : knownDoublePoint;
+    if (doublePoint) {
+        command.value = value ? 2 : 1;
+        command.valueKind = Iec61850Client::ControlValueKind::DoublePoint;
+    } else {
+        command.value = value;
+        command.valueKind = Iec61850Client::ControlValueKind::Boolean;
+    }
+    command.originIdentifier = QByteArrayLiteral("PowerCommTools");
+    command.controlNumber = ++m_controlNumber;
+    command.timestamp = QDateTime::currentDateTimeUtc();
     command.interlockCheck = true;
-    const auto action = selectOnly ? Iec61850Client::ControlAction::Select
-                                   : Iec61850Client::ControlAction::Operate;
-    if (!m_client.control(domain, object, action, command)) {
+
+    const QString key = domain + QLatin1Char('/') + object;
+    const bool selectionRequired = controlRequiresSelection(domain, object);
+    const auto selectMode = controlSelectMode(domain, object);
+    if (selectOnly) {
+        if (!selectionRequired) {
+            setStatus(tr("当前对象是直接控制模型，不需要 Select"));
+            return false;
+        }
+        return submitControl(domain, object, Iec61850Client::ControlAction::Select,
+                             command, selectMode, false);
+    }
+
+    auto selected = m_selectedControls.find(key);
+    if (selected != m_selectedControls.end()
+        && selected->expiresAt <= QDateTime::currentDateTime()) {
+        m_selectedControls.erase(selected);
+        selected = m_selectedControls.end();
+    }
+    if (selectionRequired && selected != m_selectedControls.end()
+        && selected->command.value == command.value
+        && selected->command.valueKind == command.valueKind) {
+        return submitControl(domain, object, Iec61850Client::ControlAction::Operate,
+                             selected->command, selected->selectMode, false);
+    }
+    if (selectionRequired) {
+        return submitControl(domain, object, Iec61850Client::ControlAction::Select,
+                             command, selectMode, true);
+    }
+    return submitControl(domain, object, Iec61850Client::ControlAction::Operate,
+                         command, selectMode, false);
+}
+
+bool Iec61850ClientController::submitControl(
+    const QString &domain, const QString &object,
+    Iec61850Client::ControlAction action,
+    const Iec61850Client::ControlCommand &command,
+    Iec61850Client::SelectMode selectMode, bool operateAfterSelect)
+{
+    if (!m_client.control(domain, object, action, command, selectMode)) {
         setError(tr("无法提交遥控请求"));
         return false;
     }
+    m_pendingControl = {domain, object, command, selectMode, operateAfterSelect};
     m_commandPending = true;
-    setStatus(tr("正在%1 %2…").arg(selectOnly ? tr("选择") : tr("执行"),
-                                  point->displayReference));
+    m_errorText.clear();
+    setStatus(tr("正在%1 %2/%3…")
+                  .arg(action == Iec61850Client::ControlAction::Select
+                           ? tr("选择") : tr("执行"), domain, object));
     emit stateChanged();
     return true;
+}
+
+bool Iec61850ClientController::controlRequiresSelection(
+    const QString &domain, const QString &object) const
+{
+    const QStringList variables = m_onlineVariables.value(domain);
+    return variables.contains(object + QStringLiteral("$SBOw"))
+        || variables.contains(object + QStringLiteral("$SBO"));
+}
+
+Iec61850Client::SelectMode Iec61850ClientController::controlSelectMode(
+    const QString &domain, const QString &object) const
+{
+    return m_onlineVariables.value(domain).contains(object + QStringLiteral("$SBOw"))
+        ? Iec61850Client::SelectMode::SelectWithValue
+        : Iec61850Client::SelectMode::Normal;
+}
+
+void Iec61850ClientController::clearControlState()
+{
+    m_selectedControls.clear();
+    m_pendingControl = {};
 }
 
 QVariantMap Iec61850ClientController::pointDetails(int visibleRow) const
@@ -967,10 +1272,17 @@ bool Iec61850ClientController::setReportEnabled(int row, bool enabled)
     const auto *report = m_reports.row(row);
     if (!report)
         return false;
-    if (!m_client.setReportEnabled(report->domain, report->reference, enabled)) {
+    if (hasModel() && !m_modelMatchesRemote) {
+        setError(tr("远端模型与所选 IED 不匹配，已拒绝报告控制"));
+        return false;
+    }
+    Iec61850Client::ReportControlOptions options;
+    options.reserve = report->reservationSupported;
+    if (!m_client.setReportEnabled(report->domain, report->reference, enabled, options)) {
         setError(tr("无法提交报告订阅请求"));
         return false;
     }
+    m_errorText.clear();
     m_commandPending = true;
     setStatus(tr("正在%1 %2…").arg(enabled ? tr("启用") : tr("停用"),
                                   report->displayReference));
@@ -985,10 +1297,15 @@ bool Iec61850ClientController::triggerGeneralInterrogation(int row)
     const auto *report = m_reports.row(row);
     if (!report)
         return false;
+    if (!report->enabled) {
+        setError(tr("请先启用所选报告控制块再触发 GI"));
+        return false;
+    }
     if (!m_client.triggerGeneralInterrogation(report->domain, report->reference)) {
         setError(tr("无法提交完整性扫描请求"));
         return false;
     }
+    m_errorText.clear();
     m_commandPending = true;
     setStatus(tr("正在触发 %1 的完整性扫描…").arg(report->displayReference));
     emit stateChanged();

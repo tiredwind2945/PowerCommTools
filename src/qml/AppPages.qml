@@ -10,10 +10,14 @@ Item {
 
     property int currentIndex: 0
     property string currentIec104Tool: "iec104-client"
+    property string currentIec61850Tool: "iec61850-client"
     readonly property string currentSubPage: currentIndex === indexOfPage("iec104")
-                                                ? currentIec104Tool : ""
+                                                ? currentIec104Tool
+                                                : currentIndex === indexOfPage("iec61850")
+                                                  ? currentIec61850Tool : ""
     readonly property var subPageSelections: ({
-        "iec104": currentIec104Tool
+        "iec104": currentIec104Tool,
+        "iec61850": currentIec61850Tool
     })
     signal navigate(int index)
     signal closeReady()
@@ -33,7 +37,17 @@ Item {
                 { key: "iec104-troubleshooting", label: qsTr("Troubleshooting"), icon: "question" }
             ]
         },
-        { key: "iec61850", label: "IEC61850", icon: "cube", page: iec61850Page },
+        {
+            key: "iec61850",
+            label: "IEC 61850",
+            icon: "cube",
+            page: iec61850Page,
+            children: [
+                { key: "iec61850-client", label: qsTr("Client"), icon: "client" },
+                { key: "iec61850-server", label: qsTr("IED simulator"), icon: "cube" },
+                { key: "iec61850-log", label: qsTr("Log analysis"), icon: "document" }
+            ]
+        },
         { key: "iec103", label: "IEC103", icon: "table", page: iec103Page },
         { key: "fileanalysis", label: qsTr("文件解析"), icon: "folder", page: fileAnalysisPage },
         { key: "monitor", label: qsTr("报文监视"), icon: "pulse", page: monitorPage },
@@ -71,6 +85,8 @@ Item {
 
         if (parentKey === "iec104")
             currentIec104Tool = childKey
+        else if (parentKey === "iec61850")
+            currentIec61850Tool = childKey
         navigate(index)
     }
 
@@ -103,7 +119,10 @@ Item {
     }
     Component {
         id: iec61850Page
-        Iec61850Workspace { onCloseReady: root.closeReady() }
+        Iec61850Workspace {
+            currentTool: root.currentIec61850Tool
+            onCloseReady: root.closeReady()
+        }
     }
     Component {
         id: iec103Page
