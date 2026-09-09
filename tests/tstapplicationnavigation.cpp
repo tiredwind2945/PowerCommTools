@@ -146,12 +146,20 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
     QObject *iec104 = pageAt(indexOf(QStringLiteral("iec104")));
     auto *server = iec104->findChild<Iec104ServerController *>();
     QVERIFY(server);
-    auto *roles = iec104->findChild<QObject *>(QStringLiteral("tab_104_role"));
-    QVERIFY(roles);
+    QCOMPARE(iec104->property("currentTool").toString(), QStringLiteral("iec104-client"));
+    QVERIFY(iec104->findChild<QObject *>(QStringLiteral("page_104_loganalysis")));
+    QVERIFY(iec104->findChild<QObject *>(QStringLiteral("page_104_troubleshooting")));
     QVERIFY(server->savePoint(-1, "1001", 1, "breaker", "1", "", 0));
-    roles->setProperty("currentIndex", 1);
-    roles->setProperty("currentIndex", 0);
-    roles->setProperty("currentIndex", 1);
+    QVERIFY(QMetaObject::invokeMethod(pages.get(), "openPage",
+                                     Q_ARG(QVariant, QStringLiteral("iec104-server"))));
+    QCOMPARE(pages->property("currentIec104Tool").toString(),
+             QStringLiteral("iec104-server"));
+    QTRY_COMPARE(iec104->property("currentTool").toString(),
+                 QStringLiteral("iec104-server"));
+    QVERIFY(QMetaObject::invokeMethod(pages.get(), "openPage",
+                                     Q_ARG(QVariant, QStringLiteral("iec104-client"))));
+    QTRY_COMPARE(iec104->property("currentTool").toString(),
+                 QStringLiteral("iec104-client"));
     QCOMPARE(iec104->findChild<Iec104ServerController *>(), server);
     QCOMPARE(server->pointCount(), 1);
 
@@ -165,6 +173,68 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
     QVERIFY(QMetaObject::invokeMethod(pages.get(), "openPage",
                                      Q_ARG(QVariant, QStringLiteral("unknown"))));
     QVERIFY(navigationSpy.isEmpty());
+
+    QVERIFY(QMetaObject::invokeMethod(pages.get(), "openPage",
+                                     Q_ARG(QVariant, QStringLiteral("iec104-troubleshooting"))));
+    QCOMPARE(pages->property("currentIec104Tool").toString(),
+             QStringLiteral("iec104-troubleshooting"));
+    QCOMPARE(navigationSpy.count(), 1);
+    QCOMPARE(navigationSpy.takeFirst().at(0).toInt(), indexOf(QStringLiteral("iec104")));
+    auto *openClient = iec104->findChild<QObject *>(
+        QStringLiteral("btn_104_troubleshooting_open_tool"));
+    auto *openLogs = iec104->findChild<QObject *>(
+        QStringLiteral("btn_104_troubleshooting_open_logs"));
+    QVERIFY(openClient);
+    QVERIFY(openLogs);
+    QVERIFY(QMetaObject::invokeMethod(openClient, "clicked"));
+    QTRY_COMPARE(pages->property("currentIec104Tool").toString(),
+                 QStringLiteral("iec104-client"));
+    QVERIFY(QMetaObject::invokeMethod(openLogs, "clicked"));
+    QTRY_COMPARE(pages->property("currentIec104Tool").toString(),
+                 QStringLiteral("iec104-log"));
+    QVERIFY(navigationSpy.isEmpty());
+
+    QQmlComponent navigationComponent(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/NavigationRail.qml")));
+    QScopedPointer<QObject> navigation(navigationComponent.createWithInitialProperties({
+        {QStringLiteral("navigationModel"), pages->property("navigationItems")},
+        {QStringLiteral("currentIndex"), indexOf(QStringLiteral("iec104"))},
+        {QStringLiteral("currentSubPage"), QStringLiteral("iec104-troubleshooting")},
+        {QStringLiteral("subPageSelections"), pages->property("subPageSelections")}
+    }));
+    QVERIFY2(navigation, qPrintable(navigationComponent.errorString()));
+    auto *navigationItem = qobject_cast<QQuickItem *>(navigation.get());
+    QVERIFY(navigationItem);
+    QQuickWindow navigationWindow;
+    navigationWindow.resize(178, 720);
+    navigationItem->setParentItem(navigationWindow.contentItem());
+    navigationItem->setSize(QSizeF(178, 720));
+    navigationWindow.show();
+    QTest::qWait(100);
+    const auto findNavigationItem = [navigationItem](const QString &objectName) -> QQuickItem * {
+        QList<QQuickItem *> pending = navigationItem->childItems();
+        while (!pending.isEmpty()) {
+            QQuickItem *candidate = pending.takeFirst();
+            if (candidate->objectName() == objectName)
+                return candidate;
+            pending.append(candidate->childItems());
+        }
+        return nullptr;
+    };
+    auto *iec104NavigationGroup = findNavigationItem(QStringLiteral("grp_navigation_iec104"));
+    QVERIFY(iec104NavigationGroup);
+    QTRY_COMPARE(iec104NavigationGroup->property("groupExpanded").toBool(), true);
+    QTRY_VERIFY_WITH_TIMEOUT(findNavigationItem(
+                                 QStringLiteral("btn_navigation_iec104-server")), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(findNavigationItem(
+                                 QStringLiteral("btn_navigation_iec104-log")), 1000);
+    QTRY_VERIFY_WITH_TIMEOUT(findNavigationItem(
+                                 QStringLiteral("btn_navigation_iec104-troubleshooting")), 1000);
+    auto *serverNavigation = findNavigationItem(QStringLiteral("btn_navigation_iec104-server"));
+    QSignalSpy subNavigationSpy(navigation.get(), SIGNAL(navigateSubPage(int,QString)));
+    QVERIFY(QMetaObject::invokeMethod(serverNavigation, "clicked"));
+    QCOMPARE(subNavigationSpy.count(), 1);
+    QCOMPARE(subNavigationSpy.takeFirst().at(1).toString(), QStringLiteral("iec104-server"));
 
     // Changing navigation must preserve the existing workspace instance.
     pages->setProperty("currentIndex", indexOf(QStringLiteral("fileanalysis")));

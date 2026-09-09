@@ -1,23 +1,44 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import PowerCommTools
 
-ColumnLayout {
-    spacing: 0
-    SectionTabs {
-        id: tabs
-        objectName: "tab_104_role"
-        Layout.fillWidth: true
-        Layout.leftMargin: 18
-        Layout.rightMargin: 18
-        titles: [qsTr("客户端 Client"), qsTr("服务端 Server")]
+Item {
+    id: root
+    property string currentTool: "iec104-client"
+    signal toolRequested(string toolKey)
+
+    readonly property var toolKeys: [
+        "iec104-client",
+        "iec104-server",
+        "iec104-log",
+        "iec104-troubleshooting"
+    ]
+
+    function toolIndex(key) {
+        const index = toolKeys.indexOf(key)
+        return index >= 0 ? index : 0
     }
+
     StackLayout {
-        Layout.fillWidth: true
-        Layout.fillHeight: true
-        currentIndex: tabs.currentIndex
-        Iec104Page {}
-        Iec104ServerPage {}
+        anchors.fill: parent
+        currentIndex: root.toolIndex(root.currentTool)
+
+        Iec104Page {
+            id: clientPage
+        }
+        Iec104ServerPage {
+            id: serverPage
+        }
+        Iec104LogAnalysisPage {
+            id: logAnalysisPage
+            clientLogController: clientPage.controller.logController
+            serverLogController: serverPage.controller.logController
+        }
+        Iec104TroubleshootingPage {
+            id: troubleshootingPage
+            clientController: clientPage.controller
+            serverController: serverPage.controller
+            onToolRequested: toolKey => root.toolRequested(toolKey)
+        }
     }
 }

@@ -2,6 +2,7 @@
 #include <powercomm/iec104/iec104client.h>
 #include <QGuiApplication>
 #include <QFontDatabase>
+#include <QFile>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -9,6 +10,7 @@
 #include <QQuickWindow>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTcpServer>
 #include <QtTest>
 
@@ -43,6 +45,8 @@ void Iec104ServerControllerTest::validatesConfigurationAndPoints()
     QVERIFY(!c.start("127.0.0.1", "2404", "", "5"));
     QVERIFY(!c.start("127.0.0.1", "2404", "-1", "5"));
     QVERIFY(!c.start("127.0.0.1", "2404", "1", "11"));
+    QVERIFY(!c.start("127.0.0.1", "2404", "1", "5"));
+    QVERIFY(c.errorText().contains(QStringLiteral("点表")));
     QVERIFY(c.saveConfiguration("127.0.0.1", "1", "0", "1"));
     QVERIFY(c.saveConfiguration("127.0.0.1", "65535", "65535", "10"));
     Iec104ServerController restored;
@@ -129,6 +133,8 @@ void Iec104ServerControllerTest::failureCancelRestartAndRelease()
     const QString port = freePort(); QVERIFY(!port.isEmpty());
     {
         Iec104ServerController first, second;
+        QVERIFY(first.savePoint(-1, "1", 1, "first", "0", "", 0));
+        QVERIFY(second.savePoint(-1, "1", 1, "second", "0", "", 0));
         QVERIFY(first.start("127.0.0.1", port, "1", "2")); QTRY_VERIFY(first.running());
         QVERIFY(second.start("127.0.0.1", port, "1", "2"));
         QTRY_VERIFY(!second.busy()); QVERIFY(!second.running()); QVERIFY(!second.errorText().isEmpty());
@@ -171,7 +177,21 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     auto *ip = page->findChild<QObject *>("le_104srv_address"); QVERIFY(ip);
     auto *port = page->findChild<QObject *>("le_104srv_port"); QVERIFY(port);
     ip->setProperty("text", "127.0.0.1"); port->setProperty("text", freePort());
-    QVERIFY(QMetaObject::invokeMethod(listen, "clicked")); QTRY_VERIFY(c->running());
+    QVERIFY(QMetaObject::invokeMethod(listen, "clicked"));
+    QTRY_VERIFY(importDialog->property("visible").toBool());
+    QVERIFY(!c->running());
+    QTemporaryDir pointDir;
+    QVERIFY(pointDir.isValid());
+    const QString pointPath = pointDir.filePath(QStringLiteral("serverpoints.csv"));
+    QFile pointFile(pointPath);
+    QVERIFY(pointFile.open(QIODevice::WriteOnly));
+    const QByteArray pointCsv("ioa,name,type\n900,imported point,YX\n");
+    QCOMPARE(pointFile.write(pointCsv), qint64(pointCsv.size()));
+    pointFile.close();
+    QVERIFY(c->importPointTable(QUrl::fromLocalFile(pointPath)));
+    QTRY_COMPARE(c->pointCount(), 1);
+    QTRY_VERIFY(c->running());
+    QTRY_VERIFY(!importDialog->property("visible").toBool());
     QVERIFY(!ip->property("enabled").toBool());
     auto *add = page->findChild<QObject *>("btn_104srv_add"); QVERIFY(add);
     QVERIFY(QMetaObject::invokeMethod(add, "clicked"));
@@ -181,10 +201,10 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     auto *value = page->findChild<QObject *>("le_104srv_point_value"); QVERIFY(value);
     value->setProperty("text", "2");
     auto *save = page->findChild<QObject *>("btn_104srv_point_save"); QVERIFY(save);
-    QVERIFY(QMetaObject::invokeMethod(save, "clicked")); QCOMPARE(c->pointCount(), 0);
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked")); QCOMPARE(c->pointCount(), 1);
     QVERIFY(!c->errorText().isEmpty());
     value->setProperty("text", "1");
-    QVERIFY(QMetaObject::invokeMethod(save, "clicked")); QCOMPARE(c->pointCount(), 1);
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked")); QCOMPARE(c->pointCount(), 2);
     const QString screenshot = qEnvironmentVariable("POWERCOMMTOOLS_TEST_SCREENSHOT");
     if (!screenshot.isEmpty()) {
         QCoreApplication::processEvents();

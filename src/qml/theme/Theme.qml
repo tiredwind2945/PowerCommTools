@@ -19,6 +19,7 @@ QtObject {
     readonly property color successSoft: "#e8fbf4"
     readonly property color warning: "#f59e0b"
     readonly property color danger: "#f43f5e"
+    readonly property color dangerSoft: "#fff0f3"
     readonly property color purple: "#7657f6"
     readonly property color purpleSoft: "#f0ebff"
     readonly property color orange: "#ff7a1a"

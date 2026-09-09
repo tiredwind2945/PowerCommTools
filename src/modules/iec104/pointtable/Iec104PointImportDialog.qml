@@ -9,6 +9,7 @@ AppDialog {
     objectName: "dlg_104_point_import"
     required property var targetController
     property bool serverSide: false
+    property bool startAfterImport: false
     property url sourceFile
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -32,6 +33,14 @@ AppDialog {
                 ? qsTr("新增模拟点，不覆盖已有 IOA。初值为 0、质量为 IV（无效），请编辑确认后使用。须停止监听后导入。")
                 : qsTr("替换点表描述，保留已收到的数值；未收到数据的点显示“待接收”。同一类型按 IOA 匹配名称和单位。")
             color: Theme.secondaryText
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: root.startAfterImport
+            text: qsTr("导入成功后将自动启动监听。")
+            wrapMode: Text.Wrap
+            color: Theme.accent
+            font.weight: Font.DemiBold
         }
         RowLayout {
             Layout.fillWidth: true

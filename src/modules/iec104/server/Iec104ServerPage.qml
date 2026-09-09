@@ -9,7 +9,28 @@ Item {
     readonly property var columnFractions: [0.06, 0.11, 0.10, 0.23, 0.18, 0.12, 0.20]
 
     Iec104ServerController { id: controller }
-    Iec104PointImportDialog { id: importDialog; targetController: controller; serverSide: true }
+    Iec104PointImportDialog {
+        id: importDialog
+        targetController: controller
+        serverSide: true
+        onClosed: {
+            if (!controller.importing)
+                startAfterImport = false
+        }
+    }
+    Connections {
+        target: controller
+        function onImportChanged() {
+            if (!importDialog.startAfterImport || controller.importing)
+                return
+            importDialog.startAfterImport = false
+            if (controller.pointCount === 0)
+                return
+            importDialog.close()
+            controller.start(addressField.text, portField.text,
+                             caField.text, maximumField.text)
+        }
+    }
     Iec104ServerPointDialog { id: pointDialog; controller: root.controller }
     AppDialog {
         id: stopDialog
@@ -46,43 +67,15 @@ Item {
         anchors.fill: parent
         anchors.margins: 18
         spacing: 8
-        PageHeader {
-            Layout.fillWidth: true
-            title: qsTr("IEC104 服务端")
-            subtitle: qsTr("模拟远动设备，接收主站连接并提供遥信、遥测数据")
-            iconName: "client"
-            Rectangle {
-                implicitWidth: serverStatusText.implicitWidth + 38
-                implicitHeight: 30
-                radius: 15
-                color: controller.running ? Theme.successSoft
-                    : controller.busy ? Theme.orangeSoft : Theme.surfaceMuted
-                border.color: controller.running ? "#c9f3e4"
-                    : controller.busy ? "#ffd9b8" : Theme.border
-                RowLayout {
-                    anchors.centerIn: parent
-                    spacing: 6
-                    AppIcon {
-                        name: controller.running ? "check" : controller.busy ? "refresh" : "close"
-                        iconSize: Theme.iconSmall
-                        iconColor: controller.running ? Theme.success
-                            : controller.busy ? Theme.orange : Theme.secondaryText
-                    }
-                    Label {
-                        id: serverStatusText
-                        text: qsTr("%1 · %2 个连接").arg(controller.stateText).arg(controller.clientCount)
-                        color: controller.running ? Theme.success
-                            : controller.busy ? Theme.orange : Theme.secondaryText
-                        font.pixelSize: Theme.fontSmall
-                        font.weight: Font.DemiBold
-                    }
-                }
-            }
-        }
         SplitView {
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Vertical
+            handle: Rectangle {
+                implicitWidth: 6
+                implicitHeight: 8
+                color: SplitHandle.hovered ? Theme.accentSoft : Theme.windowBackground
+            }
 
             ColumnLayout {
                 SplitView.fillHeight: true
@@ -155,7 +148,13 @@ Item {
                                     enabled: !controller.busy && !controller.importing
                                     onClicked: {
                                         if (controller.running) stopDialog.open()
-                                        else controller.start(addressField.text, portField.text, caField.text, maximumField.text)
+                                        else if (controller.pointCount === 0) {
+                                            importDialog.startAfterImport = true
+                                            importDialog.open()
+                                        } else {
+                                            controller.start(addressField.text, portField.text,
+                                                             caField.text, maximumField.text)
+                                        }
                                     }
                                 }
                                 Label {
@@ -250,12 +249,45 @@ Item {
                                 Layout.margins: 12
                                 Label { text: qsTr("模拟点表（%1 / %2 点）").arg(controller.visiblePointCount).arg(controller.pointCount); font.pixelSize: Theme.fontSection; font.bold: true; color: Theme.primaryText }
                                 Item { Layout.fillWidth: true }
+                                Rectangle {
+                                    implicitWidth: serverStatusText.implicitWidth + 32
+                                    implicitHeight: 28
+                                    radius: 14
+                                    color: controller.running ? Theme.successSoft
+                                        : controller.busy ? Theme.orangeSoft : Theme.surfaceMuted
+                                    border.color: controller.running ? "#c9f3e4"
+                                        : controller.busy ? "#ffd9b8" : Theme.border
+
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: 6
+                                        Rectangle {
+                                            Layout.preferredWidth: 8
+                                            Layout.preferredHeight: 8
+                                            radius: 4
+                                            color: controller.running ? Theme.success
+                                                : controller.busy ? Theme.orange : Theme.mutedText
+                                        }
+                                        Label {
+                                            id: serverStatusText
+                                            text: qsTr("%1 · %2 个连接").arg(controller.stateText).arg(controller.clientCount)
+                                            color: controller.running ? Theme.success
+                                                : controller.busy ? Theme.orange : Theme.secondaryText
+                                            font.pixelSize: Theme.fontSmall
+                                            font.weight: Font.DemiBold
+                                        }
+                                    }
+                                }
+                                Item { Layout.fillWidth: true }
                                 AppButton {
                                     objectName: "btn_104srv_import"
                                     text: controller.importing ? qsTr("正在导入…") : qsTr("导入点表")
                                     compact: true
                                     enabled: !controller.running && !controller.busy && !controller.importing
-                                    onClicked: importDialog.open()
+                                    onClicked: {
+                                        importDialog.startAfterImport = false
+                                        importDialog.open()
+                                    }
                                 }
                                 AppButton { objectName: "btn_104srv_add"; text: qsTr("新增点"); iconName: "plus"; modernIcons: true; compact: true; enabled: !controller.sending && !controller.importing; onClicked: pointDialog.openPoint({}) }
                                 AppButton { objectName: "btn_104srv_edit"; text: qsTr("编辑"); compact: true; enabled: controller.selectedCount === 1 && !controller.sending && !controller.importing; onClicked: pointDialog.openPoint(controller.selectedPoint()) }

@@ -67,12 +67,15 @@ powercommtools/
 
 应用页面由 `src/qml/AppPages.qml` 统一登记稳定页面标识、导航信息和页面组件；首页
 通过页面标识导航，不维护另一套页面序号。尚未接入的功能使用对应占位页面。
-IEC104 入口由模块内 `Iec104Workspace.qml` 组合 Client/Server 标签页；切换标签保留
-各自 Controller 和当前连接。Server 的点表、选择、过滤与客户端会话由 C++ Model 管理。
+IEC104 入口在应用导航中按客户端调试、模拟服务端、通信日志分析和故障排查分组；模块内
+`Iec104Workspace.qml` 保持 Client/Server 页面及各自 Controller 常驻，切换子工具时保留
+当前连接、点表和日志。日志分析页集中查看两端当前会话日志，故障排查页只组合 Controller
+已经暴露的连接、监听、点表和通信统计状态。Server 的点表、选择、过滤与客户端会话由 C++ Model 管理。
 `src/modules/iec104/pointtable` 是两端共享的点表导入编排，编入
 `powercommtools_iec104pointtable`；使用 QtConcurrent 调度 Core 的 `PointTableParser`，
 只处理 IOA 映射、容量和重复点等产品导入策略。Client/Server 分别应用结果，彼此不依赖。
 解析任务仅捕获值，页面关闭不等待文件解析；GUI 线程发布模型，服务端分批提交点值且完成前禁止启动监听。
+Server 仅在点表非空时允许启动监听；页面在空点表启动时引导导入，并在成功导入后继续启动。
 IEC61850 Server 页面在左侧列出当前 SCD/ICD/CID 中的 IED；选中 IED 后，产品层根据
 Core 解析出的 FC、CDC 和数据属性形成遥信、遥测、遥控、遥调展示模型。启动前由模块内
 网络配置流程列出物理网卡及 Core 解析出的 MMS A/B 网服务地址，当前网络侧的有效地址

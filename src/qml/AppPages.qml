@@ -9,13 +9,30 @@ Item {
     id: root
 
     property int currentIndex: 0
+    property string currentIec104Tool: "iec104-client"
+    readonly property string currentSubPage: currentIndex === indexOfPage("iec104")
+                                                ? currentIec104Tool : ""
+    readonly property var subPageSelections: ({
+        "iec104": currentIec104Tool
+    })
     signal navigate(int index)
     signal closeReady()
     // Navigation metadata and page factories share one ordered registry.
     readonly property var navigationItems: [
         { key: "home", label: qsTr("首页"), icon: "home", page: homePage },
         { key: "network", label: qsTr("网络工具"), icon: "network", page: networkPage },
-        { key: "iec104", label: "IEC104", icon: "client", page: iec104Page },
+        {
+            key: "iec104",
+            label: "IEC104",
+            icon: "client",
+            page: iec104Page,
+            children: [
+                { key: "iec104-client", label: qsTr("Client"), icon: "client" },
+                { key: "iec104-server", label: qsTr("Server simulator"), icon: "cube" },
+                { key: "iec104-log", label: qsTr("Log analysis"), icon: "document" },
+                { key: "iec104-troubleshooting", label: qsTr("Troubleshooting"), icon: "question" }
+            ]
+        },
         { key: "iec61850", label: "IEC61850", icon: "cube", page: iec61850Page },
         { key: "iec103", label: "IEC103", icon: "table", page: iec103Page },
         { key: "fileanalysis", label: qsTr("文件解析"), icon: "folder", page: fileAnalysisPage },
@@ -29,8 +46,32 @@ Item {
 
     function openPage(key) {
         const index = indexOfPage(key)
-        if (index >= 0)
+        if (index >= 0) {
             navigate(index)
+            return
+        }
+
+        for (let parentIndex = 0; parentIndex < navigationItems.length; ++parentIndex) {
+            const children = navigationItems[parentIndex].children || []
+            if (children.some(child => child.key === key)) {
+                openSubPage(navigationItems[parentIndex].key, key)
+                return
+            }
+        }
+    }
+
+    function openSubPage(parentKey, childKey) {
+        const index = indexOfPage(parentKey)
+        if (index < 0)
+            return
+
+        const children = navigationItems[index].children || []
+        if (!children.some(child => child.key === childKey))
+            return
+
+        if (parentKey === "iec104")
+            currentIec104Tool = childKey
+        navigate(index)
     }
 
     function pageAt(index) {
@@ -53,7 +94,13 @@ Item {
         HomePage { onOpenPage: key => root.openPage(key) }
     }
     Component { id: networkPage; NetworkToolsPage {} }
-    Component { id: iec104Page; Iec104Workspace {} }
+    Component {
+        id: iec104Page
+        Iec104Workspace {
+            currentTool: root.currentIec104Tool
+            onToolRequested: toolKey => root.currentIec104Tool = toolKey
+        }
+    }
     Component {
         id: iec61850Page
         Iec61850Workspace { onCloseReady: root.closeReady() }

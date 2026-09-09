@@ -155,7 +155,14 @@ ApplicationWindow {
                     Layout.preferredWidth: window.width < 1240 ? 158 : 178
                     navigationModel: window.navigationItems
                     currentIndex: window.currentPage
+                    currentSubPage: appPages.currentSubPage
+                    subPageSelections: appPages.subPageSelections
                     onNavigate: index => window.currentPage = index
+                    onNavigateSubPage: (index, childKey) => {
+                        const parent = window.navigationItems[index]
+                        if (parent)
+                            appPages.openSubPage(parent.key, childKey)
+                    }
                 }
 
                 AppPages {

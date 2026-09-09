@@ -14,6 +14,26 @@
         <translation>网络工具</translation>
     </message>
     <message>
+        <location filename="../../qml/AppPages.qml" line="26"/>
+        <source>Client</source>
+        <translation>客户端调试</translation>
+    </message>
+    <message>
+        <location filename="../../qml/AppPages.qml" line="35"/>
+        <source>Server simulator</source>
+        <translation>模拟服务端</translation>
+    </message>
+    <message>
+        <location filename="../../qml/AppPages.qml" line="28"/>
+        <source>Log analysis</source>
+        <translation>通信日志分析</translation>
+    </message>
+    <message>
+        <location filename="../../qml/AppPages.qml" line="37"/>
+        <source>Troubleshooting</source>
+        <translation>故障排查</translation>
+    </message>
+    <message>
         <location filename="../../qml/AppPages.qml" line="21"/>
         <source>文件解析</source>
         <translation>文件解析</translation>
@@ -1182,6 +1202,11 @@
         <source>开始导入</source>
         <translation>开始导入</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="40"/>
+        <source>导入成功后将自动启动监听。</source>
+        <translation>导入成功后将自动启动监听。</translation>
+    </message>
 </context>
 <context>
     <name>Iec104PointImporter</name>
@@ -1344,6 +1369,11 @@
         <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="185"/>
         <source>客户端数必须为 1–10</source>
         <translation>客户端数必须为 1–10</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="197"/>
+        <source>请先导入点表或新增模拟点，再启动监听</source>
+        <translation>请先导入点表或新增模拟点，再启动监听</translation>
     </message>
     <message>
         <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="217"/>
@@ -1773,17 +1803,63 @@
     </message>
 </context>
 <context>
-    <name>Iec104Workspace</name>
+    <name>Iec104LogAnalysisPage</name>
     <message>
-        <location filename="../../modules/iec104/Iec104Workspace.qml" line="14"/>
-        <source>客户端 Client</source>
-        <translation>客户端 Client</translation>
+        <source>Communication log analysis</source>
+        <translation>通信日志分析</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/Iec104Workspace.qml" line="14"/>
-        <source>服务端 Server</source>
-        <translation>服务端 Server</translation>
+        <source>Inspect current IEC104 client and server sessions in one workspace</source>
+        <translation>集中查看当前 IEC104 客户端和服务端会话</translation>
     </message>
+    <message>
+        <source>Log source</source>
+        <translation>日志来源</translation>
+    </message>
+    <message>
+        <source>Client session</source>
+        <translation>客户端会话</translation>
+    </message>
+    <message>
+        <source>Server session</source>
+        <translation>服务端会话</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104TroubleshootingPage</name>
+    <message><source>Connection parameters</source><translation>连接参数</translation></message>
+    <message><source>Target %1:%2 · common address %3</source><translation>目标 %1:%2 · 公共地址 %3</translation></message>
+    <message><source>TCP and STARTDT</source><translation>TCP 与 STARTDT</translation></message>
+    <message><source>Protocol traffic</source><translation>协议通信</translation></message>
+    <message><source>Received %1 · sent %2 · %3</source><translation>接收 %1 · 发送 %2 · %3</translation></message>
+    <message><source>Point table</source><translation>点表</translation></message>
+    <message><source>%1 points loaded; %2 currently visible</source><translation>已加载 %1 个点；当前显示 %2 个</translation></message>
+    <message><source>No point table is loaded; received values may lack names</source><translation>未加载点表；接收值可能缺少名称</translation></message>
+    <message><source>Listening parameters</source><translation>监听参数</translation></message>
+    <message><source>Listen on %1:%2 · common address %3</source><translation>监听 %1:%2 · 公共地址 %3</translation></message>
+    <message><source>Listening service</source><translation>监听服务</translation></message>
+    <message><source>Client sessions</source><translation>客户端会话</translation></message>
+    <message><source>%1 connected · %2 in data transfer</source><translation>%1 个已连接 · %2 个进入数据传输</translation></message>
+    <message><source>Point table and traffic</source><translation>点表与通信</translation></message>
+    <message><source>%1 points · received %2 · sent %3</source><translation>%1 个点 · 接收 %2 · 发送 %3</translation></message>
+    <message><source>Normal</source><translation>正常</translation></message>
+    <message><source>Check</source><translation>需检查</translation></message>
+    <message><source>Problem</source><translation>异常</translation></message>
+    <message><source>Not started</source><translation>未启动</translation></message>
+    <message><source>IEC104 troubleshooting</source><translation>IEC104 故障排查</translation></message>
+    <message><source>Live checks based on the current client and server state</source><translation>根据当前客户端和服务端状态实时检查</translation></message>
+    <message><source>Target</source><translation>排查对象</translation></message>
+    <message><source>Client</source><translation>客户端</translation></message>
+    <message><source>Server</source><translation>服务端</translation></message>
+    <message><source>Troubleshooting target</source><translation>排查对象</translation></message>
+    <message><source>Target %1:%2 · online %3</source><translation>目标 %1:%2 · 在线 %3</translation></message>
+    <message><source>Listen on %1:%2 · %3 clients</source><translation>监听 %1:%2 · %3 个客户端</translation></message>
+    <message><source>Open client</source><translation>打开客户端</translation></message>
+    <message><source>Open server</source><translation>打开服务端</translation></message>
+    <message><source>View logs</source><translation>查看日志</translation></message>
+    <message><source>Recommended check order</source><translation>建议检查顺序</translation></message>
+    <message><source>Verify IP, port and common address, then check TCP, STARTDT, general interrogation and received frames.</source><translation>先确认 IP、端口和公共地址，再检查 TCP、STARTDT、总召以及接收报文。</translation></message>
+    <message><source>Load the point table and start listening, then check client connection, STARTDT and general interrogation responses.</source><translation>先加载点表并启动监听，再检查客户端连接、STARTDT 和总召响应。</translation></message>
 </context>
 <context>
     <name>Iec61850NetworkAdapterModel</name>

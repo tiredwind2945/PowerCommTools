@@ -7,7 +7,34 @@ Rectangle {
     id: root
     required property var navigationModel
     property int currentIndex: 0
+    property string currentSubPage: ""
+    property var subPageSelections: ({})
+    property string expandedGroupKey: "iec61850"
     signal navigate(int index)
+    signal navigateSubPage(int index, string childKey)
+
+    function subPageFor(groupKey) {
+        const remembered = root.subPageSelections
+                           ? root.subPageSelections[groupKey] : undefined
+        if (remembered !== undefined && remembered !== null
+                && String(remembered).length > 0)
+            return String(remembered)
+
+        const currentEntry = root.navigationModel
+                             ? root.navigationModel[root.currentIndex] : null
+        return currentEntry && currentEntry.key === groupKey
+                ? root.currentSubPage : ""
+    }
+
+    function expandCurrentGroup() {
+        const entry = root.navigationModel
+                      ? root.navigationModel[root.currentIndex] : null
+        if (entry && entry.children && entry.children.length > 0)
+            root.expandedGroupKey = entry.key
+    }
+
+    onCurrentIndexChanged: expandCurrentGroup()
+    Component.onCompleted: expandCurrentGroup()
 
     color: Qt.platform.os === "windows" ? Qt.rgba(251 / 255, 253 / 255, 1, 0.82) : Theme.navigationBackground
     border.color: Theme.divider
@@ -23,40 +50,144 @@ Rectangle {
         Repeater {
             model: root.navigationModel
 
-            delegate: Button {
-                id: navButton
+            delegate: ColumnLayout {
+                id: navGroup
                 property var entry: modelData
                 property int navIndex: index
+                objectName: "grp_navigation_" + entry.key
+                readonly property bool hasChildren: entry.children !== undefined
+                                                    && entry.children !== null
+                                                    && entry.children.length > 0
+                readonly property bool groupExpanded: hasChildren && root.expandedGroupKey === entry.key
                 Layout.fillWidth: true
-                implicitHeight: 42
-                leftPadding: 45
-                rightPadding: 10
-                text: entry.label
-                font.pixelSize: 13
-                font.weight: root.currentIndex === navIndex ? Font.DemiBold : Font.Medium
-                palette.buttonText: root.currentIndex === navIndex ? "white" : Theme.secondaryText
-                onClicked: root.navigate(navIndex)
+                spacing: 3
 
-                background: Rectangle {
-                    radius: 8
-                    color: root.currentIndex === navButton.navIndex ? Theme.accent : navButton.hovered ? Theme.accentSoft : "transparent"
+                Button {
+                    id: navButton
+                    objectName: "btn_navigation_" + navGroup.entry.key
+                    readonly property bool selected: root.currentIndex === navGroup.navIndex
+                    Layout.fillWidth: true
+                    implicitHeight: 42
+                    leftPadding: 45
+                    rightPadding: navGroup.hasChildren ? 34 : 10
+                    text: navGroup.entry.label
+                    font.pixelSize: 13
+                    font.weight: selected ? Font.DemiBold : Font.Medium
+                    onClicked: {
+                        if (!navGroup.hasChildren) {
+                            root.navigate(navGroup.navIndex)
+                            return
+                        }
+
+                        root.expandedGroupKey = navGroup.groupExpanded ? "" : navGroup.entry.key
+                        if (!selected) {
+                            const rememberedChild = root.subPageFor(navGroup.entry.key)
+                            const childKey = rememberedChild.length > 0
+                                           ? rememberedChild
+                                           : navGroup.entry.children[0].key
+                            root.navigateSubPage(navGroup.navIndex, childKey)
+                        }
+                    }
+
+                    background: Rectangle {
+                        radius: 8
+                        color: navButton.selected
+                               ? (navGroup.hasChildren ? Theme.accentSoft : Theme.accent)
+                               : navButton.hovered ? Theme.accentSoft : "transparent"
+                    }
+
+                    contentItem: Text {
+                        text: navButton.text
+                        color: navButton.selected
+                               ? (navGroup.hasChildren ? Theme.accentDark : "white")
+                               : Theme.secondaryText
+                        font: navButton.font
+                        verticalAlignment: Text.AlignVCenter
+                        horizontalAlignment: Text.AlignLeft
+                        elide: Text.ElideRight
+                    }
+
+                    AppIcon {
+                        anchors.left: parent.left
+                        anchors.leftMargin: 15
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: navGroup.entry.icon
+                        iconSize: 17
+                        iconColor: navButton.selected && !navGroup.hasChildren
+                                   ? "white" : Theme.accentDark
+                    }
+
+                    AppIcon {
+                        visible: navGroup.hasChildren
+                        anchors.right: parent.right
+                        anchors.rightMargin: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "chevron"
+                        rotation: navGroup.groupExpanded ? 90 : 0
+                        iconSize: 12
+                        iconColor: navButton.selected ? Theme.accentDark : Theme.secondaryText
+                    }
                 }
 
-                contentItem: Text {
-                    text: navButton.text
-                    color: root.currentIndex === navButton.navIndex ? "white" : Theme.secondaryText
-                    font: navButton.font
-                    verticalAlignment: Text.AlignVCenter
-                    horizontalAlignment: Text.AlignLeft
-                }
+                Repeater {
+                    model: navGroup.hasChildren && navGroup.groupExpanded
+                           ? navGroup.entry.children.length : 0
 
-                AppIcon {
-                    anchors.left: parent.left
-                    anchors.leftMargin: 15
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: navButton.entry.icon
-                    iconSize: 17
-                    iconColor: root.currentIndex === navButton.navIndex ? "white" : Theme.accentDark
+                    delegate: Button {
+                        id: childButton
+                        required property int index
+                        property var childEntry: navGroup.entry.children[index]
+                        readonly property bool selected: root.currentIndex === navGroup.navIndex
+                                                         && root.subPageFor(navGroup.entry.key) === childEntry.key
+                        objectName: "btn_navigation_" + childEntry.key
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 18
+                        implicitHeight: 36
+                        leftPadding: 40
+                        rightPadding: 8
+                        text: childEntry.label
+                        font.pixelSize: Theme.fontSmall
+                        font.weight: selected ? Font.DemiBold : Font.Normal
+                        onClicked: {
+                            root.expandedGroupKey = navGroup.entry.key
+                            root.navigateSubPage(navGroup.navIndex, childEntry.key)
+                        }
+
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: childButton.selected ? Theme.accentSoft
+                                                       : childButton.hovered ? Theme.surfaceBlue
+                                                                             : "transparent"
+                            Rectangle {
+                                visible: childButton.selected
+                                anchors.left: parent.left
+                                anchors.leftMargin: 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 3
+                                height: 20
+                                radius: 2
+                                color: Theme.accent
+                            }
+                        }
+
+                        contentItem: Text {
+                            text: childButton.text
+                            color: childButton.selected ? Theme.accentDark : Theme.secondaryText
+                            font: childButton.font
+                            verticalAlignment: Text.AlignVCenter
+                            horizontalAlignment: Text.AlignLeft
+                            elide: Text.ElideRight
+                        }
+
+                        AppIcon {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: childButton.childEntry.icon
+                            iconSize: 14
+                            iconColor: childButton.selected ? Theme.accent : Theme.secondaryText
+                        }
+                    }
                 }
             }
         }

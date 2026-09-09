@@ -14,6 +14,26 @@
         <translation>Network tools</translation>
     </message>
     <message>
+        <location filename="../../qml/AppPages.qml" line="26"/>
+        <source>Client</source>
+        <translation>Client</translation>
+    </message>
+    <message>
+        <location filename="../../qml/AppPages.qml" line="35"/>
+        <source>Server simulator</source>
+        <translation>Server simulator</translation>
+    </message>
+    <message>
+        <location filename="../../qml/AppPages.qml" line="28"/>
+        <source>Log analysis</source>
+        <translation>Log analysis</translation>
+    </message>
+    <message>
+        <location filename="../../qml/AppPages.qml" line="37"/>
+        <source>Troubleshooting</source>
+        <translation>Troubleshooting</translation>
+    </message>
+    <message>
         <location filename="../../qml/AppPages.qml" line="21"/>
         <source>文件解析</source>
         <translation>File viewer</translation>
@@ -1182,6 +1202,11 @@ Correlation ID: %8</translation>
         <source>开始导入</source>
         <translation>Import</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="40"/>
+        <source>导入成功后将自动启动监听。</source>
+        <translation>Listening will start automatically after a successful import.</translation>
+    </message>
 </context>
 <context>
     <name>Iec104PointImporter</name>
@@ -1344,6 +1369,11 @@ Correlation ID: %8</translation>
         <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="185"/>
         <source>客户端数必须为 1–10</source>
         <translation>Client limit must be 1–10</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="197"/>
+        <source>请先导入点表或新增模拟点，再启动监听</source>
+        <translation>Import a point table or add a simulated point before starting the listener</translation>
     </message>
     <message>
         <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="217"/>
@@ -1773,17 +1803,63 @@ Correlation ID: %8</translation>
     </message>
 </context>
 <context>
-    <name>Iec104Workspace</name>
+    <name>Iec104LogAnalysisPage</name>
     <message>
-        <location filename="../../modules/iec104/Iec104Workspace.qml" line="14"/>
-        <source>客户端 Client</source>
-        <translation>Client</translation>
+        <source>Communication log analysis</source>
+        <translation>Communication log analysis</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/Iec104Workspace.qml" line="14"/>
-        <source>服务端 Server</source>
-        <translation>Server</translation>
+        <source>Inspect current IEC104 client and server sessions in one workspace</source>
+        <translation>Inspect current IEC104 client and server sessions in one workspace</translation>
     </message>
+    <message>
+        <source>Log source</source>
+        <translation>Log source</translation>
+    </message>
+    <message>
+        <source>Client session</source>
+        <translation>Client session</translation>
+    </message>
+    <message>
+        <source>Server session</source>
+        <translation>Server session</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104TroubleshootingPage</name>
+    <message><source>Connection parameters</source><translation>Connection parameters</translation></message>
+    <message><source>Target %1:%2 · common address %3</source><translation>Target %1:%2 · common address %3</translation></message>
+    <message><source>TCP and STARTDT</source><translation>TCP and STARTDT</translation></message>
+    <message><source>Protocol traffic</source><translation>Protocol traffic</translation></message>
+    <message><source>Received %1 · sent %2 · %3</source><translation>Received %1 · sent %2 · %3</translation></message>
+    <message><source>Point table</source><translation>Point table</translation></message>
+    <message><source>%1 points loaded; %2 currently visible</source><translation>%1 points loaded; %2 currently visible</translation></message>
+    <message><source>No point table is loaded; received values may lack names</source><translation>No point table is loaded; received values may lack names</translation></message>
+    <message><source>Listening parameters</source><translation>Listening parameters</translation></message>
+    <message><source>Listen on %1:%2 · common address %3</source><translation>Listen on %1:%2 · common address %3</translation></message>
+    <message><source>Listening service</source><translation>Listening service</translation></message>
+    <message><source>Client sessions</source><translation>Client sessions</translation></message>
+    <message><source>%1 connected · %2 in data transfer</source><translation>%1 connected · %2 in data transfer</translation></message>
+    <message><source>Point table and traffic</source><translation>Point table and traffic</translation></message>
+    <message><source>%1 points · received %2 · sent %3</source><translation>%1 points · received %2 · sent %3</translation></message>
+    <message><source>Normal</source><translation>Normal</translation></message>
+    <message><source>Check</source><translation>Check</translation></message>
+    <message><source>Problem</source><translation>Problem</translation></message>
+    <message><source>Not started</source><translation>Not started</translation></message>
+    <message><source>IEC104 troubleshooting</source><translation>IEC104 troubleshooting</translation></message>
+    <message><source>Live checks based on the current client and server state</source><translation>Live checks based on the current client and server state</translation></message>
+    <message><source>Target</source><translation>Target</translation></message>
+    <message><source>Client</source><translation>Client</translation></message>
+    <message><source>Server</source><translation>Server</translation></message>
+    <message><source>Troubleshooting target</source><translation>Troubleshooting target</translation></message>
+    <message><source>Target %1:%2 · online %3</source><translation>Target %1:%2 · online %3</translation></message>
+    <message><source>Listen on %1:%2 · %3 clients</source><translation>Listen on %1:%2 · %3 clients</translation></message>
+    <message><source>Open client</source><translation>Open client</translation></message>
+    <message><source>Open server</source><translation>Open server</translation></message>
+    <message><source>View logs</source><translation>View logs</translation></message>
+    <message><source>Recommended check order</source><translation>Recommended check order</translation></message>
+    <message><source>Verify IP, port and common address, then check TCP, STARTDT, general interrogation and received frames.</source><translation>Verify IP, port and common address, then check TCP, STARTDT, general interrogation and received frames.</translation></message>
+    <message><source>Load the point table and start listening, then check client connection, STARTDT and general interrogation responses.</source><translation>Load the point table and start listening, then check client connection, STARTDT and general interrogation responses.</translation></message>
 </context>
 <context>
     <name>Iec61850NetworkAdapterModel</name>

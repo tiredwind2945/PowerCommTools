@@ -27,7 +27,9 @@ Panel {
     readonly property color ruleColor: Theme.divider
     property int exportTab: 0
     signal exportRequested(string recordKind)
-    contentPadding: 0
+    // Keep the full-width table backgrounds inside the rounded panel outline.
+    // Item.clip is rectangular, so a small inset is required at the corners.
+    contentPadding: 4
     radius: Theme.radius
     clip: true
     function selectEvent(row, modifiers) {
@@ -86,7 +88,7 @@ Panel {
             border.color: actionControl.accent || actionControl.activeFocus ? Theme.accent : root.ruleColor
         }
     }
-    component FilterBox: ComboBox {
+    component FilterBox: AppComboBox {
         id: filterControl
         property string caption
         property var choices: []
@@ -96,43 +98,24 @@ Panel {
         signal chosen(string value)
         implicitHeight: root.compact ? 28 : 34
         implicitWidth: 150
-        leftPadding: 0; rightPadding: 28
         model: [caption].concat(choices.map(value => severityLabels ? root.severityText(value) : (labels[value] || value)))
         currentIndex: Math.max(0, choices.indexOf(filterValue) + 1)
         onActivated: chosen(currentIndex === 0 ? "" : choices[currentIndex - 1])
         font.pixelSize: root.bodySize
         Accessible.name: caption
-        contentItem: Text {
-            leftPadding: 12
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-            text: filterControl.displayText
-            color: root.ink
-            font: filterControl.font
-        }
-        indicator: ModernIcon {
-            name: "chevron"; rotation: 90; iconSize: 14; iconColor: root.ink
-            x: filterControl.width - 24; y: (filterControl.height - height) / 2
-        }
-        background: Rectangle { color: Theme.surface; radius: Theme.radiusSmall; border.color: filterControl.activeFocus ? Theme.accent : Theme.border }
     }
-    component Toggle: CheckBox {
-        id: toggleControl
+    component MenuRule: MenuSeparator {
+        implicitHeight: 7
+        leftPadding: 5
+        rightPadding: 5
+        topPadding: 3
+        bottomPadding: 3
+        contentItem: Rectangle { implicitHeight: 1; color: Theme.divider }
+        background: Item {}
+    }
+    component Toggle: AppCheckBox {
         implicitHeight: root.compact ? 28 : 34
-        spacing: 8
         font.pixelSize: root.bodySize
-        indicator: Rectangle {
-            x: toggleControl.leftPadding; y: (toggleControl.height - height) / 2
-            width: root.compact ? 18 : 21; height: width; radius: 1
-            color: toggleControl.checked ? Theme.accent : Theme.surface
-            border.color: toggleControl.activeFocus ? Theme.accent : toggleControl.checked ? Theme.accent : Theme.border
-            ModernIcon { anchors.centerIn: parent; name: "check"; iconSize: 17; iconColor: "white"; visible: toggleControl.checked }
-        }
-        contentItem: Text {
-            text: toggleControl.text; font: toggleControl.font; color: root.ink
-            leftPadding: toggleControl.indicator.width + toggleControl.spacing
-            verticalAlignment: Text.AlignVCenter
-        }
     }
     component EmptyHint: Label {
         anchors.centerIn: parent
@@ -314,24 +297,24 @@ Panel {
     }
     AppMenu {
         id: exportMenu
-        AppMenuItem { text: qsTr("导出事件…"); enabled: root.logController.eventCount > 0; onTriggered: root.beginExport(0) }
-        AppMenuItem { text: qsTr("导出报文…"); enabled: root.logController.frameCount > 0; onTriggered: root.beginExport(1) }
+        AppMenuItem { text: qsTr("导出事件…"); iconName: "download"; enabled: root.logController.eventCount > 0; onTriggered: root.beginExport(0) }
+        AppMenuItem { text: qsTr("导出报文…"); iconName: "download"; enabled: root.logController.frameCount > 0; onTriggered: root.beginExport(1) }
     }
     AppMenu {
         id: moreMenu
-        AppMenuItem { text: qsTr("复制选中事件"); enabled: root.logController.selectedEventCount > 0; onTriggered: root.logController.copySelectedEvents() }
-        AppMenuItem { text: qsTr("复制选中报文"); enabled: root.logController.selectedFrameCount > 0; onTriggered: root.logController.copySelectedFrames() }
-        MenuSeparator {}
-        AppMenuItem { text: qsTr("报文筛选…"); onTriggered: extraFilters.open() }
-        AppMenuItem { text: qsTr("重置所有筛选"); onTriggered: root.resetFilters() }
-        AppMenuItem { text: qsTr("定位关联事件"); enabled: root.logController.selectedFrameCorrelationId.length > 0; onTriggered: root.logController.showRelatedEvents() }
-        MenuSeparator {}
-        AppMenuItem { text: qsTr("查看事件详情"); onTriggered: root.showDetails(0) }
-        AppMenuItem { text: qsTr("查看报文详情"); onTriggered: root.showDetails(1) }
-        AppMenuItem { text: qsTr("收起详情"); visible: root.inlineDetails; onTriggered: root.detailsExpanded = false }
-        MenuSeparator {}
-        AppMenuItem { text: qsTr("清空全部事件"); onTriggered: root.logController.clearEvents() }
-        AppMenuItem { text: qsTr("清空全部报文"); onTriggered: root.logController.clearFrames() }
+        AppMenuItem { text: qsTr("复制选中事件"); iconName: "copy"; enabled: root.logController.selectedEventCount > 0; onTriggered: root.logController.copySelectedEvents() }
+        AppMenuItem { text: qsTr("复制选中报文"); iconName: "copy"; enabled: root.logController.selectedFrameCount > 0; onTriggered: root.logController.copySelectedFrames() }
+        MenuRule {}
+        AppMenuItem { text: qsTr("报文筛选…"); iconName: "settings"; onTriggered: extraFilters.open() }
+        AppMenuItem { text: qsTr("重置所有筛选"); iconName: "refresh"; onTriggered: root.resetFilters() }
+        AppMenuItem { text: qsTr("定位关联事件"); iconName: "link"; enabled: root.logController.selectedFrameCorrelationId.length > 0; onTriggered: root.logController.showRelatedEvents() }
+        MenuRule {}
+        AppMenuItem { text: qsTr("查看事件详情"); iconName: "report"; onTriggered: root.showDetails(0) }
+        AppMenuItem { text: qsTr("查看报文详情"); iconName: "document"; onTriggered: root.showDetails(1) }
+        AppMenuItem { text: qsTr("收起详情"); iconName: "chevron"; visible: root.inlineDetails; onTriggered: root.detailsExpanded = false }
+        MenuRule {}
+        AppMenuItem { text: qsTr("清空全部事件"); iconName: "trash"; destructive: true; onTriggered: root.logController.clearEvents() }
+        AppMenuItem { text: qsTr("清空全部报文"); iconName: "trash"; destructive: true; onTriggered: root.logController.clearFrames() }
     }
     Popup {
         id: extraFilters
@@ -437,10 +420,14 @@ Panel {
             orientation: Qt.Horizontal
             clip: true
             handle: Rectangle {
-                implicitWidth: root.compact ? 2 : 12
+                implicitWidth: root.compact ? 6 : 12
                 color: SplitHandle.hovered ? Theme.accentSoft : Theme.surface
-                Rectangle { anchors.left: parent.left; width: 1; height: parent.height; color: root.ruleColor }
-                Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: root.ruleColor }
+                Rectangle {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: 2
+                    height: parent.height
+                    color: SplitHandle.hovered ? Theme.accent : Theme.border
+                }
             }
             ColumnLayout {
                 id: eventPane

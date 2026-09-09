@@ -193,6 +193,8 @@ bool Iec104ServerController::start(const QString &address, const QString &port,
 {
     if (m_phase != Stopped || importing()) return false;
     if (!applyConfiguration(address, port, ca, maximum)) return false;
+    if (m_points.rowCount() == 0)
+        return fail(tr("请先导入点表或新增模拟点，再启动监听"));
     m_server.setServerOptions(m_maximum, true);
     m_server.setResponseOptions(m_interrogation, m_clockSync);
     setPhase(Starting);

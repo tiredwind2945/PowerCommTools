@@ -5,6 +5,7 @@ import PowerCommTools
 
 Item {
     id: root
+    readonly property alias controller: controller
     readonly property bool connected: controller.connected
     property bool autoScroll: true
 
@@ -21,41 +22,15 @@ Item {
         anchors.margins: 18
         spacing: 8
 
-        PageHeader {
-            Layout.fillWidth: true
-            title: qsTr("IEC104 客户端")
-            subtitle: qsTr("IEC 60870-5-104 主站客户端，连接远动设备并接收实时数据")
-            iconName: "client"
-
-            Rectangle {
-                implicitWidth: statusText.implicitWidth + 38
-                implicitHeight: 30
-                radius: 15
-                color: root.connected ? Theme.successSoft : controller.connecting ? Theme.orangeSoft : "#fff2f2"
-                border.color: root.connected ? "#c9f3e4" : controller.connecting ? "#ffd9b8" : "#ffd4d4"
-                RowLayout {
-                    anchors.centerIn: parent
-                    spacing: 6
-                    AppIcon {
-                        name: root.connected ? "check" : controller.connecting ? "refresh" : "close"
-                        iconSize: Theme.iconSmall
-                        iconColor: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.danger
-                    }
-                    Label {
-                        id: statusText
-                        text: controller.stateText
-                        color: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.danger
-                        font.pixelSize: Theme.fontSmall
-                        font.weight: Font.DemiBold
-                    }
-                }
-            }
-        }
-
         SplitView {
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Vertical
+            handle: Rectangle {
+                implicitWidth: 6
+                implicitHeight: 8
+                color: SplitHandle.hovered ? Theme.accentSoft : Theme.windowBackground
+            }
 
             RowLayout {
                 SplitView.fillHeight: true
@@ -137,31 +112,6 @@ Item {
                                 color: Theme.danger
                                 font.pixelSize: Theme.fontSmall
                                 wrapMode: Text.Wrap
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Layout.topMargin: 4
-                                Rectangle {
-                                    Layout.preferredWidth: 8
-                                    Layout.preferredHeight: 8
-                                    radius: 4
-                                    color: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.mutedText
-                                }
-                                Label {
-                                    text: controller.stateText
-                                    color: root.connected ? Theme.success : controller.connecting ? Theme.orange : Theme.secondaryText
-                                    font.pixelSize: Theme.fontBody
-                                    font.weight: Font.DemiBold
-                                }
-                                Item {
-                                    Layout.fillWidth: true
-                                }
-                                Label {
-                                    text: controller.onlineTimeText
-                                    color: Theme.secondaryText
-                                    font.pixelSize: Theme.fontSmall
-                                }
                             }
 
                             RowLayout {
@@ -254,6 +204,38 @@ Item {
                                 color: Theme.primaryText
                                 font.pixelSize: Theme.fontSection
                                 font.weight: Font.Bold
+                            }
+                            Item {
+                                Layout.fillWidth: true
+                            }
+                            Rectangle {
+                                implicitWidth: clientStatusText.implicitWidth + 32
+                                implicitHeight: 28
+                                radius: 14
+                                color: root.connected ? Theme.successSoft
+                                    : controller.connecting ? Theme.orangeSoft : Theme.surfaceMuted
+                                border.color: root.connected ? "#c9f3e4"
+                                    : controller.connecting ? "#ffd9b8" : Theme.border
+
+                                RowLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    Rectangle {
+                                        Layout.preferredWidth: 8
+                                        Layout.preferredHeight: 8
+                                        radius: 4
+                                        color: root.connected ? Theme.success
+                                            : controller.connecting ? Theme.orange : Theme.mutedText
+                                    }
+                                    Label {
+                                        id: clientStatusText
+                                        text: qsTr("%1 · %2").arg(controller.stateText).arg(controller.onlineTimeText)
+                                        color: root.connected ? Theme.success
+                                            : controller.connecting ? Theme.orange : Theme.secondaryText
+                                        font.pixelSize: Theme.fontSmall
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
                             }
                             Item {
                                 Layout.fillWidth: true
