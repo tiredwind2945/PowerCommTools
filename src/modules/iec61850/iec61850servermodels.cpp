@@ -204,6 +204,14 @@ int Iec61850PointModel::categoryCount(int category) const
     return count;
 }
 
+void Iec61850PointModel::refreshTranslations()
+{
+    if (!m_rows.isEmpty()) {
+        emit dataChanged(index(0), index(m_rows.size() - 1),
+                         {QualityRole, AttributeRole});
+    }
+}
+
 QString Iec61850PointModel::valueText(const QVariant &value)
 {
     if (!value.isValid() || value.isNull())

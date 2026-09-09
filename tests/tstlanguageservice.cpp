@@ -112,6 +112,12 @@ void LanguageServiceTest::catalogsPreservePlaceholders()
     const QString source = QStringLiteral("接收：%1    发送：%2    速率：%3");
     QCOMPARE(QCoreApplication::translate("Iec104Page", source.toUtf8()).arg(2).arg(3).arg("4 bit/s"),
              "RX: 2    TX: 3    Rate: 4 bit/s");
+    QCOMPARE(QCoreApplication::translate("NetworkDiagnosticsPage", "网络检测设置"),
+             "Network test settings");
+    QCOMPARE(QCoreApplication::translate("FileAnalysisPage", "文件解析"),
+             "File analysis");
+    QCOMPARE(QCoreApplication::translate("Iec61850ClientPage", "遥信"),
+             "Indications");
     QCOMPARE(QCoreApplication::translate("SettingsPage", "Missing English source"), "Missing English source");
 }
 
@@ -139,6 +145,12 @@ void LanguageServiceTest::catalogsAreComplete()
                 const auto translated = xml.readElementText();
                 QVERIFY2(!translated.isEmpty(), qPrintable(source));
                 QCOMPARE(placeholders(translated), placeholders(source));
+                if (catalog == QStringLiteral("powercommtoolsen")
+                    && source.contains(QRegularExpression(QStringLiteral("[\\x{3400}-\\x{9fff}]")))) {
+                    QVERIFY2(!translated.contains(
+                                 QRegularExpression(QStringLiteral("[\\x{3400}-\\x{9fff}]"))),
+                             qPrintable(source));
+                }
                 ++count;
             }
         }

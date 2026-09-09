@@ -27,9 +27,11 @@ class ApplicationNavigationTest : public QObject
 
 private slots:
     void assemblesPagesAndRoutesHomeLinks();
+    void navigationStartsCollapsedOnHome();
     void homeLayoutAndToolEntries();
     void iec61850ClientPageLayout();
     void iec61850WorkspaceLayout();
+    void expandedModulesRetranslateInPlace();
     void languageSwitchPreservesConnectedWorkspace();
 };
 
@@ -112,6 +114,24 @@ qreal dragColumnDivider(QQuickWindow &window, QQuickItem *headerCell, int distan
 }
 
 } // namespace
+
+void ApplicationNavigationTest::navigationStartsCollapsedOnHome()
+{
+    QQmlEngine engine;
+    QQmlComponent pagesComponent(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/AppPages.qml")));
+    QScopedPointer<QObject> pages(pagesComponent.create());
+    QVERIFY2(pages, qPrintable(pagesComponent.errorString()));
+
+    QQmlComponent navigationComponent(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/NavigationRail.qml")));
+    QScopedPointer<QObject> navigation(navigationComponent.createWithInitialProperties({
+        {QStringLiteral("navigationModel"), pages->property("navigationItems")}
+    }));
+    QVERIFY2(navigation, qPrintable(navigationComponent.errorString()));
+    QCOMPARE(navigation->property("currentIndex").toInt(), 0);
+    QCOMPARE(navigation->property("expandedGroupKey").toString(), QString());
+}
 
 void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
 {
@@ -637,6 +657,67 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
     controller->disconnectFromIed();
     device.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!device.running() && !device.busy(), 5000);
+}
+
+void ApplicationNavigationTest::expandedModulesRetranslateInPlace()
+{
+    QQmlEngine engine;
+    auto *language = engine.singletonInstance<LanguageService *>("PowerCommTools", "LanguageService");
+    QVERIFY(language);
+    QVERIFY(language->setLanguage("zh-CN"));
+
+    QQmlComponent networkComponent(
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/NetworkToolsPage.qml")));
+    QScopedPointer<QObject> networkPage(networkComponent.create());
+    QVERIFY2(networkPage, qPrintable(networkComponent.errorString()));
+    auto *networkStart =
+        networkPage->findChild<QObject *>(QStringLiteral("btn_network_start"));
+    QVERIFY(networkStart);
+    QCOMPARE(networkStart->property("text").toString(), QStringLiteral("开始检测"));
+    networkPage->setProperty("currentTool", 1);
+
+    QQmlComponent fileComponent(
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisWorkspacePage.qml")));
+    QScopedPointer<QObject> filePage(fileComponent.create());
+    QVERIFY2(filePage, qPrintable(fileComponent.errorString()));
+    auto *openFile = filePage->findChild<QObject *>(QStringLiteral("btn_fileanalysis_open"));
+    QVERIFY(openFile);
+    QCOMPARE(openFile->property("text").toString(), QStringLiteral("打开文件"));
+    const int tabCount = filePage->property("tabCount").toInt();
+
+    QQmlComponent iec61850Component(
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/Iec61850ClientPage.qml")));
+    QScopedPointer<QObject> iec61850Page(iec61850Component.create());
+    QVERIFY2(iec61850Page, qPrintable(iec61850Component.errorString()));
+    auto *client = iec61850Page->findChild<Iec61850ClientController *>();
+    auto *connectButton =
+        iec61850Page->findChild<QObject *>(QStringLiteral("btn_61850_client_connect"));
+    auto *localAddress =
+        iec61850Page->findChild<QObject *>(QStringLiteral("cmb_61850_client_localaddress"));
+    QVERIFY(client);
+    QVERIFY(connectButton);
+    QVERIFY(localAddress);
+    QCOMPARE(client->stateText(), QStringLiteral("未连接"));
+    QCOMPARE(localAddress->property("currentIndex").toInt(), 0);
+
+    QVERIFY(language->setLanguage("en"));
+    QTRY_COMPARE(networkStart->property("text").toString(), QStringLiteral("Start test"));
+    QTRY_COMPARE(openFile->property("text").toString(), QStringLiteral("Open File"));
+    QTRY_COMPARE(connectButton->property("text").toString(), QStringLiteral("Connect IED"));
+    QTRY_COMPARE(client->stateText(), QStringLiteral("Disconnected"));
+    QTRY_COMPARE(localAddress->property("displayText").toString(),
+                 QStringLiteral("Automatically select the outbound network adapter"));
+    QCOMPARE(networkPage->property("currentTool").toInt(), 1);
+    QCOMPARE(filePage->property("tabCount").toInt(), tabCount);
+    QCOMPARE(localAddress->property("currentIndex").toInt(), 0);
+    QCOMPARE(iec61850Page->findChild<Iec61850ClientController *>(), client);
+
+    QVERIFY(language->setLanguage("zh-CN"));
+    QTRY_COMPARE(networkStart->property("text").toString(), QStringLiteral("开始检测"));
+    QTRY_COMPARE(openFile->property("text").toString(), QStringLiteral("打开文件"));
+    QTRY_COMPARE(client->stateText(), QStringLiteral("未连接"));
+    QCOMPARE(networkPage->property("currentTool").toInt(), 1);
+    QCOMPARE(filePage->property("tabCount").toInt(), tabCount);
 }
 
 void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()

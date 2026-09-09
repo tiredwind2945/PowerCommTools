@@ -248,6 +248,12 @@ void Iec104ClientController::setTypeFilter(const QString &type)
     emit typeFilterChanged();
 }
 
+void Iec104ClientController::setDataColumnFilter(int column, const QString &text)
+{
+    m_filterModel.setColumnFilter(column, text);
+    emit dataCountChanged();
+}
+
 bool Iec104ClientController::connectToServer(const QString &serverAddress,
                                              int serverPort,
                                              const QString &localAddress,

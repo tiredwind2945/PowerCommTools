@@ -38,6 +38,7 @@ public:
 
     void setRows(QVector<Iec61850NetworkAdapterRow> rows);
     const Iec61850NetworkAdapterRow *row(int index) const;
+    void refreshTranslations();
 
 private:
     QVector<Iec61850NetworkAdapterRow> m_rows;
@@ -81,6 +82,7 @@ public:
     QVector<Iec61850ServiceAddressRow> selectedRows() const;
     int selectedCount() const;
     int availableCount() const;
+    void refreshTranslations();
 
 private:
     QString address(const Iec61850ServiceAddressRow &row) const;

@@ -93,7 +93,14 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
     c.selectVisible(true); QCOMPARE(c.selectedCount(), 2);
     c.filterPoints("no match", 0); QCOMPARE(c.visiblePointCount(), 0);
     c.filterPoints("220.5", 2); QCOMPARE(c.visiblePointCount(), 1);
-    c.filterPoints("", 0); c.selectVisible(false); QCOMPARE(c.selectedCount(), 0);
+    c.filterPoints("", 0);
+    c.setPointColumnFilter(1, "1001"); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(2, QStringLiteral("遥测")); QCOMPARE(c.visiblePointCount(), 0);
+    c.setPointColumnFilter(1, ""); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(2, "");
+    c.setPointColumnFilter(4, "220.5"); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(4, "");
+    c.selectVisible(false); QCOMPARE(c.selectedCount(), 0);
     Iec104ServerPointModel model;
     Iec104ServerPoint point;
     for (int i = 1; i <= Iec104ServerPointModel::MaximumPoints; ++i) {
@@ -194,6 +201,19 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     auto *c = page->findChild<Iec104ServerController *>(); QVERIFY(c);
     auto *listen = page->findChild<QObject *>("btn_104srv_listen"); QVERIFY(listen);
     auto *send = page->findChild<QObject *>("btn_104srv_send"); QVERIFY(send);
+    QVERIFY(!page->findChild<QObject *>("le_104srv_search"));
+    const auto findItem = [item](const QString &objectName) -> QQuickItem * {
+        QList<QQuickItem *> pending = item->childItems();
+        while (!pending.isEmpty()) {
+            QQuickItem *candidate = pending.takeFirst();
+            if (candidate->objectName() == objectName)
+                return candidate;
+            pending.append(candidate->childItems());
+        }
+        return nullptr;
+    };
+    QTRY_VERIFY(findItem(QStringLiteral("le_104srv_pointfilter_1")));
+    QTRY_VERIFY(findItem(QStringLiteral("le_104srv_pointfilter_6")));
     QVERIFY(!send->property("enabled").toBool());
     auto *ip = page->findChild<QObject *>("le_104srv_address"); QVERIFY(ip);
     auto *port = page->findChild<QObject *>("le_104srv_port"); QVERIFY(port);

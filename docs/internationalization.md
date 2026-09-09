@@ -3,10 +3,9 @@
 ## 当前交付范围
 
 设置页提供“跟随系统 / 简体中文 / English”，选择立即生效并持久化。
-当前翻译覆盖应用导航、首页、设置页、IEC104 Client/Server、IEC61850 Server、点表导入
-界面及产品侧 `tr()` 提示、共享通信日志面板。网络工具、文件解析和 IEC61850 Client 页面
-尚未完成翻译，
-不能将本阶段视为全产品英文版已交付。
+当前翻译覆盖应用导航、首页、设置页、IEC104 Client/Server、IEC61850 Client/Server、
+网络诊断、文件分析、点表导入、产品侧 `tr()` 提示及共享通信日志面板。英语与简体中文
+目录覆盖当前全部产品模块；新增界面文字仍须在合入前同步并审校两份目录。
 
 已有记录（日志摘要、已发生的错误、导入结果等）保留生成时的文字，切换后不重新解释
 历史记录。PowerCommCore 返回的协议事件、解析错误和工程字段保持原文；后续应通过
@@ -25,8 +24,9 @@
   不监控操作系统设置的实时变化。
 - 无效持久化值按跟随系统处理；无效运行时选择返回失败，不改设置。新资源先加载再
   替换旧翻译器，加载失败时保留当前语言并在设置页显示错误。
-- C++ 的连接状态、点表类型及质量显示通过应用 `LanguageChange` 事件发出显示更新；
-  不重建模型、不重新采集数据。导航页面用稳定数量和组件实例装配，翻译只更新标签。
+- C++ 的连接状态、点表类型、质量显示和网络检测状态通过应用 `LanguageChange` 事件发出
+  显示更新；不重建模型、不重新采集数据。导航页面用稳定数量和组件实例装配，翻译只
+  更新标签。
 - ComboBox 的业务选项保持稳定，`AppComboBox.translationContext` 只翻译显示文字，
   不因语言变化重置筛选、点类型、质量或地址换算规则。
 
@@ -53,7 +53,8 @@ cmake --build .build/languagetestsqt610 --config Debug --target powercommtools_t
 ```
 
 然后使用 Qt Linguist 审校两份 `.ts`。普通构建只编译翻译资源，不自动改写源目录。
-新增覆盖模块时，将目录加入 `src/services/language/CMakeLists.txt` 的提取清单。
+提取清单递归包含 `src/qml`、`src/modules` 和 `src/services` 中的 QML/C++ 源码，新增产品
+模块无需另行登记目录；仍须确认新增生产源码已加入所属 CMake 目标。
 
 ## 术语
 
@@ -61,7 +62,12 @@ cmake --build .build/languagetestsqt610 --config Debug --target powercommtools_t
 | --- | --- |
 | 遥信 | Indications；单点使用 Single-point indication |
 | 遥测 | Measurements |
+| 遥控 | Controls |
+| 遥调 | Setpoints |
 | 总召唤 | General interrogation |
+| 完整性扫描 | Integrity scan |
+| 网卡 | Network adapter；空间不足时使用 Adapter |
+| 点表 | Point table |
 | 公共地址 | Common address (CA) |
 | 信息体地址 | Information object address (IOA) |
 | 品质 / 质量 | Quality |
@@ -79,7 +85,8 @@ ctest --test-dir .build/languagetestsqt610 -C Debug -R "^languageservice$" --out
 ```
 
 `languageservice` 覆盖系统匹配、回退、无效选择、保存恢复、重复切换、设置页原地刷新、
-目录完成度与占位符。`applicationnavigation` 增加真实本地 IEC104 连接中的切换回归，
-验证控制器、连接、数据、选中点与筛选保持，模型通过显示通知刷新。
+目录完成度、英文目录残留中文与占位符。`applicationnavigation` 覆盖网络诊断、文件分析、
+IEC61850 Client 页面原地切换，以及真实本地 IEC104 连接中的切换回归；验证控制器、
+连接、数据、选中点、筛选和当前工作区保持，模型通过显示通知刷新。
 使用构建说明中的独立完整测试目录，显式构建 `applicationnavigationtest` 并筛选
 `^applicationnavigation$`。受影响控件与模块的回归目标见构建说明。

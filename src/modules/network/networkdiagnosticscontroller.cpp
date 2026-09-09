@@ -1,6 +1,8 @@
 #include "networkdiagnosticscontroller.h"
 #include "networkdiagnostichelpers.h"
 #include "settingsservice.h"
+#include <QCoreApplication>
+#include <QEvent>
 #include <QNetworkInterface>
 #include <QDateTime>
 #include <QSaveFile>
@@ -11,11 +13,16 @@
 NetworkDiagnosticsController::NetworkDiagnosticsController(QObject *parent)
     : QObject(parent), m_results(this), m_ping(this), m_tcp(this)
 {
+    QCoreApplication::instance()->installEventFilter(this);
     m_configuration = SettingsService::readGroup("networkDiagnostics");
     refreshInterfaces();
-    for (const auto &row : QList<QVariantList>{{"IEC 104", 2404, tr("电力远动通信")},
-        {"IEC 61850 MMS", 102, tr("MMS over TCP")}, {"Modbus TCP", 502, tr("工业自动化通信")},
-        {"HTTP", 80, tr("Web 服务")}, {"HTTPS", 443, tr("HTTPS Web 服务")}, {"SSH", 22, tr("远程登录")}}) {
+    for (const auto &row : QList<QVariantList>{
+             {"IEC 104", 2404, QString::fromUtf8(QT_TR_NOOP("电力远动通信"))},
+             {"IEC 61850 MMS", 102, QString::fromUtf8(QT_TR_NOOP("MMS over TCP"))},
+             {"Modbus TCP", 502, QString::fromUtf8(QT_TR_NOOP("工业自动化通信"))},
+             {"HTTP", 80, QString::fromUtf8(QT_TR_NOOP("Web 服务"))},
+             {"HTTPS", 443, QString::fromUtf8(QT_TR_NOOP("HTTPS Web 服务"))},
+             {"SSH", 22, QString::fromUtf8(QT_TR_NOOP("远程登录"))}}) {
         m_presets.append(QVariantMap{{"name", row[0]}, {"port", row[1]}, {"description", row[2]}});
     }
     m_interval.setSingleShot(true);
@@ -24,6 +31,13 @@ NetworkDiagnosticsController::NetworkDiagnosticsController(QObject *parent)
     connect(&m_tcp, &NetworkProbeAdapter::finished, this, [this](const QString &s, double l, const QString &r) { complete(true, s, l, r); });
     connect(&m_ping, &NetworkProbeAdapter::log, this, [this](const QString &s) { log("[Ping] " + s); });
     connect(&m_tcp, &NetworkProbeAdapter::log, this, [this](const QString &s) { log("[TCP] " + s); });
+}
+
+bool NetworkDiagnosticsController::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange)
+        m_results.refreshTranslations();
+    return QObject::eventFilter(watched, event);
 }
 NetworkDiagnosticsController::~NetworkDiagnosticsController()
 {
@@ -114,7 +128,9 @@ void NetworkDiagnosticsController::stop()
 }
 void NetworkDiagnosticsController::refreshInterfaces()
 {
-    QVariantList interfaces = {QVariantMap{{"label", tr("自动选择（默认路由）")}, {"address", ""}}};
+    QVariantList interfaces = {QVariantMap{
+        {"label", QString::fromUtf8(QT_TR_NOOP("自动选择（默认路由）"))},
+        {"address", ""}}};
     for (const auto &iface : QNetworkInterface::allInterfaces()) {
         if (!iface.flags().testFlag(QNetworkInterface::IsUp) || !iface.flags().testFlag(QNetworkInterface::IsRunning)) continue;
         for (const auto &entry : iface.addressEntries()) {
@@ -154,6 +170,7 @@ void NetworkDiagnosticsController::addPreset(const QString &name, int port)
     if (name.trimmed().isEmpty() || port < 1 || port > 65535 || m_presets.size() >= 100) {
         setError(tr("预设名称或端口无效，最多支持 100 项")); return;
     }
-    m_presets.append(QVariantMap{{"name", name.trimmed()}, {"port", port}, {"description", tr("自定义协议")}});
+    m_presets.append(QVariantMap{{"name", name.trimmed()}, {"port", port},
+        {"description", QString::fromUtf8(QT_TR_NOOP("自定义协议"))}});
     emit presetsChanged();
 }

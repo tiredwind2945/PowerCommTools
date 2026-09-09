@@ -107,6 +107,14 @@ const NetworkAdapterInfo *NetworkAdapterModel::find(const QString &id) const
     return nullptr;
 }
 
+void NetworkAdapterModel::refreshTranslations()
+{
+    if (!m_rows.isEmpty()) {
+        emit dataChanged(index(0), index(m_rows.size() - 1),
+                         {StateTextRole, DhcpTextRole});
+    }
+}
+
 RouteTableModel::RouteTableModel(QObject *parent)
     : QAbstractListModel(parent)
 {
@@ -165,6 +173,14 @@ void RouteTableModel::setFilter(const QString &interfaceId, const QString &searc
 const QVector<NetworkRouteInfo> &RouteTableModel::allRows() const
 {
     return m_allRows;
+}
+
+void RouteTableModel::refreshTranslations()
+{
+    if (!m_visibleRows.isEmpty()) {
+        emit dataChanged(index(0), index(m_visibleRows.size() - 1),
+                         {GatewayRole});
+    }
 }
 
 void RouteTableModel::rebuildVisibleRows()

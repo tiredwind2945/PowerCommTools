@@ -37,4 +37,14 @@ void DetectionResultModel::complete(quint64 id, const QString &status, double la
         return;
     }
 }
+void DetectionResultModel::refreshTranslations()
+{
+    for (auto &row : m_rows) {
+        row.cells[4] = row.status == "Running" ? tr("检测中")
+            : row.status == "Success" ? tr("成功")
+            : row.status == "Cancelled" ? tr("已取消") : tr("失败");
+    }
+    if (!m_rows.isEmpty())
+        emit dataChanged(index(0), index(m_rows.size() - 1), {Qt::UserRole + 1});
+}
 void DetectionResultModel::clear() { beginResetModel(); m_rows.clear(); endResetModel(); }

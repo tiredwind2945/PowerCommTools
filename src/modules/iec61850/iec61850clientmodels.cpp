@@ -77,6 +77,12 @@ void Iec61850ClientReportModel::clearEnabled()
         emit dataChanged(index(0), index(m_rows.size() - 1), {StateRole, EnabledRole});
 }
 
+void Iec61850ClientReportModel::refreshTranslations()
+{
+    if (!m_rows.isEmpty())
+        emit dataChanged(index(0), index(m_rows.size() - 1), {StateRole});
+}
+
 void Iec61850ClientReportModel::markUpdated(const QString &reportId,
                                             const QDateTime &updatedAt)
 {

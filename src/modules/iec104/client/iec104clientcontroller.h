@@ -72,6 +72,7 @@ public:
     void setFilterText(const QString &text);
     QString typeFilter() const;
     void setTypeFilter(const QString &type);
+    Q_INVOKABLE void setDataColumnFilter(int column, const QString &text);
 
     Q_INVOKABLE bool connectToServer(const QString &serverAddress, int serverPort,
                                      const QString &localAddress,

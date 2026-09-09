@@ -51,6 +51,12 @@ const Iec61850NetworkAdapterRow *Iec61850NetworkAdapterModel::row(int index) con
     return index >= 0 && index < m_rows.size() ? &m_rows.at(index) : nullptr;
 }
 
+void Iec61850NetworkAdapterModel::refreshTranslations()
+{
+    if (!m_rows.isEmpty())
+        emit dataChanged(index(0), index(m_rows.size() - 1), {StateTextRole});
+}
+
 Iec61850ServiceAddressModel::Iec61850ServiceAddressModel(QObject *parent)
     : QAbstractListModel(parent)
 {
@@ -131,6 +137,14 @@ void Iec61850ServiceAddressModel::selectAll(bool selected)
     }
     if (changed && !m_rows.isEmpty())
         emit dataChanged(index(0, 0), index(m_rows.size() - 1, 0), {SelectedRole});
+}
+
+void Iec61850ServiceAddressModel::refreshTranslations()
+{
+    if (!m_rows.isEmpty()) {
+        emit dataChanged(index(0), index(m_rows.size() - 1),
+                         {AddressRole, StatusTextRole});
+    }
 }
 
 QStringList Iec61850ServiceAddressModel::selectedIedNames() const

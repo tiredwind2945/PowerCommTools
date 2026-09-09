@@ -89,6 +89,7 @@ public:
     Q_INVOKABLE void selectPoint(int ioa, bool selected);
     Q_INVOKABLE void selectVisible(bool selected);
     Q_INVOKABLE void filterPoints(const QString &search, int type);
+    Q_INVOKABLE void setPointColumnFilter(int column, const QString &text);
     Q_INVOKABLE bool sendSelected(const QString &targetKey);
     Q_INVOKABLE void clearError();
 signals:

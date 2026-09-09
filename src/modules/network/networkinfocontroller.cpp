@@ -3,6 +3,8 @@
 #include "networkdiagnostichelpers.h"
 
 #include <QClipboard>
+#include <QCoreApplication>
+#include <QEvent>
 #include <QGuiApplication>
 #include <QHostAddress>
 #include <QJsonArray>
@@ -79,12 +81,24 @@ NetworkInfoController::NetworkInfoController(QObject *parent)
     , m_routes(this)
     , m_events(this)
 {
+    QCoreApplication::instance()->installEventFilter(this);
     connect(&m_refreshWatcher, &QFutureWatcher<NetworkSnapshot>::finished,
             this, [this] {
                 applySnapshot(m_refreshWatcher.result());
                 emit refreshingChanged();
             });
     QMetaObject::invokeMethod(this, &NetworkInfoController::refresh, Qt::QueuedConnection);
+}
+
+bool NetworkInfoController::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
+        m_adapters.refreshTranslations();
+        m_routes.refreshTranslations();
+        updateSummary();
+        emit selectedAdapterChanged();
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 bool NetworkInfoController::refreshing() const
@@ -282,7 +296,8 @@ void NetworkInfoController::applySnapshot(NetworkSnapshot snapshot)
     m_statusMessage = snapshot.errorMessage;
 
     m_adapterChoices.clear();
-    m_adapterChoices.append(QVariantMap{{QStringLiteral("label"), tr("全部网卡")},
+    m_adapterChoices.append(QVariantMap{{QStringLiteral("label"),
+                                         QString::fromUtf8(QT_TR_NOOP("全部网卡"))},
                                         {QStringLiteral("value"), QString()}});
     for (const NetworkAdapterInfo &adapter : m_adapters.rows()) {
         m_adapterChoices.append(QVariantMap{{QStringLiteral("label"), adapter.name},

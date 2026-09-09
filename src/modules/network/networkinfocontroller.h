@@ -43,6 +43,9 @@ public:
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void requestProbe(const QString &probeType);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 signals:
     void refreshingChanged();
     void selectedAdapterChanged();

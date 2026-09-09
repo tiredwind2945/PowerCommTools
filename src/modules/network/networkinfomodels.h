@@ -79,6 +79,7 @@ public:
     void setRows(QVector<NetworkAdapterInfo> rows);
     const QVector<NetworkAdapterInfo> &rows() const;
     const NetworkAdapterInfo *find(const QString &id) const;
+    void refreshTranslations();
 
 private:
     QVector<NetworkAdapterInfo> m_rows;
@@ -110,6 +111,7 @@ public:
     void setRows(QVector<NetworkRouteInfo> rows);
     void setFilter(const QString &interfaceId, const QString &searchText);
     const QVector<NetworkRouteInfo> &allRows() const;
+    void refreshTranslations();
 
 private:
     void rebuildVisibleRows();

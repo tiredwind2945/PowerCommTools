@@ -232,8 +232,10 @@ Item {
                 Label { text: qsTr("本地网卡"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                 AppComboBox {
                     id: localAddressBox
+                    objectName: "cmb_61850_client_localaddress"
                     Layout.preferredWidth: 202
                     model: controller.localAddressOptions
+                    translationContext: "Iec61850ClientController"
                     enabled: !root.connected && !controller.connecting && !controller.loading
                 }
                 AppButton {

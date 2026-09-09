@@ -308,30 +308,19 @@ Item {
                                         importDialog.open()
                                     }
                                 }
+                                AppComboBox {
+                                    id: typeFilter
+                                    objectName: "cmb_104srv_data_type"
+                                    visible: dataTabs.currentIndex === 0
+                                    Layout.preferredWidth: 126
+                                    translationContext: "Iec104ServerPage"
+                                    model: [QT_TR_NOOP("全部数据"), QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测")]
+                                    onActivated: controller.filterPoints("", currentIndex)
+                                }
                                 AppButton { objectName: "btn_104srv_add"; visible: dataTabs.currentIndex === 0; text: qsTr("新增点"); iconName: "plus"; modernIcons: true; compact: true; enabled: !controller.sending && !controller.importing; onClicked: pointDialog.openPoint({}) }
                                 AppButton { objectName: "btn_104srv_edit"; visible: dataTabs.currentIndex === 0; text: qsTr("编辑"); compact: true; enabled: controller.selectedCount === 1 && !controller.sending && !controller.importing; onClicked: pointDialog.openPoint(controller.selectedPoint()) }
                                 AppButton { objectName: "btn_104srv_control_add"; visible: dataTabs.currentIndex === 1; text: qsTr("新增映射"); iconName: "plus"; modernIcons: true; compact: true; enabled: !controller.running && !controller.busy && !controller.importing; onClicked: controlDialog.openControl({}) }
                                 AppButton { objectName: "btn_104srv_control_edit"; visible: dataTabs.currentIndex === 1; text: qsTr("编辑映射"); compact: true; enabled: controlView.currentIndex >= 0 && !controller.running && !controller.busy && !controller.importing; onClicked: controlDialog.openControl(controller.controlAt(controlView.currentIndex)) }
-                            }
-                            RowLayout {
-                                visible: dataTabs.currentIndex === 0
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 12
-                                Layout.rightMargin: 12
-                                Layout.bottomMargin: 10
-                                AppTextField {
-                                    id: searchField
-                                    objectName: "le_104srv_search"
-                                    Layout.fillWidth: true
-                                    placeholderText: qsTr("搜索 IOA、名称或值…")
-                                    onTextEdited: controller.filterPoints(text, typeFilter.currentIndex)
-                                }
-                                AppComboBox {
-                                    id: typeFilter
-                                    translationContext: "Iec104ServerPage"
-                                    model: [QT_TR_NOOP("全部数据"), QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测")]
-                                    onActivated: controller.filterPoints(searchField.text, currentIndex)
-                                }
                             }
                             StackLayout {
                                 Layout.fillWidth: true
@@ -341,20 +330,21 @@ Item {
                                     ColumnLayout {
                                         anchors.fill: parent
                                         spacing: 0
-                                        Row {
+                                        TableFilterHeader {
+                                            id: pointHeader
+                                            objectName: "header_104srv_points"
                                             Layout.fillWidth: true
-                                            Layout.preferredHeight: Theme.tableHeaderHeight
-                                            Repeater {
-                                                model: [qsTr("选择"), "IOA", qsTr("类型"), qsTr("名称"), qsTr("当前值"), qsTr("质量"), qsTr("提交时间")]
-                                                Rectangle {
-                                                    required property int index
-                                                    required property string modelData
-                                                    width: dataPanel.width * root.columnFractions[index]
-                                                    height: Theme.tableHeaderHeight
-                                                    color: "#edf5ff"
-                                                    Label { anchors.fill: parent; anchors.leftMargin: 8; text: modelData; verticalAlignment: Text.AlignVCenter; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
-                                                }
-                                            }
+                                            Layout.preferredHeight: Theme.tableHeaderHeight + 31
+                                            labels: [qsTr("选择"), "IOA", qsTr("类型"), qsTr("名称"), qsTr("当前值"), qsTr("质量"), qsTr("提交时间")]
+                                            defaultFractions: root.columnFractions
+                                            minimumColumnWidths: [48, 60, 60, 90, 72, 64, 90]
+                                            filterEnabledColumns: [false, true, true, true, true, true, true]
+                                            headerObjectNamePrefix: "header_104srv_points_"
+                                            filterObjectNamePrefix: "le_104srv_pointfilter_"
+                                            filterPlaceholder: qsTr("过滤")
+                                            filterAccessibleName: qsTr("按%1过滤")
+                                            onFilterTextEdited: (column, text) =>
+                                                controller.setPointColumnFilter(column, text)
                                         }
                                         ListView {
                                             id: pointView
@@ -382,7 +372,7 @@ Item {
                                                 Row {
                                                     anchors.fill: parent
                                                     AppCheckBox {
-                                                        width: dataPanel.width * root.columnFractions[0]
+                                                        width: pointHeader.columnWidth(0, pointView.width)
                                                         height: parent.height
                                                         checked: pointSelected
                                                         onToggled: controller.selectPoint(ioa, checked)
@@ -395,7 +385,7 @@ Item {
                                                         Label {
                                                             required property int index
                                                             required property string modelData
-                                                            width: dataPanel.width * root.columnFractions[index + 1]
+                                                            width: pointHeader.columnWidth(index + 1, pointView.width)
                                                             height: Theme.tableRowHeight
                                                             leftPadding: 8
                                                             text: modelData

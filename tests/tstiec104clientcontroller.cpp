@@ -87,6 +87,16 @@ void Iec104ClientControllerTest::filterMatchesTypeAndText()
     QCOMPARE(filter.rowCount(), 1);
     filter.setSearchText(QStringLiteral("not-found"));
     QCOMPARE(filter.rowCount(), 0);
+    filter.setSearchText(QString());
+    filter.setColumnFilter(1, QStringLiteral("1001"));
+    QCOMPARE(filter.rowCount(), 1);
+    filter.setColumnFilter(2, QStringLiteral("遥测"));
+    QCOMPARE(filter.rowCount(), 0);
+    filter.setColumnFilter(1, QString());
+    QCOMPARE(filter.rowCount(), 1);
+    filter.setColumnFilter(2, QString());
+    filter.setColumnFilter(4, QStringLiteral("12.5"));
+    QCOMPARE(filter.rowCount(), 1);
 }
 
 void Iec104ClientControllerTest::formatsPartialTimestampWithoutInventingDate()
@@ -254,7 +264,7 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_common_address")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_local_address")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_104_connect")));
-    QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_data_filter")));
+    QVERIFY(!page->findChild<QObject *>(QStringLiteral("le_104_data_filter")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("cmb_104_data_type")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("lsv_104_realtime_data")));
 
@@ -265,6 +275,18 @@ void Iec104ClientControllerTest::loadsIec104Page()
     item->setParentItem(window.contentItem());
     item->setSize(QSizeF(1200, 720));
     window.show();
+    const auto findItem = [item](const QString &objectName) -> QQuickItem * {
+        QList<QQuickItem *> pending = item->childItems();
+        while (!pending.isEmpty()) {
+            QQuickItem *candidate = pending.takeFirst();
+            if (candidate->objectName() == objectName)
+                return candidate;
+            pending.append(candidate->childItems());
+        }
+        return nullptr;
+    };
+    QTRY_VERIFY(findItem(QStringLiteral("le_104_data_column_filter_0")));
+    QTRY_VERIFY(findItem(QStringLiteral("le_104_data_column_filter_6")));
     auto *importButton = page->findChild<QObject *>("btn_104_import");
     QVERIFY(importButton);
     auto *importDialog = page->findChild<QObject *>("dlg_104_point_import");

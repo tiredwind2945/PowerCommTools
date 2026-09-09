@@ -107,6 +107,7 @@ public:
     void markAllStale();
     void setPending(const QString &accessPoint, const QString &reference, bool pending);
     int categoryCount(int category) const;
+    void refreshTranslations();
 
     static QString valueText(const QVariant &value);
     static QString qualityText(Iec61850PointRow::QualityState quality);

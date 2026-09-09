@@ -32,6 +32,10 @@ public:
     Q_INVOKABLE void copyLogs();
     Q_INVOKABLE void saveConfiguration(const QVariantMap &options);
     Q_INVOKABLE void addPreset(const QString &name, int port);
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 signals:
     void stateChanged();
     void logsChanged();

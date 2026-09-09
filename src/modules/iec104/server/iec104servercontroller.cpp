@@ -356,6 +356,11 @@ void Iec104ServerController::filterPoints(const QString &search, int type)
     m_filter.setSearch(search); m_filter.setType(type);
     emit pointsChanged();
 }
+void Iec104ServerController::setPointColumnFilter(int column, const QString &text)
+{
+    m_filter.setColumnFilter(column, text);
+    emit pointsChanged();
+}
 bool Iec104ServerController::sendSelected(const QString &targetKey)
 {
     if (sending()) return false;

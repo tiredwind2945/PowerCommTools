@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QHash>
 #include <QSortFilterProxyModel>
+#include <QStringList>
 #include <QVariantMap>
 #include <powercomm/iec104/iec104server.h>
 
@@ -77,11 +78,13 @@ public:
     explicit Iec104ServerPointFilter(QObject *parent = nullptr);
     void setSearch(const QString &search);
     void setType(int type);
+    void setColumnFilter(int column, const QString &text);
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
 private:
     QString m_search;
     int m_type = 0;
+    QStringList m_columnFilters = QStringList(7);
 };
 
 class Iec104ServerSessionModel : public QAbstractListModel

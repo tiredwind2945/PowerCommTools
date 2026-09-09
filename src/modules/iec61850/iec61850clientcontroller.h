@@ -96,6 +96,9 @@ public:
     Q_INVOKABLE bool triggerGeneralInterrogation(int row);
     Q_INVOKABLE bool requestClose();
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 signals:
     void loadingChanged();
     void modelChanged();

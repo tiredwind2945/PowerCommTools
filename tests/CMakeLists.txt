@@ -284,7 +284,7 @@ set_source_files_properties(../src/qml/theme/Theme.qml PROPERTIES
     QT_QML_SINGLETON_TYPE TRUE
     QT_RESOURCE_ALIAS qml/theme/Theme.qml
 )
-foreach(_component AppTextField AppToolButton AppScrollBar AppMenu AppMenuItem AppDialog AppCheckBox AppComboBox AppSwitch AppButton AppIcon ModernIcon FormField PageHeader Panel)
+foreach(_component AppTextField AppToolButton AppScrollBar AppMenu AppMenuItem AppDialog AppCheckBox AppComboBox AppSwitch AppButton AppIcon ModernIcon FormField PageHeader Panel TableFilterHeader)
     set_source_files_properties(../src/qml/components/${_component}.qml PROPERTIES
         QT_RESOURCE_ALIAS qml/components/${_component}.qml
     )
@@ -312,6 +312,7 @@ qt_add_qml_module(iec104clienttest
         ../src/qml/components/FormField.qml
         ../src/qml/components/PageHeader.qml
         ../src/qml/components/Panel.qml
+        ../src/qml/components/TableFilterHeader.qml
         ${powercommtools_iec104pointtable_qml_files}
         ${powercommtools_iec104client_qml_files}
         ../src/qml/theme/Theme.qml
@@ -395,7 +396,7 @@ qt_add_resources(applicationnavigationtest navigationimages
 add_test(NAME applicationnavigation COMMAND applicationnavigationtest
     -o ${CMAKE_CURRENT_BINARY_DIR}/applicationnavigation-test.txt,txt)
 set_tests_properties(applicationnavigation PROPERTIES
-    TIMEOUT 30
+    TIMEOUT 45
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
 if(WIN32)

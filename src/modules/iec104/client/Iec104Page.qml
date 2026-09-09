@@ -9,7 +9,7 @@ Item {
     readonly property bool connected: controller.connected
     property bool autoScroll: true
 
-    readonly property var columnWidths: [dataPanel.width * 0.05, dataPanel.width * 0.09, dataPanel.width * 0.15, dataPanel.width * 0.25, dataPanel.width * 0.10, dataPanel.width * 0.12, dataPanel.width * 0.24]
+    readonly property var columnFractions: [0.05, 0.09, 0.15, 0.25, 0.10, 0.12, 0.24]
 
     Iec104PointImportDialog { id: importDialog; targetController: controller }
 
@@ -249,26 +249,6 @@ Item {
                                 enabled: !controller.importing
                                 onClicked: importDialog.open()
                             }
-                            AppTextField {
-                                Layout.preferredWidth: 220
-                                placeholderText: qsTr("请输入点号、名称或值…")
-                                objectName: "le_104_data_filter"
-                                leftPadding: 30
-                                background: Rectangle {
-                                    radius: 6
-                                    color: Theme.surface
-                                    border.color: parent.activeFocus ? Theme.accent : Theme.border
-                                }
-                                AppIcon {
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 9
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    name: "search"
-                                    iconSize: Theme.iconSmall
-                                    iconColor: Theme.mutedText
-                                }
-                                onTextEdited: controller.filterText = text
-                            }
                             AppComboBox {
                                 objectName: "cmb_104_data_type"
                                 Layout.preferredWidth: 126
@@ -284,31 +264,20 @@ Item {
                             }
                         }
 
-                        Rectangle {
+                        TableFilterHeader {
+                            id: dataHeader
+                            objectName: "header_104_client_data"
                             Layout.fillWidth: true
-                            Layout.preferredHeight: Theme.tableHeaderHeight
-                            color: "#edf5ff"
-                            Row {
-                                anchors.fill: parent
-                                Repeater {
-                                    model: ["#", "IOA", qsTr("类型"), qsTr("名称"), qsTr("值"), qsTr("质量"), qsTr("时间")]
-                                    Rectangle {
-                                        width: root.columnWidths[index]
-                                        height: Theme.tableHeaderHeight
-                                        color: "transparent"
-                                        border.color: Theme.divider
-                                        Label {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 8
-                                            text: modelData
-                                            verticalAlignment: Text.AlignVCenter
-                                            color: Theme.secondaryText
-                                            font.pixelSize: Theme.fontSmall
-                                            font.weight: Font.DemiBold
-                                        }
-                                    }
-                                }
-                            }
+                            Layout.preferredHeight: Theme.tableHeaderHeight + 31
+                            labels: ["#", "IOA", qsTr("类型"), qsTr("名称"), qsTr("值"), qsTr("质量"), qsTr("时间")]
+                            defaultFractions: root.columnFractions
+                            minimumColumnWidths: [44, 60, 60, 100, 60, 72, 120]
+                            headerObjectNamePrefix: "header_104_client_data_"
+                            filterObjectNamePrefix: "le_104_data_column_filter_"
+                            filterPlaceholder: qsTr("过滤")
+                            filterAccessibleName: qsTr("按%1过滤")
+                            onFilterTextEdited: (column, text) =>
+                                controller.setDataColumnFilter(column, text)
                         }
 
                         ListView {
@@ -348,7 +317,7 @@ Item {
                                         Rectangle {
                                             required property int index
                                             required property var modelData
-                                            width: root.columnWidths[index]
+                                            width: dataHeader.columnWidth(index, tableView.width)
                                             height: Theme.tableRowHeight
                                             color: "transparent"
                                             Label {

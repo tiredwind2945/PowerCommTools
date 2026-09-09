@@ -1,5 +1,7 @@
 #include "iec61850clientcontroller.h"
 
+#include <QCoreApplication>
+#include <QEvent>
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QNetworkInterface>
@@ -112,12 +114,13 @@ QString displayReference(const QString &domain, const QString &item)
 Iec61850ClientController::Iec61850ClientController(QObject *parent)
     : QObject(parent), m_iedFilter(this), m_pointFilter(this), m_log(this)
 {
+    QCoreApplication::instance()->installEventFilter(this);
     m_iedFilter.setSourceModel(&m_ieds);
     m_pointFilter.setSourceModel(&m_points);
     m_pointFilter.setCategory(m_category);
     m_log.setProtocolDisplayName(QStringLiteral("IEC 61850 Client"));
     m_refreshTimer.setInterval(1000);
-    m_localAddressOptions.append(tr("自动选择出口网卡"));
+    m_localAddressOptions.append(QString::fromUtf8(QT_TR_NOOP("自动选择出口网卡")));
     for (const QNetworkInterface &networkInterface : QNetworkInterface::allInterfaces()) {
         if (!networkInterface.flags().testFlag(QNetworkInterface::IsUp)
             || networkInterface.flags().testFlag(QNetworkInterface::IsLoopBack)) {
@@ -330,6 +333,17 @@ Iec61850ClientController::~Iec61850ClientController()
 {
     m_loadWatcher.cancel();
     m_client.disconnect();
+}
+
+bool Iec61850ClientController::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
+        m_points.refreshTranslations();
+        m_reports.refreshTranslations();
+        emit stateChanged();
+        emit modelChanged();
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 bool Iec61850ClientController::connected() const

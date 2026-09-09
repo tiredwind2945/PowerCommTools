@@ -40,6 +40,7 @@ public:
     void setEnabled(const QString &domain, const QString &reference, bool enabled);
     void clearEnabled();
     void markUpdated(const QString &reportId, const QDateTime &updatedAt);
+    void refreshTranslations();
 
 private:
     QVector<Iec61850ClientReportRow> m_rows;

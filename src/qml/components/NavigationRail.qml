@@ -9,7 +9,7 @@ Rectangle {
     property int currentIndex: 0
     property string currentSubPage: ""
     property var subPageSelections: ({})
-    property string expandedGroupKey: "iec61850"
+    property string expandedGroupKey: ""
     signal navigate(int index)
     signal navigateSubPage(int index, string childKey)
 

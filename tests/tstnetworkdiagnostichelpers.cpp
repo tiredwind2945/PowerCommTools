@@ -31,6 +31,7 @@ private slots:
     void selectsCommonTcpPort();
     void unifiedDiagnostics();
     void resultsBoundedAndClearSafe();
+    void translatedResultRowsRefreshWithoutReset();
 };
 
 void NetworkDiagnosticHelpersTest::validatesTargets()
@@ -339,6 +340,26 @@ void NetworkDiagnosticHelpersTest::resultsBoundedAndClearSafe()
     const auto next = model.append("Ping", "127.0.0.1", 0);
     model.complete(next, "Cancelled", -1, "cancelled");
     QCOMPARE(model.data(model.index(0), Qt::UserRole + 2).toString(), QStringLiteral("Cancelled"));
+}
+
+void NetworkDiagnosticHelpersTest::translatedResultRowsRefreshWithoutReset()
+{
+    DetectionResultModel model;
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    QSignalSpy reset(&model, &QAbstractItemModel::modelReset);
+    model.refreshTranslations();
+    QCOMPARE(changed.count(), 0);
+
+    const quint64 id = model.append(QStringLiteral("Ping"), QStringLiteral("127.0.0.1"), 0);
+    model.complete(id, QStringLiteral("Success"), 1, {});
+    changed.clear();
+    model.refreshTranslations();
+
+    QCOMPARE(changed.count(), 1);
+    QCOMPARE(reset.count(), 0);
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(model.data(model.index(0), Qt::UserRole + 2).toString(),
+             QStringLiteral("Success"));
 }
 
 int main(int argc, char **argv)

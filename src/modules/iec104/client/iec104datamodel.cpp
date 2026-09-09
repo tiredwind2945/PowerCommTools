@@ -242,6 +242,17 @@ void Iec104DataFilterModel::setTypeFilter(const QString &type)
     invalidateRowsFilter();
 }
 
+void Iec104DataFilterModel::setColumnFilter(int column, const QString &text)
+{
+    if (column < 0 || column >= m_columnFilters.size())
+        return;
+    const QString normalized = text.trimmed();
+    if (m_columnFilters.at(column) == normalized)
+        return;
+    m_columnFilters[column] = normalized;
+    invalidateRowsFilter();
+}
+
 bool Iec104DataFilterModel::filterAcceptsRow(
     int sourceRow, const QModelIndex &sourceParent) const
 {
@@ -251,17 +262,42 @@ bool Iec104DataFilterModel::filterAcceptsRow(
             != m_typeFilter) {
         return false;
     }
-    if (m_searchText.isEmpty())
-        return true;
-
-    for (const int role : {Iec104DataModel::IoaRole, Iec104DataModel::TypeRole,
-                           Iec104DataModel::NameRole, Iec104DataModel::UnitRole, Iec104DataModel::ValueRole,
-                           Iec104DataModel::QualityRole,
-                           Iec104DataModel::TimestampRole}) {
-        if (sourceModel()->data(row, role).toString().contains(
-                m_searchText, Qt::CaseInsensitive)) {
-            return true;
+    if (!m_searchText.isEmpty()) {
+        bool matched = false;
+        for (const int role : {Iec104DataModel::IoaRole, Iec104DataModel::TypeRole,
+                               Iec104DataModel::NameRole, Iec104DataModel::UnitRole,
+                               Iec104DataModel::ValueRole, Iec104DataModel::QualityRole,
+                               Iec104DataModel::TimestampRole}) {
+            if (sourceModel()->data(row, role).toString().contains(
+                    m_searchText, Qt::CaseInsensitive)) {
+                matched = true;
+                break;
+            }
         }
+        if (!matched)
+            return false;
     }
-    return false;
+
+    const auto roleMatches = [this, &row](int role, const QString &filter) {
+        return sourceModel()->data(row, role).toString().contains(filter, Qt::CaseInsensitive);
+    };
+    for (int column = 0; column < m_columnFilters.size(); ++column) {
+        const QString &filter = m_columnFilters.at(column);
+        if (filter.isEmpty())
+            continue;
+        bool matched = true;
+        switch (column) {
+        case 0: matched = roleMatches(Iec104DataModel::SequenceRole, filter); break;
+        case 1: matched = roleMatches(Iec104DataModel::IoaRole, filter); break;
+        case 2: matched = roleMatches(Iec104DataModel::TypeRole, filter); break;
+        case 3: matched = roleMatches(Iec104DataModel::NameRole, filter); break;
+        case 4: matched = roleMatches(Iec104DataModel::ValueRole, filter)
+                || roleMatches(Iec104DataModel::UnitRole, filter); break;
+        case 5: matched = roleMatches(Iec104DataModel::QualityRole, filter); break;
+        case 6: matched = roleMatches(Iec104DataModel::TimestampRole, filter); break;
+        }
+        if (!matched)
+            return false;
+    }
+    return true;
 }

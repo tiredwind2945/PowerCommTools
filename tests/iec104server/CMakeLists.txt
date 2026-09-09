@@ -1,7 +1,7 @@
 include(../../src/modules/iec104/pointtable/sources.cmake)
 include(../../src/modules/iec104/server/sources.cmake)
 set(_server_test_shared_qml)
-foreach(_component AppTextField AppToolButton AppScrollBar AppMenu AppMenuItem AppDialog AppCheckBox AppComboBox AppSwitch AppButton AppIcon ModernIcon FormField PageHeader Panel)
+foreach(_component AppTextField AppToolButton AppScrollBar AppMenu AppMenuItem AppDialog AppCheckBox AppComboBox AppSwitch AppButton AppIcon ModernIcon FormField PageHeader Panel TableFilterHeader)
     set(_file ${CMAKE_CURRENT_SOURCE_DIR}/../../src/qml/components/${_component}.qml)
     set_source_files_properties(${_file} PROPERTIES QT_RESOURCE_ALIAS qml/components/${_component}.qml)
     list(APPEND _server_test_shared_qml ${_file})

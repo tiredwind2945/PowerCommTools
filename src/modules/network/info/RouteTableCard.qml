@@ -42,6 +42,7 @@ Panel {
                 model: root.controller.adapterChoices
                 textRole: "label"
                 valueRole: "value"
+                translationContext: "NetworkInfoController"
                 Accessible.name: qsTr("按网卡筛选路由")
                 onCurrentValueChanged: root.applyFilter()
             }

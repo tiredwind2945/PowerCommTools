@@ -17,26 +17,12 @@ qt_add_resources(powercommtools_language powercommtoolstranslations
 # lupdate's CMake project format requires files, not directory entries.
 file(GLOB_RECURSE _translation_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../qml/*.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec104/*.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec104/*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec104/*.h"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/Iec61850Page.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/Iec61850ClientPage.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/Iec61850IedTree.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/Iec61850Workspace.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/Iec61850NetworkConfigDialog.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850servercontroller.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850servermodels.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850clientcontroller.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850clientmodels.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850networkmodels.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850networkhelper.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/fileanalysis/*.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/fileanalysis/*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../../modules/fileanalysis/*.h"
-    "${CMAKE_CURRENT_LIST_DIR}/../communicationlog/*.qml"
-    "${CMAKE_CURRENT_LIST_DIR}/../communicationlog/*.cpp"
-    "${CMAKE_CURRENT_LIST_DIR}/../communicationlog/*.h")
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/*.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/*.h"
+    "${CMAKE_CURRENT_LIST_DIR}/../*.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../*.h")
 qt_add_lupdate(SOURCE_TARGETS powercommtools_language
     SOURCES ${_translation_sources} ${CMAKE_CURRENT_LIST_DIR}/SettingsPage.qml
     TS_FILES ${_catalogs}

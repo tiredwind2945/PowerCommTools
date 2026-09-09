@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include <QHash>
 #include <QSortFilterProxyModel>
+#include <QStringList>
 #include <QVector>
 
 class Iec104DataModel : public QAbstractListModel
@@ -80,6 +81,7 @@ public:
 
     void setSearchText(const QString &text);
     void setTypeFilter(const QString &type);
+    void setColumnFilter(int column, const QString &text);
 
 protected:
     bool filterAcceptsRow(int sourceRow,
@@ -88,4 +90,5 @@ protected:
 private:
     QString m_searchText;
     QString m_typeFilter;
+    QStringList m_columnFilters = QStringList(7);
 };

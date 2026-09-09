@@ -314,9 +314,10 @@ Item {
                                 model: controller.interfaces
                                 textRole: "label"
                                 valueRole: "address"
+                                translationContext: "NetworkDiagnosticsController"
                                 font.pixelSize: Theme.fontSmall
                                 ToolTip.visible: hovered
-                                ToolTip.text: currentText
+                                ToolTip.text: displayText
                                 implicitWidth: 180
                                 implicitHeight: 38
                                 contentItem: Cell {
@@ -709,7 +710,8 @@ Item {
                                         Layout.preferredWidth: 46
                                     }
                                     Cell {
-                                        text: presetRow.modelData.description
+                                        text: qsTranslate("NetworkDiagnosticsController",
+                                                          presetRow.modelData.description)
                                         visible: root.width >= 1250
                                         Layout.preferredWidth: 95
                                     }
@@ -720,7 +722,8 @@ Item {
                                         enabled: root.idle
                                         onClicked: root.usePort(presetRow.modelData.port)
                                         ToolTip.visible: hovered
-                                        ToolTip.text: presetRow.modelData.description
+                                        ToolTip.text: qsTranslate("NetworkDiagnosticsController",
+                                                                  presetRow.modelData.description)
                                     }
                                 }
                             }

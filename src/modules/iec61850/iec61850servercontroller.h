@@ -116,6 +116,9 @@ public:
     Q_INVOKABLE bool updatePoint(int visibleRow, const QString &valueText);
     Q_INVOKABLE bool requestClose();
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 signals:
     void loadingChanged();
     void modelChanged();

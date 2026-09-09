@@ -2,6 +2,8 @@
 
 #include "settingsservice.h"
 
+#include <QCoreApplication>
+#include <QEvent>
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QNetworkAddressEntry>
@@ -183,6 +185,7 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
     , m_refreshTimer(this)
     , m_networkMonitorTimer(this)
 {
+    QCoreApplication::instance()->installEventFilter(this);
     m_points.setReadStatePresentation(true);
     m_iedFilter.setSourceModel(&m_ieds);
     m_pointFilter.setSourceModel(&m_points);
@@ -374,6 +377,17 @@ Iec61850ServerController::~Iec61850ServerController()
     m_refreshTimer.stop();
     m_networkMonitorTimer.stop();
     m_server.shutdownAndWait();
+}
+
+bool Iec61850ServerController::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
+        m_points.refreshTranslations();
+        m_networkAdapters.refreshTranslations();
+        m_networkIeds.refreshTranslations();
+        emit stateChanged();
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 bool Iec61850ServerController::running() const

@@ -12,6 +12,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
     quint64 append(const QString &type, const QString &target, int port);
     void complete(quint64 id, const QString &status, double latency, const QString &reason);
+    void refreshTranslations();
     Q_INVOKABLE void clear();
 private:
     struct Row { quint64 id; QVariantList cells; QString status; };

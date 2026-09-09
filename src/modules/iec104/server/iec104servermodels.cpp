@@ -172,14 +172,62 @@ void Iec104ServerPointFilter::setType(int type)
     m_type = type;
     invalidateFilter();
 }
+void Iec104ServerPointFilter::setColumnFilter(int column, const QString &text)
+{
+    if (column < 0 || column >= m_columnFilters.size()) return;
+    const QString normalized = text.trimmed();
+    if (m_columnFilters.at(column) == normalized) return;
+    m_columnFilters[column] = normalized;
+    invalidateFilter();
+}
 bool Iec104ServerPointFilter::filterAcceptsRow(int row, const QModelIndex &parent) const
 {
     const auto idx = sourceModel()->index(row, 0, parent);
     if (m_type && idx.data(Iec104ServerPointModel::TypeRole).toInt() != m_type) return false;
-    for (int role : {Iec104ServerPointModel::IoaRole, Iec104ServerPointModel::NameRole,
-                     Iec104ServerPointModel::ValueRole})
-        if (idx.data(role).toString().contains(m_search, Qt::CaseInsensitive)) return true;
-    return false;
+    if (!m_search.isEmpty()) {
+        bool matched = false;
+        for (int role : {Iec104ServerPointModel::IoaRole, Iec104ServerPointModel::NameRole,
+                         Iec104ServerPointModel::ValueRole}) {
+            if (idx.data(role).toString().contains(m_search, Qt::CaseInsensitive)) {
+                matched = true;
+                break;
+            }
+        }
+        if (!matched) return false;
+    }
+
+    const auto roleMatches = [&idx](int role, const QString &filter) {
+        return idx.data(role).toString().contains(filter, Qt::CaseInsensitive);
+    };
+    for (int column = 1; column < m_columnFilters.size(); ++column) {
+        const QString &filter = m_columnFilters.at(column);
+        if (filter.isEmpty()) continue;
+        bool matched = true;
+        switch (column) {
+        case 1: matched = roleMatches(Iec104ServerPointModel::IoaRole, filter); break;
+        case 2: {
+            const int type = idx.data(Iec104ServerPointModel::TypeRole).toInt();
+            matched = (type == 1 ? tr("遥信") : tr("遥测"))
+                          .contains(filter, Qt::CaseInsensitive);
+            break;
+        }
+        case 3: matched = roleMatches(Iec104ServerPointModel::NameRole, filter); break;
+        case 4: matched = roleMatches(Iec104ServerPointModel::ValueRole, filter)
+                || roleMatches(Iec104ServerPointModel::UnitRole, filter); break;
+        case 5: {
+            const int quality = idx.data(Iec104ServerPointModel::QualityRole).toInt();
+            const QString qualityText = quality == 0 ? tr("有效")
+                : quality == 0x80 ? QStringLiteral("IV")
+                : quality == 0x10 ? QStringLiteral("BL")
+                                  : QStringLiteral("0x%1").arg(quality, 0, 16);
+            matched = qualityText.contains(filter, Qt::CaseInsensitive);
+            break;
+        }
+        case 6: matched = roleMatches(Iec104ServerPointModel::TimeRole, filter); break;
+        }
+        if (!matched) return false;
+    }
+    return true;
 }
 Iec104ServerSessionModel::Iec104ServerSessionModel(QObject *parent) : QAbstractListModel(parent) {}
 int Iec104ServerSessionModel::rowCount(const QModelIndex &parent) const
