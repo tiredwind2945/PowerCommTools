@@ -183,6 +183,7 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
     , m_refreshTimer(this)
     , m_networkMonitorTimer(this)
 {
+    m_points.setReadStatePresentation(true);
     m_iedFilter.setSourceModel(&m_ieds);
     m_pointFilter.setSourceModel(&m_points);
     m_log.setProtocolDisplayName(tr("IEC 61850 服务端通信"));
@@ -225,6 +226,9 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
         } else if (state == Iec61850Server::Stopped) {
             m_refreshTimer.stop();
             m_networkMonitorTimer.stop();
+            m_points.markAllStale();
+            m_activeIedNames.clear();
+            m_iedSessionCounts.clear();
             m_networkHealthy = true;
             m_networkFailureCount = 0;
             m_pendingUpdates.clear();
@@ -252,18 +256,25 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
     });
     connect(&m_server, &Iec61850Server::associationConnected, this,
             [this](const AssociationInfo &association) {
+        if (!association.iedName.isEmpty())
+            ++m_iedSessionCounts[association.iedName];
         appendEvent(QStringLiteral("connection"), tr("连接"),
                     tr("MMS 会话已建立 · %1").arg(association.iedName),
                     QStringLiteral("info"), {}, association.remoteIp,
-                    QString::number(association.associationId));
+                    QString::number(association.associationId), association.iedName);
         emit sessionsChanged();
     });
     connect(&m_server, &Iec61850Server::associationDisconnected, this,
             [this](const AssociationInfo &association) {
+        const auto count = m_iedSessionCounts.value(association.iedName);
+        if (count <= 1)
+            m_iedSessionCounts.remove(association.iedName);
+        else
+            m_iedSessionCounts[association.iedName] = count - 1;
         appendEvent(QStringLiteral("connection"), tr("连接"),
                     tr("MMS 会话已断开 · %1").arg(association.iedName),
                     QStringLiteral("info"), {}, association.remoteIp,
-                    QString::number(association.associationId));
+                    QString::number(association.associationId), association.iedName);
         emit sessionsChanged();
     });
     connect(&m_server, &Iec61850Server::frameSent, this,
@@ -278,7 +289,8 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
             appendEvent(QStringLiteral("report"), tr("报告"),
                         tr("本批已提交 %1 份报告").arg(summary.submittedCount),
                         QStringLiteral("info"), {}, summary.association.remoteIp,
-                        QString::number(summary.association.associationId));
+                        QString::number(summary.association.associationId),
+                        summary.association.iedName);
         }
     });
     connect(&m_server, &Iec61850Server::eventOccurred, this,
@@ -293,7 +305,8 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
         appendEvent(QStringLiteral("write"), tr("写入"),
                     tr("客户端写入 %1/%2 · %3 = %4")
                         .arg(iedName, accessPoint, reference,
-                             Iec61850PointModel::valueText(value)));
+                             Iec61850PointModel::valueText(value)),
+                    QStringLiteral("info"), {}, {}, {}, iedName);
         if (iedName == currentIedName()) {
             m_points.setValue(accessPoint, reference, value,
                               QDateTime::currentDateTimeUtc());
@@ -307,7 +320,8 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
                     QStringLiteral("info"),
                     tr("已交给协议发送路径，不代表对端业务已处理。"),
                     dispatch.association.remoteIp,
-                    QString::number(dispatch.association.associationId));
+                    QString::number(dispatch.association.associationId),
+                    dispatch.association.iedName);
     });
     connect(&m_server, &Iec61850Server::reportControlStateChanged, this,
             [this](const PowerComm::Iec61850::ReportControlState &state) {
@@ -315,7 +329,8 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
                     tr("%1 · %2").arg(state.reportReference,
                         state.reportEnabled ? tr("已启用") : tr("已停用")),
                     QStringLiteral("info"), {}, state.association.remoteIp,
-                    QString::number(state.association.associationId));
+                    QString::number(state.association.associationId),
+                    state.association.iedName);
     });
     connect(&m_server, &Iec61850Server::generalInterrogationFinished, this,
             [this](const QString &reference, int segments, int items, qint64 elapsedMs) {
@@ -344,7 +359,8 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
         appendEvent(QStringLiteral("simulation"), tr("模拟"),
                     tr("%1 · %2").arg(pending.displayReference,
                                       updateResultText(result)),
-                    success ? QStringLiteral("info") : QStringLiteral("error"));
+                    success ? QStringLiteral("info") : QStringLiteral("error"),
+                    {}, {}, {}, pending.iedName);
         if (!success)
             m_errorText = tr("%1：%2").arg(pending.displayReference,
                                              updateResultText(result));
@@ -422,6 +438,14 @@ QString Iec61850ServerController::currentIedDescription() const
     return ied.desc.isEmpty() ? ied.type : ied.desc;
 }
 
+QVariantMap Iec61850ServerController::iedSessionCounts() const
+{
+    QVariantMap counts;
+    for (auto it = m_iedSessionCounts.cbegin(); it != m_iedSessionCounts.cend(); ++it)
+        counts.insert(it.key(), it.value());
+    return counts;
+}
+
 QVariantList Iec61850ServerController::categoryCounts() const
 {
     return {m_points.categoryCount(Iec61850PointRow::TeleSignal),
@@ -449,6 +473,7 @@ void Iec61850ServerController::setUseBNetwork(bool useBNetwork)
         return;
     m_useBNetwork = useBNetwork;
     m_networkIeds.setUseBNetwork(m_useBNetwork);
+    alignSelectionWithIedNames(m_networkIeds.selectedIedNames());
     const QVariantMap settings = SettingsService::readGroup(QStringLiteral("iec61850server"));
     const QString savedName = settings.value(m_useBNetwork ? QStringLiteral("networkAdapterB")
                                                            : QStringLiteral("networkAdapterA"))
@@ -532,21 +557,28 @@ void Iec61850ServerController::applyLoadResult(LoadResult result)
     }
     m_filePath = result.path;
     m_document = std::move(result.model);
-    QVector<Iec61850IedRow> rows;
-    rows.reserve(m_document.ieds.size());
-    for (const auto &ied : m_document.ieds)
-        rows.append({ied.name, ied.desc.isEmpty() ? ied.type : ied.desc,
-                     ied.manufacturer});
-    m_ieds.setRows(std::move(rows));
     QVector<Iec61850ServiceAddressRow> addressRows;
+    QHash<QString, QStringList> treeAddresses;
     for (const auto &ied : result.iedAddresses) {
         for (const auto &accessPoint : ied.accessPoints) {
             if (accessPoint.ip.isEmpty() && accessPoint.ipB.isEmpty())
                 continue;
+            auto &addresses = treeAddresses[ied.name];
+            for (const QString &address : {accessPoint.ip, accessPoint.ipB}) {
+                if (!address.isEmpty() && !addresses.contains(address))
+                    addresses.append(address);
+            }
             addressRows.append({ied.name, accessPoint.name, accessPoint.ip,
                                 accessPoint.ipB, true});
         }
     }
+    QVector<Iec61850IedRow> rows;
+    rows.reserve(m_document.ieds.size());
+    for (const auto &ied : m_document.ieds) {
+        rows.append({ied.name, ied.desc.isEmpty() ? ied.type : ied.desc,
+                     ied.manufacturer, treeAddresses.value(ied.name).join(QStringLiteral(" / "))});
+    }
+    m_ieds.setRows(std::move(rows));
     m_dualNetworkAvailable = std::any_of(
         addressRows.cbegin(), addressRows.cend(), [](const auto &row) {
             return !row.ipB.isEmpty();
@@ -557,6 +589,7 @@ void Iec61850ServerController::applyLoadResult(LoadResult result)
     m_networkIeds.setUseBNetwork(m_useBNetwork);
     m_selectedIed = m_document.ieds.isEmpty() ? -1 : 0;
     rebuildPoints();
+    alignSelectionWithIedNames(m_networkIeds.selectedIedNames());
     m_errorText.clear();
     setStatus(tr("已加载 %1 · %2 个 IED").arg(fileName()).arg(iedCount()));
     appendEvent(QStringLiteral("model"), tr("模型"), m_statusText);
@@ -694,6 +727,7 @@ bool Iec61850ServerController::setNetworkIedSelected(int row, bool selected)
 {
     if (m_networkBusy || !m_networkIeds.setSelected(row, selected))
         return false;
+    alignSelectionWithIedNames(m_networkIeds.selectedIedNames());
     emit networkConfigurationChanged();
     return true;
 }
@@ -703,6 +737,7 @@ void Iec61850ServerController::selectAllNetworkIeds(bool selected)
     if (m_networkBusy)
         return;
     m_networkIeds.selectAll(selected);
+    alignSelectionWithIedNames(m_networkIeds.selectedIedNames());
     emit networkConfigurationChanged();
 }
 
@@ -778,6 +813,21 @@ void Iec61850ServerController::rebuildPoints()
     emit filterChanged();
 }
 
+void Iec61850ServerController::alignSelectionWithIedNames(
+    const QStringList &iedNames)
+{
+    if (iedNames.isEmpty() || iedNames.contains(currentIedName()))
+        return;
+    for (int index = 0; index < m_document.ieds.size(); ++index) {
+        if (!iedNames.contains(m_document.ieds.at(index).name))
+            continue;
+        m_selectedIed = index;
+        rebuildPoints();
+        emit selectionChanged();
+        return;
+    }
+}
+
 bool Iec61850ServerController::applyConfiguration(const QString &address,
                                                    const QString &port)
 {
@@ -824,6 +874,7 @@ bool Iec61850ServerController::startConfiguredIeds(
         setError(tr("请至少选择一个有服务地址的 IED"));
         return false;
     }
+    alignSelectionWithIedNames(iedNames);
     m_server.setScdFile(m_filePath);
     m_server.setIedFilter(iedNames);
     m_server.setIedBindings(bindings);
@@ -915,6 +966,7 @@ bool Iec61850ServerController::applyNetworkAndStart(const QString &port)
     operation.systemName = adapter->systemName;
     operation.displayName = adapter->displayName;
     operation.addresses = addresses;
+    operation.retainAddresses = !m_cleanupNetworkOnStop;
     m_pendingNetworkOperation = operation;
     m_networkWatcher.setFuture(QtConcurrent::run([operation] {
         return executeIec61850NetworkOperation(operation);
@@ -1002,6 +1054,7 @@ void Iec61850ServerController::beginNetworkCleanup()
         return;
     Iec61850NetworkOperation operation = m_appliedNetworkOperation;
     operation.remove = true;
+    operation.retainAddresses = false;
     m_networkCleanupOperation = true;
     m_networkBusy = true;
     setStatus(tr("正在清理本次添加的辅助 IP…"));
@@ -1140,6 +1193,8 @@ void Iec61850ServerController::refreshValueBatch()
                               point->reference, &value)) {
             m_points.setValue(point->accessPoint, point->reference, value,
                               QDateTime::currentDateTimeUtc());
+        } else {
+            m_points.setReadFailed(point->accessPoint, point->reference);
         }
     }
     if (m_refreshRow >= m_points.rowCount()) {
@@ -1175,6 +1230,7 @@ void Iec61850ServerController::checkNetworkHealth()
         if (++m_networkFailureCount < 2 || !m_networkHealthy)
             return;
         m_networkHealthy = false;
+        m_points.markAllStale();
         setStatus(tr("承载网卡断开或服务 IP 已丢失，IEC 61850 网络中断"));
         appendEvent(QStringLiteral("network"), tr("网络"), m_statusText,
                     QStringLiteral("error"));
@@ -1193,13 +1249,13 @@ void Iec61850ServerController::checkNetworkHealth()
 void Iec61850ServerController::appendEvent(
     const QString &categoryKey, const QString &categoryLabel,
     const QString &summary, const QString &severity, const QString &detail,
-    const QString &remoteEndpoint, const QString &sessionId)
+    const QString &remoteEndpoint, const QString &sessionId,
+    const QString &channelId)
 {
     CommunicationEventRecord record;
     record.observedAtUtc = QDateTime::currentDateTimeUtc();
     record.protocol = QStringLiteral("IEC61850");
-    record.channelId = currentIedName().isEmpty() ? QStringLiteral("server")
-                                                  : currentIedName();
+    record.channelId = channelId.isEmpty() ? QStringLiteral("server") : channelId;
     record.sessionId = sessionId;
     record.localEndpoint = QStringLiteral("%1:%2").arg(m_listenAddress).arg(m_listenPort);
     record.remoteEndpoint = remoteEndpoint;
@@ -1216,8 +1272,7 @@ void Iec61850ServerController::appendFrame(const QByteArray &raw, bool sent)
     ProtocolFrameRecord record;
     record.observedAtUtc = QDateTime::currentDateTimeUtc();
     record.protocol = QStringLiteral("IEC61850");
-    record.channelId = currentIedName().isEmpty() ? QStringLiteral("server")
-                                                  : currentIedName();
+    record.channelId = QStringLiteral("server");
     record.localEndpoint = QStringLiteral("%1:%2").arg(m_listenAddress).arg(m_listenPort);
     record.direction = sent ? QStringLiteral("tx") : QStringLiteral("rx");
     record.layerKey = QStringLiteral("mms");
@@ -1236,8 +1291,7 @@ void Iec61850ServerController::appendFramePreview(const TrafficFramePreview &pre
     record.observedAtUtc = preview.observedAt.isValid()
         ? preview.observedAt.toUTC() : QDateTime::currentDateTimeUtc();
     record.protocol = QStringLiteral("IEC61850");
-    record.channelId = currentIedName().isEmpty() ? QStringLiteral("server")
-                                                  : currentIedName();
+    record.channelId = QStringLiteral("server");
     record.localEndpoint = QStringLiteral("%1:%2").arg(m_listenAddress).arg(m_listenPort);
     record.direction = preview.sent ? QStringLiteral("tx") : QStringLiteral("rx");
     record.layerKey = QStringLiteral("mms");

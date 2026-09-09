@@ -18,6 +18,7 @@ QVariant Iec61850IedModel::data(const QModelIndex &index, int role) const
     case NameRole: return item->name;
     case DescriptionRole: return item->description;
     case ManufacturerRole: return item->manufacturer;
+    case AddressRole: return item->address;
     default: return {};
     }
 }
@@ -25,7 +26,7 @@ QVariant Iec61850IedModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> Iec61850IedModel::roleNames() const
 {
     return {{NameRole, "iedName"}, {DescriptionRole, "iedDescription"},
-            {ManufacturerRole, "manufacturer"}};
+            {ManufacturerRole, "manufacturer"}, {AddressRole, "iedAddress"}};
 }
 
 void Iec61850IedModel::setRows(QVector<Iec61850IedRow> rows)
@@ -61,7 +62,7 @@ bool Iec61850IedFilterModel::filterAcceptsRow(int sourceRow,
         return true;
     const QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
     for (int role : {Iec61850IedModel::NameRole, Iec61850IedModel::DescriptionRole,
-                     Iec61850IedModel::ManufacturerRole}) {
+                     Iec61850IedModel::ManufacturerRole, Iec61850IedModel::AddressRole}) {
         if (index.data(role).toString().contains(m_searchText, Qt::CaseInsensitive))
             return true;
     }
@@ -83,12 +84,15 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
     switch (role) {
     case NameRole: return item->name;
     case ReferenceRole: return item->displayReference;
+    case AccessPointRole: return item->accessPoint;
     case FcRole: return item->fc;
     case CdcRole: return item->cdc;
     case TypeRole: return item->basicType;
     case ValueRole: return valueText(item->value);
     case UnitRole: return item->unit;
-    case QualityRole: return item->readable ? tr("良好") : tr("未读取");
+    case QualityRole:
+        return m_readStatePresentation ? readStateText(item->quality)
+                                       : qualityText(item->quality);
     case TimeRole:
         return item->updatedAt.isValid()
             ? item->updatedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))
@@ -110,6 +114,7 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
 QHash<int, QByteArray> Iec61850PointModel::roleNames() const
 {
     return {{NameRole, "pointName"}, {ReferenceRole, "pointReference"},
+            {AccessPointRole, "accessPoint"},
             {FcRole, "functionalConstraint"}, {CdcRole, "commonDataClass"},
             {TypeRole, "basicType"},
             {ValueRole, "pointValue"}, {UnitRole, "unit"},
@@ -139,13 +144,41 @@ void Iec61850PointModel::setValue(const QString &accessPoint, const QString &ref
         if (item.accessPoint != accessPoint || item.reference != reference)
             continue;
         item.value = value;
-        item.readable = true;
+        item.quality = Iec61850PointRow::Good;
         item.pending = false;
         item.updatedAt = updatedAt;
         emit dataChanged(this->index(index), this->index(index),
                          {ValueRole, QualityRole, TimeRole, PendingRole});
         return;
     }
+}
+
+void Iec61850PointModel::setReadFailed(const QString &accessPoint,
+                                       const QString &reference)
+{
+    for (int index = 0; index < m_rows.size(); ++index) {
+        auto &item = m_rows[index];
+        if (item.accessPoint != accessPoint || item.reference != reference)
+            continue;
+        item.quality = Iec61850PointRow::ReadFailed;
+        item.pending = false;
+        emit dataChanged(this->index(index), this->index(index),
+                         {QualityRole, PendingRole});
+        return;
+    }
+}
+
+void Iec61850PointModel::markAllStale()
+{
+    bool changed = false;
+    for (auto &item : m_rows) {
+        if (item.quality != Iec61850PointRow::Good)
+            continue;
+        item.quality = Iec61850PointRow::Stale;
+        changed = true;
+    }
+    if (changed && !m_rows.isEmpty())
+        emit dataChanged(index(0), index(m_rows.size() - 1), {QualityRole});
 }
 
 void Iec61850PointModel::setPending(const QString &accessPoint,
@@ -193,6 +226,26 @@ QString Iec61850PointModel::valueText(const QVariant &value)
         return QString::number(value.toDouble(), 'g', 10);
     }
     return value.toString();
+}
+
+QString Iec61850PointModel::qualityText(Iec61850PointRow::QualityState quality)
+{
+    switch (quality) {
+    case Iec61850PointRow::Good: return tr("良好");
+    case Iec61850PointRow::Stale: return tr("已失效");
+    case Iec61850PointRow::ReadFailed: return tr("读取失败");
+    default: return tr("未读取");
+    }
+}
+
+QString Iec61850PointModel::readStateText(Iec61850PointRow::QualityState quality)
+{
+    switch (quality) {
+    case Iec61850PointRow::Good: return tr("已读取");
+    case Iec61850PointRow::Stale: return tr("数据陈旧");
+    case Iec61850PointRow::ReadFailed: return tr("读取失败");
+    default: return tr("未读取");
+    }
 }
 
 QString Iec61850PointModel::editorKind(const QString &basicType)
@@ -275,6 +328,7 @@ bool Iec61850PointFilterModel::filterAcceptsRow(
         switch (column) {
         case NameColumn: value = index.data(Iec61850PointModel::NameRole).toString(); break;
         case ReferenceColumn: value = index.data(Iec61850PointModel::ReferenceRole).toString(); break;
+        case AccessPointColumn: value = index.data(Iec61850PointModel::AccessPointRole).toString(); break;
         case FcColumn: value = index.data(Iec61850PointModel::FcRole).toString(); break;
         case TypeColumn: value = index.data(Iec61850PointModel::TypeRole).toString(); break;
         case ValueColumn:

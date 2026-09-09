@@ -9,8 +9,9 @@ import PowerCommTools
 Item {
     id: root
     readonly property alias controller: controller
-    readonly property var columnFractions: [0.15, 0.30, 0.05, 0.09, 0.14, 0.08, 0.11, 0.08]
+    readonly property var categoryLabels: [qsTr("遥信"), qsTr("遥测"), qsTr("遥控"), qsTr("遥调")]
     readonly property var categoryDataLabels: [qsTr("遥信数据"), qsTr("遥测数据"), qsTr("遥控数据"), qsTr("遥调数据")]
+    property string lastPresentedError
     signal closeReady()
 
     function requestClose() {
@@ -61,8 +62,13 @@ Item {
         function onCloseReady() { root.closeReady() }
         function onMessageChanged() {
             if (controller.errorText && !networkConfigDialog.visible
-                    && !controller.running && !controller.loading)
+                    && !controller.running && !controller.loading
+                    && controller.errorText !== root.lastPresentedError) {
+                root.lastPresentedError = controller.errorText
                 startErrorDialog.open()
+            }
+            if (!controller.errorText)
+                root.lastPresentedError = ""
         }
     }
     Iec61850NetworkConfigDialog {
@@ -71,53 +77,6 @@ Item {
         listenPortText: portField.text
     }
 
-    component HeaderCell: Rectangle {
-        id: headerCell
-        required property string label
-        required property int filterColumn
-        required property string filterObjectName
-        property real cellWidth: 100
-        width: cellWidth
-        height: Theme.tableHeaderHeight + 31
-        color: Theme.surface
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: Theme.tableHeaderHeight
-            color: "#edf5ff"
-            Label {
-                anchors.fill: parent
-                anchors.leftMargin: 9
-                anchors.rightMargin: 5
-                text: parent.parent.label
-                color: Theme.secondaryText
-                font.pixelSize: Theme.fontSmall
-                font.weight: Font.DemiBold
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-            }
-        }
-        AppTextField {
-            objectName: headerCell.filterObjectName
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: 3
-            height: 25
-            leftPadding: 6
-            rightPadding: 5
-            placeholderText: qsTr("过滤")
-            font.pixelSize: 10
-            Accessible.name: qsTr("按%1过滤").arg(headerCell.label)
-            onTextEdited: controller.setPointColumnFilter(headerCell.filterColumn, text)
-            background: Rectangle {
-                radius: 4
-                color: parent.activeFocus ? Theme.accentSoft
-                    : parent.hovered ? Theme.surfaceBlue : Theme.surfaceMuted
-            }
-        }
-    }
     component DataCell: Label {
         property real cellWidth: 100
         width: cellWidth
@@ -234,6 +193,11 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             orientation: Qt.Vertical
+            handle: Rectangle {
+                implicitWidth: 6
+                implicitHeight: 8
+                color: SplitHandle.hovered ? Theme.accentSoft : Theme.windowBackground
+            }
 
             RowLayout {
                 SplitView.fillHeight: true
@@ -246,150 +210,36 @@ Item {
                     Layout.maximumWidth: 340
                     Layout.fillHeight: true
                     contentPadding: 0
-                    ColumnLayout {
+
+                    Iec61850IedTree {
                         anchors.fill: parent
-                        spacing: 0
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.margins: 12
-                            Label {
-                                Layout.fillWidth: true
-                                text: qsTr("SCD IED 列表")
-                                color: Theme.primaryText
-                                font.pixelSize: Theme.fontSection
-                                font.weight: Font.Bold
-                            }
-                            Label { text: qsTr("%1 个").arg(controller.iedCount); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
-                        }
-                        AppTextField {
-                            objectName: "le_61850_iedsearch"
-                            Layout.fillWidth: true
-                            Layout.leftMargin: 12
-                            Layout.rightMargin: 12
-                            Layout.bottomMargin: 10
-                            placeholderText: qsTr("搜索 IED 名称或描述…")
-                            onTextEdited: controller.setIedSearchText(text)
-                        }
-                        Rectangle {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 42
-                            color: Theme.surfaceBlue
-                            border.color: Theme.divider
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 12
-                                anchors.rightMargin: 10
-                                spacing: 8
-                                AppIcon { name: "document"; iconSize: Theme.iconControl; iconColor: Theme.accent }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: controller.fileName || qsTr("尚未加载 SCD / ICD / CID")
-                                    color: Theme.primaryText
-                                    font.pixelSize: Theme.fontSmall
-                                    font.weight: Font.DemiBold
-                                    elide: Text.ElideMiddle
-                                }
-                            }
-                        }
-                        ListView {
-                            id: iedList
-                            objectName: "lsv_61850_ieds"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            model: controller.iedModel
-                            ScrollBar.vertical: AppScrollBar {}
-                            delegate: Rectangle {
-                                id: iedRow
-                                required property int index
-                                required property string iedName
-                                required property string iedDescription
-                                required property string manufacturer
-                                width: iedList.width
-                                height: 54
-                                readonly property bool selected: iedName === controller.currentIedName
-                                color: selected ? Theme.accentSoft
-                                    : iedMouse.containsMouse ? Theme.surfaceMuted : Theme.surface
-                                border.width: activeFocus ? 2 : 0
-                                border.color: Theme.accent
-                                activeFocusOnTab: true
-                                Accessible.role: Accessible.Button
-                                Accessible.name: qsTr("IED %1，%2")
-                                    .arg(iedRow.iedName)
-                                    .arg(iedRow.iedDescription || iedRow.manufacturer || qsTr("未提供描述"))
-                                Rectangle { visible: iedRow.selected; anchors.left: parent.left; width: 3; height: parent.height; color: Theme.accent }
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 13
-                                    anchors.rightMargin: 9
-                                    spacing: 9
-                                    AppIcon { name: "computer"; iconSize: Theme.iconControl; iconColor: iedRow.selected ? Theme.accent : Theme.secondaryText }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 2
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: iedRow.iedName
-                                            color: Theme.primaryText
-                                            font.pixelSize: Theme.fontBody
-                                            font.weight: iedRow.selected ? Font.DemiBold : Font.Medium
-                                            elide: Text.ElideRight
-                                        }
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: iedRow.iedDescription || iedRow.manufacturer || qsTr("未提供描述")
-                                            color: Theme.mutedText
-                                            font.pixelSize: Theme.fontSmall
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                }
-                                Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.divider }
-                                MouseArea {
-                                    id: iedMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: controller.busy ? Qt.ForbiddenCursor : Qt.PointingHandCursor
-                                    onClicked: controller.selectIed(iedRow.index)
-                                }
-                                Keys.onSpacePressed: controller.selectIed(iedRow.index)
-                                Keys.onReturnPressed: controller.selectIed(iedRow.index)
-                            }
-                            Label {
-                                anchors.centerIn: parent
-                                width: parent.width - 30
-                                visible: iedList.count === 0
-                                text: controller.hasModel ? qsTr("没有匹配的 IED") : qsTr("加载模型后在这里选择要模拟的 IED")
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.WordWrap
-                                color: Theme.mutedText
-                                font.pixelSize: Theme.fontBody
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            Layout.margins: 10
-                            text: controller.currentIedName ? qsTr("已选择 %1").arg(controller.currentIedName) : qsTr("未选择 IED")
-                            color: Theme.mutedText
-                            font.pixelSize: Theme.fontSmall
-                            elide: Text.ElideRight
-                        }
+                        iedModel: controller.iedModel
+                        title: qsTr("IED 列表")
+                        statusText: qsTr("%1 个").arg(controller.iedCount)
+                        fileName: controller.fileName || qsTr("尚未加载 SCD / ICD / CID")
+                        currentIedName: controller.currentIedName
+                        iedCount: controller.iedCount
+                        hasModel: controller.hasModel
+                        interactionEnabled: !controller.busy
+                        viewMode: "server"
+                        activeIedNames: controller.activeIedNames
+                        iedSessionCounts: controller.iedSessionCounts
+                        searchObjectName: "le_61850_iedsearch"
+                        listObjectName: "lsv_61850_ieds"
+                        searchPlaceholder: qsTr("搜索 IED 名称或描述…")
+                        emptyText: qsTr("加载模型后在这里选择要模拟的 IED")
+                        noMatchText: qsTr("没有匹配的 IED")
+                        footerText: controller.currentIedName
+                            ? qsTr("已选择 %1").arg(controller.currentIedName) : qsTr("未选择 IED")
+                        onSearchTextEdited: text => controller.setIedSearchText(text)
+                        onIedActivated: row => controller.selectIed(row)
                     }
                 }
 
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 7
-                    SectionTabs {
-                        Layout.fillWidth: true
-                        titles: [qsTr("遥信  %1").arg(controller.categoryCounts[0]),
-                                 qsTr("遥测  %1").arg(controller.categoryCounts[1]),
-                                 qsTr("遥控  %1").arg(controller.categoryCounts[2]),
-                                 qsTr("遥调  %1").arg(controller.categoryCounts[3])]
-                        currentIndex: controller.category
-                        onCurrentIndexChanged: controller.category = currentIndex
-                    }
+                    spacing: 0
                     Panel {
                         id: pointPanel
                         Layout.fillWidth: true
@@ -421,21 +271,28 @@ Item {
                                     color: Theme.mutedText
                                     font.pixelSize: Theme.fontSmall
                                 }
-                            }
-                        Row {
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: Theme.tableHeaderHeight + 31
-                            Repeater {
-                                model: [qsTr("名称"), qsTr("引用路径"), "FC", qsTr("数据类型"), qsTr("当前值"), qsTr("品质"), qsTr("更新时间"), qsTr("属性")]
-                                HeaderCell {
-                                    required property int index
-                                    required property string modelData
-                                    label: modelData
-                                    filterColumn: index
-                                    filterObjectName: "le_61850_pointfilter_" + index
-                                    cellWidth: pointPanel.width * root.columnFractions[index]
+                                Iec61850CategorySelector {
+                                    objectName: "cmb_61850_category"
+                                    labels: root.categoryLabels
+                                    counts: controller.categoryCounts
+                                    category: controller.category
+                                    onCategorySelected: category => controller.category = category
                                 }
                             }
+                        Iec61850ResizableHeader {
+                            id: pointHeader
+                            objectName: "header_61850_points"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Theme.tableHeaderHeight + 31
+                            labels: [qsTr("名称"), qsTr("引用路径"), qsTr("访问点"), "FC", "CDC", qsTr("数据类型"), qsTr("当前值"), qsTr("读取状态"), qsTr("观测时间"), qsTr("属性")]
+                            defaultFractions: [0.13, 0.25, 0.08, 0.05, 0.07, 0.08, 0.13, 0.07, 0.08, 0.06]
+                            minimumColumnWidths: [80, 130, 60, 44, 52, 64, 76, 64, 72, 58]
+                            headerObjectNamePrefix: "header_61850_points_"
+                            filterObjectNamePrefix: "le_61850_pointfilter_"
+                            filterPlaceholder: qsTr("过滤")
+                            filterAccessibleName: qsTr("按%1过滤")
+                            onFilterTextEdited: (column, text) =>
+                                controller.setPointColumnFilter(column, text)
                         }
                         ListView {
                             id: pointList
@@ -451,7 +308,9 @@ Item {
                                 required property int index
                                 required property string pointName
                                 required property string pointReference
+                                required property string accessPoint
                                 required property string functionalConstraint
+                                required property string commonDataClass
                                 required property string basicType
                                 required property string pointValue
                                 required property string unit
@@ -475,12 +334,14 @@ Item {
                                     .arg(pointRow.pointValue)
                                 Row {
                                     anchors.fill: parent
-                                    DataCell { cellWidth: pointPanel.width * root.columnFractions[0]; text: pointRow.pointName; color: Theme.primaryText; font.weight: Font.Medium }
-                                    DataCell { cellWidth: pointPanel.width * root.columnFractions[1]; text: pointRow.pointReference; font.family: "Cascadia Mono" }
-                                    DataCell { cellWidth: pointPanel.width * root.columnFractions[2]; text: pointRow.functionalConstraint }
-                                    DataCell { cellWidth: pointPanel.width * root.columnFractions[3]; text: pointRow.basicType }
+                                    DataCell { cellWidth: pointHeader.columnWidth(0, pointList.width); text: pointRow.pointName; color: Theme.primaryText; font.weight: Font.Medium }
+                                    DataCell { cellWidth: pointHeader.columnWidth(1, pointList.width); text: pointRow.pointReference; font.family: "Cascadia Mono" }
+                                    DataCell { cellWidth: pointHeader.columnWidth(2, pointList.width); text: pointRow.accessPoint }
+                                    DataCell { cellWidth: pointHeader.columnWidth(3, pointList.width); text: pointRow.functionalConstraint }
+                                    DataCell { cellWidth: pointHeader.columnWidth(4, pointList.width); text: pointRow.commonDataClass }
+                                    DataCell { cellWidth: pointHeader.columnWidth(5, pointList.width); text: pointRow.basicType }
                                     Item {
-                                        width: pointPanel.width * root.columnFractions[4]
+                                        width: pointHeader.columnWidth(6, pointList.width)
                                         height: Theme.tableRowHeight
                                         Label {
                                             anchors.fill: parent
@@ -551,9 +412,9 @@ Item {
                                             Keys.onEscapePressed: pointList.currentIndex = -1
                                         }
                                     }
-                                    DataCell { cellWidth: pointPanel.width * root.columnFractions[5]; text: pointRow.qualityText; color: pointRow.qualityText === qsTr("良好") ? Theme.success : Theme.mutedText }
-                                    DataCell { cellWidth: pointPanel.width * root.columnFractions[6]; text: pointRow.updatedTime }
-                                    DataCell { cellWidth: pointPanel.width * root.columnFractions[7]; text: pointRow.attributeText; color: pointRow.editable ? Theme.accent : Theme.secondaryText }
+                                    DataCell { cellWidth: pointHeader.columnWidth(7, pointList.width); text: pointRow.qualityText; color: pointRow.qualityText === qsTr("已读取") ? Theme.success : Theme.mutedText }
+                                    DataCell { cellWidth: pointHeader.columnWidth(8, pointList.width); text: pointRow.updatedTime }
+                                    DataCell { cellWidth: pointHeader.columnWidth(9, pointList.width); text: pointRow.attributeText; color: pointRow.editable ? Theme.accent : Theme.secondaryText }
                                 }
                                 Rectangle { anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom; height: 1; color: Theme.divider }
                                 HoverHandler { id: pointHover }

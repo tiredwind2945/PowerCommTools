@@ -21,6 +21,9 @@ set(powercommtools_iec61850_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec61850Workspace.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec61850ClientPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec61850Page.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec61850CategorySelector.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec61850IedTree.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec61850ResizableHeader.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec61850NetworkConfigDialog.qml
     ${CMAKE_CURRENT_LIST_DIR}/MockTree.qml
     ${CMAKE_CURRENT_LIST_DIR}/PropertyTable.qml)
@@ -31,6 +34,12 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Iec61850ClientPage.qml
     PROPERTIES QT_RESOURCE_ALIAS qml/pages/Iec61850ClientPage.qml)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Iec61850Page.qml
     PROPERTIES QT_RESOURCE_ALIAS qml/pages/Iec61850Page.qml)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Iec61850CategorySelector.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/pages/Iec61850CategorySelector.qml)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Iec61850IedTree.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/pages/Iec61850IedTree.qml)
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Iec61850ResizableHeader.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/pages/Iec61850ResizableHeader.qml)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/Iec61850NetworkConfigDialog.qml
     PROPERTIES QT_RESOURCE_ALIAS qml/pages/Iec61850NetworkConfigDialog.qml)
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/MockTree.qml

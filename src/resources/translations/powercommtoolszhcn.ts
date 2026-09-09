@@ -2438,6 +2438,51 @@
         <source>Enter 确认 · Esc 取消</source>
         <translation>Enter 确认 · Esc 取消</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="12"/>
+        <source>遥信</source>
+        <translation>遥信</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="12"/>
+        <source>遥测</source>
+        <translation>遥测</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="12"/>
+        <source>遥控</source>
+        <translation>遥控</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="12"/>
+        <source>遥调</source>
+        <translation>遥调</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="216"/>
+        <source>IED 列表</source>
+        <translation>IED 列表</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="287"/>
+        <source>访问点</source>
+        <translation>访问点</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="287"/>
+        <source>读取状态</source>
+        <translation>读取状态</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="287"/>
+        <source>观测时间</source>
+        <translation>观测时间</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="415"/>
+        <source>已读取</source>
+        <translation>已读取</translation>
+    </message>
 </context>
 <context>
     <name>Iec61850PointModel</name>
@@ -2450,6 +2495,27 @@
         <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="91"/>
         <source>未读取</source>
         <translation>未读取</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="235"/>
+        <source>已失效</source>
+        <translation>已失效</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="236"/>
+        <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="246"/>
+        <source>读取失败</source>
+        <translation>读取失败</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="244"/>
+        <source>已读取</source>
+        <translation>已读取</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="245"/>
+        <source>数据陈旧</source>
+        <translation>数据陈旧</translation>
     </message>
     <message>
         <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="105"/>
@@ -3281,6 +3347,11 @@
         <source>文件中没有可用的 IED</source>
         <translation>文件中没有可用的 IED</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec61850/iec61850networkhelper.cpp" line="93"/>
+        <source>网络助手请求不能同时保留和移除辅助 IP。</source>
+        <translation>网络助手请求不能同时保留和移除辅助 IP。</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -3377,6 +3448,29 @@
         <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="80"/>
         <source>保存</source>
         <translation>保存</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850IedTree</name>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850IedTree.qml" line="149"/>
+        <source>正在连接</source>
+        <translation>正在连接</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850IedTree.qml" line="150"/>
+        <source>已连接</source>
+        <translation>已连接</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850IedTree.qml" line="151"/>
+        <source>%1 个会话</source>
+        <translation>%1 个会话</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850IedTree.qml" line="152"/>
+        <source>运行中</source>
+        <translation>运行中</translation>
     </message>
 </context>
 </TS>

@@ -329,7 +329,7 @@ void ApplicationNavigationTest::iec61850WorkspaceLayout()
         }
         return nullptr;
     };
-    for (int column = 0; column < 8; ++column) {
+    for (int column = 0; column < 10; ++column) {
         const QString objectName = QStringLiteral("le_61850_pointfilter_%1").arg(column);
         QTRY_VERIFY_WITH_TIMEOUT(findItem(objectName), 1000);
         auto *filter = findItem(objectName);

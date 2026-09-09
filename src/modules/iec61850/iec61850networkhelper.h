@@ -10,6 +10,7 @@ struct Iec61850NetworkOperation
     QString displayName;
     QStringList addresses;
     bool remove = false;
+    bool retainAddresses = false;
 };
 
 struct Iec61850NetworkOperationResult

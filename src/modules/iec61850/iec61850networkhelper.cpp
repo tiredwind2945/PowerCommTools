@@ -81,6 +81,7 @@ QJsonObject encode(const Iec61850NetworkOperation &operation)
             {QStringLiteral("systemName"), operation.systemName},
             {QStringLiteral("displayName"), operation.displayName},
             {QStringLiteral("remove"), operation.remove},
+            {QStringLiteral("retainAddresses"), operation.retainAddresses},
             {QStringLiteral("addresses"), QJsonArray::fromStringList(operation.addresses)}};
 }
 
@@ -88,6 +89,8 @@ QString validate(const Iec61850NetworkOperation &operation)
 {
     if (operation.interfaceIndex <= 0 || operation.systemName.trimmed().isEmpty())
         return QObject::tr("所选网卡标识无效，请重新扫描网卡。");
+    if (operation.remove && operation.retainAddresses)
+        return QObject::tr("网络助手请求不能同时保留和移除辅助 IP。");
     const QNetworkInterface networkInterface = QNetworkInterface::interfaceFromIndex(operation.interfaceIndex);
     if (!networkInterface.isValid() || networkInterface.name() != operation.systemName)
         return QObject::tr("所选网卡已变化，请重新扫描后再试。");
@@ -130,6 +133,7 @@ bool decode(const QByteArray &payload, Iec61850NetworkOperation *operation, QStr
     operation->systemName = object.value(QStringLiteral("systemName")).toString();
     operation->displayName = object.value(QStringLiteral("displayName")).toString();
     operation->remove = object.value(QStringLiteral("remove")).toBool();
+    operation->retainAddresses = object.value(QStringLiteral("retainAddresses")).toBool();
     for (const QJsonValue &value : object.value(QStringLiteral("addresses")).toArray())
         operation->addresses.append(value.toString());
     *error = validate(*operation);
@@ -543,9 +547,11 @@ Iec61850NetworkOperationResult applyManagedWindows(
     }
     result.changedAddresses.clear();
     result.error = applyWindows(operation, &result.changedAddresses);
+    const bool keepRecovery = !result.changedAddresses.isEmpty()
+        && (!operation.retainAddresses || !result.error.isEmpty());
     const QString persistenceError = persist(
-        result.changedAddresses.isEmpty()
-            ? QJsonObject{} : recoveryState(operation, result.changedAddresses));
+        keepRecovery ? recoveryState(operation, result.changedAddresses)
+                     : QJsonObject{});
     if (result.error.isEmpty() && !persistenceError.isEmpty())
         result.error = persistenceError;
     else if (!persistenceError.isEmpty())
@@ -802,9 +808,11 @@ Iec61850NetworkOperationResult applyManagedLinux(
     }
     result.changedAddresses.clear();
     result.error = applyLinux(operation, &result.changedAddresses);
+    const bool keepRecovery = !result.changedAddresses.isEmpty()
+        && (!operation.retainAddresses || !result.error.isEmpty());
     const QString persistenceError = persist(
-        result.changedAddresses.isEmpty()
-            ? QJsonObject{} : encodeState(operation, result.changedAddresses));
+        keepRecovery ? encodeState(operation, result.changedAddresses)
+                     : QJsonObject{});
     if (result.error.isEmpty() && !persistenceError.isEmpty())
         result.error = persistenceError;
     else if (!persistenceError.isEmpty())

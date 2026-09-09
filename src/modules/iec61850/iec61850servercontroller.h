@@ -9,6 +9,7 @@
 #include <QHash>
 #include <QTimer>
 #include <QUrl>
+#include <QVariantMap>
 
 #include <powercomm/data/model/scdmodel.h>
 #include <powercomm/iec61850/iec61850server.h>
@@ -31,6 +32,8 @@ class Iec61850ServerController : public QObject
     Q_PROPERTY(QString listenAddress READ listenAddress NOTIFY configurationChanged)
     Q_PROPERTY(int listenPort READ listenPort NOTIFY configurationChanged)
     Q_PROPERTY(int clientCount READ clientCount NOTIFY sessionsChanged)
+    Q_PROPERTY(QStringList activeIedNames READ activeIedNames NOTIFY stateChanged)
+    Q_PROPERTY(QVariantMap iedSessionCounts READ iedSessionCounts NOTIFY sessionsChanged)
     Q_PROPERTY(int iedCount READ iedCount NOTIFY modelChanged)
     Q_PROPERTY(int category READ category WRITE setCategory NOTIFY filterChanged)
     Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged)
@@ -70,6 +73,8 @@ public:
     QString listenAddress() const { return m_listenAddress; }
     int listenPort() const { return m_listenPort; }
     int clientCount() const { return m_server.clientCount(); }
+    QStringList activeIedNames() const { return m_activeIedNames; }
+    QVariantMap iedSessionCounts() const;
     int iedCount() const { return m_ieds.rowCount(); }
     int category() const { return m_category; }
     int pointCount() const { return m_points.rowCount(); }
@@ -140,6 +145,7 @@ private:
     };
 
     void applyLoadResult(LoadResult result);
+    void alignSelectionWithIedNames(const QStringList &iedNames);
     void rebuildPoints();
     void startValueRefresh();
     void refreshValueBatch();
@@ -155,7 +161,7 @@ private:
     void appendEvent(const QString &categoryKey, const QString &categoryLabel,
                      const QString &summary, const QString &severity = QStringLiteral("info"),
                      const QString &detail = {}, const QString &remoteEndpoint = {},
-                     const QString &sessionId = {});
+                     const QString &sessionId = {}, const QString &channelId = {});
     void appendFrame(const QByteArray &raw, bool sent);
     void appendFramePreview(
         const PowerComm::Iec61850::TrafficFramePreview &preview);
@@ -200,4 +206,5 @@ private:
     QStringList m_pendingIedNames;
     QVector<PowerComm::Iec61850::IedNetworkBinding> m_pendingIedBindings;
     QStringList m_activeIedNames;
+    QHash<QString, int> m_iedSessionCounts;
 };

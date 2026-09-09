@@ -2438,6 +2438,51 @@ Correlation ID: %8</translation>
         <source>Enter 确认 · Esc 取消</source>
         <translation>Enter to confirm · Esc to cancel</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="12"/>
+        <source>遥信</source>
+        <translation>Indications</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="12"/>
+        <source>遥测</source>
+        <translation>Measurements</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="12"/>
+        <source>遥控</source>
+        <translation>Controls</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="12"/>
+        <source>遥调</source>
+        <translation>Setpoints</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="216"/>
+        <source>IED 列表</source>
+        <translation>IED List</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="287"/>
+        <source>访问点</source>
+        <translation>Access point</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="287"/>
+        <source>读取状态</source>
+        <translation>Read status</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="287"/>
+        <source>观测时间</source>
+        <translation>Observed at</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850Page.qml" line="415"/>
+        <source>已读取</source>
+        <translation>Read</translation>
+    </message>
 </context>
 <context>
     <name>Iec61850PointModel</name>
@@ -2450,6 +2495,27 @@ Correlation ID: %8</translation>
         <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="91"/>
         <source>未读取</source>
         <translation>Not read</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="235"/>
+        <source>已失效</source>
+        <translation>Stale</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="236"/>
+        <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="246"/>
+        <source>读取失败</source>
+        <translation>Read failed</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="244"/>
+        <source>已读取</source>
+        <translation>Read</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="245"/>
+        <source>数据陈旧</source>
+        <translation>Stale data</translation>
     </message>
     <message>
         <location filename="../../modules/iec61850/iec61850servermodels.cpp" line="105"/>
@@ -3281,6 +3347,11 @@ Rollback failed: %1</translation>
         <source>文件中没有可用的 IED</source>
         <translation>The file contains no usable IED</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec61850/iec61850networkhelper.cpp" line="93"/>
+        <source>网络助手请求不能同时保留和移除辅助 IP。</source>
+        <translation>The network helper request cannot retain and remove auxiliary IP addresses at the same time.</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>
@@ -3377,6 +3448,29 @@ Rollback failed: %1</translation>
         <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="80"/>
         <source>保存</source>
         <translation>Save</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850IedTree</name>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850IedTree.qml" line="149"/>
+        <source>正在连接</source>
+        <translation>Connecting</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850IedTree.qml" line="150"/>
+        <source>已连接</source>
+        <translation>Connected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850IedTree.qml" line="151"/>
+        <source>%1 个会话</source>
+        <translation>%1 sessions</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850IedTree.qml" line="152"/>
+        <source>运行中</source>
+        <translation>Running</translation>
     </message>
 </context>
 </TS>

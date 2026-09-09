@@ -12,13 +12,19 @@ struct Iec61850IedRow
     QString name;
     QString description;
     QString manufacturer;
+    QString address;
 };
 
 class Iec61850IedModel : public QAbstractListModel
 {
     Q_OBJECT
 public:
-    enum Role { NameRole = Qt::UserRole + 1, DescriptionRole, ManufacturerRole };
+    enum Role {
+        NameRole = Qt::UserRole + 1,
+        DescriptionRole,
+        ManufacturerRole,
+        AddressRole
+    };
 
     explicit Iec61850IedModel(QObject *parent = nullptr);
     int rowCount(const QModelIndex &parent = {}) const override;
@@ -48,6 +54,7 @@ private:
 struct Iec61850PointRow
 {
     enum Category { TeleSignal = 0, Telemetry = 1, TeleControl = 2, TeleAdjust = 3 };
+    enum QualityState { NotRead, Good, Stale, ReadFailed };
 
     QString iedName;
     QString accessPoint;
@@ -61,7 +68,7 @@ struct Iec61850PointRow
     QVariant value;
     QDateTime updatedAt;
     Category category = TeleSignal;
-    bool readable = false;
+    QualityState quality = NotRead;
     bool pending = false;
 };
 
@@ -72,6 +79,7 @@ public:
     enum Role {
         NameRole = Qt::UserRole + 1,
         ReferenceRole,
+        AccessPointRole,
         FcRole,
         CdcRole,
         TypeRole,
@@ -92,16 +100,23 @@ public:
     QHash<int, QByteArray> roleNames() const override;
     void setRows(QVector<Iec61850PointRow> rows);
     const Iec61850PointRow *row(int index) const;
+    void setReadStatePresentation(bool enabled) { m_readStatePresentation = enabled; }
     void setValue(const QString &accessPoint, const QString &reference,
                   const QVariant &value, const QDateTime &updatedAt);
+    void setReadFailed(const QString &accessPoint, const QString &reference);
+    void markAllStale();
     void setPending(const QString &accessPoint, const QString &reference, bool pending);
     int categoryCount(int category) const;
 
     static QString valueText(const QVariant &value);
+    static QString qualityText(Iec61850PointRow::QualityState quality);
     static QString editorKind(const QString &basicType);
 
 private:
+    static QString readStateText(Iec61850PointRow::QualityState quality);
+
     QVector<Iec61850PointRow> m_rows;
+    bool m_readStatePresentation = false;
 };
 
 class Iec61850PointFilterModel : public QSortFilterProxyModel
@@ -111,13 +126,14 @@ public:
     enum FilterColumn {
         NameColumn = 0,
         ReferenceColumn,
+        AccessPointColumn,
         FcColumn,
+        CdcColumn,
         TypeColumn,
         ValueColumn,
         QualityColumn,
         TimeColumn,
         AttributeColumn,
-        CdcColumn,
         FilterColumnCount
     };
 
