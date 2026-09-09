@@ -120,9 +120,11 @@ Item {
                                     objectName: "btn_104_connect"
                                     Layout.fillWidth: true
                                     primary: true
-                                    text: root.connected ? qsTr("断开连接") : controller.connecting ? qsTr("取消连接") : qsTr("连接")
+                                    text: root.connected ? qsTr("断开连接")
+                                          : controller.connecting ? qsTr("取消连接")
+                                          : controller.retryPending ? qsTr("取消重连") : qsTr("连接")
                                     onClicked: {
-                                        if (root.connected || controller.connecting)
+                                        if (root.connected || controller.connecting || controller.retryPending)
                                             controller.disconnectFromServer()
                                         else
                                             controller.connectToServer(
@@ -429,7 +431,14 @@ Item {
         target: controller
         function onDataArrived() {
             if (root.autoScroll)
-                tableView.positionViewAtEnd()
+                autoScrollTimer.restart()
         }
+    }
+
+    Timer {
+        id: autoScrollTimer
+        interval: 40
+        repeat: false
+        onTriggered: tableView.positionViewAtEnd()
     }
 }

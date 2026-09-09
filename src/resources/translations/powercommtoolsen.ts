@@ -807,6 +807,8 @@ Correlation ID: %8</translation>
 </context>
 <context>
     <name>Iec104ClientController</name>
+    <message><source>连接中不能修改配置。</source><translation>Connection settings cannot be changed while connecting or connected.</translation></message>
+    <message><source>等待自动重连</source><translation>Waiting to reconnect</translation></message>
     <message>
         <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="29"/>
         <source>已导入 %1 个点，未接收点显示为待接收；忽略 %2 个遥控点。</source>
@@ -901,6 +903,7 @@ Correlation ID: %8</translation>
 </context>
 <context>
     <name>Iec104DataModel</name>
+    <message><source>CP24 · %1:%2.%3（无日期/小时）</source><translation>CP24 · %1:%2.%3 (no date or hour)</translation></message>
     <message>
         <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="38"/>
         <source>遥信</source>
@@ -959,6 +962,7 @@ Correlation ID: %8</translation>
 </context>
 <context>
     <name>Iec104Page</name>
+    <message><source>取消重连</source><translation>Cancel reconnect</translation></message>
     <message>
         <location filename="../../modules/iec104/client/Iec104Page.qml" line="26"/>
         <source>IEC104 客户端</source>
@@ -1969,7 +1973,7 @@ Correlation ID: %8</translation>
     <message><source>Protocol traffic</source><translation>Protocol traffic</translation></message>
     <message><source>Received %1 · sent %2 · %3</source><translation>Received %1 · sent %2 · %3</translation></message>
     <message><source>Point table</source><translation>Point table</translation></message>
-    <message><source>%1 points loaded; %2 currently visible</source><translation>%1 points loaded; %2 currently visible</translation></message>
+    <message><source>%1 point definitions loaded; %2 data rows currently visible</source><translation>%1 point definitions loaded; %2 data rows currently visible</translation></message>
     <message><source>No point table is loaded; received values may lack names</source><translation>No point table is loaded; received values may lack names</translation></message>
     <message><source>Listening parameters</source><translation>Listening parameters</translation></message>
     <message><source>Listen on %1:%2 · common address %3</source><translation>Listen on %1:%2 · common address %3</translation></message>

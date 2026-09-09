@@ -14,7 +14,8 @@ bool Iec104DataModel::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange
         && !m_rows.isEmpty())
-        emit dataChanged(index(0), index(m_rows.size() - 1), {TypeRole, NameRole, QualityRole});
+        emit dataChanged(index(0), index(m_rows.size() - 1),
+                         {TypeRole, NameRole, QualityRole, TimestampRole});
     return QAbstractListModel::eventFilter(watched, event);
 }
 
@@ -51,7 +52,7 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
     case QualityGoodRole:
         return row.timestamp.isValid() && row.quality == 0;
     case TimestampRole:
-        return row.timestamp.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"));
+        return timestampText(row.timestamp);
     default:
         return {};
     }
@@ -197,6 +198,24 @@ QString Iec104DataModel::qualityText(quint8 quality)
     if (states.isEmpty())
         states.append(tr("质量码 0x%1").arg(quality, 2, 16, QLatin1Char('0')));
     return states.join(QStringLiteral("、"));
+}
+
+QString Iec104DataModel::timestampText(const QDateTime &timestamp)
+{
+    if (!timestamp.isValid())
+        return {};
+
+    // PowerCommCore preserves CP24Time2a as a valid QDateTime using this
+    // documented sentinel. CP24 has minute/second/millisecond only, so do not
+    // present the sentinel date or hour as if they came from the device.
+    if (timestamp.date() == QDate(2000, 1, 1)
+        && timestamp.time().hour() == 0) {
+        return tr("CP24 · %1:%2.%3（无日期/小时）")
+            .arg(timestamp.time().minute(), 2, 10, QLatin1Char('0'))
+            .arg(timestamp.time().second(), 2, 10, QLatin1Char('0'))
+            .arg(timestamp.time().msec(), 3, 10, QLatin1Char('0'));
+    }
+    return timestamp.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"));
 }
 
 Iec104DataFilterModel::Iec104DataFilterModel(QObject *parent)

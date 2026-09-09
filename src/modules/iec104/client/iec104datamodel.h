@@ -41,6 +41,7 @@ public:
                   const QDateTime &timestamp);
     Q_INVOKABLE void clear();
     void setPointDefinitions(const QVector<Iec104PointDefinition> &points);
+    int pointDefinitionCount() const { return m_definitions.size(); }
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -61,6 +62,7 @@ private:
     void trimOldestRows();
     static quint64 pointKey(PointKind kind, quint32 ioa);
     static QString qualityText(quint8 quality);
+    static QString timestampText(const QDateTime &timestamp);
 
     QVector<Row> m_rows;
     QVector<Iec104PointDefinition> m_definitions;

@@ -15,7 +15,7 @@ Item {
         {
             title: qsTr("Connection parameters"),
             level: clientController.serverPort > 0 && clientController.serverPort <= 65535
-                   && clientController.commonAddress > 0 ? "pass" : "error",
+                   && clientController.commonAddress >= 0 ? "pass" : "error",
             detail: qsTr("Target %1:%2 · common address %3")
                     .arg(clientController.serverAddress)
                     .arg(clientController.serverPort)
@@ -40,10 +40,10 @@ Item {
         },
         {
             title: qsTr("Point table"),
-            level: clientController.totalDataCount > 0 ? "pass" : "warning",
-            detail: clientController.totalDataCount > 0
-                    ? qsTr("%1 points loaded; %2 currently visible")
-                        .arg(clientController.totalDataCount)
+            level: clientController.pointDefinitionCount > 0 ? "pass" : "warning",
+            detail: clientController.pointDefinitionCount > 0
+                    ? qsTr("%1 point definitions loaded; %2 data rows currently visible")
+                        .arg(clientController.pointDefinitionCount)
                         .arg(clientController.visibleDataCount)
                     : qsTr("No point table is loaded; received values may lack names")
         }
@@ -51,7 +51,7 @@ Item {
         {
             title: qsTr("Listening parameters"),
             level: serverController.listenPort > 0 && serverController.listenPort <= 65535
-                   && serverController.commonAddress > 0 ? "pass" : "error",
+                   && serverController.commonAddress >= 0 ? "pass" : "error",
             detail: qsTr("Listen on %1:%2 · common address %3")
                     .arg(serverController.listenAddress)
                     .arg(serverController.listenPort)

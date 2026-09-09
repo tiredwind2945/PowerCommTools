@@ -22,7 +22,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
         if (!result.error.isEmpty()) {
             m_importMessage = result.error;
-            setErrorText(result.error);
+            setErrorText(result.error, false);
         } else {
             m_dataModel.setPointDefinitions(result.points);
             setErrorText({});
@@ -39,8 +39,14 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
 
     connect(&m_client, &PowerComm::Iec104::Iec104Client::stateChanged,
             this, [this](PowerComm::Iec104::Iec104Client::ConnState state) {
-        if (state == PowerComm::Iec104::Iec104Client::Connecting)
+        if (state == PowerComm::Iec104::Iec104Client::Connecting) {
+            m_retryPending = false;
             ++m_logSession;
+        } else if (state == PowerComm::Iec104::Iec104Client::Connected) {
+            m_retryPending = false;
+        } else {
+            m_retryPending = !m_manualDisconnectRequested;
+        }
         logEvent(stateText(), QStringLiteral("info"), QStringLiteral("connection"), tr("连接状态"));
         if (state == PowerComm::Iec104::Iec104Client::Connected) {
             setErrorText({});
@@ -81,13 +87,11 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             this, [this](quint32 ioa, bool value, quint8 quality,
                          const QDateTime &timestamp) {
         m_dataModel.updateYx(ioa, value, quality, timestamp);
-        emit dataArrived();
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::ycDataReceived,
             this, [this](quint32 ioa, float value, quint8 quality,
                          const QDateTime &timestamp) {
         m_dataModel.updateYc(ioa, value, quality, timestamp);
-        emit dataArrived();
     });
 
     for (const auto signal : {&QAbstractItemModel::rowsInserted,
@@ -101,6 +105,8 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             this, &Iec104ClientController::dataCountChanged);
     connect(&m_filterModel, &QAbstractItemModel::modelReset,
             this, &Iec104ClientController::dataCountChanged);
+    connect(&m_dataModel, &QAbstractItemModel::rowsInserted,
+            this, [this] { emit dataArrived(); });
 
     m_statisticsTimer.setInterval(1000);
     connect(&m_statisticsTimer, &QTimer::timeout, this, [this] {
@@ -136,6 +142,8 @@ QString Iec104ClientController::stateText() const
         return tr("已连接");
     if (connecting())
         return tr("连接中");
+    if (retryPending())
+        return tr("等待自动重连");
     return tr("未连接");
 }
 
@@ -180,6 +188,11 @@ int Iec104ClientController::totalDataCount() const
 int Iec104ClientController::visibleDataCount() const
 {
     return m_filterModel.rowCount();
+}
+
+int Iec104ClientController::pointDefinitionCount() const
+{
+    return m_dataModel.pointDefinitionCount();
 }
 
 QAbstractItemModel *Iec104ClientController::realTimeDataModel()
@@ -246,10 +259,12 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
     QString error;
     if (!applyConfiguration(serverAddress, serverPort, localAddress,
                             commonAddress, &error)) {
-        setErrorText(error);
+        setErrorText(error, false);
         return false;
     }
 
+    m_manualDisconnectRequested = false;
+    setRetryPending(false);
     setErrorText({});
     m_bytesSinceLastTick = 0;
     m_bitsPerSecond = 0;
@@ -266,7 +281,9 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
 
 void Iec104ClientController::disconnectFromServer()
 {
+    m_manualDisconnectRequested = true;
     m_client.disconnect();
+    setRetryPending(false);
 }
 
 bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
@@ -274,12 +291,23 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
                                                 const QString &localAddress,
                                                 int commonAddress)
 {
+    if (connected() || connecting()) {
+        setErrorText(tr("连接中不能修改配置。"), false);
+        return false;
+    }
+
     QString error;
     if (!applyConfiguration(serverAddress, serverPort, localAddress,
                             commonAddress, &error)) {
-        setErrorText(error);
+        setErrorText(error, false);
         return false;
     }
+
+    // Core owns the reconnect timer and snapshots its target at connect time.
+    // Cancel a pending retry so a newly saved target cannot be displayed while
+    // Core is still reconnecting to the previous endpoint and CA.
+    if (retryPending())
+        disconnectFromServer();
 
     SettingsService::writeGroup(
         QStringLiteral("iec104Client"),
@@ -348,14 +376,23 @@ bool Iec104ClientController::applyConfiguration(
     return true;
 }
 
-void Iec104ClientController::setErrorText(const QString &error)
+void Iec104ClientController::setErrorText(const QString &error, bool sessionScoped)
 {
     if (!error.isEmpty())
-        logEvent(error, QStringLiteral("error"), QStringLiteral("error"), tr("错误"));
+        logEvent(error, QStringLiteral("error"), QStringLiteral("error"), tr("错误"),
+                 sessionScoped);
     if (m_errorText == error)
         return;
     m_errorText = error;
     emit errorTextChanged();
+}
+
+void Iec104ClientController::setRetryPending(bool pending)
+{
+    if (m_retryPending == pending)
+        return;
+    m_retryPending = pending;
+    emit connectionStateChanged();
 }
 
 void Iec104ClientController::loadConfiguration()
@@ -392,14 +429,17 @@ QString Iec104ClientController::formatDuration(qint64 seconds)
 }
 
 void Iec104ClientController::logEvent(const QString &summary, const QString &severity,
-                                      const QString &categoryKey, const QString &categoryLabel)
+                                      const QString &categoryKey, const QString &categoryLabel,
+                                      bool sessionScoped)
 {
     CommunicationEventRecord record;
     record.protocol = QStringLiteral("IEC104");
     record.channelId = QStringLiteral("client");
-    record.sessionId = m_logSession ? QString::number(m_logSession) : QString();
-    record.remoteEndpoint = m_logRemoteEndpoint;
-    record.localEndpoint = m_logLocalEndpoint;
+    if (sessionScoped) {
+        record.sessionId = m_logSession ? QString::number(m_logSession) : QString();
+        record.remoteEndpoint = m_logRemoteEndpoint;
+        record.localEndpoint = m_logLocalEndpoint;
+    }
     record.severity = severity;
     record.categoryKey = categoryKey;
     record.categoryLabel = categoryLabel;

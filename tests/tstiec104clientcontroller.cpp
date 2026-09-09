@@ -23,7 +23,9 @@ private slots:
     void modelUpsertsAndDescribesQuality();
     void modelBoundsDistinctPoints();
     void filterMatchesTypeAndText();
+    void formatsPartialTimestampWithoutInventingDate();
     void rejectsInvalidConnectionParameters();
+    void savingConfigurationCancelsPendingReconnect();
     void connectsAndReceivesGeneralInterrogationData();
     void loadsIec104Page();
 };
@@ -87,6 +89,20 @@ void Iec104ClientControllerTest::filterMatchesTypeAndText()
     QCOMPARE(filter.rowCount(), 0);
 }
 
+void Iec104ClientControllerTest::formatsPartialTimestampWithoutInventingDate()
+{
+    Iec104DataModel model;
+    model.updateYx(1001, true, 0,
+                   QDateTime(QDate(2000, 1, 1), QTime(0, 7, 12, 345)));
+    const QString timestamp = model.index(0).data(Iec104DataModel::TimestampRole).toString();
+    QVERIFY(timestamp.contains(QStringLiteral("CP24")));
+    QVERIFY(timestamp.contains(QStringLiteral("07:12.345")));
+    QVERIFY(!timestamp.contains(QStringLiteral("2000-01-01")));
+
+    model.setPointDefinitions({{1001, 1, QStringLiteral("switch"), {}, {}}});
+    QCOMPARE(model.pointDefinitionCount(), 1);
+}
+
 void Iec104ClientControllerTest::rejectsInvalidConnectionParameters()
 {
     Iec104ClientController controller;
@@ -108,6 +124,41 @@ void Iec104ClientControllerTest::rejectsInvalidConnectionParameters()
         QCOMPARE(record.severity, QStringLiteral("error"));
         QVERIFY(record.sessionId.isEmpty());
     }
+}
+
+void Iec104ClientControllerTest::savingConfigurationCancelsPendingReconnect()
+{
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 unavailablePort = portProbe.serverPort();
+    portProbe.close();
+
+    Iec104ClientController controller;
+    const QString originalAddress = controller.serverAddress();
+    const int originalPort = controller.serverPort();
+    const QString originalLocalAddress = controller.localAddress();
+    const int originalCommonAddress = controller.commonAddress();
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), unavailablePort,
+                                       {}, 1));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.retryPending(), 5000);
+
+    const int previousEvents = controller.logController()->eventModelObject()->rowCount();
+    QVERIFY(!controller.connectToServer(QStringLiteral("bad address"), 2404, {}, 1));
+    QTRY_VERIFY(controller.logController()->eventModelObject()->rowCount() > previousEvents);
+    const auto validationRecord = controller.logController()->eventModelObject()
+                                      ->visibleRecords().constLast();
+    QVERIFY(validationRecord.sessionId.isEmpty());
+    QVERIFY(validationRecord.remoteEndpoint.isEmpty());
+
+    QVERIFY(controller.saveConfiguration(QStringLiteral("127.0.0.2"), 2404, {}, 2));
+    QVERIFY(!controller.retryPending());
+    QCOMPARE(controller.serverAddress(), QStringLiteral("127.0.0.2"));
+    QCOMPARE(controller.commonAddress(), 2);
+    QTest::qWait(5200);
+    QVERIFY(!controller.connecting());
+    QVERIFY(!controller.retryPending());
+    QVERIFY(controller.saveConfiguration(originalAddress, originalPort,
+                                         originalLocalAddress, originalCommonAddress));
 }
 
 void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()

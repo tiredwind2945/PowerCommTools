@@ -19,6 +19,7 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
     Q_PROPERTY(bool connected READ connected NOTIFY connectionStateChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectionStateChanged)
+    Q_PROPERTY(bool retryPending READ retryPending NOTIFY connectionStateChanged)
     Q_PROPERTY(QString stateText READ stateText NOTIFY connectionStateChanged)
     Q_PROPERTY(QString statusDetail READ statusDetail NOTIFY statusDetailChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY errorTextChanged)
@@ -28,6 +29,7 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(QString dataRateText READ dataRateText NOTIFY statisticsChanged)
     Q_PROPERTY(int totalDataCount READ totalDataCount NOTIFY dataCountChanged)
     Q_PROPERTY(int visibleDataCount READ visibleDataCount NOTIFY dataCountChanged)
+    Q_PROPERTY(int pointDefinitionCount READ pointDefinitionCount NOTIFY dataCountChanged)
     Q_PROPERTY(QAbstractItemModel *realTimeDataModel READ realTimeDataModel CONSTANT)
     Q_PROPERTY(QString serverAddress READ serverAddress NOTIFY configurationChanged)
     Q_PROPERTY(int serverPort READ serverPort NOTIFY configurationChanged)
@@ -48,6 +50,7 @@ public:
     CommunicationLogController *logController() { return &m_log; }
     bool connected() const;
     bool connecting() const;
+    bool retryPending() const { return m_retryPending; }
     QString stateText() const;
     QString statusDetail() const;
     QString errorText() const;
@@ -57,6 +60,7 @@ public:
     QString dataRateText() const;
     int totalDataCount() const;
     int visibleDataCount() const;
+    int pointDefinitionCount() const;
     QAbstractItemModel *realTimeDataModel();
 
     QString serverAddress() const;
@@ -99,10 +103,12 @@ private:
     bool applyConfiguration(const QString &serverAddress, int serverPort,
                             const QString &localAddress, int commonAddress,
                             QString *error);
-    void setErrorText(const QString &error);
+    void setErrorText(const QString &error, bool sessionScoped = true);
+    void setRetryPending(bool pending);
     void loadConfiguration();
     void logEvent(const QString &summary, const QString &severity,
-                  const QString &categoryKey, const QString &categoryLabel);
+                  const QString &categoryKey, const QString &categoryLabel,
+                  bool sessionScoped = true);
     void logFrame(const QByteArray &frame, bool sent);
     void updateStatusDetail(const QString &detail);
     static QString formatDuration(qint64 seconds);
@@ -123,6 +129,8 @@ private:
     int m_commonAddress = 1;
     QString m_filterText;
     QString m_typeFilter;
+    bool m_manualDisconnectRequested = false;
+    bool m_retryPending = false;
     quint64 m_bytesSinceLastTick = 0;
     quint64 m_bitsPerSecond = 0;
 };
