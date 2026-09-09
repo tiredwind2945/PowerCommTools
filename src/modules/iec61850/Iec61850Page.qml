@@ -57,6 +57,37 @@ Item {
             color: Theme.primaryText
         }
     }
+    AppDialog {
+        id: fullModelDialog
+        objectName: "dlg_61850_server_fullmodel"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        implicitWidth: 620
+        implicitHeight: 660
+        title: qsTr("%1 完整模型").arg(controller.currentIedName)
+        modal: true
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("按 LD / LN / DO / DA 查看协议层级；主工作区仍以 IED 的四遥信息为中心。")
+                color: Theme.secondaryText
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            MockTree {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                rows: controller.modelTreeRows
+                selectedIndex: 4
+                searchPlaceholder: qsTr("搜索 LD / LN / DO / DA…")
+                searchFontPixelSize: 12
+                rowFontPixelSize: 13
+                rowHeight: 34
+            }
+        }
+    }
     Connections {
         target: controller
         function onCloseReady() { root.closeReady() }
@@ -224,6 +255,7 @@ Item {
                         viewMode: "server"
                         activeIedNames: controller.activeIedNames
                         iedSessionCounts: controller.iedSessionCounts
+                        showFullModelAction: true
                         searchObjectName: "le_61850_iedsearch"
                         listObjectName: "lsv_61850_ieds"
                         searchPlaceholder: qsTr("搜索 IED 名称或描述…")
@@ -231,8 +263,11 @@ Item {
                         noMatchText: qsTr("没有匹配的 IED")
                         footerText: controller.currentIedName
                             ? qsTr("已选择 %1").arg(controller.currentIedName) : qsTr("未选择 IED")
+                        fullModelActionText: qsTr("查看完整模型")
+                        fullModelActionObjectName: "btn_61850_server_fullmodel"
                         onSearchTextEdited: text => controller.setIedSearchText(text)
                         onIedActivated: row => controller.selectIed(row)
+                        onFullModelRequested: fullModelDialog.open()
                     }
                 }
 

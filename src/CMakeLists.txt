@@ -20,6 +20,7 @@ include(modules/iec104/server/sources.cmake)
 include(modules/iec104/sources.cmake)
 include(modules/network/sources.cmake)
 include(modules/fileanalysis/sources.cmake)
+include(modules/modbus/sources.cmake)
 include(services/communicationlog/sources.cmake)
 
 # Qt's generated QML type registrar includes registered C++ headers by their
@@ -50,6 +51,7 @@ qt_add_qml_module(powercommtools
         ${powercommtools_iec104server_qml_files}
         ${powercommtools_iec104_qml_files}
         ${powercommtools_network_qml_files}
+        ${powercommtools_modbus_qml_files}
     SOURCES
         services/language/languageqmltypes.h
         ${powercommtools_communicationlog_qml_types}

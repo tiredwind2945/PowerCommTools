@@ -48,6 +48,7 @@ class Iec61850ServerController : public QObject
     Q_PROPERTY(int selectedNetworkIedCount READ selectedNetworkIedCount NOTIFY networkConfigurationChanged)
     Q_PROPERTY(bool cleanupNetworkOnStop READ cleanupNetworkOnStop WRITE setCleanupNetworkOnStop NOTIFY networkConfigurationChanged)
     Q_PROPERTY(QVariantList categoryCounts READ categoryCounts NOTIFY pointsChanged)
+    Q_PROPERTY(QVariantList modelTreeRows READ modelTreeRows NOTIFY pointsChanged)
     Q_PROPERTY(QAbstractItemModel *iedModel READ iedModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *pointModel READ pointModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *networkAdapterModel READ networkAdapterModel CONSTANT)
@@ -89,6 +90,7 @@ public:
     int selectedNetworkIedCount() const { return m_networkIeds.selectedCount(); }
     bool cleanupNetworkOnStop() const { return m_cleanupNetworkOnStop; }
     QVariantList categoryCounts() const;
+    QVariantList modelTreeRows() const;
     QAbstractItemModel *iedModel() { return &m_iedFilter; }
     QAbstractItemModel *pointModel() { return &m_pointFilter; }
     QAbstractItemModel *networkAdapterModel() { return &m_networkAdapters; }
@@ -150,6 +152,7 @@ private:
     void applyLoadResult(LoadResult result);
     void alignSelectionWithIedNames(const QStringList &iedNames);
     void rebuildPoints();
+    void rebuildModelTreeRows() const;
     void startValueRefresh();
     void refreshValueBatch();
     void checkNetworkHealth();
@@ -204,6 +207,8 @@ private:
     bool m_shutdownRequested = false;
     bool m_aligningSelection = false;
     int m_networkFailureCount = 0;
+    mutable QVariantList m_modelTreeRows;
+    mutable bool m_treeRowsDirty = true;
     Iec61850NetworkOperation m_appliedNetworkOperation;
     Iec61850NetworkOperation m_pendingNetworkOperation;
     Iec61850NetworkOperation m_activeNetworkOperation;

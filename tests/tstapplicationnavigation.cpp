@@ -27,6 +27,7 @@ class ApplicationNavigationTest : public QObject
 
 private slots:
     void assemblesPagesAndRoutesHomeLinks();
+    void modbusNavigationRoutesSubPages();
     void navigationStartsCollapsedOnHome();
     void homeLayoutAndToolEntries();
     void iec61850ClientPageLayout();
@@ -797,6 +798,64 @@ void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()
     client->disconnectFromServer();
     server->stop();
     QTRY_VERIFY(!server->running() && !server->busy());
+}
+
+void ApplicationNavigationTest::modbusNavigationRoutesSubPages()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/AppPages.qml")));
+    QScopedPointer<QObject> pages(component.create());
+    QVERIFY2(pages, qPrintable(component.errorString()));
+
+    const auto indexOf = [&](const QString &key) {
+        QVariant result;
+        if (!QMetaObject::invokeMethod(pages.get(), "indexOfPage",
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, key)))
+            return -1;
+        return result.toInt();
+    };
+    const auto pageAt = [&](int index) -> QObject * {
+        QVariant result;
+        if (!QMetaObject::invokeMethod(pages.get(), "pageAt",
+                Q_RETURN_ARG(QVariant, result), Q_ARG(QVariant, index)))
+            return nullptr;
+        if (result.canConvert<QObject *>())
+            return result.value<QObject *>();
+        return result.value<QJSValue>().toQObject();
+    };
+
+    QVERIFY(indexOf(QStringLiteral("modbus")) >= 0);
+    QTRY_VERIFY(pageAt(indexOf(QStringLiteral("modbus"))));
+    QObject *modbus = pageAt(indexOf(QStringLiteral("modbus")));
+
+    QSignalSpy navigationSpy(pages.get(), SIGNAL(navigate(int)));
+
+    QVERIFY(QMetaObject::invokeMethod(pages.get(), "openPage",
+                                     Q_ARG(QVariant, QStringLiteral("modbus-tcp"))));
+    QCOMPARE(pages->property("currentModbusTool").toString(),
+             QStringLiteral("modbus-tcp"));
+    QCOMPARE(navigationSpy.count(), 1);
+    QCOMPARE(navigationSpy.takeFirst().at(0).toInt(), indexOf(QStringLiteral("modbus")));
+    QTRY_COMPARE(modbus->property("currentTool").toString(),
+                 QStringLiteral("modbus-tcp"));
+    QVERIFY(modbus->findChild<QObject *>(QStringLiteral("page_modbus_tcp")));
+
+    QVERIFY(QMetaObject::invokeMethod(pages.get(), "openPage",
+                                     Q_ARG(QVariant, QStringLiteral("modbus-rtu"))));
+    QCOMPARE(pages->property("currentModbusTool").toString(),
+             QStringLiteral("modbus-rtu"));
+    QCOMPARE(navigationSpy.count(), 1);
+    QCOMPARE(navigationSpy.takeFirst().at(0).toInt(), indexOf(QStringLiteral("modbus")));
+    QTRY_COMPARE(modbus->property("currentTool").toString(),
+                 QStringLiteral("modbus-rtu"));
+    QVERIFY(modbus->findChild<QObject *>(QStringLiteral("page_modbus_rtu")));
+    QVERIFY(modbus->findChild<QObject *>(QStringLiteral("page_modbus_tcp")));
+
+    QVERIFY(QMetaObject::invokeMethod(pages.get(), "openPage",
+                                     Q_ARG(QVariant, QStringLiteral("modbus"))));
+    QCOMPARE(navigationSpy.count(), 1);
+    QCOMPARE(navigationSpy.takeFirst().at(0).toInt(), indexOf(QStringLiteral("modbus")));
 }
 
 int main(int argc, char **argv)

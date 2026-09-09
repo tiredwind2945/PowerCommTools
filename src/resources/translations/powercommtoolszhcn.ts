@@ -57,6 +57,16 @@
         <translation>设置</translation>
     </message>
     <message>
+        <location filename="../../qml/AppPages.qml" line="62"/>
+        <source>TCP 调试</source>
+        <translation>TCP 调试</translation>
+    </message>
+    <message>
+        <location filename="../../qml/AppPages.qml" line="63"/>
+        <source>RTU 调试</source>
+        <translation>RTU 调试</translation>
+    </message>
+    <message>
         <location filename="../../qml/AppPages.qml" line="131"/>
         <source>IEC 60870-5-103 规约工具工作区</source>
         <translation>IEC 60870-5-103 规约工具工作区</translation>
@@ -5324,6 +5334,29 @@
         <location filename="../../modules/network/networkprobeadapter.cpp" line="137"/>
         <source>已取消</source>
         <translation>已取消</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusWorkspace</name>
+    <message>
+        <location filename="../../modules/modbus/ModbusWorkspace.qml" line="23"/>
+        <source>Modbus TCP 调试</source>
+        <translation>Modbus TCP 调试</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusWorkspace.qml" line="24"/>
+        <source>Modbus TCP 客户端调试工具尚未接入</source>
+        <translation>Modbus TCP 客户端调试工具尚未接入</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusWorkspace.qml" line="29"/>
+        <source>Modbus RTU 调试</source>
+        <translation>Modbus RTU 调试</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusWorkspace.qml" line="30"/>
+        <source>Modbus RTU 串口调试工具尚未接入</source>
+        <translation>Modbus RTU 串口调试工具尚未接入</translation>
     </message>
 </context>
 <context>

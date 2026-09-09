@@ -101,6 +101,9 @@ Controller 接入 Core 的 Qt 6 `IEC61850Client`，负责关联、在线模型�
 调试主流程。SCD/ICD/CID 提供可靠的 IED 名称、点描述、CDC 和基本类型，MMS 在线枚举负责
 确认远端模型并更新运行值；没有工程模型时允许直接连接并在线浏览，但协议未提供的描述和
 CDC 显示为 `—`，不得根据对象引用伪造业务描述。
+Modbus 入口位于 `src/modules/modbus/`，当前按 TCP 调试与 RTU 调试两个子工具占位，
+由模块内 `ModbusWorkspace.qml` 组合；TCP/RTU 调试功能接入后，其通信与协议适配仍遵循
+「协议编解码与状态机归属 PowerCommCore」的边界，产品层只负责调试编排与展示。
 
 ## 4. QML 与 C++ 边界
 

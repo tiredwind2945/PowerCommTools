@@ -445,6 +445,60 @@ QVariantList Iec61850ServerController::categoryCounts() const
             m_points.categoryCount(Iec61850PointRow::TeleAdjust)};
 }
 
+QVariantList Iec61850ServerController::modelTreeRows() const
+{
+    if (m_treeRowsDirty)
+        rebuildModelTreeRows();
+    return m_modelTreeRows;
+}
+
+void Iec61850ServerController::rebuildModelTreeRows() const
+{
+    m_treeRowsDirty = false;
+    m_modelTreeRows.clear();
+    if (currentIedName().isEmpty())
+        return;
+    m_modelTreeRows.append(QVariantMap{{QStringLiteral("depth"), 0},
+                                       {QStringLiteral("label"), currentIedName()},
+                                       {QStringLiteral("expanded"), true},
+                                       {QStringLiteral("icon"), QStringLiteral("cube")}});
+    QSet<QString> domains;
+    QSet<QString> logicalNodes;
+    for (int index = 0; index < m_points.rowCount(); ++index) {
+        const auto *point = m_points.row(index);
+        if (!point)
+            continue;
+        const int separator = point->reference.indexOf(QLatin1Char('/'));
+        if (separator <= 0)
+            continue;
+        const QString domain = point->reference.left(separator);
+        const QStringList parts = point->reference.mid(separator + 1).split(QLatin1Char('$'));
+        if (!domains.contains(domain)) {
+            domains.insert(domain);
+            m_modelTreeRows.append(QVariantMap{{QStringLiteral("depth"), 1},
+                                               {QStringLiteral("label"), domain},
+                                               {QStringLiteral("expanded"), true},
+                                               {QStringLiteral("icon"), QStringLiteral("folder")}});
+        }
+        if (parts.isEmpty())
+            continue;
+        const QString logicalNodeKey = domain + QLatin1Char('/') + parts.first();
+        if (!logicalNodes.contains(logicalNodeKey)) {
+            logicalNodes.insert(logicalNodeKey);
+            m_modelTreeRows.append(QVariantMap{{QStringLiteral("depth"), 2},
+                                               {QStringLiteral("label"), parts.first()},
+                                               {QStringLiteral("expanded"), true},
+                                               {QStringLiteral("icon"), QStringLiteral("layers")}});
+        }
+        m_modelTreeRows.append(QVariantMap{{QStringLiteral("depth"), 3},
+                                           {QStringLiteral("label"),
+                                            parts.mid(2).join(QLatin1Char('.'))
+                                                + QStringLiteral(" · ") + point->name},
+                                           {QStringLiteral("expanded"), false},
+                                           {QStringLiteral("icon"), QStringLiteral("document")}});
+    }
+}
+
 void Iec61850ServerController::setCategory(int category)
 {
     if (category < Iec61850PointRow::TeleSignal
@@ -799,6 +853,7 @@ void Iec61850ServerController::rebuildPoints()
     });
     m_refreshTimer.stop();
     m_points.setRows(std::move(rows));
+    m_treeRowsDirty = true;
     m_pointFilter.setCategory(m_category);
     emit pointsChanged();
     emit filterChanged();

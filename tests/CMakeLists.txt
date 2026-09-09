@@ -354,6 +354,7 @@ endif()
 # Exercise page assembly without constructing Main or starting the application.
 include(../src/qml/sources.cmake)
 include(../src/modules/iec61850/sources.cmake)
+include(../src/modules/modbus/sources.cmake)
 qt_add_executable(applicationnavigationtest tstapplicationnavigation.cpp)
 qt_add_qml_module(applicationnavigationtest
     URI PowerCommTools
@@ -371,6 +372,7 @@ qt_add_qml_module(applicationnavigationtest
         ${powercommtools_iec104client_qml_files}
         ${powercommtools_network_qml_files}
         ${powercommtools_fileanalysis_qml_files}
+        ${powercommtools_modbus_qml_files}
     SOURCES
         ../src/services/language/languageqmltypes.h
         ${powercommtools_iec104client_qml_types}

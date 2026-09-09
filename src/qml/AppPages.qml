@@ -11,13 +11,17 @@ Item {
     property int currentIndex: 0
     property string currentIec104Tool: "iec104-client"
     property string currentIec61850Tool: "iec61850-client"
+    property string currentModbusTool: "modbus-tcp"
     readonly property string currentSubPage: currentIndex === indexOfPage("iec104")
                                                 ? currentIec104Tool
                                                 : currentIndex === indexOfPage("iec61850")
-                                                  ? currentIec61850Tool : ""
+                                                  ? currentIec61850Tool
+                                                  : currentIndex === indexOfPage("modbus")
+                                                    ? currentModbusTool : ""
     readonly property var subPageSelections: ({
         "iec104": currentIec104Tool,
-        "iec61850": currentIec61850Tool
+        "iec61850": currentIec61850Tool,
+        "modbus": currentModbusTool
     })
     signal navigate(int index)
     signal closeReady()
@@ -49,6 +53,16 @@ Item {
             ]
         },
         { key: "iec103", label: "IEC103", icon: "table", page: iec103Page },
+        {
+            key: "modbus",
+            label: "Modbus",
+            icon: "terminal",
+            page: modbusPage,
+            children: [
+                { key: "modbus-tcp", label: qsTr("TCP 调试"), icon: "network" },
+                { key: "modbus-rtu", label: qsTr("RTU 调试"), icon: "link" }
+            ]
+        },
         { key: "fileanalysis", label: qsTr("文件解析"), icon: "folder", page: fileAnalysisPage },
         { key: "monitor", label: qsTr("报文监视"), icon: "pulse", page: monitorPage },
         { key: "settings", label: qsTr("设置"), icon: "settings", page: settingsPage }
@@ -87,6 +101,8 @@ Item {
             currentIec104Tool = childKey
         else if (parentKey === "iec61850")
             currentIec61850Tool = childKey
+        else if (parentKey === "modbus")
+            currentModbusTool = childKey
         navigate(index)
     }
 
@@ -130,6 +146,13 @@ Item {
             title: "IEC103"
             subtitle: qsTr("IEC 60870-5-103 规约工具工作区")
             iconName: "table"
+        }
+    }
+    Component {
+        id: modbusPage
+        ModbusWorkspace {
+            currentTool: root.currentModbusTool
+            onToolRequested: toolKey => root.currentModbusTool = toolKey
         }
     }
     Component { id: fileAnalysisPage; FileAnalysisWorkspacePage {} }

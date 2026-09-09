@@ -17,6 +17,7 @@ private slots:
     void filtersPointsByIndividualColumns();
     void distinguishesDuplicateReferencesByAccessPoint();
     void rejectsUnsupportedAndMalformedModels();
+    void buildModelTreeRowsByProtocolHierarchy();
     void startsSelectedIedWithCoreServer();
     void loadsDualNetworkAddressesSelectedByDefault();
     void alignsSelectionWhenNetworkLegHasNoAddress();
@@ -253,6 +254,46 @@ void Iec61850ServerControllerTest::rejectsUnsupportedAndMalformedModels()
     QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
     QVERIFY(!controller.hasModel());
     QVERIFY(!controller.errorText().isEmpty());
+}
+
+void Iec61850ServerControllerTest::buildModelTreeRowsByProtocolHierarchy()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Iec61850ServerController controller;
+    QVERIFY(controller.modelTreeRows().isEmpty());
+
+    const QString path = writeFile(directory, QStringLiteral("station.scd"), testScd());
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    QCOMPARE(controller.pointCount(), 4);
+
+    QVariantList rows = controller.modelTreeRows();
+    QCOMPARE(rows.size(), 7);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("depth")).toInt(), 0);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("IED_A"));
+    QVERIFY(rows.at(0).toMap().value(QStringLiteral("expanded")).toBool());
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("depth")).toInt(), 1);
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("IED_ALD0"));
+    QCOMPARE(rows.at(2).toMap().value(QStringLiteral("depth")).toInt(), 2);
+    QCOMPARE(rows.at(2).toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("GGIO1"));
+    for (int index = 3; index < rows.size(); ++index) {
+        QCOMPARE(rows.at(index).toMap().value(QStringLiteral("depth")).toInt(), 3);
+        QVERIFY(!rows.at(index).toMap().value(QStringLiteral("label")).toString().isEmpty());
+    }
+
+    QVERIFY(controller.selectIed(1));
+    QCOMPARE(controller.currentIedName(), QStringLiteral("IED_B"));
+    rows = controller.modelTreeRows();
+    QCOMPARE(rows.size(), 7);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("IED_B"));
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("IED_BLD0"));
 }
 
 void Iec61850ServerControllerTest::startsSelectedIedWithCoreServer()
