@@ -1,6 +1,7 @@
 #include "filebrowseradapter.h"
 
 #include <QFileInfo>
+#include <QFile>
 #include <QDir>
 #include <QSet>
 
@@ -809,6 +810,29 @@ BrowserDocument buildSvg(const QString &path, QString *error)
     return document;
 }
 
+BrowserDocument buildDwg(const QString &path, QString *error)
+{
+    BrowserDocument document;
+    document.viewerKind = QStringLiteral("dwg");
+    document.fileType = QStringLiteral("DWG");
+    document.title = QObject::tr("DWG 图纸浏览");
+
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        *error = QObject::tr("无法读取 DWG 文件。");
+        return document;
+    }
+    const QByteArray signature = file.read(6);
+    if (signature.size() != 6 || !signature.startsWith("AC10")) {
+        *error = QObject::tr("文件不是有效的 DWG 图纸。");
+        return document;
+    }
+    document.summary = {{QStringLiteral("rowCount"), 0},
+                        {QStringLiteral("validationAvailable"), false},
+                        {QStringLiteral("dwgVersion"), QString::fromLatin1(signature)}};
+    return document;
+}
+
 } // namespace
 
 
@@ -817,6 +841,7 @@ namespace FileBrowserAdapter {
 QString viewerKind(const QString &path)
 {
     const QString suffix = QFileInfo(path).suffix().toLower();
+    if (suffix == QLatin1String("dwg")) return QStringLiteral("dwg");
     if (suffix == QLatin1String("svg")) return QStringLiteral("svg");
     if (suffix == QLatin1String("ccd")) return QStringLiteral("ccd");
     if (suffix == QLatin1String("cfg") || suffix == QLatin1String("dat"))
@@ -832,6 +857,7 @@ QString viewerKind(const QString &path)
 
 BrowserDocument load(const QString &path, const QString &kind, QString *error)
 {
+    if (kind == QLatin1String("dwg")) return buildDwg(path, error);
     if (kind == QLatin1String("comtrade")) return buildComtrade(path, error);
     if (kind == QLatin1String("ccd")) return buildCcd(path, error);
     if (kind == QLatin1String("svg")) return buildSvg(path, error);

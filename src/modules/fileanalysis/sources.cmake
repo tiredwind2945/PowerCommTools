@@ -1,5 +1,6 @@
 set(powercommtools_fileanalysis_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/ComtradeWaveformBrowser.qml
+    ${CMAKE_CURRENT_LIST_DIR}/DwgFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/SvgFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/ScdFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisPage.qml
@@ -13,6 +14,9 @@ set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/ComtradeWaveformBrowser.qm
 
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/SvgFileBrowser.qml
     PROPERTIES QT_RESOURCE_ALIAS qml/components/SvgFileBrowser.qml)
+
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/DwgFileBrowser.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/components/DwgFileBrowser.qml)
 
 set_source_files_properties(
     ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisPage.qml
@@ -33,6 +37,10 @@ set_source_files_properties(
 
 set(powercommtools_fileanalysis_sources
     ${CMAKE_CURRENT_LIST_DIR}/browserdocument.h
+    ${CMAKE_CURRENT_LIST_DIR}/dwgcanvas.h
+    ${CMAKE_CURRENT_LIST_DIR}/dwgcanvas.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/dwgscene.h
+    ${CMAKE_CURRENT_LIST_DIR}/dwgscene.cpp
     ${CMAKE_CURRENT_LIST_DIR}/browsertablemodel.h
     ${CMAKE_CURRENT_LIST_DIR}/browsertablemodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/filebrowseradapter.h

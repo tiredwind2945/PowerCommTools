@@ -82,7 +82,7 @@ bool FileAnalysisSession::openFile(const QUrl &fileUrl)
     if (!fileUrl.isLocalFile() || path.isEmpty())
         m_errorMessage = tr("请选择本地文件。");
     else if (!scl && FileBrowserAdapter::viewerKind(path).isEmpty())
-        m_errorMessage = tr("请选择 SCL/CCD、RCD、CIM/E、XLS/XLSX/CSV、CFG/DAT 或 SVG 文件。");
+        m_errorMessage = tr("请选择 SCL/CCD、RCD、CIM/E、XLS/XLSX/CSV、CFG/DAT、SVG 或 DWG 文件。");
     else
         m_errorMessage.clear();
     if (!m_errorMessage.isEmpty()) {

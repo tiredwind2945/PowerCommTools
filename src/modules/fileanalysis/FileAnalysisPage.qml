@@ -18,6 +18,7 @@ Item {
     readonly property bool loading: session.loading
     readonly property bool hasDocument: session.hasDocument
     readonly property bool svgActive: structuredActive && session.structuredController.viewerKind === "svg"
+    readonly property bool dwgActive: structuredActive && session.structuredController.viewerKind === "dwg"
     readonly property bool comtradeActive: structuredActive
                                             && session.structuredController.viewerKind === "comtrade"
     property bool svgStructureVisible: false
@@ -76,11 +77,12 @@ Item {
         id: openDialog
         title: qsTr("打开工程数据文件")
         nameFilters: [
-            qsTr("支持的文件 (*.scd *.cid *.icd *.ssd *.ccd *.rcd *.e *.cime *.xls *.xlsx *.csv *.cfg *.dat *.svg)"),
+            qsTr("支持的文件 (*.scd *.cid *.icd *.ssd *.ccd *.rcd *.e *.cime *.xls *.xlsx *.csv *.cfg *.dat *.svg *.dwg)"),
             qsTr("SCL 文件（SCD / ICD / CID / SSD） (*.scd *.cid *.icd *.ssd)"),
             qsTr("CCD 装置配置 (*.ccd)"),
             qsTr("COMTRADE 录波 (*.cfg *.dat)"),
             qsTr("SVG 图形结构 (*.svg)"),
+            qsTr("DWG 图纸 (*.dwg)"),
             qsTr("RCD 文件 (*.rcd)"),
             qsTr("CIM/E 文件 (*.e *.cime)"),
             qsTr("主站点表 (*.xls *.xlsx *.csv)"),
@@ -101,7 +103,7 @@ Item {
             subtitle: qsTr("电力标准化文件解析、校验与点表转换工具")
             iconName: "document"
             highlighted: true
-            badgeText: qsTr("SCL/CCD · RCD · CIM/E · 点表 · CFG/DAT · SVG")
+            badgeText: qsTr("SCL/CCD · RCD · CIM/E · 点表 · CFG/DAT · SVG · DWG")
 
             AppButton {
                 objectName: "btn_fileanalysis_open"
@@ -226,6 +228,14 @@ Item {
             source: root.hasDocument && root.svgActive ? root.sourceFileUrl : ""
         }
 
+        DwgFileBrowser {
+            objectName: "pnl_dwg_browser"
+            visible: root.hasDocument && root.dwgActive
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            source: root.hasDocument && root.dwgActive ? root.sourceFileUrl : ""
+        }
+
         RowLayout {
             visible: root.hasDocument && root.comtradeActive
             Layout.fillWidth: true
@@ -259,6 +269,7 @@ Item {
 
         StructuredFileBrowser {
             visible: root.hasDocument && root.structuredActive
+                     && !root.dwgActive
                      && (!root.svgActive || root.svgStructureVisible)
                      && (!root.comtradeActive || root.comtradeTableVisible)
             Layout.fillWidth: true
@@ -313,7 +324,7 @@ Item {
                     Layout.fillWidth: true
                     text: root.loading
                           ? root.fileName
-                          : qsTr("打开 SCL/CCD、RCD、CIM/E、点表、CFG/DAT 或 SVG 开始浏览")
+                          : qsTr("打开 SCL/CCD、RCD、CIM/E、点表、CFG/DAT、SVG 或 DWG 开始浏览")
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.secondaryText
                     font.pixelSize: 13

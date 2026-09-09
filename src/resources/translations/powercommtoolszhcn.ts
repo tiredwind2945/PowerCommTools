@@ -3352,7 +3352,38 @@
         <source>网络助手请求不能同时保留和移除辅助 IP。</source>
         <translation>网络助手请求不能同时保留和移除辅助 IP。</translation>
     </message>
-</context>
+
+    <message>
+        <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="818"/>
+        <source>DWG 图纸浏览</source>
+        <translation>DWG 图纸浏览</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="822"/>
+        <source>无法读取 DWG 文件。</source>
+        <translation>无法读取 DWG 文件。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="827"/>
+        <source>文件不是有效的 DWG 图纸。</source>
+        <translation>文件不是有效的 DWG 图纸。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgscene.cpp" line="351"/>
+        <source>无法读取 LibreDWG 导出的图形数据。</source>
+        <translation>无法读取 LibreDWG 导出的图形数据。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgscene.cpp" line="437"/>
+        <source>LibreDWG 导出的 DXF 数据格式无效。</source>
+        <translation>LibreDWG 导出的 DXF 数据格式无效。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgscene.cpp" line="462"/>
+        <source>图纸中没有可显示的模型空间图元。</source>
+        <translation>图纸中没有可显示的模型空间图元。</translation>
+    </message>
+    </context>
 <context>
     <name>SettingsPage</name>
     <message>
@@ -3471,6 +3502,122 @@
         <location filename="../../modules/iec61850/Iec61850IedTree.qml" line="152"/>
         <source>运行中</source>
         <translation>运行中</translation>
+    </message>
+</context>
+<context>
+    <name>DwgCanvas</name>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgcanvas.cpp" line="281"/>
+        <source>DWG 浏览仅支持本地文件。</source>
+        <translation>DWG 浏览仅支持本地文件。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgcanvas.cpp" line="300"/>
+        <source>未找到开源 DWG 解码器 LibreDWG。请安装 dwg2dxf，或设置 POWERCOMM_LIBREDWG_DWG2DXF。</source>
+        <translation>未找到开源 DWG 解码器 LibreDWG。请安装 dwg2dxf，或设置 POWERCOMM_LIBREDWG_DWG2DXF。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgcanvas.cpp" line="306"/>
+        <source>无法创建 DWG 浏览临时目录。</source>
+        <translation>无法创建 DWG 浏览临时目录。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgcanvas.cpp" line="315"/>
+        <source>无法启动 LibreDWG：%1</source>
+        <translation>无法启动 LibreDWG：%1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgcanvas.cpp" line="321"/>
+        <source>DWG 解码超过 120 秒，已停止。</source>
+        <translation>DWG 解码超过 120 秒，已停止。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgcanvas.cpp" line="329"/>
+        <source>LibreDWG 无法解码此 DWG 文件。</source>
+        <translation>LibreDWG 无法解码此 DWG 文件。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgcanvas.cpp" line="330"/>
+        <source>LibreDWG 解码失败：%1</source>
+        <translation>LibreDWG 解码失败：%1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgcanvas.cpp" line="340"/>
+        <source>已加载 %1 个图元、%2 个可搜索文字。</source>
+        <translation>已加载 %1 个图元、%2 个可搜索文字。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/dwgcanvas.cpp" line="344"/>
+        <source> %1 个对象未参与显示。</source>
+        <translation> %1 个对象未参与显示。</translation>
+    </message>
+</context>
+<context>
+    <name>DwgFileBrowser</name>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="25"/>
+        <source>DWG 图纸 · 滚轮缩放，按住左键拖动</source>
+        <translation>DWG 图纸 · 滚轮缩放，按住左键拖动</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="33"/>
+        <source>输入点位名称</source>
+        <translation>输入点位名称</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="42"/>
+        <source>文字定位</source>
+        <translation>文字定位</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="43"/>
+        <source>%1 个匹配</source>
+        <translation>%1 个匹配</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="48"/>
+        <source>上一个</source>
+        <translation>上一个</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="55"/>
+        <source>定位</source>
+        <translation>定位</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="65"/>
+        <source>%1 / %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="66"/>
+        <source>— / %1</source>
+        <translation>— / %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="71"/>
+        <source>缩小</source>
+        <translation>缩小</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="79"/>
+        <source>局部</source>
+        <translation>局部</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="84"/>
+        <source>放大</source>
+        <translation>放大</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="91"/>
+        <source>适应窗口</source>
+        <translation>适应窗口</translation>
+    </message>
+    <message>
+        <location filename="../../modules/fileanalysis/DwgFileBrowser.qml" line="158"/>
+        <source>已定位：%1</source>
+        <translation>已定位：%1</translation>
     </message>
 </context>
 </TS>

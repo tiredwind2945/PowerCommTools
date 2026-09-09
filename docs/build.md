@@ -25,6 +25,19 @@ powershell -ExecutionPolicy Bypass -File packaging/package_windows.ps1
 本机 Qt 路径会自动回退到 `C:/Qt/6.10.3/msvc2022_64`。其他机器通过
 `-DCMAKE_PREFIX_PATH=<Qt目录>` 或用户级 CMake preset 指定，不提交绝对路径配置。
 
+DWG 浏览需要开源的 GNU LibreDWG `dwg2dxf`（已验证 0.13.4）。开发时把它加入 `PATH`，
+或设置环境变量 `POWERCOMM_LIBREDWG_DWG2DXF` 为可执行文件完整路径。发布包通过下面的
+CMake 参数把官方运行时及其 DLL 安装到 `libexec/libredwg`：
+
+```powershell
+cmake --preset windows-msvc-release -DPOWERCOMM_LIBREDWG_RUNTIME_DIR=<LibreDWG运行时目录>
+```
+
+`packaging/package_windows.ps1` 在安装目录没有该运行时时，会从 LibreDWG 官方 GitHub
+Release 下载固定版本，并校验 SHA-256；发布包同时携带对应源码归档。可用脚本参数
+`-LibreDwgRuntimeDir` 指定已准备的官方运行时，避免重复下载。依赖来源、许可证和分发要求记录在
+[`third_party/libredwg/README.md`](../third_party/libredwg/README.md)。
+
 ## Linux
 
 确保 Qt 6.10+、CMake 3.22+ 和 Ninja 可用，并让 `CMAKE_PREFIX_PATH` 指向 Qt：

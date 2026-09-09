@@ -121,6 +121,9 @@ CDC 显示为 `—`，不得根据对象引用伪造业务描述。
   `ScdFileBrowser` 与 `StructuredFileBrowser` 分别负责两种浏览布局。
   SVG 默认由 `SvgFileBrowser` 通过 Qt SVG 图像插件异步预览，QML 只编排缩放、平移和
   视图切换；工程结构解析仍来自 Core，节点与属性复用结构化浏览布局。
+  DWG 只读浏览由 `DwgCanvas` 在后台调用独立 LibreDWG `dwg2dxf` 进程解码，再将临时 DXF
+  适配为轻量绘图场景；主进程不链接 GPL 库。画布负责平移、缩放和绘制，文字索引保留
+  图纸坐标，按点位名称匹配后直接居中并高亮。临时文件不进入文档模型或安装目录。
   COMTRADE 原始采样保存在 C++ 文档值类型中；Controller 按当前时间窗和显示宽度返回
   保留极值的抽稀序列，`ComtradeWaveformBrowser` 只负责通道选择、视窗交互和绘制。
 - 结构化文件的产品展示适配放在 `filebrowseradapter`，输入来自 Core 公共解析与校验接口，

@@ -3,6 +3,8 @@
 #include "scdviewercontroller.h"
 #include "filebrowsercontroller.h"
 #include "fileanalysissession.h"
+#include "dwgscene.h"
+#include "dwgcanvas.h"
 
 #include <QScopeGuard>
 #include <QSemaphore>
@@ -35,6 +37,9 @@ private slots:
     void browsesComtradeAndSvg();
     void browsesCsvAndCcd();
     void rejectsInvalidNewFormats();
+    void parsesDxfDrawingScene();
+    void acceptsDwgHeader();
+    void loadsProvidedDwgSamples();
     void loadsAndBrowsesModel();
     void filtersTree();
     void rejectsUnsupportedAndMalformedFiles();
@@ -469,9 +474,10 @@ void ScdViewerControllerTest::rejectsInvalidNewFormats()
     const QString badSvg = writeScd(directory, "bad.svg", "<svg><g></svg>");
     const QString wrongRoot = writeScd(directory, "root.svg", "<document/>");
     const QString emptySvg = writeScd(directory, "empty.svg", "");
+    const QString badDwg = writeScd(directory, "bad.dwg", "not-a-drawing");
     FileAnalysisSession session;
     for (const QString &path : {missingCfg, missingDat, invalidCfg, badSvg, wrongRoot, emptySvg,
-                               directory.filePath("missing.svg")}) {
+                               badDwg, directory.filePath("missing.svg")}) {
         QVERIFY(session.openFile(QUrl::fromLocalFile(path)));
         QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
         QVERIFY(!session.hasDocument());
@@ -484,6 +490,216 @@ void ScdViewerControllerTest::rejectsInvalidNewFormats()
     QVERIFY(session.hasDocument());
     session.structuredController()->selectSection("layers");
     QCOMPARE(session.structuredController()->rowCount(), 0);
+}
+
+void ScdViewerControllerTest::parsesDxfDrawingScene()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray dxf = R"(  0
+SECTION
+  2
+HEADER
+  9
+$EXTMIN
+ 10
+0
+ 20
+0
+  9
+$EXTMAX
+ 10
+500
+ 20
+500
+  0
+ENDSEC
+  0
+SECTION
+  2
+TABLES
+  0
+LAYER
+  2
+POINTS
+ 62
+     1
+  0
+ENDSEC
+  0
+SECTION
+  2
+BLOCKS
+  0
+BLOCK
+  2
+LABEL
+ 10
+0
+ 20
+0
+  0
+TEXT
+  8
+POINTS
+ 10
+1
+ 20
+2
+ 72
+1
+ 11
+3
+ 21
+4
+ 40
+2.5
+  1
+POINT-NESTED
+  0
+ENDBLK
+  0
+BLOCK
+  2
+PANEL
+ 10
+0
+ 20
+0
+  0
+LINE
+  8
+POINTS
+ 10
+0
+ 20
+0
+ 11
+10
+ 21
+0
+  0
+TEXT
+  8
+POINTS
+ 10
+1
+ 20
+2
+ 40
+2.5
+  1
+POINT-01
+  0
+INSERT
+  2
+LABEL
+ 10
+10
+ 20
+20
+  0
+ENDBLK
+  0
+ENDSEC
+  0
+SECTION
+  2
+ENTITIES
+  0
+INSERT
+  2
+PANEL
+ 10
+100
+ 20
+200
+ 41
+2
+ 42
+2
+  0
+MTEXT
+ 10
+300
+ 20
+400
+ 40
+3
+  1
+POINT-02\PSTATUS
+  0
+ENDSEC
+  0
+EOF
+)";
+    const QString path = writeScd(directory, QStringLiteral("drawing.dxf"), dxf);
+    const DwgSceneLoadResult result = DwgSceneReader::readDxf(path);
+    QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+    QCOMPARE(result.scene.entities.size(), 2);
+    QCOMPARE(result.scene.texts.size(), 3);
+    QCOMPARE(result.scene.texts.at(0).text, QStringLiteral("POINT-01"));
+    QCOMPARE(result.scene.texts.at(0).position, QPointF(102.0, 204.0));
+    QCOMPARE(result.scene.texts.at(1).text, QStringLiteral("POINT-NESTED"));
+    QCOMPARE(result.scene.texts.at(1).position, QPointF(126.0, 248.0));
+    QCOMPARE(result.scene.texts.at(2).text, QStringLiteral("POINT-02 STATUS"));
+    QCOMPARE(result.scene.bounds, QRectF(0.0, 0.0, 500.0, 500.0));
+    QCOMPARE(result.scene.layerColors.value(QStringLiteral("POINTS")), QColor("#ff4d5a"));
+
+    const QString malformed = writeScd(directory, QStringLiteral("bad.dxf"), "not-a-code\nvalue\n");
+    QVERIFY(!DwgSceneReader::readDxf(malformed).error.isEmpty());
+}
+
+void ScdViewerControllerTest::acceptsDwgHeader()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = writeScd(directory, QStringLiteral("station.dwg"), "AC1021payload");
+    FileAnalysisSession session;
+    QVERIFY(session.openFile(QUrl::fromLocalFile(path)));
+    QTRY_VERIFY_WITH_TIMEOUT(!session.loading(), 5000);
+    QVERIFY2(session.errorMessage().isEmpty(), qPrintable(session.errorMessage()));
+    QVERIFY(session.hasDocument());
+    QCOMPARE(session.structuredController()->viewerKind(), QStringLiteral("dwg"));
+    QCOMPARE(session.fileType(), QStringLiteral("DWG"));
+}
+
+void ScdViewerControllerTest::loadsProvidedDwgSamples()
+{
+    const QStringList files = qEnvironmentVariable("POWERCOMM_DWG_TEST_FILES")
+                                  .split(QLatin1Char('|'), Qt::SkipEmptyParts);
+    const QStringList queries = qEnvironmentVariable("POWERCOMM_DWG_TEST_QUERIES")
+                                    .split(QLatin1Char('|'), Qt::KeepEmptyParts);
+    const QString screenshotDirectory = qEnvironmentVariable("POWERCOMM_DWG_TEST_SCREENSHOT_DIR");
+    for (int index = 0; index < files.size(); ++index) {
+        QQuickWindow window;
+        window.setGeometry(0, 0, 1200, 800);
+        DwgCanvas canvas;
+        canvas.setParentItem(window.contentItem());
+        canvas.setWidth(1200);
+        canvas.setHeight(800);
+        window.show();
+        canvas.setSource(QUrl::fromLocalFile(files.at(index)));
+        QTRY_VERIFY_WITH_TIMEOUT(!canvas.loading(), 20000);
+        QVERIFY2(canvas.ready(), qPrintable(canvas.errorMessage()));
+        QVERIFY(!canvas.statusMessage().isEmpty());
+        qInfo().noquote() << QFileInfo(files.at(index)).fileName() << canvas.statusMessage();
+        if (index < queries.size() && !queries.at(index).isEmpty()) {
+            canvas.setSearchText(queries.at(index));
+            QVERIFY2(canvas.matchCount() > 0, qPrintable(queries.at(index)));
+            canvas.selectNextMatch();
+            QCOMPARE(canvas.currentMatch(), 1);
+            QVERIFY(!canvas.currentMatchText().isEmpty());
+            qInfo() << "match" << canvas.currentMatchText() << "zoom" << canvas.zoomPercent();
+        }
+        if (!screenshotDirectory.isEmpty()) {
+            QDir().mkpath(screenshotDirectory);
+            QTest::qWait(100);
+            const QString screenshot = QDir(screenshotDirectory).filePath(
+                QStringLiteral("dwg-sample-%1.png").arg(index + 1));
+            QVERIFY2(window.grabWindow().save(screenshot), qPrintable(screenshot));
+        }
+    }
 }
 
 void ScdViewerControllerTest::loadsAndBrowsesModel()

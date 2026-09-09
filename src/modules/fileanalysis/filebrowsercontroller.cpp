@@ -118,7 +118,7 @@ void FileBrowserController::openFile(const QUrl &fileUrl)
     const QString path = QFileInfo(fileUrl.toLocalFile()).absoluteFilePath();
     const QString kind = FileBrowserAdapter::viewerKind(path);
     if (kind.isEmpty()) {
-        m_errorMessage = tr("请选择 CCD、RCD、CIM/E、XLS/XLSX/CSV、CFG/DAT 或 SVG 文件。");
+        m_errorMessage = tr("请选择 CCD、RCD、CIM/E、XLS/XLSX/CSV、CFG/DAT、SVG 或 DWG 文件。");
         emit errorMessageChanged();
         return;
     }

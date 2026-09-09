@@ -9,6 +9,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(POWERCOMMTOOLS_BUILD_TESTS "Build PowerCommTools tests" OFF)
 set(POWERCOMMCORE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../powercommcore"
     CACHE PATH "PowerCommCore source directory")
+set(POWERCOMM_LIBREDWG_RUNTIME_DIR "" CACHE PATH
+    "Optional LibreDWG runtime directory containing dwg2dxf for DWG browsing")
 
 if(MSVC)
     add_compile_options(/utf-8)
@@ -57,6 +59,14 @@ add_subdirectory(src)
 
 include(GNUInstallDirs)
 install(TARGETS powercommtools BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(POWERCOMM_LIBREDWG_RUNTIME_DIR)
+    if(NOT EXISTS "${POWERCOMM_LIBREDWG_RUNTIME_DIR}/dwg2dxf${CMAKE_EXECUTABLE_SUFFIX}")
+        message(FATAL_ERROR
+            "POWERCOMM_LIBREDWG_RUNTIME_DIR does not contain dwg2dxf${CMAKE_EXECUTABLE_SUFFIX}")
+    endif()
+    install(DIRECTORY "${POWERCOMM_LIBREDWG_RUNTIME_DIR}/"
+        DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/libredwg")
+endif()
 
 # install(TARGETS) copies only the executable. Generate the Qt deployment step
 # as part of installation so install/<preset> remains a runnable application
