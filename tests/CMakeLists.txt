@@ -113,7 +113,7 @@ target_include_directories(iec61850clientcontrollertest PRIVATE
     ../src/services/communicationlog
 )
 target_link_libraries(iec61850clientcontrollertest PRIVATE
-    powercommtools_iec61850server
+    powercommtools_iec61850client
     PowerComm::Data
     PowerComm::IEC61850Client
     Qt6::Core
@@ -383,7 +383,8 @@ qt_add_qml_module(applicationnavigationtest
 target_link_libraries(applicationnavigationtest PRIVATE
     powercommtools_language
     powercommtools_iec104client powercommtools_network powercommtools_fileanalysis
-    powercommtools_iec104server powercommtools_iec61850server powercommtools_communicationlog
+    powercommtools_iec104server powercommtools_iec61850client powercommtools_iec61850server
+    powercommtools_communicationlog
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test
 )
 set_source_files_properties(../src/resources/images/homehero.png

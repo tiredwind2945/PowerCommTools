@@ -120,29 +120,6 @@ QString updateResultText(Iec61850Server::DataUpdateResult result)
     return QObject::tr("未知结果");
 }
 
-bool isVirtualInterface(const QNetworkInterface &interface)
-{
-    const QString normalized = (interface.name() + QLatin1Char(' ')
-                                + interface.humanReadableName()).toLower();
-    if (normalized.contains(QLatin1Char('*')))
-        return true;
-    static const QStringList markers = {
-        QStringLiteral("vmware"), QStringLiteral("virtualbox"),
-        QStringLiteral("virtual"), QStringLiteral("hyper-v"),
-        QStringLiteral("loopback"), QStringLiteral("wintun"),
-        QStringLiteral("tap-"), QStringLiteral("hamachi"),
-        QStringLiteral("zerotier"), QStringLiteral("tailscale"),
-        QStringLiteral("nordvpn"), QStringLiteral("docker"),
-        QStringLiteral("veth"), QStringLiteral("virbr"),
-        QStringLiteral("vboxnet"), QStringLiteral("vmnet"),
-        QStringLiteral("vethernet"), QStringLiteral("vgate"),
-        QStringLiteral("bluetooth")};
-    return std::any_of(markers.cbegin(), markers.cend(),
-                       [&normalized](const QString &marker) {
-                           return normalized.contains(marker);
-                       });
-}
-
 QPair<QString, QString> trafficFunctionText(TrafficFrameFunction function)
 {
     switch (function) {
@@ -190,7 +167,7 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
     m_iedFilter.setSourceModel(&m_ieds);
     m_pointFilter.setSourceModel(&m_points);
     m_log.setProtocolDisplayName(tr("IEC 61850 服务端通信"));
-    m_refreshTimer.setInterval(0);
+    m_refreshTimer.setInterval(1);
     connect(&m_refreshTimer, &QTimer::timeout,
             this, &Iec61850ServerController::refreshValueBatch);
     m_networkMonitorTimer.setInterval(2000);
@@ -671,7 +648,7 @@ void Iec61850ServerController::refreshNetworkAdapters()
         if (!interface.isValid() || interface.flags().testFlag(QNetworkInterface::IsLoopBack)
             || (interface.type() != QNetworkInterface::Ethernet
                 && interface.type() != QNetworkInterface::Wifi)
-            || isVirtualInterface(interface)) {
+            || isVirtualNetworkInterface(interface)) {
             continue;
         }
         Iec61850NetworkAdapterRow row;
@@ -832,14 +809,18 @@ void Iec61850ServerController::alignSelectionWithIedNames(
 {
     if (iedNames.isEmpty() || iedNames.contains(currentIedName()))
         return;
+    if (m_aligningSelection)
+        return;
+    m_aligningSelection = true;
     for (int index = 0; index < m_document.ieds.size(); ++index) {
         if (!iedNames.contains(m_document.ieds.at(index).name))
             continue;
         m_selectedIed = index;
         rebuildPoints();
         emit selectionChanged();
-        return;
+        break;
     }
+    m_aligningSelection = false;
 }
 
 bool Iec61850ServerController::applyConfiguration(const QString &address,
@@ -877,7 +858,10 @@ bool Iec61850ServerController::start(const QString &address, const QString &port
     if (m_listenAddress != QLatin1String("0.0.0.0")) {
         bindings.append({m_listenAddress, currentIedName(), QString(), QString()});
     }
-    return startConfiguredIeds({currentIedName()}, bindings);
+    if (!startConfiguredIeds({currentIedName()}, bindings))
+        return false;
+    emit stateChanged();
+    return true;
 }
 
 bool Iec61850ServerController::startConfiguredIeds(
@@ -908,7 +892,6 @@ bool Iec61850ServerController::startConfiguredIeds(
         return false;
     }
     m_activeIedNames = iedNames;
-    emit stateChanged();
     return true;
 }
 

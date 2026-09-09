@@ -136,7 +136,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
     }
 
     connect(&m_loadWatcher, &QFutureWatcher<LoadResult>::finished, this, [this] {
-        m_loading = false;
+        clearBusyFlag(BusyLoading);
         applyLoadResult(m_loadWatcher.result());
         emit loadingChanged();
         emit stateChanged();
@@ -153,9 +153,9 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             appendEvent(QStringLiteral("association"), tr("关联"), m_statusText);
             startOnlineDiscovery();
         } else if (state == Iec61850Client::Disconnected) {
-            m_discovering = false;
+            clearBusyFlag(BusyDiscovering);
             m_onlineDiscoveryComplete = false;
-            m_commandPending = false;
+            clearBusyFlag(BusyCommandPending);
             m_pendingDomains.clear();
             clearReadQueue();
             clearControlState();
@@ -189,7 +189,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             [this](const QString &domain, const QStringList &names,
                    const PowerComm::Error &error) {
         if (error) {
-            m_discovering = false;
+            clearBusyFlag(BusyDiscovering);
             setError(error.message);
             emit stateChanged();
             return;
@@ -197,7 +197,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         if (domain.isEmpty()) {
             m_pendingDomains = names;
             if (m_pendingDomains.isEmpty()) {
-                m_discovering = false;
+                clearBusyFlag(BusyDiscovering);
                 setError(tr("远端没有返回可浏览的逻辑设备"));
                 emit stateChanged();
                 return;
@@ -229,7 +229,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
     connect(&m_client, &Iec61850Client::writeFinished, this,
             [this](const QString &domain, const QString &item,
                    const PowerComm::Error &error) {
-        m_commandPending = false;
+        clearBusyFlag(BusyCommandPending);
         if (error)
             setError(tr("写入 %1/%2 失败：%3").arg(domain, item, error.message));
         else {
@@ -247,7 +247,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         if (error) {
             if (action == Iec61850Client::ControlAction::Select)
                 m_selectedControls.remove(key);
-            m_commandPending = false;
+            clearBusyFlag(BusyCommandPending);
             m_pendingControl = {};
             setError(tr("控制 %1/%2 失败：%3").arg(domain, object, error.message));
         } else if (action == Iec61850Client::ControlAction::Select) {
@@ -262,14 +262,14 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                 if (!m_client.control(domain, object,
                                       Iec61850Client::ControlAction::Operate,
                                       command, selectMode)) {
-                    m_commandPending = false;
+                    clearBusyFlag(BusyCommandPending);
                     m_pendingControl = {};
                     setError(tr("Select 成功，但无法提交 Operate 请求"));
                 } else {
                     setStatus(tr("Select 成功，正在执行 %1/%2…").arg(domain, object));
                 }
             } else {
-                m_commandPending = false;
+                clearBusyFlag(BusyCommandPending);
                 m_pendingControl = {};
                 setStatus(tr("已选择 %1/%2，请在 10 秒内执行").arg(domain, object));
             }
@@ -277,7 +277,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             m_errorText.clear();
             if (action == Iec61850Client::ControlAction::Operate)
                 m_selectedControls.remove(key);
-            m_commandPending = false;
+            clearBusyFlag(BusyCommandPending);
             m_pendingControl = {};
             setStatus(tr("控制 %1/%2 已由设备受理").arg(domain, object));
         }
@@ -287,7 +287,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             [this](const QString &domain, const QString &reference,
                    Iec61850Client::ReportControlAction action,
                    const PowerComm::Error &error) {
-        m_commandPending = false;
+        clearBusyFlag(BusyCommandPending);
         if (error) {
             setError(tr("报告控制 %1/%2 失败：%3").arg(domain, reference, error.message));
         } else {
@@ -358,7 +358,7 @@ bool Iec61850ClientController::connecting() const
 
 bool Iec61850ClientController::busy() const
 {
-    return m_loading || connecting() || m_discovering || m_commandPending
+    return connecting() || m_busyFlags != 0
         || !m_activeReadReference.isEmpty() || !m_readQueue.isEmpty();
 }
 
@@ -389,11 +389,26 @@ QString Iec61850ClientController::currentIedAddress() const
 
 QVariantList Iec61850ClientController::iedTreeRows() const
 {
-    QVariantList rows;
-    rows.append(QVariantMap{{QStringLiteral("depth"), 0},
-                            {QStringLiteral("label"), tr("MMS 远端设备")},
-                            {QStringLiteral("expanded"), true},
-                            {QStringLiteral("icon"), QStringLiteral("computer")}});
+    if (m_treeRowsDirty)
+        rebuildTreeRows();
+    return m_iedTreeRows;
+}
+
+QVariantList Iec61850ClientController::modelTreeRows() const
+{
+    if (m_treeRowsDirty)
+        rebuildTreeRows();
+    return m_modelTreeRows;
+}
+
+void Iec61850ClientController::rebuildTreeRows() const
+{
+    m_treeRowsDirty = false;
+    m_iedTreeRows.clear();
+    m_iedTreeRows.append(QVariantMap{{QStringLiteral("depth"), 0},
+                                     {QStringLiteral("label"), tr("MMS 远端设备")},
+                                     {QStringLiteral("expanded"), true},
+                                     {QStringLiteral("icon"), QStringLiteral("computer")}});
     for (int index = 0; index < m_ieds.rowCount(); ++index) {
         const auto *row = m_ieds.row(index);
         if (!row)
@@ -402,22 +417,18 @@ QVariantList Iec61850ClientController::iedTreeRows() const
         const QString address = m_iedAddresses.value(row->name);
         if (!address.isEmpty())
             label += QStringLiteral("  ·  ") + address;
-        rows.append(QVariantMap{{QStringLiteral("depth"), 1},
-                                {QStringLiteral("label"), label},
-                                {QStringLiteral("expanded"), false},
-                                {QStringLiteral("icon"), QStringLiteral("cube")}});
+        m_iedTreeRows.append(QVariantMap{{QStringLiteral("depth"), 1},
+                                         {QStringLiteral("label"), label},
+                                         {QStringLiteral("expanded"), false},
+                                         {QStringLiteral("icon"), QStringLiteral("cube")}});
     }
-    return rows;
-}
 
-QVariantList Iec61850ClientController::modelTreeRows() const
-{
-    QVariantList rows;
+    m_modelTreeRows.clear();
     if (!currentIedName().isEmpty())
-        rows.append(QVariantMap{{QStringLiteral("depth"), 0},
-                                {QStringLiteral("label"), currentIedName()},
-                                {QStringLiteral("expanded"), true},
-                                {QStringLiteral("icon"), QStringLiteral("cube")}});
+        m_modelTreeRows.append(QVariantMap{{QStringLiteral("depth"), 0},
+                                           {QStringLiteral("label"), currentIedName()},
+                                           {QStringLiteral("expanded"), true},
+                                           {QStringLiteral("icon"), QStringLiteral("cube")}});
     QSet<QString> domains;
     QSet<QString> logicalNodes;
     for (int index = 0; index < m_points.rowCount(); ++index) {
@@ -431,28 +442,28 @@ QVariantList Iec61850ClientController::modelTreeRows() const
         const QStringList parts = point->reference.mid(separator + 1).split(QLatin1Char('$'));
         if (!domains.contains(domain)) {
             domains.insert(domain);
-            rows.append(QVariantMap{{QStringLiteral("depth"), 1},
-                                    {QStringLiteral("label"), domain},
-                                    {QStringLiteral("expanded"), true},
-                                    {QStringLiteral("icon"), QStringLiteral("folder")}});
+            m_modelTreeRows.append(QVariantMap{{QStringLiteral("depth"), 1},
+                                               {QStringLiteral("label"), domain},
+                                               {QStringLiteral("expanded"), true},
+                                               {QStringLiteral("icon"), QStringLiteral("folder")}});
         }
         if (parts.isEmpty())
             continue;
         const QString logicalNodeKey = domain + QLatin1Char('/') + parts.first();
         if (!logicalNodes.contains(logicalNodeKey)) {
             logicalNodes.insert(logicalNodeKey);
-            rows.append(QVariantMap{{QStringLiteral("depth"), 2},
-                                    {QStringLiteral("label"), parts.first()},
-                                    {QStringLiteral("expanded"), true},
-                                    {QStringLiteral("icon"), QStringLiteral("layers")}});
+            m_modelTreeRows.append(QVariantMap{{QStringLiteral("depth"), 2},
+                                               {QStringLiteral("label"), parts.first()},
+                                               {QStringLiteral("expanded"), true},
+                                               {QStringLiteral("icon"), QStringLiteral("layers")}});
         }
-        rows.append(QVariantMap{{QStringLiteral("depth"), 3},
-                                {QStringLiteral("label"), parts.mid(2).join(QLatin1Char('.'))
-                                     + QStringLiteral(" · ") + point->name},
-                                {QStringLiteral("expanded"), false},
-                                {QStringLiteral("icon"), QStringLiteral("document")}});
+        m_modelTreeRows.append(QVariantMap{{QStringLiteral("depth"), 3},
+                                           {QStringLiteral("label"),
+                                            parts.mid(2).join(QLatin1Char('.'))
+                                                + QStringLiteral(" · ") + point->name},
+                                           {QStringLiteral("expanded"), false},
+                                           {QStringLiteral("icon"), QStringLiteral("document")}});
     }
-    return rows;
 }
 
 QVariantList Iec61850ClientController::categoryCounts() const
@@ -502,7 +513,7 @@ void Iec61850ClientController::setAutoRefresh(bool enabled)
 
 void Iec61850ClientController::openModel(const QUrl &fileUrl)
 {
-    if (m_loading || connected() || connecting()) {
+    if (hasBusyFlag(BusyLoading) || connected() || connecting()) {
         setStatus(tr("请先断开连接再加载工程模型"));
         return;
     }
@@ -516,7 +527,7 @@ void Iec61850ClientController::openModel(const QUrl &fileUrl)
         setError(tr("仅支持 SCD、ICD 和 CID 文件"));
         return;
     }
-    m_loading = true;
+    setBusyFlag(BusyLoading);
     m_errorText.clear();
     setStatus(tr("正在解析 %1…").arg(QFileInfo(path).fileName()));
     emit loadingChanged();
@@ -714,6 +725,7 @@ void Iec61850ClientController::rebuildPoints()
         return left.displayReference < right.displayReference;
     });
     m_points.setRows(std::move(rows));
+    m_treeRowsDirty = true;
     m_pointFilter.setCategory(m_category);
     emit pointsChanged();
     emit filterChanged();
@@ -757,7 +769,7 @@ void Iec61850ClientController::rebuildReports()
 
 void Iec61850ClientController::startOnlineDiscovery()
 {
-    m_discovering = true;
+    setBusyFlag(BusyDiscovering);
     m_onlineDiscoveryComplete = false;
     m_modelMatchesRemote = true;
     m_pendingDomains.clear();
@@ -765,7 +777,7 @@ void Iec61850ClientController::startOnlineDiscovery()
     m_onlineVariables.clear();
     m_discoveredPoints.clear();
     if (!m_client.requestNameList()) {
-        m_discovering = false;
+        clearBusyFlag(BusyDiscovering);
         setError(tr("无法启动远端模型浏览"));
     }
     emit stateChanged();
@@ -779,7 +791,7 @@ void Iec61850ClientController::requestNextDomain()
     }
     m_activeDomain = m_pendingDomains.takeFirst();
     if (!m_client.requestNameList(m_activeDomain)) {
-        m_discovering = false;
+        clearBusyFlag(BusyDiscovering);
         setError(tr("无法浏览逻辑设备 %1").arg(m_activeDomain));
         emit stateChanged();
     }
@@ -833,13 +845,14 @@ void Iec61850ClientController::appendDiscoveredPoints(const QString &domain,
 
 void Iec61850ClientController::finishOnlineDiscovery()
 {
-    m_discovering = false;
+    clearBusyFlag(BusyDiscovering);
     m_onlineDiscoveryComplete = true;
     if (!hasModel()) {
         if (m_ieds.rowCount() == 0) {
             const QString fallbackName = tr("IED @ %1").arg(m_connectedAddress);
             m_ieds.setRows({{fallbackName, tr("在线浏览模型"), QString(),
                              m_connectedAddress}});
+            m_treeRowsDirty = true;
             m_iedAddresses.insert(fallbackName, m_connectedAddress);
             m_selectedIed = 0;
             emit modelChanged();
@@ -852,6 +865,7 @@ void Iec61850ClientController::finishOnlineDiscovery()
             return left.displayReference < right.displayReference;
         });
         m_points.setRows(std::move(m_discoveredPoints));
+        m_treeRowsDirty = true;
         emit pointsChanged();
         emit filterChanged();
     } else {
@@ -926,6 +940,7 @@ void Iec61850ClientController::reconcileOnlineModel()
         return left.displayReference < right.displayReference;
     });
     m_points.setRows(std::move(rows));
+    m_treeRowsDirty = true;
     bool reportMatched = false;
     for (int index = 0; index < m_reports.rowCount(); ++index) {
         const auto *report = m_reports.row(index);
@@ -1132,7 +1147,7 @@ bool Iec61850ClientController::writePoint(int visibleRow, const QString &valueTe
         return false;
     }
     m_errorText.clear();
-    m_commandPending = true;
+    setBusyFlag(BusyCommandPending);
     setStatus(tr("正在写入 %1…").arg(point->displayReference));
     emit stateChanged();
     return true;
@@ -1231,7 +1246,7 @@ bool Iec61850ClientController::submitControl(
         return false;
     }
     m_pendingControl = {domain, object, command, selectMode, operateAfterSelect};
-    m_commandPending = true;
+    setBusyFlag(BusyCommandPending);
     m_errorText.clear();
     setStatus(tr("正在%1 %2/%3…")
                   .arg(action == Iec61850Client::ControlAction::Select
@@ -1297,7 +1312,7 @@ bool Iec61850ClientController::setReportEnabled(int row, bool enabled)
         return false;
     }
     m_errorText.clear();
-    m_commandPending = true;
+    setBusyFlag(BusyCommandPending);
     setStatus(tr("正在%1 %2…").arg(enabled ? tr("启用") : tr("停用"),
                                   report->displayReference));
     emit stateChanged();
@@ -1315,12 +1330,16 @@ bool Iec61850ClientController::triggerGeneralInterrogation(int row)
         setError(tr("请先启用所选报告控制块再触发 GI"));
         return false;
     }
+    if (hasModel() && !m_modelMatchesRemote) {
+        setError(tr("远端模型与所选 IED 不匹配，已拒绝完整性扫描"));
+        return false;
+    }
     if (!m_client.triggerGeneralInterrogation(report->domain, report->reference)) {
         setError(tr("无法提交完整性扫描请求"));
         return false;
     }
     m_errorText.clear();
-    m_commandPending = true;
+    setBusyFlag(BusyCommandPending);
     setStatus(tr("正在触发 %1 的完整性扫描…").arg(report->displayReference));
     emit stateChanged();
     return true;

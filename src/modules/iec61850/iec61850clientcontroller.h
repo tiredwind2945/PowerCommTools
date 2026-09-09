@@ -47,7 +47,7 @@ public:
     explicit Iec61850ClientController(QObject *parent = nullptr);
     ~Iec61850ClientController() override;
 
-    bool loading() const { return m_loading; }
+    bool loading() const { return hasBusyFlag(BusyLoading); }
     bool connected() const;
     bool connecting() const;
     bool busy() const;
@@ -137,6 +137,7 @@ private:
     void applyLoadResult(LoadResult result);
     void rebuildPoints();
     void rebuildReports();
+    void rebuildTreeRows() const;
     void startOnlineDiscovery();
     void requestNextDomain();
     void finishOnlineDiscovery();
@@ -164,8 +165,17 @@ private:
     static QVariant parsedValue(const QString &text, const QString &basicType,
                                 bool *ok, QString *error);
 
+    enum BusyFlag {
+        BusyLoading = 0x1,
+        BusyDiscovering = 0x2,
+        BusyCommandPending = 0x4,
+    };
+    bool hasBusyFlag(quint8 flag) const { return (m_busyFlags & flag) != 0; }
+    void setBusyFlag(quint8 flag) { m_busyFlags |= flag; }
+    void clearBusyFlag(quint8 flag) { m_busyFlags &= ~flag; }
+
     QFutureWatcher<LoadResult> m_loadWatcher;
-    bool m_loading = false;
+    quint8 m_busyFlags = 0;
     QString m_filePath;
     PowerComm::Data::SclModel m_document;
     QHash<QString, QString> m_iedAddresses;
@@ -180,10 +190,8 @@ private:
     CommunicationLogController m_log;
     QTimer m_refreshTimer;
     bool m_autoRefresh = false;
-    bool m_discovering = false;
     bool m_onlineDiscoveryComplete = false;
     bool m_modelMatchesRemote = true;
-    bool m_commandPending = false;
     QStringList m_pendingDomains;
     QString m_activeDomain;
     QHash<QString, QStringList> m_onlineVariables;
@@ -198,4 +206,7 @@ private:
     PendingControl m_pendingControl;
     QString m_statusText;
     QString m_errorText;
+    mutable QVariantList m_iedTreeRows;
+    mutable QVariantList m_modelTreeRows;
+    mutable bool m_treeRowsDirty = true;
 };

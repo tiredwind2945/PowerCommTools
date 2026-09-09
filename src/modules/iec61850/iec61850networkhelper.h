@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QNetworkInterface>
 #include <QString>
 #include <QStringList>
 
@@ -20,6 +21,9 @@ struct Iec61850NetworkOperationResult
     QString error;
     QStringList changedAddresses;
 };
+
+/// 判断网卡是否为虚拟接口（VMware、Docker、蓝牙等）。
+bool isVirtualNetworkInterface(const QNetworkInterface &networkInterface);
 
 /// 在后台线程中启动提权助手；请求和结果走受控管道，管理员侧保存崩溃恢复记录。
 Iec61850NetworkOperationResult executeIec61850NetworkOperation(

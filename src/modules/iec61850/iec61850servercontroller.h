@@ -202,6 +202,7 @@ private:
     bool m_networkCleanupOperation = false;
     bool m_networkHealthy = true;
     bool m_shutdownRequested = false;
+    bool m_aligningSelection = false;
     int m_networkFailureCount = 0;
     Iec61850NetworkOperation m_appliedNetworkOperation;
     Iec61850NetworkOperation m_pendingNetworkOperation;

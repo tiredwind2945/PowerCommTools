@@ -1,12 +1,18 @@
-set(powercommtools_iec61850_sources
+set(powercommtools_iec61850_common_sources
+    ${CMAKE_CURRENT_LIST_DIR}/iec61850servermodels.h
+    ${CMAKE_CURRENT_LIST_DIR}/iec61850servermodels.cpp
+)
+
+set(powercommtools_iec61850_client_sources
     ${CMAKE_CURRENT_LIST_DIR}/iec61850clientcontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/iec61850clientcontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec61850clientmodels.h
     ${CMAKE_CURRENT_LIST_DIR}/iec61850clientmodels.cpp
+)
+
+set(powercommtools_iec61850_server_sources
     ${CMAKE_CURRENT_LIST_DIR}/iec61850servercontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/iec61850servercontroller.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/iec61850servermodels.h
-    ${CMAKE_CURRENT_LIST_DIR}/iec61850servermodels.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec61850networkmodels.h
     ${CMAKE_CURRENT_LIST_DIR}/iec61850networkmodels.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec61850networkhelper.h

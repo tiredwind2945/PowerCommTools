@@ -52,28 +52,6 @@ bool validServiceAddress(const QString &text)
         && address.toIPv4Address() != 0xffffffffu;
 }
 
-bool virtualInterfaceName(const QNetworkInterface &networkInterface)
-{
-    const QString normalized = (networkInterface.name() + QLatin1Char(' ')
-                                + networkInterface.humanReadableName()).toLower();
-    if (normalized.contains(QLatin1Char('*')))
-        return true;
-    static const QStringList markers = {
-        QStringLiteral("vmware"), QStringLiteral("virtualbox"),
-        QStringLiteral("virtual"), QStringLiteral("hyper-v"),
-        QStringLiteral("loopback"), QStringLiteral("wintun"),
-        QStringLiteral("tap-"), QStringLiteral("hamachi"),
-        QStringLiteral("zerotier"), QStringLiteral("tailscale"),
-        QStringLiteral("nordvpn"), QStringLiteral("docker"),
-        QStringLiteral("veth"), QStringLiteral("virbr"),
-        QStringLiteral("vboxnet"), QStringLiteral("vmnet"),
-        QStringLiteral("vethernet"), QStringLiteral("vgate")};
-    return std::any_of(markers.cbegin(), markers.cend(),
-                       [&normalized](const QString &marker) {
-                           return normalized.contains(marker);
-                       });
-}
-
 QJsonObject encode(const Iec61850NetworkOperation &operation)
 {
     return {{QStringLiteral("version"), 1},
@@ -97,7 +75,7 @@ QString validate(const Iec61850NetworkOperation &operation)
     if (networkInterface.type() != QNetworkInterface::Ethernet
         && networkInterface.type() != QNetworkInterface::Wifi)
         return QObject::tr("所选接口不是以太网或无线网卡。");
-    if (virtualInterfaceName(networkInterface))
+    if (isVirtualNetworkInterface(networkInterface))
         return QObject::tr("所选接口是虚拟网卡，已拒绝修改。");
     if (operation.addresses.isEmpty())
         return QObject::tr("没有需要配置的 IED 服务地址。");
@@ -835,12 +813,34 @@ Iec61850NetworkOperationResult applyLocally(const Iec61850NetworkOperation &oper
     return applyManagedLinux(operation);
 #else
     result.error = QObject::tr("当前平台尚不支持自动配置 IEC 61850 服务地址。");
-#endif
-    result.success = result.error.isEmpty();
     return result;
+#endif
 }
 
 } // namespace
+
+bool isVirtualNetworkInterface(const QNetworkInterface &networkInterface)
+{
+    const QString normalized = (networkInterface.name() + QLatin1Char(' ')
+                                + networkInterface.humanReadableName()).toLower();
+    if (normalized.contains(QLatin1Char('*')))
+        return true;
+    static const QStringList markers = {
+        QStringLiteral("vmware"), QStringLiteral("virtualbox"),
+        QStringLiteral("virtual"), QStringLiteral("hyper-v"),
+        QStringLiteral("loopback"), QStringLiteral("wintun"),
+        QStringLiteral("tap-"), QStringLiteral("hamachi"),
+        QStringLiteral("zerotier"), QStringLiteral("tailscale"),
+        QStringLiteral("nordvpn"), QStringLiteral("docker"),
+        QStringLiteral("veth"), QStringLiteral("virbr"),
+        QStringLiteral("vboxnet"), QStringLiteral("vmnet"),
+        QStringLiteral("vethernet"), QStringLiteral("vgate"),
+        QStringLiteral("bluetooth")};
+    return std::any_of(markers.cbegin(), markers.cend(),
+                       [&normalized](const QString &marker) {
+                           return normalized.contains(marker);
+                       });
+}
 
 bool isIec61850NetworkHelperInvocation(int argc, char *argv[])
 {

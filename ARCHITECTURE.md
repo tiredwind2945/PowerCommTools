@@ -139,10 +139,11 @@ CDC 显示为 `—`，不得根据对象引用伪造业务描述。
 
 开发与验证以 Qt 6.10 为基线，CMake 最低要求 Qt 6.10。
 
-设置、通信日志、IEC104 Client/Server、IEC61850 Server、网络工具和文件解析的 C++ 实现分别编入
+设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具和文件解析的 C++ 实现分别编入
 `powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
-`powercommtools_iec104server`、`powercommtools_iec61850server`、`powercommtools_network` 和
-`powercommtools_fileanalysis` 静态库。模块在自己的 CMake 目标中
+`powercommtools_iec104server`、`powercommtools_iec61850client`、`powercommtools_iec61850server`、`powercommtools_network` 和
+`powercommtools_fileanalysis` 静态库。IEC61850 两端共享的
+IeD/点表等模型编入 `powercommtools_iec61850common`，供 Client 与 Server 库复用。模块在自己的 CMake 目标中
 声明头文件与依赖，IEC104 和网络模块使用设置服务，产品模块之间没有直接链接依赖。
 应用与测试链接相同的模块实现，不重复编译模块源码。
 `powercommtools_language` 链接设置服务与 QtCore，使用 LinguistTools 将 `.ts` 编译为

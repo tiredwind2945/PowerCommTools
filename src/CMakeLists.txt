@@ -66,7 +66,7 @@ qt_add_qml_module(powercommtools
 
 target_link_libraries(powercommtools PRIVATE
     powercommtools_language
-    powercommtools_iec61850server
+    powercommtools_iec61850client powercommtools_iec61850server
     powercommtools_iec104client powercommtools_network
     powercommtools_iec104server
     powercommtools_fileanalysis powercommtools_communicationlog
