@@ -106,7 +106,7 @@ void Iec104PointImportTest::retainsClientSamplesAndDefinitions()
 void Iec104PointImportTest::importsAndServesRealPoints()
 {
     QTemporaryDir dir; QVERIFY(dir.isValid());
-    const QString path = writeFile(dir, "ioa,name,type,unit\n1001,breaker,YX,\n2001,voltage,YC,kV\n3001,control,YK,\n");
+    const QString path = writeFile(dir, "ioa,name,type,unit\n1001,breaker,YX,\n2001,voltage,YC,kV\n1001,control,YK,\n");
     Iec104ServerController server;
     Iec104ClientController client;
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));
@@ -115,21 +115,27 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QVERIFY(!server.savePoint(-1, "9", 1, "blocked", "0", {}, 0));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
     QCOMPARE(server.pointCount(), 2);
-    QCOMPARE(server.controlCount(), 1);
-    QCOMPARE(server.unmappedControlCount(), 1);
     QVERIFY(client.importPointTable(QUrl::fromLocalFile(path)));
     QTRY_VERIFY_WITH_TIMEOUT(!client.importing(), 5000);
     QCOMPARE(client.totalDataCount(), 2);
-    QVERIFY(server.importMessage().contains(QStringLiteral("1 个控制点")));
-    QVERIFY(!server.start("127.0.0.1", "2404", "1", "2"));
-    QVERIFY(server.saveControl(3001, 3, "3001", 3, "control", "1001"));
-    QCOMPARE(server.unmappedControlCount(), 0);
+    QVERIFY(server.importMessage().contains(QStringLiteral("1 个同地址遥控")));
     QVERIFY(server.savePoint(2001, "2001", 2, "voltage", "12.5", "kV", 0));
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
     QCOMPARE(server.pointCount(), 2);
     QVERIFY(server.importMessage().contains(QStringLiteral("已存在")));
     QCOMPARE(server.pointModel()->index(1, 0).data(Iec104ServerPointModel::ValueRole).toString(), QStringLiteral("12.5"));
+
+    const QString invalidPath = dir.filePath(QStringLiteral("invalidcontrols.csv"));
+    QFile invalidFile(invalidPath);
+    QVERIFY(invalidFile.open(QIODevice::WriteOnly));
+    const QByteArray invalidCsv("ioa,name,type\n4001,other feedback,YX\n3001,unmapped control,YK\n");
+    QCOMPARE(invalidFile.write(invalidCsv), qint64(invalidCsv.size()));
+    invalidFile.close();
+    QVERIFY(server.importPointTable(QUrl::fromLocalFile(invalidPath)));
+    QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
+    QCOMPARE(server.pointCount(), 2);
+    QVERIFY(server.importMessage().contains(QStringLiteral("未找到同地址遥信点")));
 
     QTcpServer probe; QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
     const int port = probe.serverPort(); probe.close();

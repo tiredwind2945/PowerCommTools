@@ -120,7 +120,7 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path, bool useH
     if (output.points.isEmpty()) {
         output.controls.clear();
         output.error = includeControls
-            ? tr("未找到遥信或遥测反馈点；控制映射必须关联反馈点。")
+            ? tr("未找到遥信或遥测点；遥控必须存在同地址遥信点。")
             : tr("未找到可导入的遥信或遥测点；遥控点当前不接入。");
     }
     return output;

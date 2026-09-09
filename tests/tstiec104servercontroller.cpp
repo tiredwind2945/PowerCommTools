@@ -67,15 +67,7 @@ void Iec104ServerControllerTest::validatesConfigurationAndPoints()
     QVERIFY(c.savePoint(-1, "16777215", 2, "voltage", "-12.5", "V", 16));
     QCOMPARE(Iec104ServerPointModel::MaximumPoints,
              PowerComm::Iec104::Iec104Server::MaximumPointCount);
-    QVERIFY(!c.saveControl(-1, -1, "11", 3, "breaker command", "16777215"));
-    QVERIFY(!c.saveControl(-1, -1, "11", 4, "setpoint", "1"));
-    QVERIFY(c.saveControl(-1, -1, "11", 3, "breaker command", "1"));
-    QVERIFY(c.saveControl(-1, -1, "22", 4, "voltage setpoint", "16777215"));
-    QCOMPARE(c.controlCount(), 2);
-    QCOMPARE(c.unmappedControlCount(), 0);
-    QVERIFY(!c.saveControl(-1, -1, "11", 3, "duplicate", "1"));
     QVERIFY(c.savePoint(1, "1", 2, "breaker changed type", "0", "V", 0));
-    QCOMPARE(c.unmappedControlCount(), 1);
     c.selectPoint(1, true);
     QCOMPARE(c.selectedPoint().value("value").toString(), QStringLiteral("0"));
     QVERIFY(!c.sendSelected("0"));
@@ -114,8 +106,18 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
 void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
 {
     Iec104ServerController c;
-    QVERIFY(c.savePoint(-1, "1001", 1, "breaker", "1", "", 0));
-    QVERIFY(c.saveControl(-1, -1, "11", 3, "breaker command", "1001"));
+    QTemporaryDir pointDir;
+    QVERIFY(pointDir.isValid());
+    const QString pointPath = pointDir.filePath(QStringLiteral("serverpoints.csv"));
+    QFile pointFile(pointPath);
+    QVERIFY(pointFile.open(QIODevice::WriteOnly));
+    const QByteArray pointCsv("ioa,name,type\n1001,breaker,YX\n1001,breaker command,YK\n");
+    QCOMPARE(pointFile.write(pointCsv), qint64(pointCsv.size()));
+    pointFile.close();
+    QVERIFY(c.importPointTable(QUrl::fromLocalFile(pointPath)));
+    QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
+    QCOMPARE(c.pointCount(), 1);
+    QVERIFY(c.savePoint(1001, "1001", 1, "breaker", "1", "", 0));
     const QString port = freePort(); QVERIFY(!port.isEmpty());
     QVERIFY(c.start("127.0.0.1", port, "1", "2"));
     QVERIFY(!c.start("127.0.0.1", port, "1", "2"));
@@ -129,12 +131,12 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     client.sendGeneralInterrogation(); QTRY_VERIFY(!received.isEmpty());
     QCOMPARE(received.last()[0].toUInt(), quint32(1001));
     QCOMPARE(received.last()[1].toBool(), true);
-    QVERIFY(client.sendRemoteControl(11, false));
+    QVERIFY(client.sendRemoteControl(1001, false));
     QTRY_COMPARE(commands.size(), 2);
     QVERIFY(commands.last()[2].toBool());
     QTRY_VERIFY(received.last()[0].toUInt() == quint32(1001)
                 && !received.last()[1].toBool());
-    QVERIFY(client.sendRemoteControl(12, true));
+    QVERIFY(client.sendRemoteControl(1002, true));
     QTRY_COMPARE(commands.size(), 3);
     QVERIFY(!commands.last()[2].toBool());
     QVERIFY(c.savePoint(1001, "1001", 1, "breaker", "0", "", 128));
@@ -234,31 +236,19 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QTRY_VERIFY(c->running());
     QTRY_VERIFY(!importDialog->property("visible").toBool());
     QVERIFY(!ip->property("enabled").toBool());
-    auto *add = page->findChild<QObject *>("btn_104srv_add"); QVERIFY(add);
-    QVERIFY(QMetaObject::invokeMethod(add, "clicked"));
-    auto *ioa = page->findChild<QObject *>("le_104srv_point_ioa"); QVERIFY(ioa);
-    auto *name = page->findChild<QObject *>("le_104srv_point_name"); QVERIFY(name);
-    ioa->setProperty("text", "1001"); name->setProperty("text", "test breaker");
-    auto *value = page->findChild<QObject *>("le_104srv_point_value"); QVERIFY(value);
-    value->setProperty("text", "2");
-    auto *save = page->findChild<QObject *>("btn_104srv_point_save"); QVERIFY(save);
-    QVERIFY(QMetaObject::invokeMethod(save, "clicked")); QCOMPARE(c->pointCount(), 1);
-    QVERIFY(!c->errorText().isEmpty());
-    value->setProperty("text", "1");
-    QVERIFY(QMetaObject::invokeMethod(save, "clicked")); QCOMPARE(c->pointCount(), 2);
+    QVERIFY(!page->findChild<QObject *>("btn_104srv_add"));
+    QVERIFY(!page->findChild<QObject *>("btn_104srv_edit"));
+    QVERIFY(!page->findChild<QObject *>("btn_104srv_control_add"));
+    QVERIFY(!page->findChild<QObject *>("btn_104srv_control_edit"));
+    QVERIFY(!page->findChild<QObject *>("tab_104srv_data"));
+    QVERIFY(!page->findChild<QObject *>("lsv_104srv_controls"));
+    QVERIFY(!page->findChild<QObject *>("le_104srv_point_ioa"));
     const QString screenshot = qEnvironmentVariable("POWERCOMMTOOLS_TEST_SCREENSHOT");
     if (!screenshot.isEmpty()) {
         QCoreApplication::processEvents();
         QVERIFY(window.grabWindow().save(screenshot));
     }
     c->stop(); QTRY_VERIFY(!c->busy());
-    QVERIFY(c->saveControl(-1, -1, "11", 3, "test command", "1001"));
-    auto *dataTabs = page->findChild<QObject *>("tab_104srv_data"); QVERIFY(dataTabs);
-    dataTabs->setProperty("currentIndex", 1);
-    QCoreApplication::processEvents();
-    auto *controlList = page->findChild<QQuickItem *>("lsv_104srv_controls");
-    QVERIFY(controlList && controlList->isVisible());
-    QCOMPARE(c->controlCount(), 1);
     QCoreApplication::processEvents();
     QVERIFY2(warnings.isEmpty(), "QML emitted warnings while loading or operating the server page");
 }

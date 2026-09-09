@@ -7,7 +7,6 @@ Item {
     id: root
     readonly property alias controller: controller
     readonly property var columnFractions: [0.06, 0.11, 0.10, 0.23, 0.18, 0.12, 0.20]
-    readonly property var controlColumnFractions: [0.14, 0.16, 0.34, 0.18, 0.18]
 
     Iec104ServerController { id: controller }
     Iec104PointImportDialog {
@@ -32,8 +31,6 @@ Item {
                              caField.text, maximumField.text)
         }
     }
-    Iec104ServerPointDialog { id: pointDialog; controller: root.controller }
-    Iec104ServerControlDialog { id: controlDialog; controller: root.controller }
     AppDialog {
         id: stopDialog
         implicitWidth: 440
@@ -249,23 +246,11 @@ Item {
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.margins: 12
-                                TabBar {
-                                    id: dataTabs
-                                    objectName: "tab_104srv_data"
-                                    Layout.preferredWidth: 300
-                                    background: Rectangle { color: Theme.surfaceMuted; radius: Theme.radiusSmall }
-                                    TabButton {
-                                        text: qsTr("数据点 %1").arg(controller.pointCount)
-                                        font.pixelSize: Theme.fontSmall
-                                        font.weight: dataTabs.currentIndex === 0 ? Font.DemiBold : Font.Normal
-                                        palette.buttonText: dataTabs.currentIndex === 0 ? Theme.accent : Theme.secondaryText
-                                    }
-                                    TabButton {
-                                        text: qsTr("控制映射 %1").arg(controller.controlCount)
-                                        font.pixelSize: Theme.fontSmall
-                                        font.weight: dataTabs.currentIndex === 1 ? Font.DemiBold : Font.Normal
-                                        palette.buttonText: dataTabs.currentIndex === 1 ? Theme.accent : Theme.secondaryText
-                                    }
+                                Label {
+                                    text: qsTr("数据点 %1").arg(controller.pointCount)
+                                    color: Theme.primaryText
+                                    font.pixelSize: Theme.fontSection
+                                    font.weight: Font.DemiBold
                                 }
                                 Item { Layout.fillWidth: true }
                                 Rectangle {
@@ -311,25 +296,18 @@ Item {
                                 AppComboBox {
                                     id: typeFilter
                                     objectName: "cmb_104srv_data_type"
-                                    visible: dataTabs.currentIndex === 0
                                     Layout.preferredWidth: 126
                                     translationContext: "Iec104ServerPage"
                                     model: [QT_TR_NOOP("全部数据"), QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测")]
                                     onActivated: controller.filterPoints("", currentIndex)
                                 }
-                                AppButton { objectName: "btn_104srv_add"; visible: dataTabs.currentIndex === 0; text: qsTr("新增点"); iconName: "plus"; modernIcons: true; compact: true; enabled: !controller.sending && !controller.importing; onClicked: pointDialog.openPoint({}) }
-                                AppButton { objectName: "btn_104srv_edit"; visible: dataTabs.currentIndex === 0; text: qsTr("编辑"); compact: true; enabled: controller.selectedCount === 1 && !controller.sending && !controller.importing; onClicked: pointDialog.openPoint(controller.selectedPoint()) }
-                                AppButton { objectName: "btn_104srv_control_add"; visible: dataTabs.currentIndex === 1; text: qsTr("新增映射"); iconName: "plus"; modernIcons: true; compact: true; enabled: !controller.running && !controller.busy && !controller.importing; onClicked: controlDialog.openControl({}) }
-                                AppButton { objectName: "btn_104srv_control_edit"; visible: dataTabs.currentIndex === 1; text: qsTr("编辑映射"); compact: true; enabled: controlView.currentIndex >= 0 && !controller.running && !controller.busy && !controller.importing; onClicked: controlDialog.openControl(controller.controlAt(controlView.currentIndex)) }
                             }
-                            StackLayout {
+                            Item {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
-                                currentIndex: dataTabs.currentIndex
-                                Item {
-                                    ColumnLayout {
-                                        anchors.fill: parent
-                                        spacing: 0
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    spacing: 0
                                         TableFilterHeader {
                                             id: pointHeader
                                             objectName: "header_104srv_points"
@@ -398,94 +376,16 @@ Item {
                                                 }
                                             }
                                         }
-                                    }
-                                    Label {
-                                        anchors.centerIn: parent
-                                        visible: controller.visiblePointCount === 0
-                                        text: controller.pointCount === 0 ? qsTr("导入点表或新增模拟点，总召将使用当前点表。") : qsTr("没有符合筛选条件的数据")
-                                        color: Theme.secondaryText
-                                        font.pixelSize: Theme.fontBody
-                                    }
                                 }
-                                Item {
-                                    ColumnLayout {
-                                        anchors.fill: parent
-                                        spacing: 0
-                                        Row {
-                                            Layout.fillWidth: true
-                                            Layout.preferredHeight: Theme.tableHeaderHeight
-                                            Repeater {
-                                                model: [qsTr("控制 IOA"), qsTr("类型"), qsTr("名称"), qsTr("反馈 IOA"), qsTr("状态")]
-                                                Rectangle {
-                                                    required property int index
-                                                    required property string modelData
-                                                    width: dataPanel.width * root.controlColumnFractions[index]
-                                                    height: Theme.tableHeaderHeight
-                                                    color: "#edf5ff"
-                                                    Label { anchors.fill: parent; anchors.leftMargin: 8; text: modelData; verticalAlignment: Text.AlignVCenter; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
-                                                }
-                                            }
-                                        }
-                                        ListView {
-                                            id: controlView
-                                            objectName: "lsv_104srv_controls"
-                                            Layout.fillWidth: true
-                                            Layout.fillHeight: true
-                                            clip: true
-                                            model: controller.controlModel
-                                            ScrollBar.vertical: AppScrollBar {}
-                                            delegate: Rectangle {
-                                                id: controlRow
-                                                required property int index
-                                                required property int controlIoa
-                                                required property int controlType
-                                                required property string controlName
-                                                required property var feedbackIoa
-                                                required property bool controlMapped
-                                                width: controlView.width
-                                                height: Theme.tableRowHeight
-                                                color: controlView.currentIndex === index ? Theme.accentSoft : index % 2 ? "#fbfdff" : Theme.surface
-                                                Row {
-                                                    anchors.fill: parent
-                                                    Repeater {
-                                                        model: [String(controlRow.controlIoa), controlRow.controlType === 3 ? qsTr("遥控") : qsTr("遥调"),
-                                                                controlRow.controlName, controlRow.controlMapped ? String(controlRow.feedbackIoa) : "—",
-                                                                controlRow.controlMapped ? qsTr("已映射") : qsTr("未映射")]
-                                                        Label {
-                                                            required property int index
-                                                            required property string modelData
-                                                            width: dataPanel.width * root.controlColumnFractions[index]
-                                                            height: Theme.tableRowHeight
-                                                            leftPadding: 8
-                                                            text: modelData
-                                                            elide: Text.ElideRight
-                                                            verticalAlignment: Text.AlignVCenter
-                                                            color: index === 4 ? (controlRow.controlMapped ? Theme.success : Theme.orange) : Theme.secondaryText
-                                                            font.pixelSize: Theme.fontSmall
-                                                        }
-                                                    }
-                                                }
-                                                TapHandler {
-                                                    onTapped: controlView.currentIndex = controlRow.index
-                                                    onDoubleTapped: {
-                                                        if (!controller.running && !controller.busy && !controller.importing)
-                                                            controlDialog.openControl(controller.controlAt(controlRow.index))
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Label {
-                                        anchors.centerIn: parent
-                                        visible: controller.controlCount === 0
-                                        text: qsTr("新增遥控或遥调映射后，服务端才会确认对应控制命令。")
-                                        color: Theme.secondaryText
-                                        font.pixelSize: Theme.fontBody
-                                    }
+                                Label {
+                                    anchors.centerIn: parent
+                                    visible: controller.visiblePointCount === 0
+                                    text: controller.pointCount === 0 ? qsTr("请先导入点表") : qsTr("没有符合筛选条件的数据")
+                                    color: Theme.secondaryText
+                                    font.pixelSize: Theme.fontBody
                                 }
                             }
                             RowLayout {
-                                visible: dataTabs.currentIndex === 0
                                 Layout.fillWidth: true
                                 Layout.margins: 10
                                 AppButton { text: qsTr("全选"); compact: true; onClicked: controller.selectVisible(true) }
@@ -507,19 +407,6 @@ Item {
                                     text: controller.sending ? qsTr("提交中…") : qsTr("上送选中")
                                     enabled: controller.running && controller.activeClientCount > 0 && controller.selectedCount > 0 && !controller.sending
                                     onClicked: controller.sendSelected(String(targetField.currentValue))
-                                }
-                            }
-                            RowLayout {
-                                visible: dataTabs.currentIndex === 1
-                                Layout.fillWidth: true
-                                Layout.margins: 10
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: controller.unmappedControlCount > 0
-                                        ? qsTr("%1 个控制点未映射，完成映射后才能启动监听。").arg(controller.unmappedControlCount)
-                                        : qsTr("所有控制点均已映射；未知控制地址将返回否定确认。")
-                                    color: controller.unmappedControlCount > 0 ? Theme.orange : Theme.secondaryText
-                                    font.pixelSize: Theme.fontSmall
                                 }
                             }
                         }

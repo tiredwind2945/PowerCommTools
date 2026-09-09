@@ -1,12 +1,5 @@
 #include "iec104servermodels.h"
 
-namespace {
-quint64 controlKey(int ioa, int type)
-{
-    return (quint64(quint32(type)) << 32) | quint32(ioa);
-}
-}
-
 Iec104ServerPointModel::Iec104ServerPointModel(QObject *parent) : QAbstractListModel(parent) {}
 int Iec104ServerPointModel::rowCount(const QModelIndex &parent) const
 {
@@ -87,80 +80,6 @@ QVariantMap Iec104ServerPointModel::pointMap(int ioa) const
             {"value", QString::number(p->value, 'g', 8)}, {"unit", p->unit}, {"quality", p->quality}};
 }
 
-Iec104ServerControlModel::Iec104ServerControlModel(QObject *parent) : QAbstractListModel(parent) {}
-int Iec104ServerControlModel::rowCount(const QModelIndex &parent) const
-{
-    return parent.isValid() ? 0 : m_controls.size();
-}
-QVariant Iec104ServerControlModel::data(const QModelIndex &index, int role) const
-{
-    if (!index.isValid() || index.row() < 0 || index.row() >= m_controls.size()) return {};
-    const auto &control = m_controls.at(index.row());
-    switch (role) {
-    case IoaRole: return control.ioa;
-    case TypeRole: return control.type;
-    case NameRole: return control.name;
-    case FeedbackIoaRole: return control.feedbackIoa > 0 ? QVariant(control.feedbackIoa) : QVariant();
-    case MappedRole: return control.feedbackIoa > 0;
-    default: return {};
-    }
-}
-QHash<int, QByteArray> Iec104ServerControlModel::roleNames() const
-{
-    return {{IoaRole, "controlIoa"}, {TypeRole, "controlType"}, {NameRole, "controlName"},
-            {FeedbackIoaRole, "feedbackIoa"}, {MappedRole, "controlMapped"}};
-}
-const Iec104ServerControl *Iec104ServerControlModel::control(int ioa, int type) const
-{
-    const auto it = m_rows.constFind(controlKey(ioa, type));
-    return it == m_rows.cend() ? nullptr : &m_controls.at(it.value());
-}
-bool Iec104ServerControlModel::upsert(const Iec104ServerControl &control)
-{
-    const quint64 key = controlKey(control.ioa, control.type);
-    const auto it = m_rows.constFind(key);
-    if (it != m_rows.cend()) {
-        m_controls[it.value()] = control;
-        emit dataChanged(index(it.value()), index(it.value()));
-    } else {
-        if (m_controls.size() >= MaximumControls) return false;
-        const int row = m_controls.size();
-        beginInsertRows({}, row, row);
-        m_rows.insert(key, row);
-        m_controls.append(control);
-        endInsertRows();
-    }
-    return true;
-}
-QList<QPair<int, int>> Iec104ServerControlModel::invalidateFeedback(int feedbackIoa,
-                                                                    int actualPointType)
-{
-    QList<QPair<int, int>> invalidated;
-    for (int row = 0; row < m_controls.size(); ++row) {
-        auto &control = m_controls[row];
-        const int requiredPointType = control.type == 3 ? 1 : 2;
-        if (control.feedbackIoa != feedbackIoa || requiredPointType == actualPointType)
-            continue;
-        invalidated.append(qMakePair(control.ioa, control.type));
-        control.feedbackIoa = 0;
-        emit dataChanged(index(row), index(row), {FeedbackIoaRole, MappedRole});
-    }
-    return invalidated;
-}
-QVariantMap Iec104ServerControlModel::controlMapAt(int row) const
-{
-    if (row < 0 || row >= m_controls.size()) return {};
-    const auto &control = m_controls.at(row);
-    return {{"ioa", control.ioa}, {"type", control.type}, {"name", control.name},
-            {"feedbackIoa", control.feedbackIoa}};
-}
-int Iec104ServerControlModel::unmappedCount() const
-{
-    int count = 0;
-    for (const auto &control : m_controls)
-        if (control.feedbackIoa <= 0) ++count;
-    return count;
-}
 Iec104ServerPointFilter::Iec104ServerPointFilter(QObject *parent) : QSortFilterProxyModel(parent) {}
 void Iec104ServerPointFilter::setSearch(const QString &search)
 {

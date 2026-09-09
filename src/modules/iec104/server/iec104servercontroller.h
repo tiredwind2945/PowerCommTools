@@ -28,12 +28,9 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(QVariantList sendTargets READ sendTargets NOTIFY sessionsChanged)
     Q_PROPERTY(QAbstractItemModel *sessionModel READ sessionModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *pointModel READ pointModel CONSTANT)
-    Q_PROPERTY(QAbstractItemModel *controlModel READ controlModel CONSTANT)
     Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged)
     Q_PROPERTY(int visiblePointCount READ visiblePointCount NOTIFY pointsChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY pointsChanged)
-    Q_PROPERTY(int controlCount READ controlCount NOTIFY controlsChanged)
-    Q_PROPERTY(int unmappedControlCount READ unmappedControlCount NOTIFY controlsChanged)
     Q_PROPERTY(quint32 receiveCount READ receiveCount NOTIFY statisticsChanged)
     Q_PROPERTY(quint32 sendCount READ sendCount NOTIFY statisticsChanged)
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
@@ -62,12 +59,9 @@ public:
     QVariantList sendTargets() const { return m_sessions.targets(); }
     QAbstractItemModel *sessionModel() { return &m_sessions; }
     QAbstractItemModel *pointModel() { return &m_filter; }
-    QAbstractItemModel *controlModel() { return &m_controls; }
     int pointCount() const { return m_points.rowCount(); }
     int visiblePointCount() const { return m_filter.rowCount(); }
     int selectedCount() const { return m_points.selectedIoas().size(); }
-    int controlCount() const { return m_controls.rowCount(); }
-    int unmappedControlCount() const { return m_controls.unmappedCount(); }
     quint32 receiveCount() const { return m_server.rxCount(); }
     quint32 sendCount() const { return m_server.txCount(); }
     CommunicationLogController *logController() { return &m_log; }
@@ -78,13 +72,9 @@ public:
     Q_INVOKABLE bool saveConfiguration(const QString &address, const QString &port,
                                        const QString &ca, const QString &maximum);
     Q_INVOKABLE void disconnectClient(const QString &key);
-    Q_INVOKABLE bool savePoint(int originalIoa, const QString &ioa, int type,
-                               const QString &name, const QString &value,
-                               const QString &unit, int quality);
-    Q_INVOKABLE bool saveControl(int originalIoa, int originalType,
-                                 const QString &ioa, int type, const QString &name,
-                                 const QString &feedbackIoa);
-    Q_INVOKABLE QVariantMap controlAt(int row) const { return m_controls.controlMapAt(row); }
+    bool savePoint(int originalIoa, const QString &ioa, int type,
+                   const QString &name, const QString &value,
+                   const QString &unit, int quality);
     Q_INVOKABLE QVariantMap selectedPoint() const;
     Q_INVOKABLE void selectPoint(int ioa, bool selected);
     Q_INVOKABLE void selectVisible(bool selected);
@@ -99,7 +89,6 @@ signals:
     void configurationChanged();
     void sessionsChanged();
     void pointsChanged();
-    void controlsChanged();
     void statisticsChanged();
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -114,17 +103,17 @@ private:
     enum Phase { Stopped, Starting, Listening, Stopping };
     bool applyConfiguration(const QString &address, const QString &port,
                             const QString &ca, const QString &maximum);
-    void invalidateControlMappingsForFeedback(int feedbackIoa, int actualPointType);
+    void invalidateControlMappingForFeedback(int feedbackIoa, int actualPointType);
     bool fail(const QString &message);
     void event(const QString &message);
     void setPhase(Phase phase);
     PowerComm::Iec104::Iec104Server m_server;
     Iec104ServerPointModel m_points;
-    Iec104ServerControlModel m_controls;
     Iec104ServerPointFilter m_filter;
     Iec104ServerSessionModel m_sessions;
     CommunicationLogController m_log;
     QSet<int> m_pendingSubmissions;
+    QSet<int> m_controlIoas;
     Phase m_phase = Stopped;
     QString m_address = QStringLiteral("0.0.0.0");
     int m_port = 2404;
