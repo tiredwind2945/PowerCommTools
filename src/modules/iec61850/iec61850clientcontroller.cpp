@@ -954,7 +954,7 @@ QVariantMap Iec61850ClientController::pointDetails(int visibleRow) const
             {QStringLiteral("cdc"), point->cdc},
             {QStringLiteral("type"), point->basicType},
             {QStringLiteral("value"), Iec61850PointModel::valueText(point->value)},
-            {QStringLiteral("quality"), point->readable ? tr("良好") : tr("未读取")},
+            {QStringLiteral("quality"), Iec61850PointModel::qualityText(point->quality)},
             {QStringLiteral("updated"), point->updatedAt.isValid()
                  ? point->updatedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))
                  : QStringLiteral("—")}};
