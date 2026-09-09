@@ -30,7 +30,7 @@ AppDialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: root.serverSide
-                ? qsTr("新增模拟点，不覆盖已有 IOA。初值为 0、质量为 IV（无效），请编辑确认后使用。须停止监听后导入。")
+                ? qsTr("新增遥信、遥测数据点和遥控映射，不覆盖已有地址。数据点初值为 0、质量为 IV（无效）；同地址遥控会自动映射到遥信，其余控制点需手动指定反馈点。须停止监听后导入。")
                 : qsTr("替换点表描述，保留已收到的数值；未收到数据的点显示“待接收”。同一类型按 IOA 匹配名称和单位。")
             color: Theme.secondaryText
         }
@@ -72,7 +72,7 @@ AppDialog {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Excel：使用遥信、遥测工作表，包含点号、信号名称，可选单位列。CSV：包含 IOA、name、type（YX/YC），可选 unit；逗号分隔。仅导入遥信/遥测，遥控数量会单独提示。变比不自动作用于收发值。重复地址或无效数据会整批拒绝。文件上限 32 MiB。")
+            text: qsTr("Excel：使用遥信、遥测、遥控工作表，包含点号、信号名称，可选单位列。CSV：包含 IOA、name、type（YX/YC/YK），可选 unit；逗号分隔。客户端只使用遥信/遥测，服务端同时建立遥控映射；遥调映射可在服务端手动新增。变比不自动作用于收发值。重复地址或无效数据会整批拒绝。文件上限 32 MiB。")
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
         }

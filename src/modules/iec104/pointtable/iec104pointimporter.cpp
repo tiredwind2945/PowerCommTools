@@ -22,28 +22,30 @@ Iec104PointImporter::Iec104PointImporter(QObject *parent)
 }
 
 bool Iec104PointImporter::load(const QUrl &url, bool useHeaderStart,
-                              const QString &encoding, int maximumPoints,
-                              bool uniqueAcrossTypes)
+                               const QString &encoding, int maximumPoints,
+                               bool uniqueAcrossTypes, bool includeControls)
 {
     if (m_loading) return false;
     m_loading = true;
     // Capture values only. Destroying the owner disconnects completion without
     // waiting for file I/O or leaving worker references to UI objects.
-    m_watcher.setFuture(QtConcurrent::run([url, useHeaderStart, encoding, maximumPoints, uniqueAcrossTypes] {
+    m_watcher.setFuture(QtConcurrent::run([url, useHeaderStart, encoding, maximumPoints,
+                                           uniqueAcrossTypes, includeControls] {
         if (!url.isLocalFile()) {
             Iec104PointImportResult result;
             result.error = tr("请选择本地 XLS、XLSX 或 CSV 点表。");
             return result;
         }
-        return read(url.toLocalFile(), useHeaderStart, encoding, maximumPoints, uniqueAcrossTypes);
+        return read(url.toLocalFile(), useHeaderStart, encoding, maximumPoints,
+                    uniqueAcrossTypes, includeControls);
     }));
     emit loadingChanged();
     return true;
 }
 
 Iec104PointImportResult Iec104PointImporter::read(const QString &path, bool useHeaderStart,
-                                                const QString &encoding, int maximumPoints,
-                                                bool uniqueAcrossTypes)
+                                                 const QString &encoding, int maximumPoints,
+                                                 bool uniqueAcrossTypes, bool includeControls)
 {
     using namespace PowerComm::Data;
     Iec104PointImportResult output;
@@ -102,6 +104,24 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path, bool useH
         output.points.clear();
         return output;
     }
-    if (output.points.isEmpty()) output.error = tr("未找到可导入的遥信或遥测点；遥控点当前不接入。");
+    if (includeControls) {
+        seen.clear();
+        if (table.ykPoints.size() > maximumPoints
+            || !append(table.ykPoints, table.ykInfo, 3)) {
+            output.points.clear();
+            output.controls.clear();
+            if (output.error.isEmpty())
+                output.error = tr("遥控点超过上限 %1，原表未修改。").arg(maximumPoints);
+            return output;
+        }
+        output.controls = output.points.mid(table.yxPoints.size() + table.ycPoints.size());
+        output.points.resize(table.yxPoints.size() + table.ycPoints.size());
+    }
+    if (output.points.isEmpty()) {
+        output.controls.clear();
+        output.error = includeControls
+            ? tr("未找到遥信或遥测反馈点；控制映射必须关联反馈点。")
+            : tr("未找到可导入的遥信或遥测点；遥控点当前不接入。");
+    }
     return output;
 }

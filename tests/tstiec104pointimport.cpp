@@ -115,10 +115,15 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QVERIFY(!server.savePoint(-1, "9", 1, "blocked", "0", {}, 0));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
     QCOMPARE(server.pointCount(), 2);
+    QCOMPARE(server.controlCount(), 1);
+    QCOMPARE(server.unmappedControlCount(), 1);
     QVERIFY(client.importPointTable(QUrl::fromLocalFile(path)));
     QTRY_VERIFY_WITH_TIMEOUT(!client.importing(), 5000);
     QCOMPARE(client.totalDataCount(), 2);
-    QVERIFY(server.importMessage().contains(QStringLiteral("1 个遥控点")));
+    QVERIFY(server.importMessage().contains(QStringLiteral("1 个控制点")));
+    QVERIFY(!server.start("127.0.0.1", "2404", "1", "2"));
+    QVERIFY(server.saveControl(3001, 3, "3001", 3, "control", "1001"));
+    QCOMPARE(server.unmappedControlCount(), 0);
     QVERIFY(server.savePoint(2001, "2001", 2, "voltage", "12.5", "kV", 0));
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);

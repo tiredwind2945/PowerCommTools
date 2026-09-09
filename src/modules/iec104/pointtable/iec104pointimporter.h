@@ -17,6 +17,7 @@ struct Iec104PointDefinition
 struct Iec104PointImportResult
 {
     QVector<Iec104PointDefinition> points;
+    QVector<Iec104PointDefinition> controls;
     QString error;
     int ignoredControls = 0;
 };
@@ -29,10 +30,10 @@ public:
     explicit Iec104PointImporter(QObject *parent = nullptr);
     bool loading() const { return m_loading; }
     bool load(const QUrl &url, bool useHeaderStart, const QString &encoding,
-              int maximumPoints, bool uniqueAcrossTypes);
+              int maximumPoints, bool uniqueAcrossTypes, bool includeControls = false);
     static Iec104PointImportResult read(const QString &path, bool useHeaderStart,
-                                        const QString &encoding, int maximumPoints,
-                                        bool uniqueAcrossTypes);
+                                         const QString &encoding, int maximumPoints,
+                                         bool uniqueAcrossTypes, bool includeControls = false);
 signals:
     void loadingChanged();
     void completed(const Iec104PointImportResult &result);

@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QSortFilterProxyModel>
 #include <QVariantMap>
+#include <powercomm/iec104/iec104server.h>
 
 struct Iec104ServerPoint
 {
@@ -35,10 +36,38 @@ public:
     QList<int> selectedIoas() const;
     void markSubmitted(int ioa);
     QVariantMap pointMap(int ioa) const;
-    static constexpr int MaximumPoints = 10000;
+    static constexpr int MaximumPoints = PowerComm::Iec104::Iec104Server::MaximumPointCount;
 private:
     QList<Iec104ServerPoint> m_points;
     QHash<int, int> m_rows;
+};
+
+struct Iec104ServerControl
+{
+    int ioa = 0;
+    int type = 3;
+    QString name;
+    int feedbackIoa = 0;
+};
+
+class Iec104ServerControlModel : public QAbstractListModel
+{
+    Q_OBJECT
+public:
+    enum Role { IoaRole = Qt::UserRole + 1, TypeRole, NameRole, FeedbackIoaRole, MappedRole };
+    explicit Iec104ServerControlModel(QObject *parent = nullptr);
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+    const Iec104ServerControl *control(int ioa, int type) const;
+    bool upsert(const Iec104ServerControl &control);
+    QList<QPair<int, int>> invalidateFeedback(int feedbackIoa, int actualPointType);
+    QVariantMap controlMapAt(int row) const;
+    int unmappedCount() const;
+    static constexpr int MaximumControls = 10000;
+private:
+    QList<Iec104ServerControl> m_controls;
+    QHash<quint64, int> m_rows;
 };
 
 class Iec104ServerPointFilter : public QSortFilterProxyModel

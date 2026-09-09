@@ -1128,77 +1128,77 @@
 <context>
     <name>Iec104PointImportDialog</name>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="17"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="18"/>
         <source>导入 IEC104 点表</source>
         <translation>导入 IEC104 点表</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="22"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="23"/>
         <source>选择点表</source>
         <translation>选择点表</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="23"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="24"/>
         <source>点表 (*.xlsx *.xls *.csv)</source>
         <translation>点表 (*.xlsx *.xls *.csv)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="32"/>
-        <source>新增模拟点，不覆盖已有 IOA。初值为 0、质量为 IV（无效），请编辑确认后使用。须停止监听后导入。</source>
-        <translation>新增模拟点，不覆盖已有 IOA。初值为 0、质量为 IV（无效），请编辑确认后使用。须停止监听后导入。</translation>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="33"/>
+        <source>新增遥信、遥测数据点和遥控映射，不覆盖已有地址。数据点初值为 0、质量为 IV（无效）；同地址遥控会自动映射到遥信，其余控制点需手动指定反馈点。须停止监听后导入。</source>
+        <translation>新增遥信、遥测数据点和遥控映射，不覆盖已有地址。数据点初值为 0、质量为 IV（无效）；同地址遥控会自动映射到遥信，其余控制点需手动指定反馈点。须停止监听后导入。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="33"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="34"/>
         <source>替换点表描述，保留已收到的数值；未收到数据的点显示“待接收”。同一类型按 IOA 匹配名称和单位。</source>
         <translation>替换点表描述，保留已收到的数值；未收到数据的点显示“待接收”。同一类型按 IOA 匹配名称和单位。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="40"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="49"/>
         <source>尚未选择文件</source>
         <translation>尚未选择文件</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="44"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="53"/>
         <source>选择文件…</source>
         <translation>选择文件…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="46"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="55"/>
         <source>地址规则</source>
         <translation>地址规则</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="52"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="61"/>
         <source>按表头起始地址 + 点号 − 1；无起始地址时直接使用点号</source>
         <translation>按表头起始地址 + 点号 − 1；无起始地址时直接使用点号</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="52"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="61"/>
         <source>点号直接作为 IOA（忽略表头起始地址）</source>
         <translation>点号直接作为 IOA（忽略表头起始地址）</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="55"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="64"/>
         <source>CSV 编码</source>
         <translation>CSV 编码</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="66"/>
-        <source>Excel：使用遥信、遥测工作表，包含点号、信号名称，可选单位列。CSV：包含 IOA、name、type（YX/YC），可选 unit；逗号分隔。仅导入遥信/遥测，遥控数量会单独提示。变比不自动作用于收发值。重复地址或无效数据会整批拒绝。文件上限 32 MiB。</source>
-        <translation>Excel：使用遥信、遥测工作表，包含点号、信号名称，可选单位列。CSV：包含 IOA、name、type（YX/YC），可选 unit；逗号分隔。仅导入遥信/遥测，遥控数量会单独提示。变比不自动作用于收发值。重复地址或无效数据会整批拒绝。文件上限 32 MiB。</translation>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="75"/>
+        <source>Excel：使用遥信、遥测、遥控工作表，包含点号、信号名称，可选单位列。CSV：包含 IOA、name、type（YX/YC/YK），可选 unit；逗号分隔。客户端只使用遥信/遥测，服务端同时建立遥控映射；遥调映射可在服务端手动新增。变比不自动作用于收发值。重复地址或无效数据会整批拒绝。文件上限 32 MiB。</source>
+        <translation>Excel：使用遥信、遥测、遥控工作表，包含点号、信号名称，可选单位列。CSV：包含 IOA、name、type（YX/YC/YK），可选 unit；逗号分隔。客户端只使用遥信/遥测，服务端同时建立遥控映射；遥调映射可在服务端手动新增。变比不自动作用于收发值。重复地址或无效数据会整批拒绝。文件上限 32 MiB。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="80"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="89"/>
         <source>关闭</source>
         <translation>关闭</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="83"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="92"/>
         <source>正在导入…</source>
         <translation>正在导入…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="83"/>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="92"/>
         <source>开始导入</source>
         <translation>开始导入</translation>
     </message>
@@ -1216,57 +1216,67 @@
         <translation>点表解析异常，原表未修改。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="35"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="36"/>
         <source>请选择本地 XLS、XLSX 或 CSV 点表。</source>
         <translation>请选择本地 XLS、XLSX 或 CSV 点表。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="51"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="53"/>
         <source>导入参数无效。</source>
         <translation>导入参数无效。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="56"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="58"/>
         <source>文件不存在或超过 32 MiB：%1</source>
         <translation>文件不存在或超过 32 MiB：%1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="64"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="66"/>
         <source>%1：%2</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="66"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="68"/>
         <source>（位置 / CSV 记录行 %1）</source>
         <translation>（位置 / CSV 记录行 %1）</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="72"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="74"/>
         <source>导入点数超过上限 %1，原表未修改。</source>
         <translation>导入点数超过上限 %1，原表未修改。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="78"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="80"/>
         <source>%1：存在 %2 行无效数据或多个同类工作表，请修正后导入；不导入不完整点表。</source>
         <translation>%1：存在 %2 行无效数据或多个同类工作表，请修正后导入；不导入不完整点表。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="83"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="85"/>
         <source>%1，第 %2 行，点号 %3</source>
         <translation>%1，第 %2 行，点号 %3</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="88"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="90"/>
         <source>%1：IOA 必须为 1–16777215，名称为 1–80 字，单位不超过 16 字。</source>
         <translation>%1：IOA 必须为 1–16777215，名称为 1–80 字，单位不超过 16 字。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="93"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="95"/>
         <source>%1：IOA %2 重复，与 %3 冲突。整批未导入。</source>
         <translation>%1：IOA %2 重复，与 %3 冲突。整批未导入。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="105"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="114"/>
+        <source>遥控点超过上限 %1，原表未修改。</source>
+        <translation>遥控点超过上限 %1，原表未修改。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="123"/>
+        <source>未找到遥信或遥测反馈点；控制映射必须关联反馈点。</source>
+        <translation>未找到遥信或遥测反馈点；控制映射必须关联反馈点。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="124"/>
         <source>未找到可导入的遥信或遥测点；遥控点当前不接入。</source>
         <translation>未找到可导入的遥信或遥测点；遥控点当前不接入。</translation>
     </message>
@@ -1279,439 +1289,565 @@
         <translation>导入后超过 10000 点，原表未修改。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="27"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="29"/>
         <source>%1：IOA %2 已存在，整批未导入；请调整点表后重试。</source>
         <translation>%1：IOA %2 已存在，整批未导入；请调整点表后重试。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="46"/>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="140"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="58"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="157"/>
         <source>IEC104 服务端通信</source>
         <translation>IEC104 服务端通信</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="96"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="108"/>
         <source>原始报文</source>
         <translation>原始报文</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="97"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="109"/>
         <source>%1 · %2 字节</source>
         <translation>%1 · %2 字节</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="105"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="117"/>
         <source>IOA %1：%2</source>
         <translation>IOA %1：%2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="108"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="120"/>
         <source>IOA %1 已提交协议发送队列（不代表对端确认）</source>
         <translation>IOA %1 已提交协议发送队列（不代表对端确认）</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="121"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="135"/>
         <source>未命名点</source>
         <translation>未命名点</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="122"/>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="264"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="287"/>
         <source>点表已达到 10000 点上限</source>
         <translation>点表已达到 10000 点上限</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="130"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="147"/>
         <source>启动中</source>
         <translation>启动中</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="131"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="25"/>
+        <source>导入后超过 10000 个控制映射，原表未修改。</source>
+        <translation>导入后超过 10000 个控制映射，原表未修改。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="38"/>
+        <source>%1：控制 IOA %2 已存在，整批未导入；请调整点表后重试。</source>
+        <translation>%1：控制 IOA %2 已存在，整批未导入；请调整点表后重试。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="138"/>
+        <source>点表已达到 10000 点上限，已拒绝接收该点</source>
+        <translation>点表已达到 10000 点上限，已拒绝接收该点</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="148"/>
         <source>监听中</source>
         <translation>监听中</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="132"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="149"/>
         <source>停止中</source>
         <translation>停止中</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="133"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="150"/>
         <source>已停止</source>
         <translation>已停止</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="169"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="186"/>
         <source>服务端</source>
         <translation>服务端</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="177"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="194"/>
         <source>请先停止监听再修改参数</source>
         <translation>请先停止监听再修改参数</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="182"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="199"/>
         <source>请输入有效的监听 IPv4 地址</source>
         <translation>请输入有效的监听 IPv4 地址</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="183"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="200"/>
         <source>端口必须为 1–65535</source>
         <translation>端口必须为 1–65535</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="184"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="201"/>
         <source>公共地址必须为 0–65535</source>
         <translation>公共地址必须为 0–65535</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="185"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="202"/>
         <source>客户端数必须为 1–10</source>
         <translation>客户端数必须为 1–10</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="197"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="214"/>
         <source>请先导入点表或新增模拟点，再启动监听</source>
         <translation>请先导入点表或新增模拟点，再启动监听</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="217"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="216"/>
+        <source>仍有 %1 个控制点未映射反馈点，请先完成控制映射</source>
+        <translation>仍有 %1 个控制点未映射反馈点，请先完成控制映射</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="238"/>
         <source>监听配置已保存</source>
         <translation>监听配置已保存</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="242"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="263"/>
         <source>请等待点表导入完成</source>
         <translation>请等待点表导入完成</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="243"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="264"/>
         <source>请等待当前上送请求完成</source>
         <translation>请等待当前上送请求完成</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="247"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="268"/>
         <source>IOA 必须为 1–16777215</source>
         <translation>IOA 必须为 1–16777215</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="248"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="269"/>
         <source>仅支持单点遥信和浮点遥测</source>
         <translation>仅支持单点遥信和浮点遥测</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="250"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="271"/>
         <source>名称不能为空且不超过 80 字，单位不超过 16 字</source>
         <translation>名称不能为空且不超过 80 字，单位不超过 16 字</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="253"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="274"/>
         <source>遥信值必须为 0 或 1，遥测值必须为有限浮点数</source>
         <translation>遥信值必须为 0 或 1，遥测值必须为有限浮点数</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="255"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="276"/>
         <source>请选择有效的质量码</source>
         <translation>请选择有效的质量码</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="257"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="278"/>
         <source>IOA 已存在</source>
         <translation>IOA 已存在</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="258"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="279"/>
         <source>原点不存在或地址已改变</source>
         <translation>原点不存在或地址已改变</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="268"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="291"/>
         <source>IOA %1 已保存，后续总召使用新值；主动上送需手动触发</source>
         <translation>IOA %1 已保存，后续总召使用新值；主动上送需手动触发</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="300"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="306"/>
+        <source>请先停止监听，再编辑控制映射</source>
+        <translation>请先停止监听，再编辑控制映射</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="312"/>
+        <source>控制 IOA 和反馈 IOA 必须为 1–16777215</source>
+        <translation>控制 IOA 和反馈 IOA 必须为 1–16777215</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="313"/>
+        <source>仅支持单点遥控和浮点遥调</source>
+        <translation>仅支持单点遥控和浮点遥调</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="315"/>
+        <source>名称不能为空且不超过 80 字</source>
+        <translation>名称不能为空且不超过 80 字</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="319"/>
+        <source>遥控必须映射到已有遥信点</source>
+        <translation>遥控必须映射到已有遥信点</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="319"/>
+        <source>遥调必须映射到已有遥测点</source>
+        <translation>遥调必须映射到已有遥测点</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="321"/>
+        <source>该类型的控制 IOA 已存在</source>
+        <translation>该类型的控制 IOA 已存在</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="323"/>
+        <source>原控制点不存在或地址、类型已改变</source>
+        <translation>原控制点不存在或地址、类型已改变</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="329"/>
+        <source>控制映射已达到 10000 点上限</source>
+        <translation>控制映射已达到 10000 点上限</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="333"/>
+        <source>控制 IOA %1 已映射到反馈 IOA %2</source>
+        <translation>控制 IOA %1 已映射到反馈 IOA %2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="365"/>
         <source>没有可传输的目标客户端</source>
         <translation>没有可传输的目标客户端</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="302"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="367"/>
         <source>每次请选择 1–100 点上送</source>
         <translation>每次请选择 1–100 点上送</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="314"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="379"/>
         <source>请先停止监听，再导入模拟点表。</source>
         <translation>请先停止监听，再导入模拟点表。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="318"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="383"/>
         <source>正在解析点表…</source>
         <translation>正在解析点表…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="342"/>
-        <source>已新增 %1 个模拟点（初值 0，质量 IV）；忽略 %2 个遥控点。编辑数值和质量后再启用。</source>
-        <translation>已新增 %1 个模拟点（初值 0，质量 IV）；忽略 %2 个遥控点。编辑数值和质量后再启用。</translation>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="433"/>
+        <source>已新增 %1 个模拟点和 %2 个控制点；%3 个控制点尚未映射。数据点初值 0、质量 IV。</source>
+        <translation>已新增 %1 个模拟点和 %2 个控制点；%3 个控制点尚未映射。数据点初值 0、质量 IV。</translation>
     </message>
 </context>
 <context>
     <name>Iec104ServerPage</name>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="19"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="42"/>
         <source>停止监听？</source>
         <translation>停止监听？</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="23"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="46"/>
         <source>将断开 %1 个客户端，保留当前点表。</source>
         <translation>将断开 %1 个客户端，保留当前点表。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="35"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="58"/>
         <source>断开客户端？</source>
         <translation>断开客户端？</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="39"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="62"/>
         <source>断开 %1，服务继续监听。</source>
         <translation>断开 %1，服务继续监听。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="51"/>
-        <source>IEC104 服务端</source>
-        <translation>IEC104 服务端</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="52"/>
-        <source>模拟远动设备，接收主站连接并提供遥信、遥测数据</source>
-        <translation>模拟远动设备，接收主站连接并提供遥信、遥测数据</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="73"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="292"/>
         <source>%1 · %2 个连接</source>
         <translation>%1 · %2 个连接</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="108"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="103"/>
         <source>监听参数</source>
         <translation>监听参数</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="111"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="106"/>
         <source>保存配置</source>
         <translation>保存配置</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="122"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="117"/>
         <source>监听 IP</source>
         <translation>监听 IP</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="130"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="125"/>
         <source>端口</source>
         <translation>端口</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="138"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="133"/>
         <source>公共地址 CA</source>
         <translation>公共地址 CA</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="146"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="141"/>
         <source>最大客户端</source>
         <translation>最大客户端</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="154"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="149"/>
         <source>停止监听</source>
         <translation>停止监听</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="154"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="149"/>
         <source>启动监听</source>
         <translation>启动监听</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="170"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="171"/>
         <source>响应设置</source>
         <translation>响应设置</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="172"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="173"/>
         <source>自动响应总召</source>
         <translation>自动响应总召</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="177"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="178"/>
         <source>应答时钟同步</source>
         <translation>应答时钟同步</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="183"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="184"/>
         <source>关闭时返回否定确认；对时应答不修改本机时间。</source>
         <translation>关闭时返回否定确认；对时应答不修改本机时间。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="190"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="191"/>
         <source>客户端会话</source>
         <translation>客户端会话</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="211"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="212"/>
         <source>断开</source>
         <translation>断开</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="222"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="223"/>
         <source>传输中 · STARTDT</source>
         <translation>传输中 · STARTDT</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="222"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="223"/>
         <source>已连接 · 等待 STARTDT</source>
         <translation>已连接 · 等待 STARTDT</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="232"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="233"/>
         <source>等待主站连接…</source>
         <translation>等待主站连接…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="232"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="233"/>
         <source>启动监听后，在此显示接入的主站。</source>
         <translation>启动监听后，在此显示接入的主站。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="251"/>
-        <source>模拟点表（%1 / %2 点）</source>
-        <translation>模拟点表（%1 / %2 点）</translation>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="258"/>
+        <source>数据点 %1</source>
+        <translation>数据点 %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="255"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="264"/>
+        <source>控制映射 %1</source>
+        <translation>控制映射 %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="303"/>
         <source>正在导入…</source>
         <translation>正在导入…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="255"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="303"/>
         <source>导入点表</source>
         <translation>导入点表</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="260"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="311"/>
         <source>新增点</source>
         <translation>新增点</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="261"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="312"/>
         <source>编辑</source>
         <translation>编辑</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="272"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="313"/>
+        <source>新增映射</source>
+        <translation>新增映射</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="314"/>
+        <source>编辑映射</source>
+        <translation>编辑映射</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="326"/>
         <source>搜索 IOA、名称或值…</source>
         <translation>搜索 IOA、名称或值…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="278"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="332"/>
         <source>全部数据</source>
         <translation>全部数据</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="278"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="330"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="332"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="392"/>
         <source>遥信</source>
         <translation>遥信</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="278"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="330"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="332"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="392"/>
         <source>遥测</source>
         <translation>遥测</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="286"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="348"/>
         <source>选择</source>
         <translation>选择</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="286"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="348"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="428"/>
         <source>类型</source>
         <translation>类型</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="286"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="348"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="428"/>
         <source>名称</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="286"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="348"/>
         <source>当前值</source>
         <translation>当前值</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="286"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="348"/>
         <source>质量</source>
         <translation>质量</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="286"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="348"/>
         <source>提交时间</source>
         <translation>提交时间</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="327"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="389"/>
         <source>选择 IOA %1</source>
         <translation>选择 IOA %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="332"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="394"/>
         <source>有效</source>
         <translation>有效</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="351"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="415"/>
         <source>导入点表或新增模拟点，总召将使用当前点表。</source>
         <translation>导入点表或新增模拟点，总召将使用当前点表。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="351"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="415"/>
         <source>没有符合筛选条件的数据</source>
         <translation>没有符合筛选条件的数据</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="359"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="428"/>
+        <source>控制 IOA</source>
+        <translation>控制 IOA</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="428"/>
+        <source>反馈 IOA</source>
+        <translation>反馈 IOA</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="428"/>
+        <source>状态</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="461"/>
+        <source>遥控</source>
+        <translation>遥控</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="461"/>
+        <source>遥调</source>
+        <translation>遥调</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="463"/>
+        <source>已映射</source>
+        <translation>已映射</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="463"/>
+        <source>未映射</source>
+        <translation>未映射</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="491"/>
+        <source>新增遥控或遥调映射后，服务端才会确认对应控制命令。</source>
+        <translation>新增遥控或遥调映射后，服务端才会确认对应控制命令。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="501"/>
         <source>全选</source>
         <translation>全选</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="360"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="502"/>
         <source>取消选择</source>
         <translation>取消选择</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="361"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="503"/>
         <source>已选 %1</source>
         <translation>已选 %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="375"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="517"/>
         <source>提交中…</source>
         <translation>提交中…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="375"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="517"/>
         <source>上送选中</source>
         <translation>上送选中</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="385"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="529"/>
+        <source>%1 个控制点未映射，完成映射后才能启动监听。</source>
+        <translation>%1 个控制点未映射，完成映射后才能启动监听。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="530"/>
+        <source>所有控制点均已映射；未知控制地址将返回否定确认。</source>
+        <translation>所有控制点均已映射；未知控制地址将返回否定确认。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="540"/>
         <source>* 表示尚未手动上送；提交时间不代表对端确认。</source>
         <translation>* 表示尚未手动上送；提交时间不代表对端确认。</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="386"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="541"/>
         <source>接收：%1 APDU    发送：%2 APDU</source>
         <translation>接收：%1 APDU    发送：%2 APDU</translation>
     </message>
@@ -3178,6 +3314,69 @@
         <location filename="../../services/language/SettingsPage.qml" line="54"/>
         <source>Could not load the language resources. The previous language is still active.</source>
         <translation>无法加载语言资源，已保留之前的语言。</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ServerControlDialog</name>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="16"/>
+        <source>新增控制映射</source>
+        <translation>新增控制映射</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="16"/>
+        <source>编辑控制映射</source>
+        <translation>编辑控制映射</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="34"/>
+        <source>只有已配置的控制地址才会被确认。遥控映射到遥信反馈，遥调映射到遥测反馈；执行成功后更新并上送反馈点。</source>
+        <translation>只有已配置的控制地址才会被确认。遥控映射到遥信反馈，遥调映射到遥测反馈；执行成功后更新并上送反馈点。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="43"/>
+        <source>控制 IOA</source>
+        <translation>控制 IOA</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="47"/>
+        <source>控制类型</source>
+        <translation>控制类型</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="53"/>
+        <source>遥控 · 单点</source>
+        <translation>遥控 · 单点</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="53"/>
+        <source>遥调 · 浮点</source>
+        <translation>遥调 · 浮点</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="60"/>
+        <source>名称</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="66"/>
+        <source>反馈遥信 IOA</source>
+        <translation>反馈遥信 IOA</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="66"/>
+        <source>反馈遥测 IOA</source>
+        <translation>反馈遥测 IOA</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="77"/>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerControlDialog.qml" line="80"/>
+        <source>保存</source>
+        <translation>保存</translation>
     </message>
 </context>
 </TS>
