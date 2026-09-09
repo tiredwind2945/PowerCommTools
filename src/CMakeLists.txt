@@ -4,7 +4,7 @@ add_subdirectory(modules/iec104/pointtable)
 add_subdirectory(modules/iec104/client)
 add_subdirectory(modules/iec104/server)
 add_subdirectory(modules/network)
-add_subdirectory(datatools/fileanalysis)
+add_subdirectory(modules/fileanalysis)
 
 qt_add_executable(powercommtools
     app/main.cpp
@@ -19,7 +19,7 @@ include(modules/iec104/client/sources.cmake)
 include(modules/iec104/server/sources.cmake)
 include(modules/iec104/sources.cmake)
 include(modules/network/sources.cmake)
-include(datatools/fileanalysis/sources.cmake)
+include(modules/fileanalysis/sources.cmake)
 include(services/communicationlog/sources.cmake)
 
 # Qt's generated QML type registrar includes registered C++ headers by their

@@ -7,7 +7,7 @@
   - RCD：`C:/Users/wangjun/.codex/generated_images/01a07645-b54f-7b81-8f61-09f0daaff77c/exec-e62eda63-9293-41b7-9b2a-dae22614d40b.png`
   - 主站点表：`C:/Users/wangjun/.codex/generated_images/01a07645-b54f-7b81-8f61-09f0daaff77c/exec-ef0292b1-c526-48a0-a591-009f17525b8f.png`
   - CIM/E：`C:/Users/wangjun/.codex/generated_images/01a07645-b54f-7b81-8f61-09f0daaff77c/exec-0e7bccca-7479-4b34-9113-df267a62b493.png`
-- 实现入口：`src/datatools/fileanalysis/FileAnalysisPage.qml`
+- 实现入口：`src/modules/fileanalysis/FileAnalysisPage.qml`
 - 实现截图：`.build/codex-scd/tests/visualqa/*-implementation.png`
 - 全页并排证据：`.build/codex-scd/tests/visualqa/*-comparison.png`
 - 右侧详情与标签局部证据：`.build/codex-scd/tests/visualqa/*-focused.png`

@@ -6,7 +6,7 @@ include(../src/modules/iec104/server/sources.cmake)
 include(../src/modules/iec61850/sources.cmake)
 include(../src/modules/iec104/sources.cmake)
 include(../src/modules/network/sources.cmake)
-include(../src/datatools/fileanalysis/sources.cmake)
+include(../src/modules/fileanalysis/sources.cmake)
 include(../src/services/communicationlog/sources.cmake)
 
 qt_add_executable(communicationlogtest
@@ -231,7 +231,7 @@ qt_add_qml_module(scdviewercontrollertest
 )
 
 target_include_directories(scdviewercontrollertest PRIVATE
-    ../src/datatools/fileanalysis
+    ../src/modules/fileanalysis
 )
 
 target_link_libraries(scdviewercontrollertest PRIVATE

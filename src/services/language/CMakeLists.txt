@@ -26,6 +26,9 @@ file(GLOB_RECURSE _translation_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850servermodels.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850networkmodels.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../modules/iec61850/iec61850networkhelper.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/fileanalysis/*.qml"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/fileanalysis/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../modules/fileanalysis/*.h"
     "${CMAKE_CURRENT_LIST_DIR}/../communicationlog/*.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../communicationlog/*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../communicationlog/*.h")

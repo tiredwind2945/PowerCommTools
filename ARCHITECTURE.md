@@ -49,8 +49,7 @@ powercommtools/
 │   ├── app/                入口与应用级组装
 │   ├── qml/                应用外壳、共享纯视觉组件和主题
 │   ├── resources/          应用图标、翻译和编译期资源
-│   ├── modules/            IEC104、网络诊断等完整产品模块
-│   ├── datatools/          SCD/CIM-E 等数据工具的页面与编排
+│   ├── modules/            协议、网络、文件分析等完整产品模块
 │   └── services/           跨页面设置、日志和工作区服务
 ├── tests/                  非 UI 核心逻辑测试
 └── third_party/            本产品直接拥有的少量第三方依赖与许可证
@@ -59,8 +58,9 @@ powercommtools/
 安装器图标、清单和发布模板等非运行时资源放入 `packaging/resources/`；文档图片放入
 `docs/images/`。三类资源不得混用。
 
-`src/qml/` 只保存应用外壳和两个以上功能稳定复用的纯视觉类型。协议工具、网络诊断
-等完整产品功能统一放入 `src/modules/`；数据查看与转换功能放入 `src/datatools/`。
+`src/qml/` 只保存应用外壳和两个以上功能稳定复用的纯视觉类型。协议工具、网络诊断、
+数据查看与转换等完整产品功能统一放入 `src/modules/`。产品导航分类不形成额外的源码
+顶层目录；例如文件查看、校验和转换统一位于 `src/modules/fileanalysis/`。
 功能专属 QML 页面与其 Controller、Model 放在同一目录，物理目录不要求与 QML 资源
 别名一致。只有产生真实职责时才增加目录；需要跨模块复用的 C++ QML 类型形成后，再
 建立对应共享目录。
@@ -107,7 +107,7 @@ CDC 显示为 `—`，不得根据对象引用伪造业务描述。
 - 大数据列表使用 C++ `QAbstractItemModel`，不在 QML 中维护协议数据副本。
 - 文件校验规则由 PowerCommCore 返回结构化结果，产品侧将其适配为只读问题 Model，并负责
   筛选及定位回当前浏览上下文；QML 不推断或复制校验规则。
-- 文件解析多标签工作区在 `src/datatools/fileanalysis` 内管理文档会话；每个标签独立拥有
+- 文件解析多标签工作区在 `src/modules/fileanalysis` 内管理文档会话；每个标签独立拥有
   Controller、数据 Model、筛选和选中状态，工作区级操作只转发给当前活动会话。
 - `FileAnalysisSession` 拥有单文档的 SCL 与结构化文件 Controller，统一负责格式分派、
   活动文档、重载和关闭；加载期间不允许切换文件或关闭，非法 URL 和不支持的类型不替换

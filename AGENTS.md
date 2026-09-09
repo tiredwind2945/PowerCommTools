@@ -67,8 +67,7 @@ Qt 6.10、QML/Qt Quick、C++17、CMake，支持 Windows 与 Linux。
 
 - `src/app`：程序入口和应用级组装。
 - `src/qml`：应用窗口、共享纯视觉组件和主题；功能专属页面不放在这里。
-- `src/modules`：IEC104、IEC61850、网络诊断等完整产品模块的页面、流程编排和展示模型。
-- `src/datatools`：SCD、CIM/E、点表等数据查看和转换工具的页面与编排。
+- `src/modules`：IEC104、IEC61850、网络诊断、SCD/CIM-E 文件分析等完整产品模块的页面、流程编排和展示模型。
 - `src/services`：设置、日志、工作区、导出等跨页面公共服务。
 - `src/resources`：编入应用或由应用运行时使用的图标、翻译和资源。
 - `tests`：核心 UI 外逻辑及必要集成测试。
