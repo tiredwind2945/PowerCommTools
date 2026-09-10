@@ -16,6 +16,7 @@
 #include "iec61850clientcontroller.h"
 #include "iec61850servercontroller.h"
 #include "languageservice.h"
+#include "modbusrtuprototypecontroller.h"
 #include "settingsservice.h"
 #include <QSettings>
 #include <QTemporaryDir>
@@ -28,6 +29,7 @@ class ApplicationNavigationTest : public QObject
 private slots:
     void assemblesPagesAndRoutesHomeLinks();
     void modbusNavigationRoutesSubPages();
+    void modbusRtuPrototypeLayout();
     void navigationStartsCollapsedOnHome();
     void homeLayoutAndToolEntries();
     void iec61850ClientPageLayout();
@@ -839,7 +841,19 @@ void ApplicationNavigationTest::modbusNavigationRoutesSubPages()
     QCOMPARE(navigationSpy.takeFirst().at(0).toInt(), indexOf(QStringLiteral("modbus")));
     QTRY_COMPARE(modbus->property("currentTool").toString(),
                  QStringLiteral("modbus-tcp"));
-    QVERIFY(modbus->findChild<QObject *>(QStringLiteral("page_modbus_tcp")));
+    QObject *modbusTcp = modbus->findChild<QObject *>(QStringLiteral("page_modbus_tcp"));
+    QVERIFY(modbusTcp);
+    QVERIFY(modbusTcp->findChild<QObject *>(QStringLiteral("pnl_modbus_tcp_connection")));
+    QVERIFY(modbusTcp->findChild<QObject *>(QStringLiteral("pnl_modbus_tcp_requests")));
+    QVERIFY(modbusTcp->findChild<QObject *>(QStringLiteral("pnl_modbus_tcp_response")));
+    QVERIFY(modbusTcp->findChild<QObject *>(QStringLiteral("pnl_modbus_tcp_details")));
+    QVERIFY(modbusTcp->findChild<QObject *>(QStringLiteral("pnl_modbus_tcp_log")));
+    auto *modbusTcpController = modbusTcp->findChild<ModbusRtuPrototypeController *>(
+        QStringLiteral("controller_modbus_tcp_prototype"));
+    QVERIFY(modbusTcpController);
+    QTRY_VERIFY(modbusTcpController->connected());
+    QCOMPARE(modbusTcpController->logController()->protocolDisplayName(),
+             QStringLiteral("Modbus TCP"));
 
     QVERIFY(QMetaObject::invokeMethod(pages.get(), "openPage",
                                      Q_ARG(QVariant, QStringLiteral("modbus-rtu"))));
@@ -856,6 +870,74 @@ void ApplicationNavigationTest::modbusNavigationRoutesSubPages()
                                      Q_ARG(QVariant, QStringLiteral("modbus"))));
     QCOMPARE(navigationSpy.count(), 1);
     QCOMPARE(navigationSpy.takeFirst().at(0).toInt(), indexOf(QStringLiteral("modbus")));
+}
+
+void ApplicationNavigationTest::modbusRtuPrototypeLayout()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/ModbusRtuPage.qml")));
+    QScopedPointer<QObject> pageObject(component.create());
+    QVERIFY2(pageObject, qPrintable(component.errorString()));
+
+    auto *page = qobject_cast<QQuickItem *>(pageObject.get());
+    QVERIFY(page);
+    QQuickWindow window;
+    window.resize(1440, 1024);
+    page->setParentItem(window.contentItem());
+    page->setSize(QSizeF(1440, 1024));
+    window.show();
+    QTest::qWait(180);
+
+    auto *controller = page->findChild<ModbusRtuPrototypeController *>();
+    auto *requestList = page->findChild<QQuickItem *>(QStringLiteral("lsv_modbus_rtu_requests"));
+    auto *responseList = page->findChild<QQuickItem *>(QStringLiteral("lsv_modbus_rtu_response"));
+    auto *search = page->findChild<QObject *>(QStringLiteral("le_modbus_rtu_search"));
+    auto *send = page->findChild<QObject *>(QStringLiteral("btn_modbus_rtu_send"));
+    auto *title = page->findChild<QObject *>(QStringLiteral("lbl_modbus_rtu_request_title"));
+    auto *logPanel = page->findChild<QQuickItem *>(QStringLiteral("pnl_modbus_rtu_log"));
+    QVERIFY(controller);
+    QVERIFY(requestList);
+    QVERIFY(responseList);
+    QVERIFY(search);
+    QVERIFY(send);
+    QVERIFY(title);
+    QVERIFY(logPanel);
+    QCOMPARE(controller->connected(), false);
+    QCOMPARE(controller->requests().size(), 4);
+    QCOMPARE(controller->responseRows().size(), 8);
+    QTRY_COMPARE(requestList->property("count").toInt(), 4);
+    QTRY_COMPARE(responseList->property("count").toInt(), 8);
+    QVERIFY(logPanel->height() >= 250);
+
+    const QImage capture = window.grabWindow();
+    QVERIFY(!capture.isNull());
+    QCOMPARE(capture.size(), QSize(1440, 1024));
+    QVERIFY(capture.save(QStringLiteral("modbus-rtu-prototype.png")));
+
+    search->setProperty("text", QStringLiteral("功率"));
+    QTRY_COMPARE(requestList->property("count").toInt(), 1);
+    search->setProperty("text", QString());
+    QTRY_COMPARE(requestList->property("count").toInt(), 4);
+
+    controller->selectRequestByName(QStringLiteral("读取频率与功率因数"));
+    QTRY_COMPARE(title->property("text").toString(), QStringLiteral("读取频率与功率因数"));
+    QCOMPARE(controller->responseRows().size(), 4);
+    const int frameCount = controller->logController()->frameCount();
+    QVERIFY(QMetaObject::invokeMethod(send, "clicked"));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller->sending(), 1000);
+    QCOMPARE(controller->logController()->frameCount(), frameCount);
+    QVERIFY(controller->statusText().contains(QStringLiteral("连接"))
+            || controller->statusText().contains(QStringLiteral("串口")));
+    QCOMPARE(send->property("enabled").toBool(), false);
+    controller->setPortName(QStringLiteral("POWERCOMMTOOLS_INVALID_PORT"));
+    controller->setBaudRate(19200);
+    controller->setFrameFormat(QStringLiteral("8-E-1"));
+    QCOMPARE(controller->portName(), QStringLiteral("POWERCOMMTOOLS_INVALID_PORT"));
+    QCOMPARE(controller->baudRate(), 19200);
+    QCOMPARE(controller->frameFormat(), QStringLiteral("8-E-1"));
+    controller->toggleConnection();
+    QCOMPARE(controller->connected(), false);
 }
 
 int main(int argc, char **argv)

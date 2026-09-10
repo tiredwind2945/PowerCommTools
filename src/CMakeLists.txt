@@ -5,6 +5,7 @@ add_subdirectory(modules/iec104/client)
 add_subdirectory(modules/iec104/server)
 add_subdirectory(modules/network)
 add_subdirectory(modules/fileanalysis)
+add_subdirectory(modules/modbus)
 
 qt_add_executable(powercommtools
     app/main.cpp
@@ -60,6 +61,7 @@ qt_add_qml_module(powercommtools
         ${powercommtools_iec104server_qml_types}
         ${powercommtools_network_qml_types}
         ${powercommtools_fileanalysis_qml_types}
+        ${powercommtools_modbus_qml_types}
     RESOURCES
         resources/icons/app.svg
         resources/images/brandmark.png
@@ -72,6 +74,7 @@ target_link_libraries(powercommtools PRIVATE
     powercommtools_iec104client powercommtools_network
     powercommtools_iec104server
     powercommtools_fileanalysis powercommtools_communicationlog
+    powercommtools_modbus
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
 )
 

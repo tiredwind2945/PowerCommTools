@@ -7507,4 +7507,441 @@ Rollback failed: %1</translation>
         <translation>No validation findings match the current filters</translation>
     </message>
 </context>
+<context>
+    <name>ModbusRtuPage</name>
+    <message>
+        <source>串口</source>
+        <translation>Serial port</translation>
+    </message>
+    <message>
+        <source>波特率</source>
+        <translation>Baud rate</translation>
+    </message>
+    <message>
+        <source>帧格式</source>
+        <translation>Frame format</translation>
+    </message>
+    <message>
+        <source>刷新</source>
+        <translation>Refresh</translation>
+    </message>
+    <message>
+        <source>载入模板</source>
+        <translation>Load template</translation>
+    </message>
+    <message>
+        <source>COM3 · 已连接</source>
+        <translation>COM3 · Connected</translation>
+    </message>
+    <message>
+        <source>串口未连接</source>
+        <translation>Serial disconnected</translation>
+    </message>
+    <message>
+        <source>断开串口</source>
+        <translation>Disconnect</translation>
+    </message>
+    <message>
+        <source>连接串口</source>
+        <translation>Connect</translation>
+    </message>
+    <message>
+        <source>请求列表</source>
+        <translation>Requests</translation>
+    </message>
+    <message>
+        <source>%1 个</source>
+        <translation>%1</translation>
+    </message>
+    <message>
+        <source>搜索请求名称或地址…</source>
+        <translation>Search request name or address...</translation>
+    </message>
+    <message>
+        <source>新建请求</source>
+        <translation>New request</translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation>Delete</translation>
+    </message>
+    <message>
+        <source>未选择请求</source>
+        <translation>No request selected</translation>
+    </message>
+    <message>
+        <source>从站</source>
+        <translation>Slave</translation>
+    </message>
+    <message>
+        <source>功能码</source>
+        <translation>Function code</translation>
+    </message>
+    <message>
+        <source>03 读保持寄存器</source>
+        <translation>03 Read holding registers</translation>
+    </message>
+    <message>
+        <source>04 读输入寄存器</source>
+        <translation>04 Read input registers</translation>
+    </message>
+    <message>
+        <source>06 写单个寄存器</source>
+        <translation>06 Write single register</translation>
+    </message>
+    <message>
+        <source>10 写多个寄存器</source>
+        <translation>10 Write multiple registers</translation>
+    </message>
+    <message>
+        <source>起始地址</source>
+        <translation>Start address</translation>
+    </message>
+    <message>
+        <source>数量</source>
+        <translation>Quantity</translation>
+    </message>
+    <message>
+        <source>发送中…</source>
+        <translation>Sending...</translation>
+    </message>
+    <message>
+        <source>发送</source>
+        <translation>Send</translation>
+    </message>
+    <message>
+        <source>添加到轮询</source>
+        <translation>Add to polling</translation>
+    </message>
+    <message>
+        <source>响应数据（%1 项）</source>
+        <translation>Response data (%1)</translation>
+    </message>
+    <message>
+        <source>双击可查看原始字节</source>
+        <translation>Double-click to view raw bytes</translation>
+    </message>
+    <message>
+        <source>地址</source>
+        <translation>Address</translation>
+    </message>
+    <message>
+        <source>名称</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <source>原始值</source>
+        <translation>Raw value</translation>
+    </message>
+    <message>
+        <source>解析值</source>
+        <translation>Parsed value</translation>
+    </message>
+    <message>
+        <source>单位</source>
+        <translation>Unit</translation>
+    </message>
+    <message>
+        <source>状态</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>接收：6   发送：6</source>
+        <translation>Received: 6   Sent: 6</translation>
+    </message>
+    <message>
+        <source>响应详情</source>
+        <translation>Response details</translation>
+    </message>
+    <message>
+        <source>寄存器偏移</source>
+        <translation>Register offset</translation>
+    </message>
+    <message>
+        <source>（从 40001 起）</source>
+        <translation> (from 40001)</translation>
+    </message>
+    <message>
+        <source>数据类型</source>
+        <translation>Data type</translation>
+    </message>
+    <message>
+        <source>字节序</source>
+        <translation>Byte order</translation>
+    </message>
+    <message>
+        <source>AB（高字节在前）</source>
+        <translation>AB (high byte first)</translation>
+    </message>
+    <message>
+        <source>原始字节</source>
+        <translation>Raw bytes</translation>
+    </message>
+    <message>
+        <source>缩放系数</source>
+        <translation>Scale factor</translation>
+    </message>
+    <message>
+        <source>工程值</source>
+        <translation>Engineering value</translation>
+    </message>
+    <message>
+        <source>未读取</source>
+        <translation>Not read</translation>
+    </message>
+    <message>
+        <source>轮询策略</source>
+        <translation>Polling</translation>
+    </message>
+    <message>
+        <source>自动轮询</source>
+        <translation>Auto polling</translation>
+    </message>
+    <message>
+        <source>每 1 秒</source>
+        <translation>Every second</translation>
+    </message>
+    <message>
+        <source>每 2 秒</source>
+        <translation>Every 2 seconds</translation>
+    </message>
+    <message>
+        <source>每 5 秒</source>
+        <translation>Every 5 seconds</translation>
+    </message>
+    <message>
+        <source>立即读取</source>
+        <translation>Read now</translation>
+    </message>
+    <message>
+        <source>启用自动轮询后，将按设定的时间间隔连续发送请求并解析响应数据。</source>
+        <translation>When auto polling is enabled, requests are sent and responses parsed at the selected interval.</translation>
+    </message>
+    <message>
+        <source>串口 · 已连接</source>
+        <translation>Serial port · Connected</translation>
+    </message>
+    <message>
+        <source>接收：%1   发送：%2</source>
+        <translation>Received: %1   Sent: %2</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusRtuPrototypeController</name>
+    <message>
+        <source>正常</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>FC%1 · %2 · %3 个</source>
+        <translation>FC%1 · %2 · %3</translation>
+    </message>
+    <message>
+        <source>线电压 A</source>
+        <translation>Line voltage A</translation>
+    </message>
+    <message>
+        <source>线电压 B</source>
+        <translation>Line voltage B</translation>
+    </message>
+    <message>
+        <source>线电压 C</source>
+        <translation>Line voltage C</translation>
+    </message>
+    <message>
+        <source>相电压 A</source>
+        <translation>Phase voltage A</translation>
+    </message>
+    <message>
+        <source>相电压 B</source>
+        <translation>Phase voltage B</translation>
+    </message>
+    <message>
+        <source>相电压 C</source>
+        <translation>Phase voltage C</translation>
+    </message>
+    <message>
+        <source>频率</source>
+        <translation>Frequency</translation>
+    </message>
+    <message>
+        <source>功率因数</source>
+        <translation>Power factor</translation>
+    </message>
+    <message>
+        <source>有功功率</source>
+        <translation>Active power</translation>
+    </message>
+    <message>
+        <source>无功功率</source>
+        <translation>Reactive power</translation>
+    </message>
+    <message>
+        <source>运行状态字</source>
+        <translation>Status word</translation>
+    </message>
+    <message>
+        <source>控制输出</source>
+        <translation>Control output</translation>
+    </message>
+    <message>
+        <source>合</source>
+        <translation>Closed</translation>
+    </message>
+    <message>
+        <source>读取三相电压</source>
+        <translation>Read three-phase voltages</translation>
+    </message>
+    <message>
+        <source>03 读保持寄存器</source>
+        <translation>03 Read holding registers</translation>
+    </message>
+    <message>
+        <source>读取频率与功率因数</source>
+        <translation>Read frequency and power factor</translation>
+    </message>
+    <message>
+        <source>写入控制字</source>
+        <translation>Write control word</translation>
+    </message>
+    <message>
+        <source>06 写单个寄存器</source>
+        <translation>06 Write single register</translation>
+    </message>
+    <message>
+        <source>自定义请求</source>
+        <translation>Custom request</translation>
+    </message>
+    <message>
+        <source>10 写多个寄存器</source>
+        <translation>10 Write multiple registers</translation>
+    </message>
+    <message>
+        <source>响应 8 项 · 18 ms · CRC 正确</source>
+        <translation>8 values · 18 ms · CRC valid</translation>
+    </message>
+    <message>
+        <source>响应 %1 项 · 18 ms · CRC 正确</source>
+        <translation>%1 values · 18 ms · CRC valid</translation>
+    </message>
+    <message>
+        <source>串口已连接，可发送请求</source>
+        <translation>Serial port connected; ready to send</translation>
+    </message>
+    <message>
+        <source>串口已断开</source>
+        <translation>Serial port disconnected</translation>
+    </message>
+    <message>
+        <source>串口 COM3 已连接</source>
+        <translation>COM3 connected</translation>
+    </message>
+    <message>
+        <source>串口 COM3 已断开</source>
+        <translation>COM3 disconnected</translation>
+    </message>
+    <message>
+        <source>请先连接串口</source>
+        <translation>Connect the serial port first</translation>
+    </message>
+    <message>
+        <source>正在等待从站响应…</source>
+        <translation>Waiting for the slave response...</translation>
+    </message>
+    <message>
+        <source>新建请求 %1</source>
+        <translation>New request %1</translation>
+    </message>
+    <message>
+        <source>未命名寄存器</source>
+        <translation>Unnamed register</translation>
+    </message>
+    <message>
+        <source>已创建请求，可编辑参数后发送</source>
+        <translation>Request created; edit the parameters and send</translation>
+    </message>
+    <message>
+        <source>已删除请求</source>
+        <translation>Request deleted</translation>
+    </message>
+    <message>
+        <source>从站 1</source>
+        <translation>Slave 1</translation>
+    </message>
+    <message>
+        <source>串口</source>
+        <translation>Serial port</translation>
+    </message>
+    <message>
+        <source>发送读取请求：从站 1，功能码 %1，地址 %2，数量 %3</source>
+        <translation>Sending read request: slave 1, function %1, address %2, quantity %3</translation>
+    </message>
+    <message>
+        <source>发送请求：从站 1，功能码 %1，地址 %2，数量 %3</source>
+        <translation>Sending request: slave 1, function %1, address %2, quantity %3</translation>
+    </message>
+    <message>
+        <source>请求</source>
+        <translation>Request</translation>
+    </message>
+    <message>
+        <source>%1（%2，%3 个）</source>
+        <translation>%1 (%2, %3)</translation>
+    </message>
+    <message>
+        <source>收到从站响应：%1</source>
+        <translation>Received slave response: %1</translation>
+    </message>
+    <message>
+        <source>响应</source>
+        <translation>Response</translation>
+    </message>
+    <message>
+        <source>响应 %1 项 · CRC 正确</source>
+        <translation>%1 values · CRC valid</translation>
+    </message>
+    <message>
+        <source>串口未连接</source>
+        <translation>Serial port disconnected</translation>
+    </message>
+    <message>
+        <source>串口错误：%1</source>
+        <translation>Serial port error: %1</translation>
+    </message>
+    <message>
+        <source>等待从站响应超时</source>
+        <translation>Slave response timed out</translation>
+    </message>
+    <message>
+        <source>请求没有可发送的原始帧</source>
+        <translation>The request has no raw frame to send</translation>
+    </message>
+    <message>
+        <source>串口写入失败</source>
+        <translation>Serial port write failed</translation>
+    </message>
+    <message>
+        <source>收到 %1 字节（等待 PowerCommCore 解码）</source>
+        <translation>Received %1 bytes (waiting for PowerCommCore decoding)</translation>
+    </message>
+    <message>
+        <source>收到串口数据：%1 字节</source>
+        <translation>Received serial data: %1 bytes</translation>
+    </message>
+    <message>
+        <source>已收到 %1 字节，等待协议解码</source>
+        <translation>Received %1 bytes; waiting for protocol decoding</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusRtuSerialAdapter</name>
+    <message>
+        <source>未发现可用串口，请先刷新串口列表</source>
+        <translation>No serial ports found; refresh the port list first</translation>
+    </message>
+    <message>
+        <source>串口写入未完成</source>
+        <translation>Serial port write was incomplete</translation>
+    </message>
+</context>
 </TS>

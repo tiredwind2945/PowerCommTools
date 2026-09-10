@@ -18,17 +18,7 @@ Item {
         anchors.fill: parent
         currentIndex: root.toolIndex(root.currentTool)
 
-        PlaceholderPage {
-            objectName: "page_modbus_tcp"
-            title: qsTr("Modbus TCP 调试")
-            subtitle: qsTr("Modbus TCP 客户端调试工具尚未接入")
-            iconName: "network"
-        }
-        PlaceholderPage {
-            objectName: "page_modbus_rtu"
-            title: qsTr("Modbus RTU 调试")
-            subtitle: qsTr("Modbus RTU 串口调试工具尚未接入")
-            iconName: "link"
-        }
+        ModbusTcpPage {}
+        ModbusRtuPage {}
     }
 }

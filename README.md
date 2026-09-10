@@ -675,7 +675,7 @@ IEC104：
 ## Phase 4
 
 - [ ] IEC101
-- [ ] Modbus
+- [ ] Modbus（RTU 交互原型已接入，协议通信待接入）
 - [x] CIM/E Viewer
 - [ ] 点表转换
 - [ ] CSV / Excel 工具

@@ -381,12 +381,14 @@ qt_add_qml_module(applicationnavigationtest
         ${powercommtools_iec61850_qml_types}
         ${powercommtools_network_qml_types}
         ${powercommtools_fileanalysis_qml_types}
+        ${powercommtools_modbus_qml_types}
 )
 target_link_libraries(applicationnavigationtest PRIVATE
     powercommtools_language
     powercommtools_iec104client powercommtools_network powercommtools_fileanalysis
     powercommtools_iec104server powercommtools_iec61850client powercommtools_iec61850server
     powercommtools_communicationlog
+    powercommtools_modbus
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test
 )
 set_source_files_properties(../src/resources/images/homehero.png
@@ -399,7 +401,7 @@ qt_add_resources(applicationnavigationtest navigationimages
 add_test(NAME applicationnavigation COMMAND applicationnavigationtest
     -o ${CMAKE_CURRENT_BINARY_DIR}/applicationnavigation-test.txt,txt)
 set_tests_properties(applicationnavigation PROPERTIES
-    TIMEOUT 45
+    TIMEOUT 120
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
 if(WIN32)

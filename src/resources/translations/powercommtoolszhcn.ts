@@ -7510,4 +7510,441 @@
         <translation>当前筛选没有校验条目</translation>
     </message>
 </context>
+<context>
+    <name>ModbusRtuPage</name>
+    <message>
+        <source>串口</source>
+        <translation>串口</translation>
+    </message>
+    <message>
+        <source>波特率</source>
+        <translation>波特率</translation>
+    </message>
+    <message>
+        <source>帧格式</source>
+        <translation>帧格式</translation>
+    </message>
+    <message>
+        <source>刷新</source>
+        <translation>刷新</translation>
+    </message>
+    <message>
+        <source>载入模板</source>
+        <translation>载入模板</translation>
+    </message>
+    <message>
+        <source>COM3 · 已连接</source>
+        <translation>COM3 · 已连接</translation>
+    </message>
+    <message>
+        <source>串口未连接</source>
+        <translation>串口未连接</translation>
+    </message>
+    <message>
+        <source>断开串口</source>
+        <translation>断开串口</translation>
+    </message>
+    <message>
+        <source>连接串口</source>
+        <translation>连接串口</translation>
+    </message>
+    <message>
+        <source>请求列表</source>
+        <translation>请求列表</translation>
+    </message>
+    <message>
+        <source>%1 个</source>
+        <translation>%1 个</translation>
+    </message>
+    <message>
+        <source>搜索请求名称或地址…</source>
+        <translation>搜索请求名称或地址…</translation>
+    </message>
+    <message>
+        <source>新建请求</source>
+        <translation>新建请求</translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation>删除</translation>
+    </message>
+    <message>
+        <source>未选择请求</source>
+        <translation>未选择请求</translation>
+    </message>
+    <message>
+        <source>从站</source>
+        <translation>从站</translation>
+    </message>
+    <message>
+        <source>功能码</source>
+        <translation>功能码</translation>
+    </message>
+    <message>
+        <source>03 读保持寄存器</source>
+        <translation>03 读保持寄存器</translation>
+    </message>
+    <message>
+        <source>04 读输入寄存器</source>
+        <translation>04 读输入寄存器</translation>
+    </message>
+    <message>
+        <source>06 写单个寄存器</source>
+        <translation>06 写单个寄存器</translation>
+    </message>
+    <message>
+        <source>10 写多个寄存器</source>
+        <translation>10 写多个寄存器</translation>
+    </message>
+    <message>
+        <source>起始地址</source>
+        <translation>起始地址</translation>
+    </message>
+    <message>
+        <source>数量</source>
+        <translation>数量</translation>
+    </message>
+    <message>
+        <source>发送中…</source>
+        <translation>发送中…</translation>
+    </message>
+    <message>
+        <source>发送</source>
+        <translation>发送</translation>
+    </message>
+    <message>
+        <source>添加到轮询</source>
+        <translation>添加到轮询</translation>
+    </message>
+    <message>
+        <source>响应数据（%1 项）</source>
+        <translation>响应数据（%1 项）</translation>
+    </message>
+    <message>
+        <source>双击可查看原始字节</source>
+        <translation>双击可查看原始字节</translation>
+    </message>
+    <message>
+        <source>地址</source>
+        <translation>地址</translation>
+    </message>
+    <message>
+        <source>名称</source>
+        <translation>名称</translation>
+    </message>
+    <message>
+        <source>原始值</source>
+        <translation>原始值</translation>
+    </message>
+    <message>
+        <source>解析值</source>
+        <translation>解析值</translation>
+    </message>
+    <message>
+        <source>单位</source>
+        <translation>单位</translation>
+    </message>
+    <message>
+        <source>状态</source>
+        <translation>状态</translation>
+    </message>
+    <message>
+        <source>接收：6   发送：6</source>
+        <translation>接收：6   发送：6</translation>
+    </message>
+    <message>
+        <source>响应详情</source>
+        <translation>响应详情</translation>
+    </message>
+    <message>
+        <source>寄存器偏移</source>
+        <translation>寄存器偏移</translation>
+    </message>
+    <message>
+        <source>（从 40001 起）</source>
+        <translation>（从 40001 起）</translation>
+    </message>
+    <message>
+        <source>数据类型</source>
+        <translation>数据类型</translation>
+    </message>
+    <message>
+        <source>字节序</source>
+        <translation>字节序</translation>
+    </message>
+    <message>
+        <source>AB（高字节在前）</source>
+        <translation>AB（高字节在前）</translation>
+    </message>
+    <message>
+        <source>原始字节</source>
+        <translation>原始字节</translation>
+    </message>
+    <message>
+        <source>缩放系数</source>
+        <translation>缩放系数</translation>
+    </message>
+    <message>
+        <source>工程值</source>
+        <translation>工程值</translation>
+    </message>
+    <message>
+        <source>未读取</source>
+        <translation>未读取</translation>
+    </message>
+    <message>
+        <source>轮询策略</source>
+        <translation>轮询策略</translation>
+    </message>
+    <message>
+        <source>自动轮询</source>
+        <translation>自动轮询</translation>
+    </message>
+    <message>
+        <source>每 1 秒</source>
+        <translation>每 1 秒</translation>
+    </message>
+    <message>
+        <source>每 2 秒</source>
+        <translation>每 2 秒</translation>
+    </message>
+    <message>
+        <source>每 5 秒</source>
+        <translation>每 5 秒</translation>
+    </message>
+    <message>
+        <source>立即读取</source>
+        <translation>立即读取</translation>
+    </message>
+    <message>
+        <source>启用自动轮询后，将按设定的时间间隔连续发送请求并解析响应数据。</source>
+        <translation>启用自动轮询后，将按设定的时间间隔连续发送请求并解析响应数据。</translation>
+    </message>
+    <message>
+        <source>串口 · 已连接</source>
+        <translation>串口 · 已连接</translation>
+    </message>
+    <message>
+        <source>接收：%1   发送：%2</source>
+        <translation>接收：%1   发送：%2</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusRtuPrototypeController</name>
+    <message>
+        <source>正常</source>
+        <translation>正常</translation>
+    </message>
+    <message>
+        <source>FC%1 · %2 · %3 个</source>
+        <translation>FC%1 · %2 · %3 个</translation>
+    </message>
+    <message>
+        <source>线电压 A</source>
+        <translation>线电压 A</translation>
+    </message>
+    <message>
+        <source>线电压 B</source>
+        <translation>线电压 B</translation>
+    </message>
+    <message>
+        <source>线电压 C</source>
+        <translation>线电压 C</translation>
+    </message>
+    <message>
+        <source>相电压 A</source>
+        <translation>相电压 A</translation>
+    </message>
+    <message>
+        <source>相电压 B</source>
+        <translation>相电压 B</translation>
+    </message>
+    <message>
+        <source>相电压 C</source>
+        <translation>相电压 C</translation>
+    </message>
+    <message>
+        <source>频率</source>
+        <translation>频率</translation>
+    </message>
+    <message>
+        <source>功率因数</source>
+        <translation>功率因数</translation>
+    </message>
+    <message>
+        <source>有功功率</source>
+        <translation>有功功率</translation>
+    </message>
+    <message>
+        <source>无功功率</source>
+        <translation>无功功率</translation>
+    </message>
+    <message>
+        <source>运行状态字</source>
+        <translation>运行状态字</translation>
+    </message>
+    <message>
+        <source>控制输出</source>
+        <translation>控制输出</translation>
+    </message>
+    <message>
+        <source>合</source>
+        <translation>合</translation>
+    </message>
+    <message>
+        <source>读取三相电压</source>
+        <translation>读取三相电压</translation>
+    </message>
+    <message>
+        <source>03 读保持寄存器</source>
+        <translation>03 读保持寄存器</translation>
+    </message>
+    <message>
+        <source>读取频率与功率因数</source>
+        <translation>读取频率与功率因数</translation>
+    </message>
+    <message>
+        <source>写入控制字</source>
+        <translation>写入控制字</translation>
+    </message>
+    <message>
+        <source>06 写单个寄存器</source>
+        <translation>06 写单个寄存器</translation>
+    </message>
+    <message>
+        <source>自定义请求</source>
+        <translation>自定义请求</translation>
+    </message>
+    <message>
+        <source>10 写多个寄存器</source>
+        <translation>10 写多个寄存器</translation>
+    </message>
+    <message>
+        <source>响应 8 项 · 18 ms · CRC 正确</source>
+        <translation>响应 8 项 · 18 ms · CRC 正确</translation>
+    </message>
+    <message>
+        <source>响应 %1 项 · 18 ms · CRC 正确</source>
+        <translation>响应 %1 项 · 18 ms · CRC 正确</translation>
+    </message>
+    <message>
+        <source>串口 COM3 已连接</source>
+        <translation>串口 COM3 已连接</translation>
+    </message>
+    <message>
+        <source>串口 COM3 已断开</source>
+        <translation>串口 COM3 已断开</translation>
+    </message>
+    <message>
+        <source>请先连接串口</source>
+        <translation>请先连接串口</translation>
+    </message>
+    <message>
+        <source>正在等待从站响应…</source>
+        <translation>正在等待从站响应…</translation>
+    </message>
+    <message>
+        <source>新建请求 %1</source>
+        <translation>新建请求 %1</translation>
+    </message>
+    <message>
+        <source>未命名寄存器</source>
+        <translation>未命名寄存器</translation>
+    </message>
+    <message>
+        <source>已创建请求，可编辑参数后发送</source>
+        <translation>已创建请求，可编辑参数后发送</translation>
+    </message>
+    <message>
+        <source>已删除请求</source>
+        <translation>已删除请求</translation>
+    </message>
+    <message>
+        <source>从站 1</source>
+        <translation>从站 1</translation>
+    </message>
+    <message>
+        <source>串口</source>
+        <translation>串口</translation>
+    </message>
+    <message>
+        <source>发送读取请求：从站 1，功能码 %1，地址 %2，数量 %3</source>
+        <translation>发送读取请求：从站 1，功能码 %1，地址 %2，数量 %3</translation>
+    </message>
+    <message>
+        <source>发送请求：从站 1，功能码 %1，地址 %2，数量 %3</source>
+        <translation>发送请求：从站 1，功能码 %1，地址 %2，数量 %3</translation>
+    </message>
+    <message>
+        <source>请求</source>
+        <translation>请求</translation>
+    </message>
+    <message>
+        <source>%1（%2，%3 个）</source>
+        <translation>%1（%2，%3 个）</translation>
+    </message>
+    <message>
+        <source>收到从站响应：%1</source>
+        <translation>收到从站响应：%1</translation>
+    </message>
+    <message>
+        <source>响应</source>
+        <translation>响应</translation>
+    </message>
+    <message>
+        <source>响应 %1 项 · CRC 正确</source>
+        <translation>响应 %1 项 · CRC 正确</translation>
+    </message>
+    <message>
+        <source>串口未连接</source>
+        <translation>串口未连接</translation>
+    </message>
+    <message>
+        <source>串口已连接，可发送请求</source>
+        <translation>串口已连接，可发送请求</translation>
+    </message>
+    <message>
+        <source>串口已断开</source>
+        <translation>串口已断开</translation>
+    </message>
+    <message>
+        <source>串口错误：%1</source>
+        <translation>串口错误：%1</translation>
+    </message>
+    <message>
+        <source>等待从站响应超时</source>
+        <translation>等待从站响应超时</translation>
+    </message>
+    <message>
+        <source>请求没有可发送的原始帧</source>
+        <translation>请求没有可发送的原始帧</translation>
+    </message>
+    <message>
+        <source>串口写入失败</source>
+        <translation>串口写入失败</translation>
+    </message>
+    <message>
+        <source>收到 %1 字节（等待 PowerCommCore 解码）</source>
+        <translation>收到 %1 字节（等待 PowerCommCore 解码）</translation>
+    </message>
+    <message>
+        <source>收到串口数据：%1 字节</source>
+        <translation>收到串口数据：%1 字节</translation>
+    </message>
+    <message>
+        <source>已收到 %1 字节，等待协议解码</source>
+        <translation>已收到 %1 字节，等待协议解码</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusRtuSerialAdapter</name>
+    <message>
+        <source>未发现可用串口，请先刷新串口列表</source>
+        <translation>未发现可用串口，请先刷新串口列表</translation>
+    </message>
+    <message>
+        <source>串口写入未完成</source>
+        <translation>串口写入未完成</translation>
+    </message>
+</context>
 </TS>

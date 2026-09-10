@@ -25,7 +25,7 @@ if(WIN32 AND NOT Qt6_DIR AND NOT CMAKE_PREFIX_PATH)
     endif()
 endif()
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Concurrent Core Gui Qml Quick QuickControls2 Network Xml Svg)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Concurrent Core Gui Qml Quick QuickControls2 Network Xml Svg SerialPort)
 qt_policy(SET QTP0004 NEW)
 qt_standard_project_setup(REQUIRES 6.10)
 

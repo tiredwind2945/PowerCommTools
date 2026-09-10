@@ -98,6 +98,57 @@ final result: passed
 
 ---
 
+# Modbus RTU 调试原型 Design QA
+
+日期：2026-09-10
+
+## 对照上下文
+
+- 视觉真值：`C:/Users/15717/.codex/generated_images/01a088bd-828e-7951-b87b-be5dc690eb01/exec-a560e6fa-afb1-4d14-97ff-afde5ab57192.png`。
+- 实现入口：`src/modules/modbus/ModbusRtuPage.qml`。
+- 实现截图：`D:/Code/powercommtools/.build/architecturetestsqt610/tests/modbus-rtu-prototype.png`。
+- 全页并排证据：`D:/Code/powercommtools/.build/architecturetestsqt610/tests/modbus-rtu-design-comparison.png`。
+- 工作区局部证据：`D:/Code/powercommtools/.build/architecturetestsqt610/tests/modbus-rtu-design-comparison-focus.png`。
+- 视口：Qt Quick 原生窗口 1440 × 1024，设备缩放 1。
+- 像素与归一化：视觉真值为 1487 × 1058，实现为 1440 × 1024；对照时将视觉真值按相同比例高质量缩放为 1440 × 1024，没有裁切，实现截图未缩放。
+- 状态：测试环境无可用串口时默认显示“串口未连接”；选中“读取三相电压”、选中地址 40003、自动轮询开启，日志保留三组确定性请求/响应样例。
+
+## Findings
+
+- 无剩余 P0/P1/P2 问题。
+- [P3] 实现表格密度比生成稿略紧凑。
+  - 证据：生成稿的响应表行高略大；实现使用项目 `Theme.tableRowHeight` 的 36 px 行高和现有小号数据字体。
+  - 结论：这是对 IEC104/IEC61850 现有视觉令牌的有意遵循，不影响层级、可读性或操作。
+- [P3] 已连接时串口参数使用禁用态。
+  - 证据：生成稿输入颜色更接近可编辑态；实现与现有客户端页面一致，在连接期间锁定串口参数。
+  - 结论：这是安全交互约束，断开串口后控件恢复可编辑。
+
+## 必查表面
+
+- 字体与层级：实现使用测试环境的 Microsoft YaHei；标题、分区标题、正文、表头和辅助文案映射到现有 Theme 字号，长请求名和表格内容使用省略，不存在裁切或错误换行。
+- 间距与布局：顶部串口栏、请求列表、响应表、详情检查器和底部通信日志的顺序与三列比例匹配视觉真值；1440 × 1024 下无重叠、隐藏的持久操作或不可达区域。
+- 色彩与令牌：背景、边框、主蓝、浅蓝选中态、成功绿、禁用色和圆角均来自现有 Theme；发送/接收和正常状态同时保留文字，不只依赖颜色。
+- 图像与图标：视觉真值没有照片或插画；实现复用项目现有 Tabler/Segoe 图标组件，没有新建占位图、临时 SVG 或代码绘制资产。
+- 文案与内容：串口、功能码、寄存器地址、工程值、轮询策略及 Modbus RTU 报文样例语义一致；原型性质和 PowerCommCore 接入边界已在专题文档中说明。
+- 交互状态：专项用例验证请求搜索、请求选择、无连接发送提示、日志记录、连接/断开和发送按钮禁用状态；QML 装载没有运行时错误。
+
+## 比较历史
+
+- 迭代 1：首张实现截图比视觉真值多一条初始“串口已连接”事件，日志事件数为 7 而不是 6；移除仅用于填充的初始事件后重新构建、截图和并排对照。
+- 迭代 2：事件与报文均为 6 条，工作区比例、选中态、状态文案和日志密度匹配；未发现新的 P0/P1/P2 问题。
+
+## 验证结果
+
+- Qt QML 缓存编译（`powercommtools`/`applicationnavigationtest`）：通过。
+- `applicationnavigationtest modbusRtuPrototypeLayout`：通过。
+- `ctest --test-dir .build/architecturetestsqt610 -C Debug -R '^applicationnavigation$' --output-on-failure`：1/1 通过，0 失败，0 跳过。
+- `cmake --build .build/architecturetestsqt610 --target powercommtools --config Debug -j 6`：通过。
+- `ctest --test-dir .build/languagetestsqt610 -C Debug -R '^languageservice$' --output-on-failure`：1/1 通过，0 失败，0 跳过；两份目录均生成 1525 条完成翻译。
+
+final result: passed
+
+---
+
 # IEC 61850 Server 列筛选表头 Design QA
 
 日期：2026-09-08

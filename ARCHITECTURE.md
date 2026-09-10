@@ -101,9 +101,11 @@ Controller 接入 Core 的 Qt 6 `IEC61850Client`，负责关联、在线模型�
 调试主流程。SCD/ICD/CID 提供可靠的 IED 名称、点描述、CDC 和基本类型，MMS 在线枚举负责
 确认远端模型并更新运行值；没有工程模型时允许直接连接并在线浏览，但协议未提供的描述和
 CDC 显示为 `—`，不得根据对象引用伪造业务描述。
-Modbus 入口位于 `src/modules/modbus/`，当前按 TCP 调试与 RTU 调试两个子工具占位，
-由模块内 `ModbusWorkspace.qml` 组合；TCP/RTU 调试功能接入后，其通信与协议适配仍遵循
-「协议编解码与状态机归属 PowerCommCore」的边界，产品层只负责调试编排与展示。
+Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` 组合 TCP 与 RTU
+两个子工具。TCP 仍为交互原型；RTU 已接入串口传输适配器，负责端口枚举、参数配置、异步
+原始字节收发和通信日志适配。页面只负责连接配置、请求选择、轮询设置与数据展示。当前请求
+使用可审核的原始帧模板，响应仅展示原始字节；CRC、报文编解码、帧边界和协议状态机仍由
+后续 PowerCommCore Modbus 能力提供，产品层不得在此复制协议栈。
 
 ## 4. QML 与 C++ 边界
 
@@ -142,10 +144,10 @@ Modbus 入口位于 `src/modules/modbus/`，当前按 TCP 调试与 RTU 调试�
 
 开发与验证以 Qt 6.10 为基线，CMake 最低要求 Qt 6.10。
 
-设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具和文件解析的 C++ 实现分别编入
+设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析和 Modbus RTU 传输适配的 C++ 实现分别编入
 `powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
 `powercommtools_iec104server`、`powercommtools_iec61850client`、`powercommtools_iec61850server`、`powercommtools_network` 和
-`powercommtools_fileanalysis` 静态库。IEC61850 两端共享的
+`powercommtools_fileanalysis` 和 `powercommtools_modbus` 静态库。IEC61850 两端共享的
 IeD/点表等模型编入 `powercommtools_iec61850common`，供 Client 与 Server 库复用。模块在自己的 CMake 目标中
 声明头文件与依赖，IEC104 和网络模块使用设置服务，产品模块之间没有直接链接依赖。
 应用与测试链接相同的模块实现，不重复编译模块源码。
