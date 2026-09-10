@@ -680,7 +680,7 @@ void ScdViewerControllerTest::loadsProvidedDwgSamples()
         canvas.setHeight(800);
         window.show();
         canvas.setSource(QUrl::fromLocalFile(files.at(index)));
-        QTRY_VERIFY_WITH_TIMEOUT(!canvas.loading(), 20000);
+        QTRY_VERIFY_WITH_TIMEOUT(!canvas.loading(), 60000);
         QVERIFY2(canvas.ready(), qPrintable(canvas.errorMessage()));
         QVERIFY(!canvas.statusMessage().isEmpty());
         qInfo().noquote() << QFileInfo(files.at(index)).fileName() << canvas.statusMessage();

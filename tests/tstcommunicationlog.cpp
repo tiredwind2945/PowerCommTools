@@ -131,6 +131,7 @@ void CommunicationLogTest::pauseBuffersWithoutStoppingCapture()
     CommunicationLogController controller;
     controller.setBufferingLimits(3, 2, 1);
     controller.setPaused(true);
+    QCOMPARE(controller.statusMessage(), QStringLiteral("已暂停显示，通信采集继续"));
     for (int i = 0; i < 5; ++i)
         QVERIFY(controller.enqueueEvent(eventRecord(i)));
     QCOMPARE(controller.eventTotalCount(), 0);
@@ -139,6 +140,7 @@ void CommunicationLogTest::pauseBuffersWithoutStoppingCapture()
     QCOMPARE(controller.omittedEventCount(), quint64(2));
 
     controller.setPaused(false);
+    QCOMPARE(controller.statusMessage(), QStringLiteral("已恢复显示"));
     QTRY_COMPARE_WITH_TIMEOUT(controller.pendingEventCount(), 0, 1000);
     QCOMPARE(controller.eventTotalCount(), 3);
     controller.acknowledgePendingCounts();
@@ -347,11 +349,27 @@ void CommunicationLogTest::loadsReusableQmlPanel()
     QTRY_COMPARE_WITH_TIMEOUT(controller->eventTotalCount(), 1, 1000);
     QTRY_COMPARE_WITH_TIMEOUT(controller->frameTotalCount(), 1, 1000);
 
+    // An event without an explicit association must not hide otherwise useful frames.
+    QVERIFY(QMetaObject::invokeMethod(panel, "selectEvent", Q_ARG(QVariant, 0), Q_ARG(QVariant, 0)));
+    QVERIFY(!controller->followSelectedEvent());
+    QCOMPARE(controller->frameCount(), 1);
+
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("btn_communicationlog_pause")));
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("chk_communicationlog_autoscroll")));
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("cmb_communicationlog_channel")));
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("cmb_communicationlog_session")));
-    QVERIFY(panel->findChild<QObject *>(QStringLiteral("le_communicationlog_search")));
+    auto *scopeFilters = panel->findChild<QQuickItem *>(QStringLiteral("pnl_communicationlog_scopefilters"));
+    QVERIFY(scopeFilters);
+    QVERIFY(!scopeFilters->isVisible());
+    auto *searchField = panel->findChild<QQuickItem *>(QStringLiteral("le_communicationlog_search"));
+    auto *searchButton = panel->findChild<QObject *>(QStringLiteral("btn_communicationlog_search"));
+    auto *searchCloseButton = panel->findChild<QObject *>(QStringLiteral("btn_communicationlog_search_close"));
+    QVERIFY(searchField && searchButton && searchCloseButton);
+    QVERIFY(!searchField->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(searchButton, "clicked"));
+    QTRY_VERIFY(searchField->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(searchCloseButton, "clicked"));
+    QTRY_VERIFY(!searchField->isVisible());
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("lsv_communicationlog_events")));
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("lsv_communicationlog_frames")));
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("lsv_communicationlog_fields")));

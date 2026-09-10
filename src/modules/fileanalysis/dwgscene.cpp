@@ -276,9 +276,18 @@ qreal transformScale(const QTransform &transform)
                     std::hypot(transform.m21(), transform.m22()));
 }
 
-void addPoint(QRectF &bounds, bool &hasBounds, const QPointF &point)
+bool isOutlierLine(const DwgEntity &entity)
+{
+    return entity.type == DwgEntity::Type::Line && entity.points.size() >= 2
+        && QLineF(entity.points.at(0), entity.points.at(1)).length() > 1000000.0;
+}
+
+void addPoint(QRectF &bounds, bool &hasBounds, const QPointF &point,
+              const QRectF *limit = nullptr)
 {
     if (!std::isfinite(point.x()) || !std::isfinite(point.y()))
+        return;
+    if (limit && !limit->contains(point))
         return;
     if (!hasBounds) {
         bounds = QRectF(point, QSizeF(0.0, 0.0));
@@ -293,49 +302,57 @@ void addPoint(QRectF &bounds, bool &hasBounds, const QPointF &point)
 
 void collectEntity(const DwgEntity &entity, const DwgScene &scene, const QTransform &transform,
                    QRectF &bounds, bool &hasBounds, QVector<DwgTextHit> &texts,
-                   int &displayedEntityCount, int depth)
+                   int &displayedEntityCount, int depth, const QRectF *limit = nullptr,
+                   bool collectMetadata = true)
 {
     if (depth > 16)
         return;
+    if (isOutlierLine(entity))
+        return;
     if (entity.type == DwgEntity::Type::Insert) {
+        if (scene.hiddenBlocks.contains(entity.blockName))
+            return;
         const auto block = scene.blocks.constFind(entity.blockName);
         if (block == scene.blocks.cend())
             return;
         const QTransform nested = insertTransform(entity, block.value()) * transform;
         for (const DwgEntity &child : block->entities)
             collectEntity(child, scene, nested, bounds, hasBounds, texts,
-                          displayedEntityCount, depth + 1);
+                          displayedEntityCount, depth + 1, limit, collectMetadata);
         return;
     }
 
-    ++displayedEntityCount;
+    if (collectMetadata)
+        ++displayedEntityCount;
 
     for (const QPointF &value : entity.points)
-        addPoint(bounds, hasBounds, transform.map(value));
+        addPoint(bounds, hasBounds, transform.map(value), limit);
     for (const auto &path : entity.paths) {
         for (const QPointF &value : path)
-            addPoint(bounds, hasBounds, transform.map(value));
+            addPoint(bounds, hasBounds, transform.map(value), limit);
     }
     if (entity.type == DwgEntity::Type::Point) {
-        addPoint(bounds, hasBounds, transform.map(entity.position));
+        addPoint(bounds, hasBounds, transform.map(entity.position), limit);
     } else if (entity.type == DwgEntity::Type::Circle || entity.type == DwgEntity::Type::Arc) {
         const QPointF center = transform.map(entity.position);
         const qreal radius = entity.radius * transformScale(transform);
-        addPoint(bounds, hasBounds, center - QPointF(radius, radius));
-        addPoint(bounds, hasBounds, center + QPointF(radius, radius));
+        addPoint(bounds, hasBounds, center - QPointF(radius, radius), limit);
+        addPoint(bounds, hasBounds, center + QPointF(radius, radius), limit);
     } else if (entity.type == DwgEntity::Type::Ellipse) {
         const qreal major = std::hypot(entity.axis.x(), entity.axis.y());
         const qreal radius = major * std::max(1.0, std::abs(entity.scaleY));
         const QPointF center = transform.map(entity.position);
-        addPoint(bounds, hasBounds, center - QPointF(radius, radius));
-        addPoint(bounds, hasBounds, center + QPointF(radius, radius));
+        addPoint(bounds, hasBounds, center - QPointF(radius, radius), limit);
+        addPoint(bounds, hasBounds, center + QPointF(radius, radius), limit);
     } else if (entity.type == DwgEntity::Type::Text) {
         const QPointF position = transform.map(entity.position);
-        addPoint(bounds, hasBounds, position);
+        addPoint(bounds, hasBounds, position, limit);
         const qreal height = entity.textHeight * transformScale(transform);
         addPoint(bounds, hasBounds,
-                 position + QPointF(std::max(height, height * entity.text.size() * 0.65), height));
-        texts.append({entity.text, position, std::max(0.01, height), entity.rotation});
+                 position + QPointF(std::max(height, height * entity.text.size() * 0.65), height),
+                 limit);
+        if (collectMetadata)
+            texts.append({entity.text, position, std::max(0.01, height), entity.rotation});
     }
 }
 
@@ -447,6 +464,35 @@ DwgSceneLoadResult readDxf(const QString &path)
     }
     commit(activeType, pairs);
 
+    if (headerMinimum.has_value() && headerMaximum.has_value()) {
+        const QRectF normalized = QRectF(*headerMinimum, *headerMaximum).normalized();
+        if (normalized.width() > 0.0 && normalized.height() > 0.0) {
+            for (auto block = result.scene.blocks.cbegin(); block != result.scene.blocks.cend(); ++block) {
+                QRectF blockBounds;
+                bool hasBlockBounds = false;
+                for (const DwgEntity &entity : block->entities) {
+                    for (const QPointF &value : entity.points)
+                        addPoint(blockBounds, hasBlockBounds, value);
+                    for (const auto &path : entity.paths) {
+                        for (const QPointF &value : path)
+                            addPoint(blockBounds, hasBlockBounds, value);
+                    }
+                    if (entity.type == DwgEntity::Type::Point
+                        || entity.type == DwgEntity::Type::Text
+                        || entity.type == DwgEntity::Type::Circle
+                        || entity.type == DwgEntity::Type::Arc
+                        || entity.type == DwgEntity::Type::Ellipse)
+                        addPoint(blockBounds, hasBlockBounds, entity.position);
+                }
+                const bool isLongStrip = hasBlockBounds && block->entities.size() > 1000
+                    && blockBounds.width() > normalized.width() * 0.5
+                    && blockBounds.height() < normalized.height() * 0.01;
+                if (isLongStrip)
+                    result.scene.hiddenBlocks.insert(block.key());
+            }
+        }
+    }
+
     bool hasBounds = false;
     const QTransform identity;
     for (const DwgEntity &entity : std::as_const(result.scene.entities))
@@ -455,8 +501,82 @@ DwgSceneLoadResult readDxf(const QString &path)
     if (headerMinimum.has_value() && headerMaximum.has_value()) {
         const QRectF headerBounds(*headerMinimum, *headerMaximum);
         const QRectF normalized = headerBounds.normalized();
-        if (normalized.width() > 0.0 && normalized.height() > 0.0)
-            result.scene.bounds = normalized;
+        if (normalized.width() > 0.0 && normalized.height() > 0.0) {
+            QRectF visibleBounds;
+            bool hasVisibleBounds = false;
+            QVector<DwgTextHit> ignoredTexts;
+            int ignoredCount = 0;
+            for (const DwgEntity &entity : std::as_const(result.scene.entities)) {
+                collectEntity(entity, result.scene, identity, visibleBounds, hasVisibleBounds,
+                              ignoredTexts, ignoredCount, 0, &normalized, false);
+            }
+            if (hasVisibleBounds) {
+                result.scene.bounds = normalized;
+
+                // Some converted drawings contain several sheets separated by very large
+                // empty margins. Prefer the densest sheet for the initial viewport so the
+                // drawing is readable immediately; users can still pan to the other sheets.
+                constexpr int gridSize = 32;
+                const qreal cellWidth = normalized.width() / gridSize;
+                const qreal cellHeight = normalized.height() / gridSize;
+                QHash<quint64, int> density;
+                for (const DwgEntity &entity : std::as_const(result.scene.entities)) {
+                    QPointF anchor;
+                    if (entity.type == DwgEntity::Type::Insert)
+                        anchor = entity.position;
+                    else if (!entity.points.isEmpty())
+                        anchor = entity.points.first();
+                    else if (!entity.paths.isEmpty() && !entity.paths.first().isEmpty())
+                        anchor = entity.paths.first().first();
+                    else
+                        anchor = entity.position;
+                    if (!normalized.contains(anchor))
+                        continue;
+                    const int column = std::clamp(static_cast<int>((anchor.x() - normalized.left())
+                                                                    / cellWidth), 0, gridSize - 1);
+                    const int row = std::clamp(static_cast<int>((anchor.y() - normalized.top())
+                                                                / cellHeight), 0, gridSize - 1);
+                    const quint64 key = (static_cast<quint64>(row) << 32)
+                        | static_cast<quint32>(column);
+                    ++density[key];
+                }
+                quint64 densestKey = 0;
+                int densestCount = 0;
+                for (auto it = density.cbegin(); it != density.cend(); ++it) {
+                    if (it.value() > densestCount) {
+                        densestKey = it.key();
+                        densestCount = it.value();
+                    }
+                }
+                if ((normalized.width() > 5000000.0 || normalized.height() > 5000000.0)
+                    && densestCount >= 100) {
+                    const int column = static_cast<int>(densestKey & 0xffffffffu);
+                    const int row = static_cast<int>(densestKey >> 32);
+                    const QRectF focusRegion(
+                        normalized.left() + std::max(0, column - 1) * cellWidth,
+                        normalized.top() + std::max(0, row - 1) * cellHeight,
+                        std::min(gridSize - std::max(0, column - 1), 3) * cellWidth,
+                        std::min(gridSize - std::max(0, row - 1), 3) * cellHeight);
+                    QRectF focusBounds;
+                    bool hasFocusBounds = false;
+                    QVector<DwgTextHit> ignoredFocusTexts;
+                    int ignoredFocusCount = 0;
+                    for (const DwgEntity &entity : std::as_const(result.scene.entities)) {
+                        collectEntity(entity, result.scene, identity, focusBounds, hasFocusBounds,
+                                      ignoredFocusTexts, ignoredFocusCount, 0, &focusRegion, false);
+                    }
+                    if (hasFocusBounds && (visibleBounds.width() > focusBounds.width() * 3.0
+                                           || visibleBounds.height() > focusBounds.height() * 3.0)) {
+                        const qreal padX = std::max(focusBounds.width() * 0.05, normalized.width() * 0.002);
+                        const qreal padY = std::max(focusBounds.height() * 0.05, normalized.height() * 0.002);
+                        result.scene.bounds = focusBounds.adjusted(-padX, -padY, padX, padY)
+                                                  .intersected(normalized);
+                    }
+                }
+            } else {
+                result.scene.bounds = normalized;
+            }
+        }
     }
     if (!hasBounds || result.scene.entities.isEmpty())
         result.error = QObject::tr("图纸中没有可显示的模型空间图元。");

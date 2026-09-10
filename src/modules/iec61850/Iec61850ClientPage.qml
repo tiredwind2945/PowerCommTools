@@ -986,8 +986,8 @@ Item {
             }
 
             CommunicationLogPanel {
-                SplitView.preferredHeight: 214
-                SplitView.minimumHeight: 178
+                SplitView.preferredHeight: 260
+                SplitView.minimumHeight: 210
                 logController: controller.logController
                 detailsExpanded: false
             }

@@ -4,6 +4,7 @@
 #include <QHash>
 #include <QPointF>
 #include <QRectF>
+#include <QSet>
 #include <QString>
 #include <QVector>
 
@@ -63,6 +64,7 @@ struct DwgScene
     QVector<DwgEntity> entities;
     QHash<QString, DwgBlock> blocks;
     QHash<QString, QColor> layerColors;
+    QSet<QString> hiddenBlocks;
     QVector<DwgTextHit> texts;
     QRectF bounds;
     int displayedEntityCount = 0;

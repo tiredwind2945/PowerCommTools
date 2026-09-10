@@ -117,7 +117,12 @@ void drawEntity(QPainter *painter, const DwgEntity &entity, const DwgScene &scen
 {
     if (depth > 16)
         return;
+    if (entity.type == DwgEntity::Type::Line && entity.points.size() >= 2
+        && QLineF(entity.points.at(0), entity.points.at(1)).length() > 1000000.0)
+        return;
     if (entity.type == DwgEntity::Type::Insert) {
+        if (scene.hiddenBlocks.contains(entity.blockName))
+            return;
         const auto block = scene.blocks.constFind(entity.blockName);
         if (block == scene.blocks.cend())
             return;
@@ -185,7 +190,7 @@ void drawEntity(QPainter *painter, const DwgEntity &entity, const DwgScene &scen
     case DwgEntity::Type::Text: {
         const QPointF position = transform.map(entity.position);
         const qreal pixelHeight = std::clamp(entity.textHeight * transformScale(transform),
-                                             5.0, 160.0);
+                                             5.0, 32.0);
         QFont font = painter->font();
         font.setPixelSize(qRound(pixelHeight));
         painter->save();

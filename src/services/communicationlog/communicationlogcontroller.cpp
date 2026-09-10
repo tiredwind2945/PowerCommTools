@@ -252,7 +252,7 @@ void CommunicationLogController::setPaused(bool paused)
         scheduleFlush();
     emit pausedChanged();
     setStatusMessage(m_paused ? tr("已暂停显示，通信采集继续")
-                              : tr("正在恢复显示"));
+                              : tr("已恢复显示"));
 }
 
 void CommunicationLogController::setPreviewByteLimit(int bytes)
@@ -691,8 +691,6 @@ void CommunicationLogController::flushPending()
     emit pendingStateChanged();
     if (!m_pendingEvents.isEmpty() || !m_pendingFrames.isEmpty())
         scheduleFlush();
-    else if (!m_paused)
-        setStatusMessage(tr("显示已更新"));
 }
 
 void CommunicationLogController::updateScopeFilters()

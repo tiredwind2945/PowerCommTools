@@ -10,6 +10,7 @@ Panel {
     property int currentTab: 0
     property bool autoScroll: true
     property bool detailsExpanded: true
+    property bool searchExpanded: false
     property bool eventFollowSuspended: false
     property bool frameFollowSuspended: false
     readonly property bool compact: height < 520
@@ -19,6 +20,7 @@ Panel {
     readonly property int gutter: compact ? 12 : 22
     readonly property int tableGutter: compact ? 12 : 32
     readonly property int bodySize: compact ? Theme.fontSmall : Theme.fontBody
+    readonly property int toolbarControlHeight: compact ? 28 : 34
     readonly property int timeWidth: compact ? 100 : 132
     readonly property int directionWidth: compact ? 44 : 103
     readonly property int categoryWidth: compact ? 68 : 113
@@ -27,15 +29,16 @@ Panel {
     readonly property color ruleColor: Theme.divider
     property int exportTab: 0
     signal exportRequested(string recordKind)
-    // Keep the full-width table backgrounds inside the rounded panel outline.
-    // Item.clip is rectangular, so a small inset is required at the corners.
-    contentPadding: 4
+    // Keep controls and separators visually distinct from the rounded panel outline.
+    contentPadding: 8
     radius: Theme.radius
     clip: true
     function selectEvent(row, modifiers) {
         currentTab = 0;
         logController.selectEventRow(row, selectionMode(modifiers));
-        logController.followSelectedEvent = true;
+        // Only enter linked-frame mode when the adapter supplied an explicit association.
+        // Otherwise selecting an event must not hide otherwise useful protocol frames.
+        logController.followSelectedEvent = logController.selectedEventHasRelatedFrames;
     }
     function selectionMode(modifiers) { return modifiers & Qt.ShiftModifier ? 2 : modifiers & Qt.ControlModifier ? 1 : 0; }
     function showDetails(tab) {
@@ -69,7 +72,7 @@ Panel {
         id: actionControl
         property bool outlined: false
         property bool accent: false
-        implicitHeight: root.compact ? 28 : 34
+        implicitHeight: root.toolbarControlHeight
         leftPadding: 10; rightPadding: 10
         font.pixelSize: root.bodySize
         contentItem: Text {
@@ -96,13 +99,20 @@ Panel {
         property string filterValue: ""
         property bool severityLabels: false
         signal chosen(string value)
-        implicitHeight: root.compact ? 28 : 34
+        implicitHeight: root.toolbarControlHeight
         implicitWidth: 150
         model: [caption].concat(choices.map(value => severityLabels ? root.severityText(value) : (labels[value] || value)))
         currentIndex: Math.max(0, choices.indexOf(filterValue) + 1)
         onActivated: chosen(currentIndex === 0 ? "" : choices[currentIndex - 1])
         font.pixelSize: root.bodySize
         Accessible.name: caption
+        background: Rectangle {
+            implicitHeight: Theme.controlHeight
+            radius: Theme.radiusSmall
+            color: filterControl.enabled ? Theme.surfaceMuted : Theme.surface
+            border.width: filterControl.activeFocus || filterControl.hovered || filterControl.popup.visible ? 1 : 0
+            border.color: Theme.accent
+        }
     }
     component MenuRule: MenuSeparator {
         implicitHeight: 7
@@ -114,7 +124,7 @@ Panel {
         background: Item {}
     }
     component Toggle: AppCheckBox {
-        implicitHeight: root.compact ? 28 : 34
+        implicitHeight: root.toolbarControlHeight
         font.pixelSize: root.bodySize
     }
     component EmptyHint: Label {
@@ -334,13 +344,77 @@ Panel {
         spacing: 0
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: root.compact ? 38 : 46
+            Layout.preferredHeight: root.compact ? 32 : 46
             color: Theme.surface
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter
                 spacing: root.compact ? 8 : 12
                 Cell { text: qsTr("通信日志"); font.pixelSize: root.compact ? Theme.fontSection : 16; font.weight: Font.Bold }
-                Cell { text: root.logController.protocolDisplayName; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; Layout.fillWidth: true }
+                Cell {
+                    text: root.logController.protocolDisplayName
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                    Layout.preferredWidth: root.compact ? 108 : 144
+                    Layout.maximumWidth: root.compact ? 168 : 220
+                }
+                Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
+                Action {
+                    id: searchToggle
+                    objectName: "btn_communicationlog_search"
+                    implicitWidth: 30
+                    visible: !root.searchExpanded
+                    outlined: hovered || activeFocus
+                    Accessible.name: qsTr("搜索")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("显示搜索框")
+                    onClicked: {
+                        root.searchExpanded = !root.searchExpanded;
+                        if (root.searchExpanded) Qt.callLater(() => globalSearch.forceActiveFocus());
+                    }
+                    contentItem: AppIcon { name: "search"; iconSize: 18; iconColor: root.searchExpanded ? Theme.accent : root.ink }
+                }
+                AppTextField {
+                    id: globalSearch
+                    objectName: "le_communicationlog_search"
+                    visible: root.searchExpanded
+                    Layout.preferredWidth: 320
+                    Layout.minimumWidth: 320
+                    Layout.maximumWidth: 320
+                    implicitHeight: root.toolbarControlHeight
+                    leftPadding: 36
+                    font.pixelSize: root.bodySize
+                    color: root.ink; placeholderTextColor: Theme.mutedText
+                    selectByMouse: true
+                    text: root.logController.eventSearchText
+                    placeholderText: qsTr("搜索事件或报文")
+                    onTextEdited: searchDelay.restart()
+                    ModernIcon { name: "search"; iconColor: Theme.secondaryText; iconSize: 18; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter }
+                    background: Rectangle {
+                        color: globalSearch.activeFocus || globalSearch.hovered ? Theme.surface : Theme.surfaceMuted
+                        radius: Theme.radiusSmall
+                        border.width: globalSearch.activeFocus || globalSearch.hovered ? 1 : 0
+                        border.color: Theme.accent
+                    }
+                }
+                AppToolButton {
+                    id: searchCollapse
+                    objectName: "btn_communicationlog_search_close"
+                    visible: root.searchExpanded
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    Accessible.name: qsTr("隐藏搜索框")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("隐藏搜索框")
+                    onClicked: root.searchExpanded = false
+                    contentItem: ModernIcon { name: "close"; iconSize: 13; iconColor: searchCollapse.hovered ? Theme.accentDark : Theme.mutedText }
+                    background: Rectangle {
+                        radius: width / 2
+                        color: searchCollapse.hovered ? Theme.accentSoft : "transparent"
+                        border.width: searchCollapse.visualFocus ? 2 : 0
+                        border.color: Theme.accent
+                    }
+                }
+                Rectangle { width: 1; height: root.compact ? 18 : 22; color: root.ruleColor }
                 Toggle {
                     objectName: "btn_communicationlog_pause"
                     text: qsTr("暂停显示"); checked: root.logController.paused
@@ -349,7 +423,7 @@ Panel {
                 }
                 Toggle { objectName: "chk_communicationlog_autoscroll"; text: qsTr("自动跟随"); checked: root.autoScroll; onClicked: { root.autoScroll = !root.autoScroll; if (root.autoScroll) root.scrollToLatest(); } }
                 Action {
-                    outlined: true
+                    outlined: false
                     text: qsTr("导出…")
                     implicitWidth: root.compact ? 72 : 92
                     rightPadding: 26
@@ -364,16 +438,20 @@ Panel {
                     contentItem: AppIcon { name: "more"; iconSize: 20; iconColor: root.ink; rotation: 90 }
                 }
             }
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
         }
         Rectangle {
+            id: scopeFilterRow
+            objectName: "pnl_communicationlog_scopefilters"
             Layout.fillWidth: true
-            Layout.preferredHeight: root.compact ? 34 : 42
+            Layout.minimumHeight: 0
+            Layout.preferredHeight: channelFilterBox.visible || sessionFilterBox.visible ? (root.compact ? 32 : 42) : 0
             color: Theme.surface
+            visible: channelFilterBox.visible || sessionFilterBox.visible
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: root.compact ? 8 : 12
                 Cell { visible: !root.compact; text: qsTr("通信对象"); font.weight: Font.Medium }
                 FilterBox {
+                    id: channelFilterBox
                     objectName: "cmb_communicationlog_channel"
                     visible: choices.length > 1 || filterValue.length > 0
                     caption: qsTr("全部通道"); choices: root.logController.channelOptions; filterValue: root.logController.channelFilter
@@ -381,27 +459,13 @@ Panel {
                     onChosen: value => root.logController.channelFilter = value
                 }
                 FilterBox {
+                    id: sessionFilterBox
                     objectName: "cmb_communicationlog_session"
                     caption: qsTr("全部会话"); choices: root.logController.sessionOptions; labels: root.logController.sessionLabels
                     filterValue: root.logController.sessionFilter
+                    visible: choices.length > 1 || filterValue.length > 0
                     Layout.preferredWidth: root.compact ? 176 : 214
                     onChosen: value => root.logController.sessionFilter = value
-                }
-                AppTextField {
-                    id: globalSearch
-                    objectName: "le_communicationlog_search"
-                    Layout.preferredWidth: root.compact ? 240 : 388
-                    Layout.minimumWidth: 80
-                    implicitHeight: root.compact ? 28 : 34
-                    leftPadding: 36
-                    font.pixelSize: root.bodySize
-                    color: root.ink; placeholderTextColor: Theme.mutedText
-                    selectByMouse: true
-                    text: root.logController.eventSearchText
-                    placeholderText: qsTr("搜索事件或报文")
-                    onTextEdited: searchDelay.restart()
-                    ModernIcon { name: "search"; iconColor: Theme.secondaryText; iconSize: 18; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter }
-                    background: Rectangle { color: Theme.surface; radius: Theme.radiusSmall; border.color: globalSearch.activeFocus ? Theme.accent : Theme.border }
                 }
                 Item { Layout.fillWidth: true }
             }
@@ -437,7 +501,7 @@ Panel {
                 SplitView.fillHeight: true
                 spacing: 0
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 28 : 38
+                    Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 32 : 38
                     color: Theme.surface
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: 12; spacing: 12
@@ -518,14 +582,14 @@ ListView {
                 SplitView.minimumWidth: root.sideBySide ? 440 : 0
                 spacing: 0
                 Rectangle {
-                    Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 28 : 38
+                    Layout.fillWidth: true; Layout.preferredHeight: root.compact ? 32 : 38
                     color: Theme.surface
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: 24
                         Cell { text: (root.logController.followSelectedEvent ? qsTr("关联报文  %1") : qsTr("协议报文  %1")).arg(root.logController.frameCount); font.pixelSize: root.compact ? Theme.fontSmall : Theme.fontSection; font.weight: Font.Bold; color: Theme.primaryText; Layout.preferredWidth: root.compact ? 104 : 164 }
                         Action {
                             objectName: "btn_communicationlog_related"
-                            outlined: true; accent: true
+                            outlined: root.logController.followSelectedEvent || hovered || activeFocus; accent: true
                             text: root.logController.followSelectedEvent ? qsTr("仅显示所选事件的关联报文") : qsTr("联动所选事件")
                             font.pixelSize: root.compact ? 12 : 13
                             implicitHeight: 26
@@ -612,7 +676,7 @@ ListView {
         }
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: root.compact ? 24 : 38
+            Layout.preferredHeight: root.compact ? 22 : 38
             color: Theme.surface
             Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: root.ruleColor }
             RowLayout {
@@ -621,9 +685,33 @@ ListView {
                     text: root.logController.followSelectedEvent ? qsTr("当前关联条件：所选事件") : root.logController.relatedEventsOnly ? qsTr("当前关联条件：所选报文") : qsTr("事件 %1 · 报文 %2").arg(root.logController.eventCount).arg(root.logController.frameCount)
                     color: Theme.secondaryText
                 }
-                Cell { text: root.logController.errorMessage; color: Theme.danger; Layout.fillWidth: true }
+                Cell {
+                    visible: root.logController.errorMessage.length > 0
+                    text: root.logController.errorMessage
+                    color: Theme.danger
+                    Layout.fillWidth: true
+                }
+                Cell {
+                    visible: root.logController.errorMessage.length === 0 && root.logController.statusMessage.length > 0
+                    text: root.logController.statusMessage
+                    color: Theme.secondaryText
+                    Layout.fillWidth: true
+                }
                 Action { visible: root.eventFollowSuspended || root.frameFollowSuspended; text: qsTr("跳到最新"); accent: true; onClicked: root.scrollToLatest() }
-                Cell { visible: root.logController.pendingEventCount + root.logController.pendingFrameCount + root.logController.omittedEventCount + root.logController.omittedFrameCount > 0; text: qsTr("待刷新 %1 · 已省略 %2").arg(root.logController.pendingEventCount + root.logController.pendingFrameCount).arg(root.logController.omittedEventCount + root.logController.omittedFrameCount); color: Theme.secondaryText }
+                Cell {
+                    readonly property int pendingCount: root.logController.pendingEventCount + root.logController.pendingFrameCount
+                    readonly property int newCount: root.logController.newEventCount + root.logController.newFrameCount
+                    readonly property int omittedCount: root.logController.omittedEventCount + root.logController.omittedFrameCount
+                    visible: pendingCount > 0 || newCount > 0 || omittedCount > 0
+                    text: {
+                        var parts = [];
+                        if (newCount > 0) parts.push(qsTr("新增 %1").arg(newCount));
+                        if (pendingCount > 0) parts.push(qsTr("待刷新 %1").arg(pendingCount));
+                        if (omittedCount > 0) parts.push(qsTr("已省略 %1").arg(omittedCount));
+                        return parts.join(" · ");
+                    }
+                    color: Theme.secondaryText
+                }
                 Cell { text: root.logController.paused ? qsTr("显示已暂停") : qsTr("实时显示"); color: Theme.secondaryText }
             }
         }
