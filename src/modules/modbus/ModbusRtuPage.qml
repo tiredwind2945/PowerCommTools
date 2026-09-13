@@ -7,7 +7,8 @@ Item {
     id: root
     objectName: "page_modbus_rtu"
     property string requestSearchText: ""
-    property int selectedResponseIndex: 2
+    property int selectedResponseIndex: 0
+    readonly property var functionCodes: ["03", "04", "06", "10"]
     readonly property var selectedResponse: {
         const rows = controller.responseRows
         if (!rows.length)
@@ -20,8 +21,8 @@ Item {
         id: pollingTimer
         interval: [1000, 2000, 5000][pollInterval.currentIndex] ?? 1000
         repeat: true
-        running: pollingSwitch.checked && controller.connected
-        onTriggered: controller.sendRequest()
+        running: pollingSwitch.checked && controller.connected && controller.pollingReady
+        onTriggered: controller.sendPollingRequest()
     }
 
     function requestMatches(entry) {
@@ -31,10 +32,43 @@ Item {
             || String(entry.subtitle).toLowerCase().includes(query)
     }
 
+    function loadSelectedRequest() {
+        const request = controller.selectedRequest
+        slaveField.text = String(request.slave ?? 1)
+        functionCombo.currentIndex = Math.max(0, root.functionCodes.indexOf(
+                                                  String(request.functionCode ?? "03")))
+        addressField.text = String(request.startAddress ?? "")
+        quantityField.text = String(request.quantity ?? 1)
+        writeValuesField.text = String(request.writeValues ?? "")
+    }
+
+    function applyRequestEditor() {
+        return controller.updateSelectedRequest(
+                    Number(slaveField.text), root.functionCodes[functionCombo.currentIndex],
+                    addressField.text, Number(quantityField.text), writeValuesField.text)
+    }
+
+    function registerOffsetText(address) {
+        const value = Number(address)
+        if (!Number.isFinite(value))
+            return "—"
+        if (controller.selectedRequest.functionCode === "04" && value >= 30001)
+            return String(value - 30001) + qsTr("（从 30001 起）")
+        if (value >= 40001)
+            return String(value - 40001) + qsTr("（从 40001 起）")
+        return String(value) + qsTr("（协议地址）")
+    }
+
+    Component.onCompleted: loadSelectedRequest()
+
     ModbusRtuPrototypeController {
         id: controller
         objectName: "controller_modbus_rtu_prototype"
-        onSelectionChanged: root.selectedResponseIndex = Math.min(2, Math.max(0, responseRows.length - 1))
+        onSelectionChanged: {
+            root.selectedResponseIndex = 0
+            Qt.callLater(root.loadSelectedRequest)
+        }
+        onResponseChanged: root.selectedResponseIndex = 0
     }
 
     component FieldLabel: Label {
@@ -77,7 +111,9 @@ Item {
                     Layout.preferredWidth: 142
                     model: controller.availablePorts
                     enabled: !controller.connected
-                    currentIndex: Math.max(0, model.indexOf(controller.portName))
+                    currentIndex: model.length ? Math.max(0, model.indexOf(controller.portName)) : -1
+                    displayText: model.length ? currentText : qsTr("未发现串口")
+                    Accessible.name: qsTr("串口")
                     onActivated: controller.setPortName(currentText)
                 }
                 FieldLabel { text: qsTr("波特率") }
@@ -88,6 +124,7 @@ Item {
                     enabled: !controller.connected
                     currentIndex: Math.max(0, model.indexOf(String(controller.baudRate)))
                     onActivated: controller.setBaudRate(Number(currentText))
+                    Accessible.name: qsTr("波特率")
                 }
                 FieldLabel { text: qsTr("帧格式") }
                 AppComboBox {
@@ -97,6 +134,7 @@ Item {
                     enabled: !controller.connected
                     currentIndex: Math.max(0, model.indexOf(controller.frameFormat))
                     onActivated: controller.setFrameFormat(currentText)
+                    Accessible.name: qsTr("帧格式")
                 }
                 AppButton {
                     objectName: "btn_modbus_rtu_refresh_ports"
@@ -111,6 +149,8 @@ Item {
                     iconName: "folder"
                     compact: true
                     text: qsTr("载入模板")
+                    enabled: !controller.sending
+                    onClicked: controller.loadBuiltInTemplates()
                 }
                 Item { Layout.fillWidth: true }
                 Rectangle {
@@ -142,6 +182,7 @@ Item {
                     Layout.preferredWidth: 112
                     primary: !controller.connected
                     text: controller.connected ? qsTr("断开串口") : qsTr("连接串口")
+                    enabled: controller.connected || controller.availablePorts.length > 0
                     onClicked: controller.toggleConnection()
                 }
             }
@@ -210,6 +251,7 @@ Item {
                             Layout.rightMargin: 12
                             Layout.bottomMargin: 10
                             placeholderText: qsTr("搜索请求名称或地址…")
+                            Accessible.name: qsTr("搜索请求")
                             onTextChanged: root.requestSearchText = text
                         }
 
@@ -223,14 +265,33 @@ Item {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             model: controller.requests.filter(entry => root.requestMatches(entry))
+                            enabled: !controller.sending
                             ScrollBar.vertical: AppScrollBar {}
                             delegate: Rectangle {
+                                id: requestDelegate
                                 required property int index
                                 required property var modelData
                                 width: requestList.width
                                 height: 72
                                 color: modelData.name === controller.selectedRequest.name
                                     ? Theme.accentSoft : (index % 2 ? "#fbfdff" : Theme.surface)
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.ListItem
+                                Accessible.name: modelData.name + "，" + modelData.subtitle
+                                Accessible.onPressAction: controller.selectRequestByName(modelData.name)
+                                Keys.onPressed: event => {
+                                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                                            || event.key === Qt.Key_Space) {
+                                        controller.selectRequestByName(modelData.name)
+                                        event.accepted = true
+                                    }
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: "transparent"
+                                    border.width: requestDelegate.activeFocus ? 2 : 0
+                                    border.color: Theme.accent
+                                }
                                 Rectangle {
                                     visible: modelData.name === controller.selectedRequest.name
                                     width: 3
@@ -270,7 +331,10 @@ Item {
                                 }
                                 MouseArea {
                                     anchors.fill: parent
-                                    onClicked: controller.selectRequestByName(modelData.name)
+                                    onClicked: {
+                                        requestDelegate.forceActiveFocus()
+                                        controller.selectRequestByName(modelData.name)
+                                    }
                                 }
                             }
                         }
@@ -286,6 +350,7 @@ Item {
                                 iconName: "plus"
                                 modernIcons: true
                                 text: qsTr("新建请求")
+                                enabled: !controller.sending
                                 onClicked: controller.addRequest()
                             }
                             AppButton {
@@ -294,7 +359,7 @@ Item {
                                 iconName: "trash"
                                 accentColor: Theme.danger
                                 text: qsTr("删除")
-                                enabled: controller.requests.length > 1
+                                enabled: controller.requests.length > 1 && !controller.sending
                                 onClicked: controller.deleteSelectedRequest()
                             }
                         }
@@ -340,41 +405,63 @@ Item {
 
                             ColumnLayout {
                                 spacing: 4
+                                enabled: !controller.sending
                                 FieldLabel { text: qsTr("从站") }
                                 AppTextField {
+                                    id: slaveField
                                     objectName: "le_modbus_rtu_slave"
                                     Layout.preferredWidth: 76
-                                    text: String(controller.selectedRequest.slave ?? 1)
+                                    Accessible.name: qsTr("从站地址")
                                 }
                             }
                             ColumnLayout {
                                 Layout.preferredWidth: 194
                                 spacing: 4
+                                enabled: !controller.sending
                                 FieldLabel { text: qsTr("功能码") }
                                 AppComboBox {
+                                    id: functionCombo
                                     objectName: "cmb_modbus_rtu_function"
                                     Layout.fillWidth: true
                                     model: [qsTr("03 读保持寄存器"), qsTr("04 读输入寄存器"), qsTr("06 写单个寄存器"), qsTr("10 写多个寄存器")]
-                                    currentIndex: controller.selectedRequest.functionCode === "06" ? 2
-                                        : controller.selectedRequest.functionCode === "10" ? 3 : 0
+                                    Accessible.name: qsTr("功能码")
                                 }
                             }
                             ColumnLayout {
                                 spacing: 4
+                                enabled: !controller.sending
                                 FieldLabel { text: qsTr("起始地址") }
                                 AppTextField {
+                                    id: addressField
                                     objectName: "le_modbus_rtu_start_address"
                                     Layout.preferredWidth: 116
-                                    text: String(controller.selectedRequest.startAddress ?? "")
+                                    Accessible.name: qsTr("起始地址")
                                 }
                             }
                             ColumnLayout {
                                 spacing: 4
+                                enabled: !controller.sending
                                 FieldLabel { text: qsTr("数量") }
                                 AppTextField {
+                                    id: quantityField
                                     objectName: "le_modbus_rtu_quantity"
                                     Layout.preferredWidth: 70
-                                    text: String(controller.selectedRequest.quantity ?? 1)
+                                    Accessible.name: qsTr("寄存器数量")
+                                }
+                            }
+                            ColumnLayout {
+                                id: writeValuesColumn
+                                visible: functionCombo.currentIndex >= 2
+                                spacing: 4
+                                enabled: !controller.sending
+                                FieldLabel { text: qsTr("写入值") }
+                                AppTextField {
+                                    id: writeValuesField
+                                    objectName: "le_modbus_rtu_write_values"
+                                    Layout.preferredWidth: functionCombo.currentIndex === 2 ? 86 : 150
+                                    placeholderText: functionCombo.currentIndex === 2
+                                        ? qsTr("例：1") : qsTr("逗号分隔")
+                                    Accessible.name: qsTr("写入寄存器值")
                                 }
                             }
                             Item { Layout.fillWidth: true }
@@ -386,13 +473,21 @@ Item {
                                 primary: true
                                 text: controller.sending ? qsTr("发送中…") : qsTr("发送")
                                 enabled: controller.connected && !controller.sending
-                                onClicked: controller.sendRequest()
+                                onClicked: {
+                                    if (root.applyRequestEditor())
+                                        controller.sendRequest()
+                                }
                             }
                             AppButton {
                                 objectName: "btn_modbus_rtu_add_poll"
                                 Layout.alignment: Qt.AlignBottom
                                 iconName: "clock"
                                 text: qsTr("添加到轮询")
+                                enabled: functionCombo.currentIndex < 2
+                                onClicked: {
+                                    if (root.applyRequestEditor())
+                                        controller.addSelectedRequestToPolling()
+                                }
                             }
                         }
 
@@ -412,7 +507,7 @@ Item {
                             }
                             Item { Layout.fillWidth: true }
                             Label {
-                                text: qsTr("双击可查看原始字节")
+                                text: qsTr("选择行可查看原始字节")
                                 color: Theme.mutedText
                                 font.pixelSize: Theme.fontSmall
                             }
@@ -456,13 +551,41 @@ Item {
                             boundsBehavior: Flickable.StopAtBounds
                             model: controller.responseRows
                             ScrollBar.vertical: AppScrollBar {}
+                            Label {
+                                anchors.centerIn: parent
+                                visible: responseTable.count === 0
+                                text: controller.connected
+                                    ? qsTr("发送请求后在此显示解析结果")
+                                    : qsTr("连接串口并发送请求后显示数据")
+                                color: Theme.mutedText
+                                font.pixelSize: Theme.fontBody
+                            }
                             delegate: Rectangle {
+                                id: responseDelegate
                                 required property int index
                                 required property var modelData
                                 width: responseTable.width
                                 height: Theme.tableRowHeight
                                 color: root.selectedResponseIndex === index ? Theme.accentSoft
                                     : (index % 2 ? "#fbfdff" : Theme.surface)
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.ListItem
+                                Accessible.name: modelData.address + "，" + modelData.name
+                                    + "，" + modelData.parsedValue + " " + modelData.unit
+                                Accessible.onPressAction: root.selectedResponseIndex = index
+                                Keys.onPressed: event => {
+                                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                                            || event.key === Qt.Key_Space) {
+                                        root.selectedResponseIndex = index
+                                        event.accepted = true
+                                    }
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: "transparent"
+                                    border.width: responseDelegate.activeFocus ? 2 : 0
+                                    border.color: Theme.accent
+                                }
                                 Rectangle {
                                     anchors.bottom: parent.bottom
                                     width: parent.width
@@ -480,7 +603,10 @@ Item {
                                 }
                                 MouseArea {
                                     anchors.fill: parent
-                                    onClicked: root.selectedResponseIndex = index
+                                    onClicked: {
+                                        responseDelegate.forceActiveFocus()
+                                        root.selectedResponseIndex = index
+                                    }
                                 }
                             }
                         }
@@ -499,6 +625,8 @@ Item {
                                     text: controller.statusText
                                     color: controller.connected ? Theme.secondaryText : Theme.warning
                                     font.pixelSize: Theme.fontSmall
+                                    Accessible.role: Accessible.StaticText
+                                    Accessible.name: text
                                 }
                                 Item { Layout.fillWidth: true }
                                 Label {
@@ -534,14 +662,15 @@ Item {
                         Repeater {
                             model: [
                                 { label: qsTr("地址"), value: root.selectedResponse.address ?? "—" },
-                                { label: qsTr("寄存器偏移"), value: root.selectedResponse.address ? String(Number(root.selectedResponse.address) - 40001) + qsTr("（从 40001 起）") : "—" },
-                                { label: qsTr("数据类型"), value: "UInt16" },
+                                { label: qsTr("寄存器偏移"), value: root.selectedResponse.address ? root.registerOffsetText(root.selectedResponse.address) : "—" },
+                                { label: qsTr("数据类型"), value: root.selectedResponse.dataType ?? "—" },
                                 { label: qsTr("字节序"), value: qsTr("AB（高字节在前）") },
-                                { label: qsTr("原始字节"), value: controller.lastReceivedHex.length ? controller.lastReceivedHex : (root.selectedResponse.rawBytes ?? "—") },
+                                { label: qsTr("原始字节"), value: root.selectedResponse.rawBytes ?? "—" },
                                 { label: qsTr("原始值"), value: root.selectedResponse.rawValue ?? "—" },
-                                { label: qsTr("缩放系数"), value: "0.1" },
+                                { label: qsTr("缩放系数"), value: root.selectedResponse.scale ?? "—" },
                                 { label: qsTr("工程值"), value: root.selectedResponse.parsedValue ? root.selectedResponse.parsedValue + " " + root.selectedResponse.unit : "—" },
-                                { label: qsTr("状态"), value: "●  " + (root.selectedResponse.status ?? qsTr("未读取")), success: true }
+                                { label: qsTr("状态"), value: "●  " + (root.selectedResponse.status ?? qsTr("未读取")), success: !!root.selectedResponse.status },
+                                { label: qsTr("完整报文"), value: controller.lastReceivedHex.length ? controller.lastReceivedHex : "—" }
                             ]
                             Rectangle {
                                 required property var modelData
@@ -583,10 +712,14 @@ Item {
                             AppSwitch {
                                 id: pollingSwitch
                                 objectName: "swt_modbus_rtu_polling"
-                                checked: true
+                                checked: false
+                                enabled: controller.pollingReady
+                                Accessible.name: qsTr("自动轮询")
                             }
                             Label {
-                                text: qsTr("自动轮询")
+                                text: controller.pollingReady
+                                    ? qsTr("自动轮询：%1").arg(controller.pollingRequestName)
+                                    : qsTr("自动轮询（先添加读取请求）")
                                 color: Theme.primaryText
                                 font.pixelSize: Theme.fontBody
                             }
@@ -608,7 +741,10 @@ Item {
                                 primary: true
                                 text: qsTr("立即读取")
                                 enabled: controller.connected
-                                onClicked: controller.sendRequest()
+                                onClicked: {
+                                    if (root.applyRequestEditor())
+                                        controller.sendRequest()
+                                }
                             }
                         }
                         Rectangle {
@@ -622,7 +758,7 @@ Item {
                                 id: helperText
                                 anchors.fill: parent
                                 anchors.margins: 10
-                                text: qsTr("启用自动轮询后，将按设定的时间间隔连续发送请求并解析响应数据。")
+                                text: qsTr("仅功能码 03/04 可加入轮询。轮询默认关闭，写寄存器请求不会被重复发送。")
                                 color: Theme.secondaryText
                                 font.pixelSize: Theme.fontSmall
                                 wrapMode: Text.Wrap

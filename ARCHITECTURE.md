@@ -27,9 +27,9 @@ PowerCommCore
 ## 2. 当前重要边界
 
 PowerCommTools 采用 Qt 6。同级 PowerCommCore 默认仍使用 Qt 5.15，但已提供并验证
-Common、DataModel、Data、IEC104 与 IEC61850 Client/Server 的 Qt 6 构建路径；本项目在进程内
+Common、DataModel、Data、Modbus、IEC104 与 IEC61850 Client/Server 的 Qt 6 构建路径；本项目在进程内
 启用 Data（SCL、RCD、CIM/E、XLS/XLSX/CSV 点表、CCD、COMTRADE CFG/DAT 与 SVG 结构
-解析）、IEC104、IEC61850 Client 和基于 libiec61850 后端的 IEC61850 Server 公共目标。Core 的 IEC103、
+解析）、Modbus、IEC104、IEC61850 Client 和基于 libiec61850 后端的 IEC61850 Server 公共目标。Core 的 IEC103、
 FileTransfer、TimeSync 与 GOOSE 模块仍不得与本项目混合链接，除非
 后续分别完成 Qt 6 迁移和回归；保留 Qt 5 的能力必须通过独立进程和稳定 IPC 契约隔离。
 
@@ -102,10 +102,12 @@ Controller 接入 Core 的 Qt 6 `IEC61850Client`，负责关联、在线模型�
 确认远端模型并更新运行值；没有工程模型时允许直接连接并在线浏览，但协议未提供的描述和
 CDC 显示为 `—`，不得根据对象引用伪造业务描述。
 Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` 组合 TCP 与 RTU
-两个子工具。TCP 仍为交互原型；RTU 已接入串口传输适配器，负责端口枚举、参数配置、异步
-原始字节收发和通信日志适配。页面只负责连接配置、请求选择、轮询设置与数据展示。当前请求
-使用可审核的原始帧模板，响应仅展示原始字节；CRC、报文编解码、帧边界和协议状态机仍由
-后续 PowerCommCore Modbus 能力提供，产品层不得在此复制协议栈。
+两个子工具。TCP 使用独立的原型 Controller 提供确定性 MBAP/PDU、地址映射、响应值和通信
+日志，并始终显式标记为模拟数据，不建立网络连接；RTU 已接入串口传输适配器，负责端口枚举、
+参数配置、异步原始字节收发和通信日志适配。页面只负责连接配置、请求编辑、显式轮询设置与
+数据展示。RTU 的功能码 03/04/06/10 请求编解码、CRC 校验、响应解码和串口字节流分帧由
+`PowerComm::Modbus` 提供；Controller 负责编排单请求超时、响应展示和只允许读请求进入轮询的
+产品安全策略。真实响应到达前不展示模拟成功数据，TCP 原型数据保持隔离。
 
 ## 4. QML 与 C++ 边界
 

@@ -897,6 +897,10 @@ void ApplicationNavigationTest::modbusRtuPrototypeLayout()
     auto *responseList = page->findChild<QQuickItem *>(QStringLiteral("lsv_modbus_rtu_response"));
     auto *search = page->findChild<QObject *>(QStringLiteral("le_modbus_rtu_search"));
     auto *send = page->findChild<QObject *>(QStringLiteral("btn_modbus_rtu_send"));
+    auto *connectButton = page->findChild<QObject *>(QStringLiteral("btn_modbus_rtu_connect"));
+    auto *loadTemplates = page->findChild<QObject *>(QStringLiteral("btn_modbus_rtu_load_template"));
+    auto *pollingSwitch = page->findChild<QObject *>(QStringLiteral("swt_modbus_rtu_polling"));
+    auto *writeValues = page->findChild<QObject *>(QStringLiteral("le_modbus_rtu_write_values"));
     auto *title = page->findChild<QObject *>(QStringLiteral("lbl_modbus_rtu_request_title"));
     auto *logPanel = page->findChild<QQuickItem *>(QStringLiteral("pnl_modbus_rtu_log"));
     QVERIFY(controller);
@@ -904,13 +908,32 @@ void ApplicationNavigationTest::modbusRtuPrototypeLayout()
     QVERIFY(responseList);
     QVERIFY(search);
     QVERIFY(send);
+    QVERIFY(connectButton);
+    QVERIFY(loadTemplates);
+    QVERIFY(pollingSwitch);
+    QVERIFY(writeValues);
     QVERIFY(title);
     QVERIFY(logPanel);
     QCOMPARE(controller->connected(), false);
     QCOMPARE(controller->requests().size(), 4);
-    QCOMPARE(controller->responseRows().size(), 8);
+    QCOMPARE(controller->responseRows().size(), 0);
+    QCOMPARE(controller->logController()->eventCount(), 0);
+    QCOMPARE(controller->logController()->frameCount(), 0);
+    QVERIFY(!controller->pollingReady());
+    QCOMPARE(controller->requestPreviewHex(1, QStringLiteral("03"),
+                                            QStringLiteral("40001"), 8, QString()),
+             QStringLiteral("010300000008440C"));
+    QCOMPARE(controller->requestPreviewHex(1, QStringLiteral("10"),
+                                            QStringLiteral("40100"), 4,
+                                            QStringLiteral("0, 0, 0, 0")),
+             QStringLiteral("01100063000408000000000000000032FE"));
+    QVERIFY(controller->requestPreviewHex(0, QStringLiteral("03"),
+                                          QStringLiteral("40001"), 8, QString()).isEmpty());
     QTRY_COMPARE(requestList->property("count").toInt(), 4);
-    QTRY_COMPARE(responseList->property("count").toInt(), 8);
+    QTRY_COMPARE(responseList->property("count").toInt(), 0);
+    QCOMPARE(pollingSwitch->property("checked").toBool(), false);
+    if (controller->availablePorts().isEmpty())
+        QCOMPARE(connectButton->property("enabled").toBool(), false);
     QVERIFY(logPanel->height() >= 250);
 
     const QImage capture = window.grabWindow();
@@ -925,7 +948,17 @@ void ApplicationNavigationTest::modbusRtuPrototypeLayout()
 
     controller->selectRequestByName(QStringLiteral("读取频率与功率因数"));
     QTRY_COMPARE(title->property("text").toString(), QStringLiteral("读取频率与功率因数"));
-    QCOMPARE(controller->responseRows().size(), 4);
+    QCOMPARE(controller->responseRows().size(), 0);
+    QVERIFY(controller->addSelectedRequestToPolling());
+    QVERIFY(controller->pollingReady());
+    QCOMPARE(controller->pollingRequestName(), QStringLiteral("读取频率与功率因数"));
+    controller->selectRequestByName(QStringLiteral("写入控制字"));
+    QVERIFY(!controller->addSelectedRequestToPolling());
+    QVERIFY(controller->pollingReady());
+    QVERIFY(controller->statusText().contains(QStringLiteral("仅 03/04")));
+    QVERIFY(QMetaObject::invokeMethod(loadTemplates, "clicked"));
+    QTRY_COMPARE(controller->requests().size(), 4);
+    QVERIFY(!controller->pollingReady());
     const int frameCount = controller->logController()->frameCount();
     QVERIFY(QMetaObject::invokeMethod(send, "clicked"));
     QTRY_VERIFY_WITH_TIMEOUT(!controller->sending(), 1000);

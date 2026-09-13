@@ -39,6 +39,7 @@ if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
     set(POWERCOMM_BUILD_XLSX ON CACHE BOOL "Build PowerCommCore XLSX" FORCE)
     set(POWERCOMM_BUILD_IEC103 OFF CACHE BOOL "Build PowerCommCore IEC103" FORCE)
     set(POWERCOMM_BUILD_IEC104 ON CACHE BOOL "Build PowerCommCore IEC104" FORCE)
+    set(POWERCOMM_BUILD_MODBUS ON CACHE BOOL "Build PowerCommCore Modbus" FORCE)
     set(POWERCOMM_BUILD_FILETRANSFER OFF CACHE BOOL
         "Build PowerCommCore file transfer" FORCE)
     set(POWERCOMM_BUILD_IEC61850 ON CACHE BOOL "Build PowerCommCore IEC61850" FORCE)
@@ -52,7 +53,7 @@ if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
     add_subdirectory("${POWERCOMMCORE_SOURCE_DIR}"
         "${CMAKE_CURRENT_BINARY_DIR}/powercommcore" EXCLUDE_FROM_ALL)
 else()
-    find_package(PowerCommCore CONFIG REQUIRED COMPONENTS Data IEC104 IEC61850Client IEC61850Server)
+    find_package(PowerCommCore CONFIG REQUIRED COMPONENTS Data IEC104 IEC61850Client IEC61850Server Modbus)
 endif()
 
 add_subdirectory(src)
