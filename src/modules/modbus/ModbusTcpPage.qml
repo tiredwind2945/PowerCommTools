@@ -8,6 +8,7 @@ Item {
     objectName: "page_modbus_tcp"
     property string requestSearchText: ""
     property int selectedResponseIndex: 2
+    readonly property var functionCodes: ["03", "04", "06", "10"]
     readonly property var selectedResponse: controller.responseRows.length
         ? controller.responseRows[Math.min(selectedResponseIndex, controller.responseRows.length - 1)] : ({})
     readonly property var responseFractions: [0.18, 0.22, 0.2, 0.2, 0.2]
@@ -18,12 +19,22 @@ Item {
             || String(entry.subtitle).toLowerCase().includes(query)
     }
 
-    ModbusRtuPrototypeController {
+    ModbusTcpPrototypeController {
         id: controller
         objectName: "controller_modbus_tcp_prototype"
-        Component.onCompleted: configureProtocol("Modbus TCP", "192.168.1.50:502",
-                                                   "本机 / TCP 客户端", "192.168.1.50:502")
-        onSelectionChanged: root.selectedResponseIndex = Math.min(2, Math.max(0, responseRows.length - 1))
+        onSelectionChanged: {
+            root.selectedResponseIndex = Math.min(2, Math.max(0, responseRows.length - 1))
+            functionCombo.currentIndex = Math.max(0, root.functionCodes.indexOf(selectedRequest.functionCode))
+            startAddressField.text = String(selectedRequest.startAddress ?? "")
+            quantityField.text = String(selectedRequest.quantity ?? 1)
+        }
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: pollingSwitch.checked && controller.connected
+        onTriggered: controller.sendRequest()
     }
 
     component FieldLabel: Label {
@@ -60,30 +71,45 @@ Item {
                 spacing: 10
                 FieldLabel { text: qsTr("服务器 IP") }
                 AppTextField {
+                    id: hostField
                     objectName: "le_modbus_tcp_host"
                     Layout.preferredWidth: 142
-                    text: "192.168.1.50"
+                    text: controller.host
                     enabled: !controller.connected
+                    Accessible.name: qsTr("服务器 IP")
                 }
                 FieldLabel { text: qsTr("端口") }
                 AppTextField {
+                    id: portField
                     objectName: "le_modbus_tcp_port"
                     Layout.preferredWidth: 76
-                    text: "502"
+                    text: String(controller.port)
                     enabled: !controller.connected
+                    Accessible.name: qsTr("端口")
                 }
                 FieldLabel { text: qsTr("单元标识") }
                 AppTextField {
+                    id: unitField
                     objectName: "le_modbus_tcp_unit"
                     Layout.preferredWidth: 62
-                    text: "1"
+                    text: String(controller.unitId)
                     enabled: !controller.connected
+                    Accessible.name: qsTr("单元标识")
                 }
                 AppButton {
                     objectName: "btn_modbus_tcp_save"
                     iconName: "save"
                     compact: true
                     text: qsTr("保存配置")
+                    onClicked: {
+                        controller.host = hostField.text
+                        controller.port = Number(portField.text)
+                        controller.unitId = Number(unitField.text)
+                        hostField.text = controller.host
+                        portField.text = String(controller.port)
+                        unitField.text = String(controller.unitId)
+                        controller.saveConfiguration()
+                    }
                 }
                 Item { Layout.fillWidth: true }
                 Rectangle {
@@ -154,6 +180,7 @@ Item {
                             objectName: "le_modbus_tcp_search"
                             Layout.fillWidth: true; Layout.leftMargin: 12; Layout.rightMargin: 12; Layout.bottomMargin: 10
                             placeholderText: qsTr("搜索请求名称或地址…")
+                            Accessible.name: qsTr("搜索请求")
                             onTextChanged: root.requestSearchText = text
                         }
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
@@ -169,6 +196,13 @@ Item {
                                 required property var modelData
                                 width: requestList.width; height: 72
                                 color: modelData.name === controller.selectedRequest.name ? Theme.accentSoft : (index % 2 ? "#fbfdff" : Theme.surface)
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.ListItem
+                                Accessible.name: modelData.name + "，" + modelData.subtitle
+                                Keys.onReturnPressed: controller.selectRequestByName(modelData.name)
+                                Keys.onSpacePressed: controller.selectRequestByName(modelData.name)
+                                border.width: activeFocus ? 2 : 0
+                                border.color: Theme.accent
                                 Rectangle { visible: modelData.name === controller.selectedRequest.name; width: 3; height: parent.height; color: Theme.accent }
                                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.divider }
                                 RowLayout {
@@ -201,6 +235,21 @@ Item {
                         RowLayout {
                             Layout.fillWidth: true; Layout.margins: 14
                             Label { Layout.fillWidth: true; text: controller.selectedRequest.name || qsTr("未选择请求"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold; elide: Text.ElideRight }
+                            Rectangle {
+                                Layout.preferredWidth: prototypeLabel.implicitWidth + 18
+                                Layout.preferredHeight: 24
+                                radius: 12
+                                color: Theme.orangeSoft
+                                border.color: "#f0d5a6"
+                                Label {
+                                    id: prototypeLabel
+                                    anchors.centerIn: parent
+                                    text: qsTr("模拟数据")
+                                    color: Theme.warning
+                                    font.pixelSize: Theme.fontSmall
+                                    font.weight: Font.DemiBold
+                                }
+                            }
                             Label { text: qsTr("Modbus TCP"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                         }
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
@@ -210,24 +259,26 @@ Item {
                                 spacing: 4
                                 FieldLabel { text: qsTr("功能码") }
                                 AppComboBox {
+                                    id: functionCombo
                                     objectName: "cmb_modbus_tcp_function"
                                     Layout.preferredWidth: 194
                                     model: [qsTr("03（读取保持寄存器）"), qsTr("04（读取输入寄存器）"), qsTr("06（写单个寄存器）"), qsTr("16（写多个寄存器）")]
-                                    currentIndex: controller.selectedRequest.functionCode === "06" ? 2 : controller.selectedRequest.functionCode === "10" ? 3 : 0
+                                    currentIndex: Math.max(0, root.functionCodes.indexOf(controller.selectedRequest.functionCode))
                                 }
                             }
                             ColumnLayout {
                                 spacing: 4
                                 FieldLabel { text: qsTr("起始地址") }
-                                AppTextField { objectName: "le_modbus_tcp_start_address"; Layout.preferredWidth: 116; text: String(controller.selectedRequest.startAddress ?? "") }
+                                AppTextField { id: startAddressField; objectName: "le_modbus_tcp_start_address"; Layout.preferredWidth: 116; text: String(controller.selectedRequest.startAddress ?? ""); Accessible.name: qsTr("逻辑起始地址") }
                             }
                             ColumnLayout {
                                 spacing: 4
                                 FieldLabel { text: qsTr("数量") }
-                                AppTextField { objectName: "le_modbus_tcp_quantity"; Layout.preferredWidth: 70; text: String(controller.selectedRequest.quantity ?? 1) }
+                                AppTextField { id: quantityField; objectName: "le_modbus_tcp_quantity"; Layout.preferredWidth: 70; text: String(controller.selectedRequest.quantity ?? 1); Accessible.name: qsTr("数量") }
                             }
+                            FieldLabel { Layout.alignment: Qt.AlignBottom; text: qsTr("PDU 偏移：%1").arg(controller.selectedRequest.pduOffset ?? "—") }
                             Item { Layout.fillWidth: true }
-                            AppButton { objectName: "btn_modbus_tcp_save_request"; Layout.alignment: Qt.AlignBottom; text: qsTr("保存") }
+                            AppButton { objectName: "btn_modbus_tcp_save_request"; Layout.alignment: Qt.AlignBottom; text: qsTr("保存"); onClicked: controller.saveSelectedRequest(root.functionCodes[functionCombo.currentIndex], startAddressField.text, Number(quantityField.text)) }
                             AppButton { objectName: "btn_modbus_tcp_send"; Layout.alignment: Qt.AlignBottom; Layout.preferredWidth: 98; primary: true; text: controller.sending ? qsTr("发送中…") : qsTr("发送请求"); enabled: controller.connected && !controller.sending; onClicked: controller.sendRequest() }
                         }
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
@@ -242,7 +293,7 @@ Item {
                             Row {
                                 anchors.fill: parent
                                 Repeater {
-                                    model: [qsTr("地址"), qsTr("十六进制"), qsTr("无符号"), qsTr("有符号"), qsTr("浮点")]
+                                    model: [qsTr("逻辑地址"), qsTr("十六进制"), qsTr("UInt16"), qsTr("Int16"), qsTr("Float32（双寄存器）")]
                                     Rectangle {
                                         required property int index; required property string modelData
                                         width: responseTable.width * root.responseFractions[index]; height: Theme.tableHeaderHeight; color: "transparent"; border.color: Theme.divider
@@ -261,14 +312,21 @@ Item {
                                 required property int index; required property var modelData
                                 width: responseTable.width; height: Theme.tableRowHeight
                                 color: root.selectedResponseIndex === index ? Theme.accentSoft : (index % 2 ? "#fbfdff" : Theme.surface)
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.ListItem
+                                Accessible.name: qsTr("地址 %1，无符号 %2，有符号 %3，浮点 %4")
+                                    .arg(modelData.address).arg(modelData.unsignedValue)
+                                    .arg(modelData.signedValue).arg(modelData.floatValue)
+                                Keys.onReturnPressed: root.selectedResponseIndex = index
+                                Keys.onSpacePressed: root.selectedResponseIndex = index
                                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.divider }
                                 Row {
                                     anchors.fill: parent
                                     TableCell { width: responseTable.width * root.responseFractions[0]; height: parent.height; value: modelData.address }
-                                    TableCell { width: responseTable.width * root.responseFractions[1]; height: parent.height; value: "0x" + (Number(modelData.rawValue) < 0 ? (65536 + Number(modelData.rawValue)).toString(16).toUpperCase().padStart(4, "0") : Number(modelData.rawValue).toString(16).toUpperCase().padStart(4, "0")); textColor: Theme.primaryText }
-                                    TableCell { width: responseTable.width * root.responseFractions[2]; height: parent.height; value: modelData.rawValue }
-                                    TableCell { width: responseTable.width * root.responseFractions[3]; height: parent.height; value: modelData.parsedValue }
-                                    TableCell { width: responseTable.width * root.responseFractions[4]; height: parent.height; value: modelData.parsedValue; textColor: Theme.secondaryText }
+                                    TableCell { width: responseTable.width * root.responseFractions[1]; height: parent.height; value: modelData.hexValue; textColor: Theme.primaryText }
+                                    TableCell { width: responseTable.width * root.responseFractions[2]; height: parent.height; value: modelData.unsignedValue }
+                                    TableCell { width: responseTable.width * root.responseFractions[3]; height: parent.height; value: modelData.signedValue }
+                                    TableCell { width: responseTable.width * root.responseFractions[4]; height: parent.height; value: modelData.floatValue; textColor: Theme.secondaryText }
                                 }
                                 MouseArea { anchors.fill: parent; onClicked: root.selectedResponseIndex = index }
                             }
@@ -282,7 +340,7 @@ Item {
                                 anchors.rightMargin: 14
                                 Label { text: controller.statusText; color: controller.connected ? Theme.secondaryText : Theme.warning; font.pixelSize: Theme.fontSmall }
                                 Item { Layout.fillWidth: true }
-                                Label { text: qsTr("请求：%1   异常：1").arg(controller.requests.length + 20); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
+                                Label { text: qsTr("已发送：%1   异常：%2").arg(controller.requestCount).arg(controller.exceptionCount); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                             }
                         }
                     }
@@ -297,12 +355,14 @@ Item {
                         Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; Layout.topMargin: 12; Layout.bottomMargin: 8; color: Theme.divider }
                         Repeater {
                             model: [
-                                { label: qsTr("事务 ID"), value: "0x1A3B（6715）" },
-                                { label: qsTr("协议 ID"), value: "0x0000" },
-                                { label: qsTr("长度"), value: "0x000B（11）" },
-                                { label: qsTr("单元标识"), value: "1" },
-                                { label: qsTr("功能码"), value: "0x03（读取保持寄存器）" },
-                                { label: qsTr("耗时"), value: "12 ms" }
+                                { label: qsTr("事务 ID"), value: controller.transactionDetail.transactionId ?? "—" },
+                                { label: qsTr("协议 ID"), value: controller.transactionDetail.protocolId ?? "—" },
+                                { label: qsTr("长度"), value: controller.transactionDetail.length ?? "—" },
+                                { label: qsTr("单元标识"), value: controller.transactionDetail.unitId ?? "—" },
+                                { label: qsTr("功能码"), value: controller.transactionDetail.function ?? "—" },
+                                { label: qsTr("逻辑地址"), value: controller.transactionDetail.logicalAddress ?? "—" },
+                                { label: qsTr("PDU 偏移"), value: controller.transactionDetail.pduOffset ?? "—" },
+                                { label: qsTr("耗时"), value: controller.transactionDetail.elapsed ?? "—" }
                             ]
                             Rectangle {
                                 required property var modelData
@@ -316,11 +376,11 @@ Item {
                                 }
                             }
                         }
-                        Label { Layout.topMargin: 12; text: qsTr("TX · 12 字节"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
-                        Label { Layout.fillWidth: true; text: "1A 3B 00 00 00 06 01 03 9C 40 00 08"; color: Theme.primaryText; font.family: "Consolas"; font.pixelSize: 11; wrapMode: Text.WrapAnywhere }
-                        Label { Layout.topMargin: 8; text: qsTr("RX · 25 字节"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
-                        Label { Layout.fillWidth: true; text: "1A 3B 00 00 00 13 01 03 10 00 0A 00 C8 00 01 FF 9C 41 20 00 01 00 00 27 10 00 32"; color: Theme.primaryText; font.family: "Consolas"; font.pixelSize: 11; wrapMode: Text.WrapAnywhere }
-                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: exceptionLabel.implicitHeight + 18; Layout.topMargin: 10; radius: Theme.radiusSmall; color: Theme.orangeSoft; border.color: "#f0d5a6"; Label { id: exceptionLabel; anchors.fill: parent; anchors.margins: 9; text: qsTr("上次异常：非法数据地址（0x02）"); color: Theme.warning; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap } }
+                        Label { Layout.topMargin: 12; text: qsTr("TX · %1 字节").arg(controller.transactionDetail.txBytes ?? 0); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
+                        Label { Layout.fillWidth: true; text: controller.transactionDetail.txHex ?? "—"; color: Theme.primaryText; font.family: "Consolas"; font.pixelSize: 11; wrapMode: Text.WrapAnywhere }
+                        Label { Layout.topMargin: 8; text: qsTr("RX · %1 字节").arg(controller.transactionDetail.rxBytes ?? 0); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
+                        Label { Layout.fillWidth: true; text: controller.transactionDetail.rxHex || qsTr("尚无响应"); color: Theme.primaryText; font.family: "Consolas"; font.pixelSize: 11; wrapMode: Text.WrapAnywhere }
+                        Rectangle { visible: Boolean(controller.transactionDetail.exceptionText); Layout.fillWidth: true; Layout.preferredHeight: exceptionLabel.implicitHeight + 18; Layout.topMargin: 10; radius: Theme.radiusSmall; color: Theme.orangeSoft; border.color: "#f0d5a6"; Label { id: exceptionLabel; anchors.fill: parent; anchors.margins: 9; text: controller.transactionDetail.exceptionText; color: Theme.warning; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap } }
                         Item { Layout.fillHeight: true }
                         RowLayout {
                             Layout.fillWidth: true

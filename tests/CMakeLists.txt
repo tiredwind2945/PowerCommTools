@@ -411,6 +411,8 @@ if(WIN32)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
+include(modbustcptests.cmake)
+
 # Keep the additional host's generated qmldir resource in its own build directory.
 add_subdirectory(iec104server)
 

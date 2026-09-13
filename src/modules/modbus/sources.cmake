@@ -17,6 +17,8 @@ set_source_files_properties(
 )
 
 set(powercommtools_modbus_sources
+    ${CMAKE_CURRENT_LIST_DIR}/modbustcpprototypecontroller.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/modbustcpprototypecontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/modbusrtuserialadapter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/modbusrtuserialadapter.h
     ${CMAKE_CURRENT_LIST_DIR}/modbusrtuprototypecontroller.cpp

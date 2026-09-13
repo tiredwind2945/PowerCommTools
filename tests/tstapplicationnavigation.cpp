@@ -16,6 +16,7 @@
 #include "iec61850clientcontroller.h"
 #include "iec61850servercontroller.h"
 #include "languageservice.h"
+#include "modbustcpprototypecontroller.h"
 #include "modbusrtuprototypecontroller.h"
 #include "settingsservice.h"
 #include <QSettings>
@@ -848,10 +849,12 @@ void ApplicationNavigationTest::modbusNavigationRoutesSubPages()
     QVERIFY(modbusTcp->findChild<QObject *>(QStringLiteral("pnl_modbus_tcp_response")));
     QVERIFY(modbusTcp->findChild<QObject *>(QStringLiteral("pnl_modbus_tcp_details")));
     QVERIFY(modbusTcp->findChild<QObject *>(QStringLiteral("pnl_modbus_tcp_log")));
-    auto *modbusTcpController = modbusTcp->findChild<ModbusRtuPrototypeController *>(
+    auto *modbusTcpController = modbusTcp->findChild<ModbusTcpPrototypeController *>(
         QStringLiteral("controller_modbus_tcp_prototype"));
     QVERIFY(modbusTcpController);
-    QTRY_VERIFY(modbusTcpController->connected());
+    QVERIFY(!modbusTcpController->connected());
+    QVERIFY(modbusTcpController->prototypeMode());
+    QCOMPARE(modbusTcpController->selectedRequest().value(QStringLiteral("pduOffset")).toInt(), 0);
     QCOMPARE(modbusTcpController->logController()->protocolDisplayName(),
              QStringLiteral("Modbus TCP"));
 
