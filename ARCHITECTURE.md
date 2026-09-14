@@ -33,6 +33,15 @@ Common、DataModel、Data、Modbus、IEC104 与 IEC61850 Client/Server 的 Qt 6 
 FileTransfer、TimeSync 与 GOOSE 模块仍不得与本项目混合链接，除非
 后续分别完成 Qt 6 迁移和回归；保留 Qt 5 的能力必须通过独立进程和稳定 IPC 契约隔离。
 
+同级 `powercomm-platform` 提供与 PowerCommCore 平级的 Qt 6 `PowerComm::Logging` 进程日志
+运行时。最终 GUI 可执行程序安装唯一的 `LogManager`，统一接管 Qt、Core 和产品分类日志；
+平台只负责异步写盘、轮转和有界通知，不理解产品页面、协议会话或工程语义。高频报文与性能
+分类默认关闭，显式诊断规则才可启用。IEC61850 管理员辅助进程不安装该管理器，其错误仍通过
+受限 IPC 返回主进程记录，避免写入管理员账户的应用数据目录。
+PowerCommTools 当前没有持久工程根或工程生命周期，因此只使用用户级应用数据目录中的全局
+日志，不调用 `setContextDirectory()`，也不向打开文件的相邻目录写日志。应用启动时在安装日志
+管理器前按产品策略清理历史文件；设置页可打开该目录或导出只包含进程日志和环境摘要的诊断包。
+
 禁止把 Core 协议代码复制到本仓库作为临时绕过。
 
 ## 3. 目录职责
@@ -123,6 +132,11 @@ Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` �
   [界面语言与翻译](docs/internationalization.md)。
 - `src/services/communicationlog` 提供跨协议复用的通信事件/报文 QML 面板、展示模型、
   批量缓冲和导出编排；它只接收协议模块适配后的记录，不访问协议栈，也不解析协议字节。
+- `src/app/applicationlogging` 保存 PowerCommTools 的进程日志分类与路由策略；应用入口在创建
+  QML Engine 前安装平台 `LogManager`，并保证它晚于 QML Engine 和协议日志生产者析构。
+  进程日志与通信日志职责互补：前者提供运行诊断持久化，后者保留会话筛选、事件/报文关联、
+  结构化详情和当前页面缓存。应用级服务负责历史日志清理、打开全局日志目录和导出诊断包；
+  当前尚未把普通进程日志接入 QML 日志窗口。
 - 大数据列表使用 C++ `QAbstractItemModel`，不在 QML 中维护协议数据副本。
 - 文件校验规则由 PowerCommCore 返回结构化结果，产品侧将其适配为只读问题 Model，并负责
   筛选及定位回当前浏览上下文；QML 不推断或复制校验规则。
@@ -149,13 +163,16 @@ Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` �
 
 开发与验证以 Qt 6.10 为基线，CMake 最低要求 Qt 6.10。
 
-设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析和 Modbus RTU 传输适配的 C++ 实现分别编入
-`powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
+应用日志策略、设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析和 Modbus RTU 传输适配的 C++ 实现分别编入
+`powercommtools_applicationlogging`、`powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
 `powercommtools_iec104server`、`powercommtools_iec61850client`、`powercommtools_iec61850server`、`powercommtools_network` 和
 `powercommtools_fileanalysis`、`powercommtools_modbus` 静态库。IEC61850 两端共享的
 IED/点表模型及展示映射编入 `powercommtools_iec61850common`，供 Client 与 Server 库复用。模块在自己的 CMake 目标中
 声明头文件与依赖，IEC104 和网络模块使用设置服务，产品模块之间没有直接链接依赖。
 应用与测试链接相同的模块实现，不重复编译模块源码。
+`powercommtools_applicationlogging` 链接 `PowerComm::Logging`；配置时优先使用
+`POWERCOMMPLATFORM_SOURCE_DIR` 指向的源码树，缺失时消费已安装的 PowerCommPlatform Logging
+组件。PowerCommCore 只产生 Qt 分类日志，不依赖平台日志运行时。
 `powercommtools_language` 链接设置服务与 QtCore，使用 LinguistTools 将 `.ts` 编译为
 嵌入式 `.qm` 资源；QML 注册仍由宿主负责，语言库不依赖具体协议模块。
 IEC104 Server 通过 Core 公共会话接口管理监听、STARTDT 状态、定向上送和响应策略，

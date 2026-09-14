@@ -7,6 +7,7 @@ add_subdirectory(fileanalysis)
 add_subdirectory(iec104client)
 add_subdirectory(modbus)
 add_subdirectory(application)
+add_subdirectory(applicationlogging)
 
 # Keep the additional host's generated qmldir resource in its own build directory.
 add_subdirectory(iec104server)

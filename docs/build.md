@@ -29,6 +29,11 @@ powershell -ExecutionPolicy Bypass -File packaging/package_windows.ps1
 本机 Qt 路径会自动回退到 `C:/Qt/6.10.3/msvc2022_64`。其他机器通过
 `-DCMAKE_PREFIX_PATH=<Qt目录>` 或用户级 CMake preset 指定，不提交绝对路径配置。
 
+进程日志依赖 PowerCommPlatform 的 Logging 组件。开发环境默认从同级
+`../powercomm-platform` 源码树构建，也可通过 `POWERCOMMPLATFORM_SOURCE_DIR` 指定其他源码
+位置；源码不存在时，CMake 使用 `find_package(PowerCommPlatform COMPONENTS Logging)`
+消费预先安装的平台包。
+
 DWG 浏览需要开源的 GNU LibreDWG `dwg2dxf`（已验证 0.13.4）。开发时把它加入 `PATH`，
 或设置环境变量 `POWERCOMM_LIBREDWG_DWG2DXF` 为可执行文件完整路径。发布包通过下面的
 CMake 参数把官方运行时及其 DLL 安装到 `libexec/libredwg`：
@@ -66,6 +71,13 @@ cmake --install .build/linux-debug
 cmake -S . -B .build/architecturetestsqt610 -G "Visual Studio 17 2022" -A x64 -DPOWERCOMMTOOLS_BUILD_TESTS=ON -DCMAKE_PREFIX_PATH=<Qt6.10目录>
 cmake --build .build/architecturetestsqt610 --config Debug --target scdviewercontrollertest networkdiagnostichelperstest iec104clienttest communicationlogtest applicationnavigationtest --parallel 4
 ctest --test-dir .build/architecturetestsqt610 -C Debug -R "^(scdviewercontroller|networkdiagnostichelpers|iec104clientcontroller|communicationlog|applicationnavigation)$" --output-on-failure
+```
+
+应用日志接入的独立回归：
+
+```powershell
+cmake --build .build/architecturetestsqt610/tests/applicationlogging --config Debug --target applicationloggingtest --parallel 4
+ctest --test-dir .build/architecturetestsqt610 -C Debug -R "^applicationlogging$" --output-on-failure --no-tests=error
 ```
 
 `applicationnavigation` 验证页面装配和首页导航，不创建主窗口或启动主程序。

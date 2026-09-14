@@ -9,6 +9,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(POWERCOMMTOOLS_BUILD_TESTS "Build PowerCommTools tests" OFF)
 set(POWERCOMMCORE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../powercommcore"
     CACHE PATH "PowerCommCore source directory")
+set(POWERCOMMPLATFORM_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../powercomm-platform"
+    CACHE PATH "PowerComm Platform source directory")
 set(POWERCOMM_LIBREDWG_RUNTIME_DIR "" CACHE PATH
     "Optional LibreDWG runtime directory containing dwg2dxf for DWG browsing")
 
@@ -28,6 +30,24 @@ endif()
 find_package(Qt6 6.10 REQUIRED COMPONENTS Concurrent Core Gui Qml Quick QuickControls2 Network Xml Svg SerialPort)
 qt_policy(SET QTP0004 NEW)
 qt_standard_project_setup(REQUIRES 6.10)
+
+if(TARGET PowerComm::Logging)
+    # Supplied by a parent superbuild.
+elseif(EXISTS "${POWERCOMMPLATFORM_SOURCE_DIR}/CMakeLists.txt")
+    set(POWERCOMM_PLATFORM_QT_MAJOR 6)
+    set(POWERCOMM_PLATFORM_BUILD_CRYPTO OFF)
+    set(POWERCOMM_PLATFORM_BUILD_LICENSE OFF)
+    set(POWERCOMM_PLATFORM_BUILD_QRTRANSFER OFF)
+    set(POWERCOMM_PLATFORM_BUILD_UPDATER OFF)
+    set(POWERCOMM_PLATFORM_BUILD_EQUIPMENTICONS OFF)
+    set(POWERCOMM_PLATFORM_BUILD_LOGGING ON)
+    set(POWERCOMM_PLATFORM_BUILD_TESTS OFF)
+    set(POWERCOMM_PLATFORM_BUILD_EXAMPLES OFF)
+    add_subdirectory("${POWERCOMMPLATFORM_SOURCE_DIR}"
+        "${CMAKE_CURRENT_BINARY_DIR}/powercomm-platform" EXCLUDE_FROM_ALL)
+else()
+    find_package(PowerCommPlatform CONFIG REQUIRED COMPONENTS Logging)
+endif()
 
 if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
     set(POWERCOMM_QT_MAJOR 6 CACHE STRING

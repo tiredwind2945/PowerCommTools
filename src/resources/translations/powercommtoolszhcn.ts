@@ -7199,35 +7199,76 @@
 <context>
     <name>SettingsPage</name>
     <message>
-        <location filename="../../services/language/SettingsPage.qml" line="8"/>
+        <location filename="../../services/language/SettingsPage.qml" line="9"/>
         <source>Settings</source>
         <translation>设置</translation>
     </message>
     <message>
-        <location filename="../../services/language/SettingsPage.qml" line="18"/>
+        <location filename="../../services/language/SettingsPage.qml" line="22"/>
+        <location filename="../../services/language/SettingsPage.qml" line="108"/>
+        <source>Export diagnostic bundle</source>
+        <translation>导出诊断包</translation>
+    </message>
+    <message>
+        <location filename="../../services/language/SettingsPage.qml" line="25"/>
+        <source>ZIP archive (*.zip)</source>
+        <translation>ZIP 压缩包 (*.zip)</translation>
+    </message>
+    <message>
+        <location filename="../../services/language/SettingsPage.qml" line="37"/>
         <source>Application preferences</source>
         <translation>应用偏好设置</translation>
     </message>
     <message>
-        <location filename="../../services/language/SettingsPage.qml" line="22"/>
-        <location filename="../../services/language/SettingsPage.qml" line="34"/>
+        <location filename="../../services/language/SettingsPage.qml" line="41"/>
+        <location filename="../../services/language/SettingsPage.qml" line="53"/>
         <source>Interface language</source>
         <translation>界面语言</translation>
     </message>
     <message>
-        <location filename="../../services/language/SettingsPage.qml" line="32"/>
+        <location filename="../../services/language/SettingsPage.qml" line="51"/>
         <source>Follow system</source>
         <translation>跟随系统</translation>
     </message>
     <message>
-        <location filename="../../services/language/SettingsPage.qml" line="46"/>
+        <location filename="../../services/language/SettingsPage.qml" line="65"/>
         <source>Changes apply immediately. Active connections and workspace data are preserved.</source>
         <translation>切换立即生效，保留当前连接与工作区数据。</translation>
     </message>
     <message>
-        <location filename="../../services/language/SettingsPage.qml" line="54"/>
+        <location filename="../../services/language/SettingsPage.qml" line="73"/>
         <source>Could not load the language resources. The previous language is still active.</source>
         <translation>无法加载语言资源，已保留之前的语言。</translation>
+    </message>
+    <message>
+        <location filename="../../services/language/SettingsPage.qml" line="79"/>
+        <source>Diagnostics</source>
+        <translation>诊断</translation>
+    </message>
+    <message>
+        <location filename="../../services/language/SettingsPage.qml" line="94"/>
+        <source>Process logs are stored in the application data directory. The diagnostic bundle contains logs and a basic environment summary, but not settings or opened documents.</source>
+        <translation>进程日志保存在应用数据目录中。诊断包包含日志和基本环境摘要，不包含设置或已打开的文档。</translation>
+    </message>
+    <message>
+        <location filename="../../services/language/SettingsPage.qml" line="102"/>
+        <source>Open log directory</source>
+        <translation>打开日志目录</translation>
+    </message>
+    <message>
+        <location filename="../../services/language/SettingsPage.qml" line="118"/>
+        <source>Log directory opened.</source>
+        <translation>已打开日志目录。</translation>
+    </message>
+    <message>
+        <location filename="../../services/language/SettingsPage.qml" line="120"/>
+        <source>Diagnostic bundle exported.</source>
+        <translation>诊断包已导出。</translation>
+    </message>
+    <message>
+        <location filename="../../services/language/SettingsPage.qml" line="121"/>
+        <source>Operation failed: %1</source>
+        <translation>操作失败：%1</translation>
     </message>
 </context>
 <context>

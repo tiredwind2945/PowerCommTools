@@ -1,11 +1,30 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import PowerCommTools
 
 Item {
     id: root
     readonly property string title: qsTr("Settings")
+    property string logOperationState: ""
+    property string logOperationDetail: ""
+    signal openLogDirectoryRequested()
+    signal exportDiagnosticBundleRequested(url target)
+
+    function setLogOperationResult(state, detail) {
+        logOperationState = state
+        logOperationDetail = detail || ""
+    }
+
+    FileDialog {
+        id: diagnosticBundleDialog
+        title: qsTr("Export diagnostic bundle")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "zip"
+        nameFilters: [qsTr("ZIP archive (*.zip)")]
+        onAccepted: root.exportDiagnosticBundleRequested(selectedFile)
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -54,6 +73,56 @@ Item {
             text: qsTr("Could not load the language resources. The previous language is still active.")
             wrapMode: Text.WordWrap
             color: Theme.danger
+        }
+
+        Label {
+            text: qsTr("Diagnostics")
+            color: Theme.primaryText
+            font.pixelSize: 16
+        }
+        Panel {
+            Layout.fillWidth: true
+            Layout.preferredHeight: diagnosticsLayout.implicitHeight + 32
+
+            ColumnLayout {
+                id: diagnosticsLayout
+                anchors.fill: parent
+                spacing: 12
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Process logs are stored in the application data directory. The diagnostic bundle contains logs and a basic environment summary, but not settings or opened documents.")
+                    wrapMode: Text.WordWrap
+                    color: Theme.secondaryText
+                }
+                RowLayout {
+                    spacing: 10
+                    AppButton {
+                        objectName: "btn_settings_openlogs"
+                        text: qsTr("Open log directory")
+                        iconName: "folder"
+                        onClicked: root.openLogDirectoryRequested()
+                    }
+                    AppButton {
+                        objectName: "btn_settings_exportdiagnostics"
+                        text: qsTr("Export diagnostic bundle")
+                        iconName: "upload"
+                        onClicked: diagnosticBundleDialog.open()
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.logOperationState.length > 0
+                    text: root.logOperationState === "opened"
+                          ? qsTr("Log directory opened.")
+                          : root.logOperationState === "exported"
+                            ? qsTr("Diagnostic bundle exported.")
+                            : qsTr("Operation failed: %1").arg(root.logOperationDetail)
+                    wrapMode: Text.WordWrap
+                    color: root.logOperationState === "failed" ? Theme.danger : Theme.success
+                }
+            }
         }
         Item { Layout.fillHeight: true }
     }

@@ -7,12 +7,28 @@ add_subdirectory(modules/network)
 add_subdirectory(modules/fileanalysis)
 add_subdirectory(modules/modbus)
 
+add_library(powercommtools_applicationlogging STATIC
+    app/applicationlogservice.cpp
+    app/applicationlogservice.h
+    app/applicationlogging.cpp
+    app/applicationlogging.h
+)
+target_include_directories(powercommtools_applicationlogging PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/app
+)
+target_link_libraries(powercommtools_applicationlogging PUBLIC
+    PowerComm::Logging
+    Qt6::Core
+    Qt6::Gui
+)
+
 qt_add_executable(powercommtools
     app/main.cpp
     app/windowchrome.cpp
     app/windowchrome.h
 )
 
+include(app/sources.cmake)
 include(qml/sources.cmake)
 include(services/language/sources.cmake)
 include(modules/iec61850/sources.cmake)
@@ -62,6 +78,7 @@ qt_add_qml_module(powercommtools
         ${powercommtools_network_qml_types}
         ${powercommtools_fileanalysis_qml_types}
         ${powercommtools_modbus_qml_types}
+        ${powercommtools_applicationlogging_qml_types}
     RESOURCES
         resources/icons/app.svg
         resources/images/brandmark.png
@@ -69,6 +86,7 @@ qt_add_qml_module(powercommtools
 )
 
 target_link_libraries(powercommtools PRIVATE
+    powercommtools_applicationlogging
     powercommtools_language
     powercommtools_iec61850client powercommtools_iec61850server
     powercommtools_iec104client powercommtools_network

@@ -166,7 +166,18 @@ Item {
     }
     Component {
         id: settingsPage
-        SettingsPage {}
+        SettingsPage {
+            onOpenLogDirectoryRequested: {
+                const succeeded = ApplicationLogService.openLogDirectory()
+                setLogOperationResult(succeeded ? "opened" : "failed",
+                                      ApplicationLogService.errorString)
+            }
+            onExportDiagnosticBundleRequested: target => {
+                const succeeded = ApplicationLogService.exportDiagnosticBundle(target)
+                setLogOperationResult(succeeded ? "exported" : "failed",
+                                      ApplicationLogService.errorString)
+            }
+        }
     }
 
     StackLayout {

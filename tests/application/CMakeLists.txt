@@ -1,3 +1,4 @@
+include(../../src/app/sources.cmake)
 include(../../src/qml/sources.cmake)
 include(../../src/services/language/sources.cmake)
 include(../../src/services/communicationlog/sources.cmake)
@@ -38,8 +39,10 @@ qt_add_qml_module(applicationnavigationtest
         ${powercommtools_network_qml_types}
         ${powercommtools_fileanalysis_qml_types}
         ${powercommtools_modbus_qml_types}
+        ${powercommtools_applicationlogging_qml_types}
 )
 target_link_libraries(applicationnavigationtest PRIVATE
+    powercommtools_applicationlogging
     powercommtools_language
     powercommtools_iec104client powercommtools_network powercommtools_fileanalysis
     powercommtools_iec104server powercommtools_iec61850client powercommtools_iec61850server

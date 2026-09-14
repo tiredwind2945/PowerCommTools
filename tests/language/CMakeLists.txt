@@ -18,7 +18,7 @@ include(../../src/services/language/sources.cmake)
 
 qt_add_executable(languageservicetest tstlanguageservice.cpp)
 set(_language_qml)
-foreach(_component AppComboBox ModernIcon AppIcon PageHeader)
+foreach(_component AppButton AppComboBox ModernIcon AppIcon PageHeader Panel)
     set(_file ${CMAKE_CURRENT_LIST_DIR}/../../src/qml/components/${_component}.qml)
     set_source_files_properties(${_file} PROPERTIES QT_RESOURCE_ALIAS qml/components/${_component}.qml)
     list(APPEND _language_qml ${_file})

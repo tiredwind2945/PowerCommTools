@@ -90,13 +90,21 @@ void LanguageServiceTest::settingsPageRetranslatesInPlace()
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
     QObject *combo = page->findChild<QObject *>("cmb_settings_language");
+    QObject *openLogs = page->findChild<QObject *>("btn_settings_openlogs");
+    QObject *exportDiagnostics = page->findChild<QObject *>("btn_settings_exportdiagnostics");
     QVERIFY(combo);
+    QVERIFY(openLogs);
+    QVERIFY(exportDiagnostics);
     QCOMPARE(page->property("title").toString(), "Settings");
     QCOMPARE(combo->property("currentIndex").toInt(), 2);
+    QCOMPARE(openLogs->property("text").toString(), "Open log directory");
+    QCOMPARE(exportDiagnostics->property("text").toString(), "Export diagnostic bundle");
     for (int repeat = 0; repeat < 3; ++repeat) {
         combo->setProperty("currentIndex", 1);
         QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, 1)));
         QTRY_COMPARE(page->property("title").toString(), QStringLiteral("设置"));
+        QTRY_COMPARE(openLogs->property("text").toString(), QStringLiteral("打开日志目录"));
+        QCOMPARE(exportDiagnostics->property("text").toString(), QStringLiteral("导出诊断包"));
         QCOMPARE(service->language(), "zh-CN");
         QVERIFY(service->setLanguage("en"));
         QTRY_COMPARE(page->property("title").toString(), "Settings");
