@@ -59,6 +59,11 @@ private slots:
 
 namespace {
 
+QString visualQaOutputDirectory()
+{
+    return QString::fromUtf8(POWERCOMMTOOLS_TEST_ARTIFACT_DIR);
+}
+
 bool openPageFile(QObject *page, const QUrl &url)
 {
     QVariant accepted;
@@ -1103,7 +1108,7 @@ void ScdViewerControllerTest::opensMultipleDocumentTabs()
     QCOMPARE(secondDocument->property("validationErrorCount").toInt(), 0);
     QCOMPARE(secondDocument->property("fileName").toString(), QStringLiteral("second.rcd"));
 
-    const QString outputDirectory = QDir::current().filePath(QStringLiteral("visualqa"));
+    const QString outputDirectory = visualQaOutputDirectory();
     QVERIFY(QDir().mkpath(outputDirectory));
     const QImage image = window.grabWindow();
     QVERIFY(!image.isNull());
@@ -1198,7 +1203,7 @@ void ScdViewerControllerTest::opensValidationPanelAndLocatesIssue()
         (locateButton = findVisualItem(page, QStringLiteral("btn_validation_locate_0"))), 1000);
     QVERIFY(locateButton->isEnabled());
 
-    const QString outputDirectory = QDir::current().filePath(QStringLiteral("visualqa"));
+    const QString outputDirectory = visualQaOutputDirectory();
     QVERIFY(QDir().mkpath(outputDirectory));
     const QImage image = window.grabWindow();
     QVERIFY(!image.isNull());
@@ -1417,7 +1422,7 @@ void ScdViewerControllerTest::capturesStructuredBrowserPages()
     window.show();
     QTest::qWait(100);
 
-    const QString outputDirectory = QDir::current().filePath(QStringLiteral("visualqa"));
+    const QString outputDirectory = visualQaOutputDirectory();
     QVERIFY(QDir().mkpath(outputDirectory));
     const QList<QPair<QString, QString>> cases = {
         {rcdPath, QStringLiteral("rcd-implementation.png")},

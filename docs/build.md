@@ -22,6 +22,10 @@ cmake --install .build/windows-msvc-release --config Release
 powershell -ExecutionPolicy Bypass -File packaging/package_windows.ps1
 ```
 
+项目的 Build Preset 默认只构建 `powercommtools` 主程序及其必要依赖。即使配置时启用
+`POWERCOMMTOOLS_BUILD_TESTS=ON`，普通的默认构建也不会自动生成测试程序；测试必须按下文
+显式指定目标构建和运行。
+
 本机 Qt 路径会自动回退到 `C:/Qt/6.10.3/msvc2022_64`。其他机器通过
 `-DCMAKE_PREFIX_PATH=<Qt目录>` 或用户级 CMake preset 指定，不提交绝对路径配置。
 
@@ -66,6 +70,8 @@ ctest --test-dir .build/architecturetestsqt610 -C Debug -R "^(scdviewercontrolle
 
 `applicationnavigation` 验证页面装配和首页导航，不创建主窗口或启动主程序。
 应用与这些测试链接同一组模块静态库；模块依赖与 QML 注册边界见架构说明。
+各模块测试清单位于 `tests/<module>/CMakeLists.txt`；需要保留的视觉测试截图写入对应
+测试目标的构建目录，不写入源码树或进程启动目录。
 
 IEC104 Server 的独立回归：
 

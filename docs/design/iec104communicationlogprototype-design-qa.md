@@ -2,7 +2,7 @@
 
 ## 验收上下文
 
-- 视觉参考：`D:/Code/pointmatchguide/doc/images/simu104-advanced.png` 中右下角日志区。
+- 视觉参考：外部项目 `pointmatchguide/doc/images/simu104-advanced.png` 中右下角日志区。
 - 行为参考：`CommunicationEventWidget` 与 `FramePreviewWidget` 的时间戳、容量、复制、筛选、导出和清空契约。
 - 实现：原型审核后已迁入 `src/services/communicationlog/CommunicationLogPanel.qml`，由公共通信日志 Service 维护。
 - 实现截图：

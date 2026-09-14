@@ -116,7 +116,7 @@ IEC61850 Client/Server 已接入统一通信日志；IEC103 和其他未接入�
 
 ![底部紧凑面板](../images/communicationlogcompact.png)
 
-核验记录见 [design-qa.md](../../design-qa.md)。以下 3.1–3.3 保留为早期方案历史记录，不覆盖第 0.1 节。
+核验记录见 [界面设计验证记录](../designqa.md)。以下 3.1–3.3 保留为早期方案历史记录，不覆盖第 0.1 节。
 
 
 ### 3.1 通信事件

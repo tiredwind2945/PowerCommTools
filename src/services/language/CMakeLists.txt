@@ -1,4 +1,5 @@
 find_package(Qt6 6.10 REQUIRED COMPONENTS LinguistTools)
+include(sources.cmake)
 
 add_library(powercommtools_language STATIC languageservice.cpp languageservice.h)
 target_include_directories(powercommtools_language PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -27,7 +27,7 @@ Item {
         Iec61850ClientPage {
             id: clientPage
         }
-        Iec61850Page {
+        Iec61850ServerPage {
             id: serverPage
             onCloseReady: root.closeReady()
         }

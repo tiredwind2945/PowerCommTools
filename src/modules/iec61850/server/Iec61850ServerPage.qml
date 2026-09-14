@@ -76,7 +76,7 @@ Item {
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
-            MockTree {
+            Iec61850NavigationTree {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 rows: controller.modelTreeRows

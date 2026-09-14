@@ -1,4 +1,4 @@
-#include "iec61850servermodels.h"
+#include "iec61850pointmodels.h"
 
 #include <QMetaType>
 

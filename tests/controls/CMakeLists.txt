@@ -6,7 +6,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     enable_testing()
     find_package(Qt6 6.10 REQUIRED COMPONENTS Qml Quick QuickControls2 Test)
 endif()
-qt_add_executable(styledcontrolstest ../tststyledcontrols.cpp)
+qt_add_executable(styledcontrolstest tststyledcontrols.cpp)
 set(_styled_controls_qml)
 foreach(_component AppButton AppIcon ModernIcon AppCheckBox AppSwitch AppComboBox
                    AppTextField AppToolButton AppScrollBar AppMenu AppMenuItem AppDialog)

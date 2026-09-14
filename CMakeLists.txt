@@ -82,5 +82,5 @@ install(SCRIPT ${powercommtools_deploy_script})
 
 if(POWERCOMMTOOLS_BUILD_TESTS)
     include(CTest)
-    add_subdirectory(tests)
+    add_subdirectory(tests EXCLUDE_FROM_ALL)
 endif()

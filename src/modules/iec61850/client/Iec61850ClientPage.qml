@@ -118,7 +118,7 @@ Item {
                 font.pixelSize: 12
                 wrapMode: Text.WordWrap
             }
-            MockTree {
+            Iec61850NavigationTree {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 rows: root.fullModelRows
@@ -148,7 +148,7 @@ Item {
                 color: Theme.primaryText
                 font.weight: Font.DemiBold
             }
-            PropertyTable {
+            Iec61850PropertyTable {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 150
                 firstHeader: qsTr("参数")
@@ -184,7 +184,7 @@ Item {
                 color: Theme.primaryText
                 font.weight: Font.DemiBold
             }
-            PropertyTable {
+            Iec61850PropertyTable {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 150
                 firstHeader: qsTr("参数")
@@ -545,7 +545,7 @@ Item {
                                         font.family: "Consolas"
                                         wrapMode: Text.WrapAnywhere
                                     }
-                                    PropertyTable {
+                                    Iec61850PropertyTable {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 202
                                         rows: dataList.currentItem ? [
@@ -762,7 +762,7 @@ Item {
                                             }
                                         }
                                     }
-                                    PropertyTable {
+                                    Iec61850PropertyTable {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 174
                                         firstHeader: qsTr("互锁与状态检查")
@@ -898,7 +898,7 @@ Item {
                                             AppComboBox { Layout.fillWidth: true; model: ["0.1 MW", "0.5 MW", "1.0 MW"] }
                                         }
                                     }
-                                    PropertyTable {
+                                    Iec61850PropertyTable {
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 174
                                         firstHeader: qsTr("约束与属性")

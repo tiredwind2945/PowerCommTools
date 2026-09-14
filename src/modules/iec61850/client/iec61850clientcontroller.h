@@ -2,7 +2,7 @@
 
 #include "communicationlogcontroller.h"
 #include "iec61850clientmodels.h"
-#include "iec61850servermodels.h"
+#include "iec61850pointmodels.h"
 
 #include <QFutureWatcher>
 #include <QHash>

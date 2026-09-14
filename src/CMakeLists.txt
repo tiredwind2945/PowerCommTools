@@ -14,6 +14,7 @@ qt_add_executable(powercommtools
 )
 
 include(qml/sources.cmake)
+include(services/language/sources.cmake)
 include(modules/iec61850/sources.cmake)
 include(modules/iec104/pointtable/sources.cmake)
 include(modules/iec104/client/sources.cmake)
@@ -31,8 +32,6 @@ target_include_directories(powercommtools PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app
 )
 
-set_source_files_properties(services/communicationlog/CommunicationLogPanel.qml
-    PROPERTIES QT_RESOURCE_ALIAS qml/components/CommunicationLogPanel.qml)
 set_source_files_properties(resources/icons/app.svg PROPERTIES QT_RESOURCE_ALIAS icons/app.svg)
 set_source_files_properties(resources/images/brandmark.png PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
 set_source_files_properties(resources/images/homehero.png PROPERTIES QT_RESOURCE_ALIAS images/homehero.png)
@@ -44,8 +43,9 @@ qt_add_qml_module(powercommtools
     QML_FILES
         qml/Main.qml
         ${powercommtools_shell_qml_files}
+        ${powercommtools_language_qml_files}
         ${powercommtools_iec61850_qml_files}
-        services/communicationlog/CommunicationLogPanel.qml
+        ${powercommtools_communicationlog_qml_files}
         ${powercommtools_fileanalysis_qml_files}
         ${powercommtools_iec104pointtable_qml_files}
         ${powercommtools_iec104client_qml_files}
@@ -54,7 +54,7 @@ qt_add_qml_module(powercommtools
         ${powercommtools_network_qml_files}
         ${powercommtools_modbus_qml_files}
     SOURCES
-        services/language/languageqmltypes.h
+        ${powercommtools_language_qml_types}
         ${powercommtools_communicationlog_qml_types}
         ${powercommtools_iec61850_qml_types}
         ${powercommtools_iec104client_qml_types}

@@ -362,7 +362,7 @@ void ApplicationNavigationTest::iec61850WorkspaceLayout()
 
     QQmlEngine engine;
     QQmlComponent component(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/Iec61850Page.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/Iec61850ServerPage.qml")));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
     auto *item = qobject_cast<QQuickItem *>(page.get());

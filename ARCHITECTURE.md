@@ -51,7 +51,7 @@ powercommtools/
 │   ├── resources/          应用图标、翻译和编译期资源
 │   ├── modules/            协议、网络、文件分析等完整产品模块
 │   └── services/           跨页面设置、日志和工作区服务
-├── tests/                  非 UI 核心逻辑测试
+├── tests/                  核心逻辑、QML 组件与必要的集成测试
 └── third_party/            本产品直接拥有的少量第三方依赖与许可证
 ```
 
@@ -101,6 +101,9 @@ Controller 接入 Core 的 Qt 6 `IEC61850Client`，负责关联、在线模型�
 调试主流程。SCD/ICD/CID 提供可靠的 IED 名称、点描述、CDC 和基本类型，MMS 在线枚举负责
 确认远端模型并更新运行值；没有工程模型时允许直接连接并在线浏览，但协议未提供的描述和
 CDC 显示为 `—`，不得根据对象引用伪造业务描述。
+IEC61850 模块内部按 `common/`、`client/`、`server/` 分目录维护，共享 IED/点表模型、
+SCL 到四遥分类规则和复用 QML 组件位于 `common/`；Client 与 Server 的 Controller、页面和
+专属适配器分别位于对应目录，模块根目录只保留工作区入口与构建清单。
 Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` 组合 TCP 与 RTU
 两个子工具。TCP 使用独立的原型 Controller 提供确定性 MBAP/PDU、地址映射、响应值和通信
 日志，并始终显式标记为模拟数据，不建立网络连接；RTU 已接入串口传输适配器，负责端口枚举、
@@ -149,8 +152,8 @@ Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` �
 设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析和 Modbus RTU 传输适配的 C++ 实现分别编入
 `powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
 `powercommtools_iec104server`、`powercommtools_iec61850client`、`powercommtools_iec61850server`、`powercommtools_network` 和
-`powercommtools_fileanalysis` 和 `powercommtools_modbus` 静态库。IEC61850 两端共享的
-IeD/点表等模型编入 `powercommtools_iec61850common`，供 Client 与 Server 库复用。模块在自己的 CMake 目标中
+`powercommtools_fileanalysis`、`powercommtools_modbus` 静态库。IEC61850 两端共享的
+IED/点表模型及展示映射编入 `powercommtools_iec61850common`，供 Client 与 Server 库复用。模块在自己的 CMake 目标中
 声明头文件与依赖，IEC104 和网络模块使用设置服务，产品模块之间没有直接链接依赖。
 应用与测试链接相同的模块实现，不重复编译模块源码。
 `powercommtools_language` 链接设置服务与 QtCore，使用 LinguistTools 将 `.ts` 编译为
@@ -161,7 +164,8 @@ IEC104 Server 通过 Core 公共会话接口管理监听、STARTDT 状态、定�
 
 QML 仍使用统一的 `PowerCommTools` URI；各模块的 `*qmltypes.h` 用 `QML_FOREIGN` 在宿主中
 登记库内类型，库通过 `qt_extract_metatypes` 提供类型元数据。注册声明不混入业务类，
-应用入口只负责组装页面、注册类型及链接模块。源码和 QML 清单由所属模块维护。
+应用入口只负责组装页面、注册类型及链接模块。源码和 QML 清单由所属模块或服务维护，
+宿主只消费清单变量，不直接枚举其他目录中的实现文件。
 
 ```text
 源码 ──cmake configure/build──> .build/<preset>/

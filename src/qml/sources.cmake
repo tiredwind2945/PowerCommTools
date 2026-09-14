@@ -1,5 +1,4 @@
 set(powercommtools_shell_qml_files
-    ${CMAKE_CURRENT_LIST_DIR}/../services/language/SettingsPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/AppPages.qml
     ${CMAKE_CURRENT_LIST_DIR}/components/AppCheckBox.qml
     ${CMAKE_CURRENT_LIST_DIR}/components/AppComboBox.qml
@@ -32,5 +31,3 @@ foreach(_qml_file IN LISTS powercommtools_shell_qml_files)
 endforeach()
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/theme/Theme.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
-set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/../services/language/SettingsPage.qml
-    PROPERTIES QT_RESOURCE_ALIAS qml/pages/SettingsPage.qml)
