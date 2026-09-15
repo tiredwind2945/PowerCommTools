@@ -1,6 +1,11 @@
 #pragma once
+#include <QStringList>
 #include <QVariantMap>
 namespace SettingsService {
 QVariantMap readGroup(const QString &group);
-void writeGroup(const QString &group, const QVariantMap &values);
+QVariantMap readVersionedGroup(const QString &group, int currentVersion,
+                               const QStringList &legacyGroups = {});
+bool writeGroup(const QString &group, const QVariantMap &values);
+bool writeVersionedGroup(const QString &group, int currentVersion,
+                         const QVariantMap &values);
 }

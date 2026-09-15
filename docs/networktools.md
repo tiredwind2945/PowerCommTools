@@ -17,7 +17,8 @@
 - 源地址来自已启用且链路正常的网卡，涵盖多个 IPv4 / IPv6 地址；开始前重新检查源地址有效性。
 - 切换离开页面时取消检测；销毁对象时取消 DNS、Socket 和子进程。
 - 预设使用仅修改端口；内置六项，允许运行期新增，上限 100 项。
-- 显式保存配置经 SettingsService 统一使用 QSettings，恢复不存在的源地址时回退自动。
+- 显式保存配置经 SettingsService 统一使用 QSettings 的 `tools/network/diagnostics` 版本化
+  分组，并兼容迁移旧 `networkDiagnostics` 分组；恢复不存在的源地址时回退自动。
   日志与结果不写入配置。
 
 ## 平台与边界

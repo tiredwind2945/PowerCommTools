@@ -12,6 +12,12 @@ using PowerComm::Iec104::Iec104Server;
 
 // PointType::YK / PointType::YX come from <powercomm/common/pointtype.h> (global namespace).
 
+namespace {
+constexpr auto settingsGroup = "protocols/iec104/server";
+constexpr auto legacySettingsGroup = "iec104server";
+constexpr int settingsSchemaVersion = 1;
+}
+
 Iec104ServerController::Iec104ServerController(QObject *parent)
     : QObject(parent), m_importer(this), m_server(this), m_points(this), m_filter(this),
       m_sessions(this), m_log(this)
@@ -54,7 +60,9 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         applyImportBatch();
     });
     m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
-    const auto config = SettingsService::readGroup(QStringLiteral("iec104server"));
+    const auto config = SettingsService::readVersionedGroup(
+        QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+        {QString::fromLatin1(legacySettingsGroup)});
     if (!config.isEmpty()) {
         applyConfiguration(config.value("address", m_address).toString(),
                            config.value("port", m_port).toString(),
@@ -233,9 +241,13 @@ bool Iec104ServerController::saveConfiguration(const QString &address, const QSt
                                               const QString &ca, const QString &maximum)
 {
     if (!applyConfiguration(address, port, ca, maximum)) return false;
-    SettingsService::writeGroup(QStringLiteral("iec104server"),
-        {{"address", m_address}, {"port", m_port}, {"ca", m_ca}, {"maximum", m_maximum},
-         {"interrogation", m_interrogation}, {"clockSync", m_clockSync}});
+    if (!SettingsService::writeVersionedGroup(
+            QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+            {{"address", m_address}, {"port", m_port}, {"ca", m_ca},
+             {"maximum", m_maximum}, {"interrogation", m_interrogation},
+             {"clockSync", m_clockSync}})) {
+        return fail(tr("配置保存失败，请检查当前用户的配置写入权限。"));
+    }
     event(tr("监听配置已保存"));
     return true;
 }

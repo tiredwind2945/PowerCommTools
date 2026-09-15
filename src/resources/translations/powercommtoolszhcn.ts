@@ -1445,6 +1445,11 @@
         <source>正在解析点表…</source>
         <translation>正在解析点表…</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="334"/>
+        <source>配置保存失败，请检查当前用户的配置写入权限。</source>
+        <translation>配置保存失败，请检查当前用户的配置写入权限。</translation>
+    </message>
 </context>
 <context>
     <name>Iec104DataModel</name>
@@ -2066,6 +2071,11 @@
         <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="404"/>
         <source> %1 个重复地址采用文件中最后一条。</source>
         <translation> %1 个重复地址采用文件中最后一条。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="249"/>
+        <source>配置保存失败，请检查当前用户的配置写入权限。</source>
+        <translation>配置保存失败，请检查当前用户的配置写入权限。</translation>
     </message>
 </context>
 <context>
@@ -4429,6 +4439,14 @@
         <source>异常</source>
         <translation>异常</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="506"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="519"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="735"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="871"/>
+        <source>配置保存失败，请检查当前用户的配置写入权限。</source>
+        <translation>配置保存失败，请检查当前用户的配置写入权限。</translation>
+    </message>
 </context>
 <context>
     <name>Iec61850ServiceAddressModel</name>
@@ -4745,6 +4763,11 @@
         <location filename="../../modules/network/networkdiagnosticscontroller.cpp" line="174"/>
         <source>自定义协议</source>
         <translation>自定义协议</translation>
+    </message>
+    <message>
+        <location filename="../../modules/network/networkdiagnosticscontroller.cpp" line="177"/>
+        <source>配置保存失败，请检查当前用户的配置写入权限。</source>
+        <translation>配置保存失败，请检查当前用户的配置写入权限。</translation>
     </message>
 </context>
 <context>

@@ -2,7 +2,9 @@
 
 #include "iec61850servercontroller.h"
 
+#include <QCoreApplication>
 #include <QFile>
+#include <QSettings>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -12,6 +14,8 @@ class Iec61850ServerControllerTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void initTestCase();
+    void init();
     void loadsIedsAndClassifiesFourTelemetryGroups();
     void filtersAndSelectsIedLeaves();
     void filtersPointsByIndividualColumns();
@@ -22,7 +26,28 @@ private slots:
     void loadsDualNetworkAddressesSelectedByDefault();
     void alignsSelectionWhenNetworkLegHasNoAddress();
     void recognizesNetworkHelperInvocationExactly();
+
+private:
+    QTemporaryDir m_settingsDirectory;
 };
+
+void Iec61850ServerControllerTest::initTestCase()
+{
+    QVERIFY(m_settingsDirectory.isValid());
+    QCoreApplication::setOrganizationName(QStringLiteral("PowerCommToolsTests"));
+    QCoreApplication::setApplicationName(QStringLiteral("Iec61850ServerController"));
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                       m_settingsDirectory.path());
+}
+
+void Iec61850ServerControllerTest::init()
+{
+    QSettings settings;
+    settings.clear();
+    settings.sync();
+    QCOMPARE(settings.status(), QSettings::NoError);
+}
 
 namespace {
 

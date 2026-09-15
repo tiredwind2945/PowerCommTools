@@ -10,6 +10,12 @@
 #include <QTimer>
 #include <QVariantMap>
 
+namespace {
+constexpr auto settingsGroup = "protocols/iec104/client";
+constexpr auto legacySettingsGroup = "iec104Client";
+constexpr int settingsSchemaVersion = 1;
+}
+
 Iec104ClientController::Iec104ClientController(QObject *parent)
     : QObject(parent)
     , m_importer(this)
@@ -319,12 +325,15 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
     if (retryPending())
         disconnectFromServer();
 
-    SettingsService::writeGroup(
-        QStringLiteral("iec104Client"),
-        {{QStringLiteral("serverAddress"), m_serverAddress},
-         {QStringLiteral("serverPort"), m_serverPort},
-         {QStringLiteral("localAddress"), m_localAddress},
-         {QStringLiteral("commonAddress"), m_commonAddress}});
+    if (!SettingsService::writeVersionedGroup(
+            QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+            {{QStringLiteral("serverAddress"), m_serverAddress},
+             {QStringLiteral("serverPort"), m_serverPort},
+             {QStringLiteral("localAddress"), m_localAddress},
+             {QStringLiteral("commonAddress"), m_commonAddress}})) {
+        setErrorText(tr("配置保存失败，请检查当前用户的配置写入权限。"), false);
+        return false;
+    }
     setErrorText({});
     updateStatusDetail(tr("连接配置已保存"));
     return true;
@@ -407,8 +416,9 @@ void Iec104ClientController::setRetryPending(bool pending)
 
 void Iec104ClientController::loadConfiguration()
 {
-    const QVariantMap values = SettingsService::readGroup(
-        QStringLiteral("iec104Client"));
+    const QVariantMap values = SettingsService::readVersionedGroup(
+        QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+        {QString::fromLatin1(legacySettingsGroup)});
     m_serverAddress = values.value(QStringLiteral("serverAddress"),
                                    m_serverAddress).toString();
     m_serverPort = values.value(QStringLiteral("serverPort"),

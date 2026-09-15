@@ -10,11 +10,19 @@
 #include <QClipboard>
 #include <QRegularExpression>
 
+namespace {
+constexpr auto settingsGroup = "tools/network/diagnostics";
+constexpr auto legacySettingsGroup = "networkDiagnostics";
+constexpr int settingsSchemaVersion = 1;
+}
+
 NetworkDiagnosticsController::NetworkDiagnosticsController(QObject *parent)
     : QObject(parent), m_results(this), m_ping(this), m_tcp(this)
 {
     QCoreApplication::instance()->installEventFilter(this);
-    m_configuration = SettingsService::readGroup("networkDiagnostics");
+    m_configuration = SettingsService::readVersionedGroup(
+        QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+        {QString::fromLatin1(legacySettingsGroup)});
     refreshInterfaces();
     for (const auto &row : QList<QVariantList>{
              {"IEC 104", 2404, QString::fromUtf8(QT_TR_NOOP("电力远动通信"))},
@@ -162,8 +170,12 @@ void NetworkDiagnosticsController::saveLogs(const QUrl &url)
 }
 void NetworkDiagnosticsController::saveConfiguration(const QVariantMap &options)
 {
-    SettingsService::writeGroup("networkDiagnostics", options);
-    setError(tr("配置已保存"));
+    if (SettingsService::writeVersionedGroup(
+            QString::fromLatin1(settingsGroup), settingsSchemaVersion, options)) {
+        setError(tr("配置已保存"));
+    } else {
+        setError(tr("配置保存失败，请检查当前用户的配置写入权限。"));
+    }
 }
 void NetworkDiagnosticsController::addPreset(const QString &name, int port)
 {

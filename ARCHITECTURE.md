@@ -130,7 +130,8 @@ Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` �
 
 - QML 负责布局、视觉状态、输入和轻量交互。
 - ViewModel/Controller 暴露小而稳定的属性、命令和信号。
-- Service 管理配置、日志、文件和跨页面生命周期。
+- Service 管理配置、日志、文件和跨页面生命周期；用户级轻量设置的分组、版本与迁移契约见
+  [设置持久化](docs/settings.md)。
 - `src/services/language` 管理进程级翻译器及统一语言设置；QML 宿主在创建页面前
   初始化语言服务，切换时重新求值翻译绑定，保留页面、模型和协议连接。C++ 展示状态
   通过 `LanguageChange` 通知更新，不以翻译后的文本驱动业务。翻译范围与资源维护见

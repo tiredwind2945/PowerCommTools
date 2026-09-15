@@ -1,5 +1,6 @@
 find_package(Qt6 6.10 REQUIRED COMPONENTS Test)
 
+add_subdirectory(settings)
 add_subdirectory(communicationlog)
 add_subdirectory(iec61850)
 add_subdirectory(network)

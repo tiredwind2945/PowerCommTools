@@ -31,6 +31,10 @@ using PowerCommTools::Iec61850::pathWithSeparator;
 
 namespace {
 
+constexpr auto settingsGroup = "protocols/iec61850/server";
+constexpr auto legacySettingsGroup = "iec61850server";
+constexpr int settingsSchemaVersion = 1;
+
 QString pointName(const QString &logicalNode,
                   const SclDataObjectInfo &object,
                   const SclDataAttributeInfo &attribute)
@@ -126,7 +130,9 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
     connect(&m_networkMonitorTimer, &QTimer::timeout,
             this, &Iec61850ServerController::checkNetworkHealth);
 
-    const QVariantMap settings = SettingsService::readGroup(QStringLiteral("iec61850server"));
+    const QVariantMap settings = SettingsService::readVersionedGroup(
+        QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+        {QString::fromLatin1(legacySettingsGroup)});
     m_listenAddress = settings.value(QStringLiteral("address"), m_listenAddress).toString();
     m_listenPort = settings.value(QStringLiteral("port"), m_listenPort).toInt();
     m_useBNetwork = settings.value(QStringLiteral("useBNetwork"), false).toBool();
@@ -471,7 +477,9 @@ void Iec61850ServerController::setUseBNetwork(bool useBNetwork)
     m_useBNetwork = useBNetwork;
     m_networkIeds.setUseBNetwork(m_useBNetwork);
     alignSelectionWithIedNames(m_networkIeds.selectedIedNames());
-    const QVariantMap settings = SettingsService::readGroup(QStringLiteral("iec61850server"));
+    const QVariantMap settings = SettingsService::readVersionedGroup(
+        QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+        {QString::fromLatin1(legacySettingsGroup)});
     const QString savedName = settings.value(m_useBNetwork ? QStringLiteral("networkAdapterB")
                                                            : QStringLiteral("networkAdapterA"))
                                   .toString();
@@ -492,8 +500,11 @@ void Iec61850ServerController::setUseBNetwork(bool useBNetwork)
             }
         }
     }
-    SettingsService::writeGroup(QStringLiteral("iec61850server"),
-                                {{QStringLiteral("useBNetwork"), m_useBNetwork}});
+    if (!SettingsService::writeVersionedGroup(
+            QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+            {{QStringLiteral("useBNetwork"), m_useBNetwork}})) {
+        setError(tr("配置保存失败，请检查当前用户的配置写入权限。"));
+    }
     emit networkConfigurationChanged();
 }
 
@@ -502,8 +513,11 @@ void Iec61850ServerController::setCleanupNetworkOnStop(bool cleanup)
     if (m_cleanupNetworkOnStop == cleanup)
         return;
     m_cleanupNetworkOnStop = cleanup;
-    SettingsService::writeGroup(QStringLiteral("iec61850server"),
-                                {{QStringLiteral("cleanupNetworkOnStop"), cleanup}});
+    if (!SettingsService::writeVersionedGroup(
+            QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+            {{QStringLiteral("cleanupNetworkOnStop"), cleanup}})) {
+        setError(tr("配置保存失败，请检查当前用户的配置写入权限。"));
+    }
     emit networkConfigurationChanged();
 }
 
@@ -645,7 +659,9 @@ bool Iec61850ServerController::prepareNetworkConfiguration()
 
 void Iec61850ServerController::refreshNetworkAdapters()
 {
-    const QVariantMap settings = SettingsService::readGroup(QStringLiteral("iec61850server"));
+    const QVariantMap settings = SettingsService::readVersionedGroup(
+        QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+        {QString::fromLatin1(legacySettingsGroup)});
     const QString savedName = settings.value(m_useBNetwork ? QStringLiteral("networkAdapterB")
                                                            : QStringLiteral("networkAdapterA"))
                                   .toString();
@@ -712,10 +728,12 @@ bool Iec61850ServerController::selectNetworkAdapter(int row)
         return false;
     m_selectedNetworkAdapter = row;
     const auto *adapter = m_networkAdapters.row(row);
-    SettingsService::writeGroup(
-        QStringLiteral("iec61850server"),
-        {{m_useBNetwork ? QStringLiteral("networkAdapterB")
-                        : QStringLiteral("networkAdapterA"), adapter->systemName}});
+    if (!SettingsService::writeVersionedGroup(
+            QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+            {{m_useBNetwork ? QStringLiteral("networkAdapterB")
+                            : QStringLiteral("networkAdapterA"), adapter->systemName}})) {
+        setError(tr("配置保存失败，请检查当前用户的配置写入权限。"));
+    }
     emit networkConfigurationChanged();
     return true;
 }
@@ -846,9 +864,13 @@ bool Iec61850ServerController::applyConfiguration(const QString &address,
     }
     m_listenAddress = parsedAddress.toString();
     m_listenPort = parsedPort;
-    SettingsService::writeGroup(QStringLiteral("iec61850server"),
-                                {{QStringLiteral("address"), m_listenAddress},
-                                 {QStringLiteral("port"), m_listenPort}});
+    if (!SettingsService::writeVersionedGroup(
+            QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+            {{QStringLiteral("address"), m_listenAddress},
+             {QStringLiteral("port"), m_listenPort}})) {
+        setError(tr("配置保存失败，请检查当前用户的配置写入权限。"));
+        return false;
+    }
     emit configurationChanged();
     return true;
 }
