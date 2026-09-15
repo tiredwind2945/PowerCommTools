@@ -6,6 +6,7 @@
 #include "applicationlogging.h"
 #include "languageservice.h"
 #include "iec61850networkhelper.h"
+#include "powercommappruntimeservice.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -48,6 +49,9 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     // Install the saved language before creating any page or controller.
     engine.singletonInstance<LanguageService *>("PowerCommTools", "LanguageService");
+    // Own the unified IEC104/IEC61850 project runtime for the full UI lifetime.
+    engine.singletonInstance<PowerCommAppRuntimeService *>(
+        "PowerCommTools", "PowerCommAppRuntime");
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
     engine.loadFromModule(QStringLiteral("PowerCommTools"), QStringLiteral("Main"));

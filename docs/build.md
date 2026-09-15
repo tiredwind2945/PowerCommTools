@@ -30,15 +30,19 @@ powershell -ExecutionPolicy Bypass -File packaging/package_windows.ps1
 `-DCMAKE_PREFIX_PATH=<Qt目录>` 或用户级 CMake preset 指定，不提交绝对路径配置。
 
 PowerCommFramework 开发环境默认从同级 `../powercommfoundation` 源码树构建，
-基础 preset 显式设置 `POWERCOMM_FRAMEWORK_SOURCE_DIR`。Core 位于其 `core/` 目录，
+基础 preset 显式设置 `POWERCOMM_FRAMEWORK_SOURCE_DIR`。Core 与 PowerCommApp 分别位于其
+`core/`、`app/` 目录，
 进程日志使用其 `foundation/` 目录中的 Logging 组件。其他仓库布局可通过
 `-DPOWERCOMM_FRAMEWORK_SOURCE_DIR=<PowerCommFramework源码目录>` 整体覆盖，也可使用
-`POWERCOMMCORE_SOURCE_DIR` 或 `POWERCOMM_FOUNDATION_SOURCE_DIR` 分别指定组件。
+`POWERCOMMCORE_SOURCE_DIR`、`POWERCOMMAPP_SOURCE_DIR` 或
+`POWERCOMM_FOUNDATION_SOURCE_DIR` 分别指定组件。
 
 已有构建目录如果缓存的是迁移前 `../powercommcore` 默认路径，重新配置时会自动
 切换到新 Core 目录；显式设置的其他 Core 路径保持不变。源码树不存在时，CMake 使用
-`find_package(PowerCommCore)` 和 `find_package(PowerCommFoundation COMPONENTS Logging)`
-消费预先安装的组件包。
+`find_package(PowerCommCore)`、`find_package(PowerCommApp)` 和
+`find_package(PowerCommFoundation COMPONENTS Logging)` 消费预先安装的组件包。
+PowerCommTools 的统一项目运行时要求 Core 同时提供 SclData、IEC104、IEC61850 Client/Server，
+并固定使用 Qt 6/libiec61850 组合。
 
 DWG 浏览使用 GNU LibreDWG `dwg2dxf`（锁定 0.13.4）。完整标签源码位于
 `3rdparty/libredwg`，主工程会把 LibreDWG 裁剪为禁用写入和 JSON 的静态私有库，
@@ -81,6 +85,13 @@ ctest --test-dir .build/architecturetestsqt610 -C Debug -R "^(scdviewercontrolle
 ```powershell
 cmake --build .build/architecturetestsqt610/tests/applicationlogging --config Debug --target applicationloggingtest --parallel 4
 ctest --test-dir .build/architecturetestsqt610 -C Debug -R "^applicationlogging$" --output-on-failure --no-tests=error
+```
+
+PowerCommApp 统一运行时接入的独立回归：
+
+```powershell
+cmake --build .build/architecturetestsqt610/tests/application --config Debug --target powercommappruntimeservicetest --parallel 4
+ctest --test-dir .build/architecturetestsqt610 -C Debug -R "^powercommappruntime$" --output-on-failure --no-tests=error
 ```
 
 `applicationnavigation` 验证页面装配和首页导航，不创建主窗口或启动主程序。

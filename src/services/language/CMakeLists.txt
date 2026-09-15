@@ -17,6 +17,8 @@ qt_add_resources(powercommtools_language powercommtoolstranslations
 # Explicitly invoked by maintainers; normal builds never rewrite source catalogs.
 # lupdate's CMake project format requires files, not directory entries.
 file(GLOB_RECURSE _translation_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_LIST_DIR}/../../app/*.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/../../app/*.h"
     "${CMAKE_CURRENT_LIST_DIR}/../../qml/*.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../../modules/*.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../../modules/*.cpp"

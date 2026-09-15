@@ -13,6 +13,9 @@ set(POWERCOMM_FRAMEWORK_SOURCE_DIR
 set(POWERCOMM_FOUNDATION_SOURCE_DIR
     "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/foundation" CACHE PATH
     "PowerCommFoundation source directory")
+set(POWERCOMMAPP_SOURCE_DIR
+    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/app" CACHE PATH
+    "PowerCommApp source directory")
 
 # Preserve explicit Core overrides while migrating build directories that still
 # cache the former sibling-repository default.
@@ -99,7 +102,7 @@ if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
     set(POWERCOMM_BUILD_TESTS OFF CACHE BOOL "Build PowerCommCore tests" FORCE)
     set(POWERCOMM_BUILD_TIMESYNC OFF CACHE BOOL "Build PowerCommCore TimeSync" FORCE)
     set(POWERCOMM_BUILD_DATA ON CACHE BOOL "Build PowerCommCore Data" FORCE)
-    set(POWERCOMM_BUILD_SCL_DATA OFF CACHE BOOL "Build PowerCommCore SCL data" FORCE)
+    set(POWERCOMM_BUILD_SCL_DATA ON CACHE BOOL "Build PowerCommCore SCL data" FORCE)
     set(POWERCOMM_BUILD_XLSX ON CACHE BOOL "Build PowerCommCore XLSX" FORCE)
     set(POWERCOMM_BUILD_IEC103 OFF CACHE BOOL "Build PowerCommCore IEC103" FORCE)
     set(POWERCOMM_BUILD_IEC104 ON CACHE BOOL "Build PowerCommCore IEC104" FORCE)
@@ -117,7 +120,17 @@ if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
     add_subdirectory("${POWERCOMMCORE_SOURCE_DIR}"
         "${CMAKE_CURRENT_BINARY_DIR}/powercommcore" EXCLUDE_FROM_ALL)
 else()
-    find_package(PowerCommCore CONFIG REQUIRED COMPONENTS Data IEC104 IEC61850Client IEC61850Server Modbus)
+    find_package(PowerCommCore CONFIG REQUIRED COMPONENTS Data SclData IEC104 IEC61850Client IEC61850Server Modbus)
+endif()
+
+if(TARGET PowerComm::App)
+    # Supplied by a parent superbuild.
+elseif(EXISTS "${POWERCOMMAPP_SOURCE_DIR}/CMakeLists.txt")
+    set(POWERCOMM_APP_BUILD_TESTS OFF CACHE BOOL "Build PowerCommApp tests" FORCE)
+    add_subdirectory("${POWERCOMMAPP_SOURCE_DIR}"
+        "${CMAKE_CURRENT_BINARY_DIR}/powercommapp" EXCLUDE_FROM_ALL)
+else()
+    find_package(PowerCommApp 0.1 CONFIG REQUIRED)
 endif()
 
 include(cmake/libredwg.cmake)
