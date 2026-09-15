@@ -1,6 +1,7 @@
 #include <QGuiApplication>
 #include <QCoreApplication>
 #include <QQmlApplicationEngine>
+#include <QIcon>
 #include <QQuickStyle>
 #include <QUrl>
 #include "applicationlogging.h"
@@ -22,6 +23,8 @@ int main(int argc, char *argv[])
     QCoreApplication::setOrganizationName(QStringLiteral("PowerComm"));
     QCoreApplication::setApplicationName(QStringLiteral("PowerCommTools"));
     QCoreApplication::setApplicationVersion(QStringLiteral(POWERCOMMTOOLS_VERSION));
+    QGuiApplication::setWindowIcon(
+        QIcon(QStringLiteral(":/qt/qml/PowerCommTools/icons/app.png")));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     PowerCommTools::Logging::applyStartupFilterRules();

@@ -68,7 +68,7 @@ ApplicationWindow {
                     Image {
                         Layout.preferredWidth: 25
                         Layout.preferredHeight: 25
-                        source: "qrc:/qt/qml/PowerCommTools/images/brandmark.png"
+                        source: "qrc:/qt/qml/PowerCommTools/icons/app.png"
                         fillMode: Image.PreserveAspectFit
                     }
                     Label {

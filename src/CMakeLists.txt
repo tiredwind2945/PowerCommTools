@@ -48,7 +48,7 @@ target_include_directories(powercommtools PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app
 )
 
-set_source_files_properties(resources/icons/app.svg PROPERTIES QT_RESOURCE_ALIAS icons/app.svg)
+set_source_files_properties(resources/icons/app.png PROPERTIES QT_RESOURCE_ALIAS icons/app.png)
 set_source_files_properties(resources/images/brandmark.png PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
 set_source_files_properties(resources/images/homehero.png PROPERTIES QT_RESOURCE_ALIAS images/homehero.png)
 
@@ -80,7 +80,7 @@ qt_add_qml_module(powercommtools
         ${powercommtools_modbus_qml_types}
         ${powercommtools_applicationlogging_qml_types}
     RESOURCES
-        resources/icons/app.svg
+        resources/icons/app.png
         resources/images/brandmark.png
         resources/images/homehero.png
 )
@@ -97,6 +97,7 @@ target_link_libraries(powercommtools PRIVATE
 )
 
 if(WIN32)
+    target_sources(powercommtools PRIVATE app/powercommtools.rc)
     target_link_libraries(powercommtools PRIVATE dwmapi)
 endif()
 
