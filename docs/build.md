@@ -29,7 +29,7 @@ powershell -ExecutionPolicy Bypass -File packaging/package_windows.ps1
 本机 Qt 路径会自动回退到 `C:/Qt/6.10.3/msvc2022_64`。其他机器通过
 `-DCMAKE_PREFIX_PATH=<Qt目录>` 或用户级 CMake preset 指定，不提交绝对路径配置。
 
-PowerCommFramework 开发环境默认从同级 `../powercommfoundation` 源码树构建，
+PowerCommFramework 开发环境默认从同级 `../powercommframework` 源码树构建，
 基础 preset 显式设置 `POWERCOMM_FRAMEWORK_SOURCE_DIR`。协议与数据能力位于其 `core/` 目录，
 进程日志使用其 `foundation/` 目录中的 Logging 组件。其他仓库布局可通过
 `-DPOWERCOMM_FRAMEWORK_SOURCE_DIR=<PowerCommFramework源码目录>` 整体覆盖，也可使用

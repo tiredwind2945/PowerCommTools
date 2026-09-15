@@ -7,27 +7,68 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(POWERCOMMTOOLS_BUILD_TESTS "Build PowerCommTools tests" OFF)
-set(POWERCOMM_FRAMEWORK_SOURCE_DIR
-    "${CMAKE_CURRENT_SOURCE_DIR}/../powercommfoundation" CACHE PATH
-    "PowerCommFramework source directory")
-set(POWERCOMM_FOUNDATION_SOURCE_DIR
-    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/foundation" CACHE PATH
-    "PowerCommFoundation source directory")
-# Preserve explicit Core overrides while migrating build directories that still
-# cache the former sibling-repository default.
+set(_powercommtools_legacy_framework_source_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/../powercommfoundation")
+set(_powercommtools_default_framework_source_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/../powercommframework")
+cmake_path(NORMAL_PATH _powercommtools_legacy_framework_source_dir)
+cmake_path(NORMAL_PATH _powercommtools_default_framework_source_dir)
+if(DEFINED POWERCOMM_FRAMEWORK_SOURCE_DIR
+        AND POWERCOMM_FRAMEWORK_SOURCE_DIR STREQUAL
+            _powercommtools_legacy_framework_source_dir)
+    set(POWERCOMM_FRAMEWORK_SOURCE_DIR
+        "${_powercommtools_default_framework_source_dir}" CACHE PATH
+        "PowerCommFramework source directory" FORCE)
+else()
+    set(POWERCOMM_FRAMEWORK_SOURCE_DIR
+        "${_powercommtools_default_framework_source_dir}" CACHE PATH
+        "PowerCommFramework source directory")
+endif()
+set(_powercommtools_legacy_foundation_source_dir
+    "${_powercommtools_legacy_framework_source_dir}/foundation")
+set(_powercommtools_default_foundation_source_dir
+    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/foundation")
+cmake_path(NORMAL_PATH _powercommtools_legacy_foundation_source_dir)
+cmake_path(NORMAL_PATH _powercommtools_default_foundation_source_dir)
+if(DEFINED POWERCOMM_FOUNDATION_SOURCE_DIR
+        AND POWERCOMM_FOUNDATION_SOURCE_DIR STREQUAL
+            _powercommtools_legacy_foundation_source_dir)
+    set(POWERCOMM_FOUNDATION_SOURCE_DIR
+        "${_powercommtools_default_foundation_source_dir}" CACHE PATH
+        "PowerCommFoundation source directory" FORCE)
+else()
+    set(POWERCOMM_FOUNDATION_SOURCE_DIR
+        "${_powercommtools_default_foundation_source_dir}" CACHE PATH
+        "PowerCommFoundation source directory")
+endif()
+# Preserve explicit component overrides while migrating build directories that
+# still cache either former sibling-repository default.
 set(_powercommtools_legacy_core_source_dir
     "${CMAKE_CURRENT_SOURCE_DIR}/../powercommcore")
+set(_powercommtools_legacy_framework_core_source_dir
+    "${_powercommtools_legacy_framework_source_dir}/core")
 set(_powercommtools_default_core_source_dir
     "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/core")
+cmake_path(NORMAL_PATH _powercommtools_legacy_core_source_dir)
+cmake_path(NORMAL_PATH _powercommtools_legacy_framework_core_source_dir)
+cmake_path(NORMAL_PATH _powercommtools_default_core_source_dir)
 if(DEFINED POWERCOMMCORE_SOURCE_DIR
-        AND POWERCOMMCORE_SOURCE_DIR STREQUAL _powercommtools_legacy_core_source_dir)
+        AND (POWERCOMMCORE_SOURCE_DIR STREQUAL
+                _powercommtools_legacy_core_source_dir
+            OR POWERCOMMCORE_SOURCE_DIR STREQUAL
+                _powercommtools_legacy_framework_core_source_dir))
     set(POWERCOMMCORE_SOURCE_DIR "${_powercommtools_default_core_source_dir}"
         CACHE PATH "PowerCommCore source directory" FORCE)
 else()
     set(POWERCOMMCORE_SOURCE_DIR "${_powercommtools_default_core_source_dir}"
         CACHE PATH "PowerCommCore source directory")
 endif()
+unset(_powercommtools_legacy_framework_source_dir)
+unset(_powercommtools_default_framework_source_dir)
+unset(_powercommtools_legacy_foundation_source_dir)
+unset(_powercommtools_default_foundation_source_dir)
 unset(_powercommtools_legacy_core_source_dir)
+unset(_powercommtools_legacy_framework_core_source_dir)
 unset(_powercommtools_default_core_source_dir)
 set(_powercommtools_legacy_libredwg_source_dir
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libredwg/source")

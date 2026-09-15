@@ -211,7 +211,7 @@ IEC104/IEC61850 Client/Server 页面都是彼此独立的协议调试工具，�
 
 ```text
 workspace/
-├── powercommfoundation/
+├── powercommframework/
 │   ├── core/
 │   ├── app/
 │   └── foundation/
@@ -220,7 +220,7 @@ workspace/
 └── pointmatchguide/
 ```
 
-PowerCommTools 通过 CMake 引用同级 `powercommfoundation` 仓库中的 Core 和 Foundation
+PowerCommTools 通过 CMake 引用同级 `powercommframework` 仓库中的 Core 和 Foundation
 组件。进程日志链接 `PowerComm::Logging`；各协议调试 Controller 按需直接链接 Core 的独立公共目标。
 
 ## 共享工程测试数据
@@ -237,7 +237,7 @@ PowerCommTools 通过 CMake 引用同级 `powercommfoundation` 仓库中的 Core
 
 ```cmake
 add_subdirectory(
-    ${CMAKE_CURRENT_SOURCE_DIR}/../powercommfoundation/core
+    ${CMAKE_CURRENT_SOURCE_DIR}/../powercommframework/core
     ${CMAKE_CURRENT_BINARY_DIR}/powercommcore
 )
 ```

@@ -27,14 +27,14 @@ PowerCommTools 类型，PowerCommFoundation 不感知协议和产品语义。跨
 ## 2. 当前重要边界
 
 PowerCommTools 及其启用的 Core 组件统一采用 Qt 6。同级
-`powercommfoundation` 仓库已经提供并验证 Common、DataModel、Data、SclData、Modbus、IEC104
+`powercommframework` 仓库已经提供并验证 Common、DataModel、Data、SclData、Modbus、IEC104
 与 IEC61850 Client/Server 的 Qt 6 构建路径；本项目在进程内
 启用 Data（SCL、RCD、CIM/E、XLS/XLSX/CSV 点表、CCD、COMTRADE CFG/DAT 与 SVG 结构
 解析）、Modbus、IEC104、IEC61850 Client 和基于 libiec61850 后端的 IEC61850 Server 公共目标。Core 的 IEC103、
 FileTransfer、TimeSync 与 GOOSE 模块当前不启用；如需接入，必须先完成独立的 Qt 6 构建和回归。
 本项目不提供 Qt 5 或 LEGACY IEC61850 Server 兼容路径。
 
-同级 `powercommfoundation` 仓库的 `foundation/` 组件提供与 PowerCommCore 平级的
+同级 `powercommframework` 仓库的 `foundation/` 组件提供与 PowerCommCore 平级的
 Qt 6 `PowerComm::Logging` 进程日志
 运行时。最终 GUI 可执行程序安装唯一的 `LogManager`，统一接管 Qt、Core 和产品分类日志；
 平台只负责异步写盘、轮转和有界通知，不理解产品页面、协议会话或工程语义。高频报文与性能
@@ -182,7 +182,7 @@ IED/点表模型及展示映射编入 `powercommtools_iec61850common`，供 Clie
 `POWERCOMM_FOUNDATION_SOURCE_DIR` 指向的源码树，缺失时消费已安装的
 PowerCommFoundation Logging 组件。PowerCommCore 只产生 Qt 分类日志，不依赖基础日志运行时。
 PowerCommFramework 配置默认通过 `POWERCOMM_FRAMEWORK_SOURCE_DIR` 消费同级
-`powercommfoundation` 源码树；Core 与 Foundation 仍可分别通过 `POWERCOMMCORE_SOURCE_DIR`、
+`powercommframework` 源码树；Core 与 Foundation 仍可分别通过 `POWERCOMMCORE_SOURCE_DIR`、
 `POWERCOMM_FOUNDATION_SOURCE_DIR` 单独覆盖。对应源码树不存在时，分别消费已安装的
 `PowerCommFoundation` 和 `PowerCommCore` 包。
 `powercommtools_language` 链接设置服务与 QtCore，使用 LinguistTools 将 `.ts` 编译为
