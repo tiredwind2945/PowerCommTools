@@ -13,8 +13,11 @@ set(_powercommtools_default_framework_source_dir
     "${CMAKE_CURRENT_SOURCE_DIR}/../powercommframework")
 cmake_path(NORMAL_PATH _powercommtools_legacy_framework_source_dir)
 cmake_path(NORMAL_PATH _powercommtools_default_framework_source_dir)
+set(_powercommtools_cached_framework_source_dir
+    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}")
+cmake_path(NORMAL_PATH _powercommtools_cached_framework_source_dir)
 if(DEFINED POWERCOMM_FRAMEWORK_SOURCE_DIR
-        AND POWERCOMM_FRAMEWORK_SOURCE_DIR STREQUAL
+        AND _powercommtools_cached_framework_source_dir STREQUAL
             _powercommtools_legacy_framework_source_dir)
     set(POWERCOMM_FRAMEWORK_SOURCE_DIR
         "${_powercommtools_default_framework_source_dir}" CACHE PATH
@@ -30,8 +33,11 @@ set(_powercommtools_default_foundation_source_dir
     "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/foundation")
 cmake_path(NORMAL_PATH _powercommtools_legacy_foundation_source_dir)
 cmake_path(NORMAL_PATH _powercommtools_default_foundation_source_dir)
+set(_powercommtools_cached_foundation_source_dir
+    "${POWERCOMM_FOUNDATION_SOURCE_DIR}")
+cmake_path(NORMAL_PATH _powercommtools_cached_foundation_source_dir)
 if(DEFINED POWERCOMM_FOUNDATION_SOURCE_DIR
-        AND POWERCOMM_FOUNDATION_SOURCE_DIR STREQUAL
+        AND _powercommtools_cached_foundation_source_dir STREQUAL
             _powercommtools_legacy_foundation_source_dir)
     set(POWERCOMM_FOUNDATION_SOURCE_DIR
         "${_powercommtools_default_foundation_source_dir}" CACHE PATH
@@ -52,10 +58,12 @@ set(_powercommtools_default_core_source_dir
 cmake_path(NORMAL_PATH _powercommtools_legacy_core_source_dir)
 cmake_path(NORMAL_PATH _powercommtools_legacy_framework_core_source_dir)
 cmake_path(NORMAL_PATH _powercommtools_default_core_source_dir)
+set(_powercommtools_cached_core_source_dir "${POWERCOMMCORE_SOURCE_DIR}")
+cmake_path(NORMAL_PATH _powercommtools_cached_core_source_dir)
 if(DEFINED POWERCOMMCORE_SOURCE_DIR
-        AND (POWERCOMMCORE_SOURCE_DIR STREQUAL
+        AND (_powercommtools_cached_core_source_dir STREQUAL
                 _powercommtools_legacy_core_source_dir
-            OR POWERCOMMCORE_SOURCE_DIR STREQUAL
+            OR _powercommtools_cached_core_source_dir STREQUAL
                 _powercommtools_legacy_framework_core_source_dir))
     set(POWERCOMMCORE_SOURCE_DIR "${_powercommtools_default_core_source_dir}"
         CACHE PATH "PowerCommCore source directory" FORCE)
@@ -65,11 +73,14 @@ else()
 endif()
 unset(_powercommtools_legacy_framework_source_dir)
 unset(_powercommtools_default_framework_source_dir)
+unset(_powercommtools_cached_framework_source_dir)
 unset(_powercommtools_legacy_foundation_source_dir)
 unset(_powercommtools_default_foundation_source_dir)
+unset(_powercommtools_cached_foundation_source_dir)
 unset(_powercommtools_legacy_core_source_dir)
 unset(_powercommtools_legacy_framework_core_source_dir)
 unset(_powercommtools_default_core_source_dir)
+unset(_powercommtools_cached_core_source_dir)
 set(_powercommtools_legacy_libredwg_source_dir
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libredwg/source")
 set(_powercommtools_default_libredwg_source_dir
