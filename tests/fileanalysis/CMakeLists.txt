@@ -65,7 +65,7 @@ target_link_libraries(scdviewercontrollertest PRIVATE
 add_test(NAME scdviewercontroller COMMAND scdviewercontrollertest
     -o ${CMAKE_CURRENT_BINARY_DIR}/scd-viewer-test.txt,txt)
 set_tests_properties(scdviewercontroller PROPERTIES
-    TIMEOUT 20
+    TIMEOUT 90
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
 

@@ -7,12 +7,46 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(POWERCOMMTOOLS_BUILD_TESTS "Build PowerCommTools tests" OFF)
-set(POWERCOMMCORE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../powercommcore"
-    CACHE PATH "PowerCommCore source directory")
-set(POWERCOMMPLATFORM_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../powercomm-platform"
-    CACHE PATH "PowerComm Platform source directory")
-set(POWERCOMM_LIBREDWG_RUNTIME_DIR "" CACHE PATH
-    "Optional LibreDWG runtime directory containing dwg2dxf for DWG browsing")
+set(POWERCOMM_FRAMEWORK_SOURCE_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/../powercommfoundation" CACHE PATH
+    "PowerCommFramework source directory")
+set(POWERCOMM_FOUNDATION_SOURCE_DIR
+    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/foundation" CACHE PATH
+    "PowerCommFoundation source directory")
+
+# Preserve explicit Core overrides while migrating build directories that still
+# cache the former sibling-repository default.
+set(_powercommtools_legacy_core_source_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/../powercommcore")
+set(_powercommtools_default_core_source_dir
+    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/core")
+if(DEFINED POWERCOMMCORE_SOURCE_DIR
+        AND POWERCOMMCORE_SOURCE_DIR STREQUAL _powercommtools_legacy_core_source_dir)
+    set(POWERCOMMCORE_SOURCE_DIR "${_powercommtools_default_core_source_dir}"
+        CACHE PATH "PowerCommCore source directory" FORCE)
+else()
+    set(POWERCOMMCORE_SOURCE_DIR "${_powercommtools_default_core_source_dir}"
+        CACHE PATH "PowerCommCore source directory")
+endif()
+unset(_powercommtools_legacy_core_source_dir)
+unset(_powercommtools_default_core_source_dir)
+set(_powercommtools_legacy_libredwg_source_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libredwg/source")
+set(_powercommtools_default_libredwg_source_dir
+    "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libredwg")
+if(DEFINED POWERCOMM_LIBREDWG_SOURCE_DIR
+        AND POWERCOMM_LIBREDWG_SOURCE_DIR STREQUAL
+            _powercommtools_legacy_libredwg_source_dir)
+    set(POWERCOMM_LIBREDWG_SOURCE_DIR
+        "${_powercommtools_default_libredwg_source_dir}" CACHE PATH
+        "Vendored LibreDWG source directory" FORCE)
+else()
+    set(POWERCOMM_LIBREDWG_SOURCE_DIR
+        "${_powercommtools_default_libredwg_source_dir}" CACHE PATH
+        "Vendored LibreDWG source directory")
+endif()
+unset(_powercommtools_legacy_libredwg_source_dir)
+unset(_powercommtools_default_libredwg_source_dir)
 
 if(MSVC)
     add_compile_options(/utf-8)
@@ -30,23 +64,33 @@ endif()
 find_package(Qt6 6.10 REQUIRED COMPONENTS Concurrent Core Gui Qml Quick QuickControls2 Network Xml Svg SerialPort)
 qt_policy(SET QTP0004 NEW)
 qt_standard_project_setup(REQUIRES 6.10)
+include(GNUInstallDirs)
 
 if(TARGET PowerComm::Logging)
     # Supplied by a parent superbuild.
-elseif(EXISTS "${POWERCOMMPLATFORM_SOURCE_DIR}/CMakeLists.txt")
-    set(POWERCOMM_PLATFORM_QT_MAJOR 6)
-    set(POWERCOMM_PLATFORM_BUILD_CRYPTO OFF)
-    set(POWERCOMM_PLATFORM_BUILD_LICENSE OFF)
-    set(POWERCOMM_PLATFORM_BUILD_QRTRANSFER OFF)
-    set(POWERCOMM_PLATFORM_BUILD_UPDATER OFF)
-    set(POWERCOMM_PLATFORM_BUILD_EQUIPMENTICONS OFF)
-    set(POWERCOMM_PLATFORM_BUILD_LOGGING ON)
-    set(POWERCOMM_PLATFORM_BUILD_TESTS OFF)
-    set(POWERCOMM_PLATFORM_BUILD_EXAMPLES OFF)
-    add_subdirectory("${POWERCOMMPLATFORM_SOURCE_DIR}"
-        "${CMAKE_CURRENT_BINARY_DIR}/powercomm-platform" EXCLUDE_FROM_ALL)
+elseif(EXISTS "${POWERCOMM_FOUNDATION_SOURCE_DIR}/CMakeLists.txt")
+    set(POWERCOMM_FOUNDATION_QT_MAJOR 6 CACHE STRING
+        "Qt major version used to build PowerCommFoundation" FORCE)
+    set(POWERCOMM_FOUNDATION_BUILD_CRYPTO OFF CACHE BOOL
+        "Build PowerCommFoundation Crypto" FORCE)
+    set(POWERCOMM_FOUNDATION_BUILD_LICENSE OFF CACHE BOOL
+        "Build PowerCommFoundation License" FORCE)
+    set(POWERCOMM_FOUNDATION_BUILD_QRTRANSFER OFF CACHE BOOL
+        "Build PowerCommFoundation QrTransfer" FORCE)
+    set(POWERCOMM_FOUNDATION_BUILD_UPDATER OFF CACHE BOOL
+        "Build PowerCommFoundation Updater" FORCE)
+    set(POWERCOMM_FOUNDATION_BUILD_EQUIPMENTICONS OFF CACHE BOOL
+        "Build PowerCommFoundation equipment icons" FORCE)
+    set(POWERCOMM_FOUNDATION_BUILD_LOGGING ON CACHE BOOL
+        "Build PowerCommFoundation Logging" FORCE)
+    set(POWERCOMM_FOUNDATION_BUILD_TESTS OFF CACHE BOOL
+        "Build PowerCommFoundation tests" FORCE)
+    set(POWERCOMM_FOUNDATION_BUILD_EXAMPLES OFF CACHE BOOL
+        "Build PowerCommFoundation examples" FORCE)
+    add_subdirectory("${POWERCOMM_FOUNDATION_SOURCE_DIR}"
+        "${CMAKE_CURRENT_BINARY_DIR}/powercommfoundation" EXCLUDE_FROM_ALL)
 else()
-    find_package(PowerCommPlatform CONFIG REQUIRED COMPONENTS Logging)
+    find_package(PowerCommFoundation CONFIG REQUIRED COMPONENTS Logging)
 endif()
 
 if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
@@ -76,18 +120,13 @@ else()
     find_package(PowerCommCore CONFIG REQUIRED COMPONENTS Data IEC104 IEC61850Client IEC61850Server Modbus)
 endif()
 
-add_subdirectory(src)
+include(cmake/libredwg.cmake)
+powercommtools_add_libredwg()
 
-include(GNUInstallDirs)
+add_subdirectory(src)
+add_dependencies(powercommtools dwg2dxf)
+
 install(TARGETS powercommtools BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-if(POWERCOMM_LIBREDWG_RUNTIME_DIR)
-    if(NOT EXISTS "${POWERCOMM_LIBREDWG_RUNTIME_DIR}/dwg2dxf${CMAKE_EXECUTABLE_SUFFIX}")
-        message(FATAL_ERROR
-            "POWERCOMM_LIBREDWG_RUNTIME_DIR does not contain dwg2dxf${CMAKE_EXECUTABLE_SUFFIX}")
-    endif()
-    install(DIRECTORY "${POWERCOMM_LIBREDWG_RUNTIME_DIR}/"
-        DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/libredwg")
-endif()
 
 # install(TARGETS) copies only the executable. Generate the Qt deployment step
 # as part of installation so install/<preset> remains a runnable application

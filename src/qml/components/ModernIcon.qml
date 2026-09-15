@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import PowerCommTools
 
-// Tabler Icons v3.34.1 (MIT); extracted path data, see third_party/tablericons.
+// Tabler Icons v3.34.1 (MIT); extracted path data, see 3rdparty/tablericons.
 // Render the original 24-unit outlines directly, without platform icon fonts.
 Item {
     id: root

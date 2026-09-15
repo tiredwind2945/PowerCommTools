@@ -26,14 +26,16 @@ PowerCommCore
 
 ## 2. 当前重要边界
 
-PowerCommTools 采用 Qt 6。同级 PowerCommCore 默认仍使用 Qt 5.15，但已提供并验证
+PowerCommTools 采用 Qt 6。同级 `powercommfoundation` 仓库 `core/` 中的 PowerCommCore
+默认仍使用 Qt 5.15，但已提供并验证
 Common、DataModel、Data、Modbus、IEC104 与 IEC61850 Client/Server 的 Qt 6 构建路径；本项目在进程内
 启用 Data（SCL、RCD、CIM/E、XLS/XLSX/CSV 点表、CCD、COMTRADE CFG/DAT 与 SVG 结构
 解析）、Modbus、IEC104、IEC61850 Client 和基于 libiec61850 后端的 IEC61850 Server 公共目标。Core 的 IEC103、
 FileTransfer、TimeSync 与 GOOSE 模块仍不得与本项目混合链接，除非
 后续分别完成 Qt 6 迁移和回归；保留 Qt 5 的能力必须通过独立进程和稳定 IPC 契约隔离。
 
-同级 `powercomm-platform` 提供与 PowerCommCore 平级的 Qt 6 `PowerComm::Logging` 进程日志
+同级 `powercommfoundation` 仓库的 `foundation/` 组件提供与 PowerCommCore 平级的
+Qt 6 `PowerComm::Logging` 进程日志
 运行时。最终 GUI 可执行程序安装唯一的 `LogManager`，统一接管 Qt、Core 和产品分类日志；
 平台只负责异步写盘、轮转和有界通知，不理解产品页面、协议会话或工程语义。高频报文与性能
 分类默认关闭，显式诊断规则才可启用。IEC61850 管理员辅助进程不安装该管理器，其错误仍通过
@@ -61,7 +63,7 @@ powercommtools/
 │   ├── modules/            协议、网络、文件分析等完整产品模块
 │   └── services/           跨页面设置、日志和工作区服务
 ├── tests/                  核心逻辑、QML 组件与必要的集成测试
-└── third_party/            本产品直接拥有的少量第三方依赖与许可证
+└── 3rdparty/               本产品直接拥有的少量第三方依赖与许可证
 ```
 
 安装器图标、清单和发布模板等非运行时资源放入 `packaging/resources/`；文档图片放入
@@ -152,6 +154,9 @@ Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` �
   DWG 只读浏览由 `DwgCanvas` 在后台调用独立 LibreDWG `dwg2dxf` 进程解码，再将临时 DXF
   适配为轻量绘图场景；主进程不链接 GPL 库。画布负责平移、缩放和绘制，文字索引保留
   图纸坐标，按点位名称匹配后直接居中并高亮。临时文件不进入文档模型或安装目录。
+  LibreDWG 0.13.4 标签源码由 `3rdparty/libredwg` 固定管理；CMake 只构建
+  读 DWG/写 DXF 所需的静态库和 `dwg2dxf`，关闭 JSON、DWG 写入、测试与其他工具，
+  并把转换器安装到 `libexec/libredwg`。
   COMTRADE 原始采样保存在 C++ 文档值类型中；Controller 按当前时间窗和显示宽度返回
   保留极值的抽稀序列，`ComtradeWaveformBrowser` 只负责通道选择、视窗交互和绘制。
 - 结构化文件的产品展示适配放在 `filebrowseradapter`，输入来自 Core 公共解析与校验接口，
@@ -171,8 +176,12 @@ IED/点表模型及展示映射编入 `powercommtools_iec61850common`，供 Clie
 声明头文件与依赖，IEC104 和网络模块使用设置服务，产品模块之间没有直接链接依赖。
 应用与测试链接相同的模块实现，不重复编译模块源码。
 `powercommtools_applicationlogging` 链接 `PowerComm::Logging`；配置时优先使用
-`POWERCOMMPLATFORM_SOURCE_DIR` 指向的源码树，缺失时消费已安装的 PowerCommPlatform Logging
-组件。PowerCommCore 只产生 Qt 分类日志，不依赖平台日志运行时。
+`POWERCOMM_FOUNDATION_SOURCE_DIR` 指向的源码树，缺失时消费已安装的
+PowerCommFoundation Logging 组件。PowerCommCore 只产生 Qt 分类日志，不依赖基础日志运行时。
+PowerCommFramework 配置默认通过 `POWERCOMM_FRAMEWORK_SOURCE_DIR` 消费同级
+`powercommfoundation` 源码树，Core 仍可通过 `POWERCOMMCORE_SOURCE_DIR` 单独覆盖。
+对应源码树不存在时，分别消费已安装的 `PowerCommFoundation` 和
+`PowerCommCore` 包。
 `powercommtools_language` 链接设置服务与 QtCore，使用 LinguistTools 将 `.ts` 编译为
 嵌入式 `.qm` 资源；QML 注册仍由宿主负责，语言库不依赖具体协议模块。
 IEC104 Server 通过 Core 公共会话接口管理监听、STARTDT 状态、定向上送和响应策略，

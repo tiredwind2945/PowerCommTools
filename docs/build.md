@@ -29,23 +29,26 @@ powershell -ExecutionPolicy Bypass -File packaging/package_windows.ps1
 本机 Qt 路径会自动回退到 `C:/Qt/6.10.3/msvc2022_64`。其他机器通过
 `-DCMAKE_PREFIX_PATH=<Qt目录>` 或用户级 CMake preset 指定，不提交绝对路径配置。
 
-进程日志依赖 PowerCommPlatform 的 Logging 组件。开发环境默认从同级
-`../powercomm-platform` 源码树构建，也可通过 `POWERCOMMPLATFORM_SOURCE_DIR` 指定其他源码
-位置；源码不存在时，CMake 使用 `find_package(PowerCommPlatform COMPONENTS Logging)`
-消费预先安装的平台包。
+PowerCommFramework 开发环境默认从同级 `../powercommfoundation` 源码树构建，
+基础 preset 显式设置 `POWERCOMM_FRAMEWORK_SOURCE_DIR`。Core 位于其 `core/` 目录，
+进程日志使用其 `foundation/` 目录中的 Logging 组件。其他仓库布局可通过
+`-DPOWERCOMM_FRAMEWORK_SOURCE_DIR=<PowerCommFramework源码目录>` 整体覆盖，也可使用
+`POWERCOMMCORE_SOURCE_DIR` 或 `POWERCOMM_FOUNDATION_SOURCE_DIR` 分别指定组件。
 
-DWG 浏览需要开源的 GNU LibreDWG `dwg2dxf`（已验证 0.13.4）。开发时把它加入 `PATH`，
-或设置环境变量 `POWERCOMM_LIBREDWG_DWG2DXF` 为可执行文件完整路径。发布包通过下面的
-CMake 参数把官方运行时及其 DLL 安装到 `libexec/libredwg`：
+已有构建目录如果缓存的是迁移前 `../powercommcore` 默认路径，重新配置时会自动
+切换到新 Core 目录；显式设置的其他 Core 路径保持不变。源码树不存在时，CMake 使用
+`find_package(PowerCommCore)` 和 `find_package(PowerCommFoundation COMPONENTS Logging)`
+消费预先安装的组件包。
 
-```powershell
-cmake --preset windows-msvc-release -DPOWERCOMM_LIBREDWG_RUNTIME_DIR=<LibreDWG运行时目录>
-```
+DWG 浏览使用 GNU LibreDWG `dwg2dxf`（锁定 0.13.4）。完整标签源码位于
+`3rdparty/libredwg`，主工程会把 LibreDWG 裁剪为禁用写入和 JSON 的静态私有库，
+只依赖构建 `dwg2dxf`，并安装到 `libexec/libredwg`。PowerCommTools 仍通过独立进程
+调用它，不直接链接 LibreDWG。
 
-`packaging/package_windows.ps1` 在安装目录没有该运行时时，会从 LibreDWG 官方 GitHub
-Release 下载固定版本，并校验 SHA-256；发布包同时携带对应源码归档。可用脚本参数
-`-LibreDwgRuntimeDir` 指定已准备的官方运行时，避免重复下载。依赖来源、许可证和分发要求记录在
-[`third_party/libredwg/README.md`](../third_party/libredwg/README.md)。
+`packaging/package_windows.ps1` 只消费 `cmake --install` 产生的 `dwg2dxf.exe`，不再联网
+下载预编译运行时。打包时会从 vendored 源码生成对应归档放入发布包；
+`-LibreDwgRuntimeDir` 仅保留为显式运行时覆盖。依赖来源、许可证和本地调整记录在
+[`3rdparty/libredwg/README.md`](../3rdparty/libredwg/README.md)。
 
 ## Linux
 

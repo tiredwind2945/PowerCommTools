@@ -72,7 +72,7 @@ Qt 6.10、QML/Qt Quick、C++17、CMake，支持 Windows 与 Linux。
 - `src/resources`：编入应用或由应用运行时使用的图标、翻译和资源。
 - `tests`：核心 UI 外逻辑及必要集成测试。
 - `packaging`：Windows/Linux 发布脚本与打包专用资源。
-- `third_party`：PowerCommTools 直接使用的第三方依赖和许可证，不包含 PowerCommCore 已管理的协议库。
+- `3rdparty`：PowerCommTools 直接使用的第三方依赖和许可证，不包含 PowerCommCore 已管理的协议库。
 
 ---
 

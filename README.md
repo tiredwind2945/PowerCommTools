@@ -211,13 +211,15 @@ PowerCommCore::ScdParser / RcdParser / CIMEParser / XlsxParser
 
 ```text
 workspace/
-├── powercommcore/
+├── powercommfoundation/
+│   ├── core/
+│   └── foundation/
 ├── powercommtestdata/
 ├── powercommtools/
 └── pointmatchguide/
 ```
 
-PowerCommTools 最终通过 CMake 引用同级 PowerCommCore。
+PowerCommTools 通过 CMake 引用同级 `powercommfoundation` 仓库中的 Core 组件。
 
 ## 共享工程测试数据
 
@@ -235,7 +237,7 @@ PowerCommTools 最终通过 CMake 引用同级 PowerCommCore。
 
 ```cmake
 add_subdirectory(
-    ${CMAKE_CURRENT_SOURCE_DIR}/../powercommcore
+    ${CMAKE_CURRENT_SOURCE_DIR}/../powercommfoundation/core
     ${CMAKE_CURRENT_BINARY_DIR}/powercommcore
 )
 ```

@@ -79,3 +79,6 @@ CMakeUserPresets.json
 .env
 .env.*
 !.env.example
+
+# Local archive used to import the vendored LibreDWG source snapshot.
+3rdparty/libredwg/*.tar.xz

@@ -9,6 +9,7 @@
       "installDir": "${sourceDir}/install/${presetName}",
       "cacheVariables": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "POWERCOMM_FRAMEWORK_SOURCE_DIR": "${sourceDir}/../powercommfoundation",
         "POWERCOMMTOOLS_BUILD_TESTS": "OFF"
       }
     },
