@@ -40,11 +40,9 @@ qt_add_qml_module(applicationnavigationtest
         ${powercommtools_fileanalysis_qml_types}
         ${powercommtools_modbus_qml_types}
         ${powercommtools_applicationlogging_qml_types}
-        ${powercommtools_powercommappruntime_qml_types}
 )
 target_link_libraries(applicationnavigationtest PRIVATE
     powercommtools_applicationlogging
-    powercommtools_powercommappruntime
     powercommtools_language
     powercommtools_iec104client powercommtools_network powercommtools_fileanalysis
     powercommtools_iec104server powercommtools_iec61850client powercommtools_iec61850server
@@ -71,17 +69,3 @@ if(WIN32)
     set_tests_properties(applicationnavigation PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
-
-qt_add_executable(powercommappruntimeservicetest
-    tstpowercommappruntimeservice.cpp)
-target_link_libraries(powercommappruntimeservicetest PRIVATE
-    powercommtools_powercommappruntime
-    Qt6::Test
-)
-add_test(NAME powercommappruntime COMMAND powercommappruntimeservicetest)
-set_tests_properties(powercommappruntime PROPERTIES TIMEOUT 30)
-if(WIN32)
-    set_tests_properties(powercommappruntime PROPERTIES
-        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
-endif()
-

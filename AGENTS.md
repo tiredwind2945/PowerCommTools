@@ -81,7 +81,8 @@ Qt 6.10、QML/Qt Quick、C++17、CMake，支持 Windows 与 Linux。
 - PowerCommTools 是产品层、UI 层和工具编排层；协议状态机、报文编解码和工程数据解析属于 PowerCommCore。
 - IEC104、IEC61850、IEC103、GOOSE、SCD、RCD 和 CIM/E 等公共能力统一通过 PowerCommCore 公共接口提供；本仓库不得复制、恢复或分叉协议栈和解析器实现。
 - 发现 Core Bug 或缺少通用能力时，应修改 PowerCommCore；表格排序、过滤、显示格式、按钮状态等产品展示能力保留在 PowerCommTools。
-- PowerCommCore 当前依赖 Qt 5.15，不得与本项目 Qt 6 目标混合链接。接入前必须完成 PowerCommCore 的 Qt 6 兼容，或建立独立进程和稳定 IPC 边界；不得以复制 Core 代码规避版本边界。
+- PowerCommTools 与当前启用的 PowerCommCore 组件统一使用 Qt 6；不得把 Qt 5 构建产物混入
+  同一进程。新增 Core 组件必须先完成独立的 Qt 6 构建和回归，不得以复制 Core 代码规避版本边界。
 - QML 只负责布局、视觉状态、输入和轻量交互，不实现协议逻辑、文件解析或复杂业务状态机。
 - Controller/ViewModel 负责页面用例编排和异步生命周期，不是可复用业务规则的最终归属；Model 不得直接访问协议栈。
 - 大量协议数据使用 C++ `QAbstractItemModel` 或明确的数据对象保存，不在 QML 数组或控件中长期维护数据副本。

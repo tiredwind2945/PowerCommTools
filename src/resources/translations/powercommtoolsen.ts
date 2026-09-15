@@ -7985,16 +7985,4 @@ Rollback failed: %1</translation>
         <translation>Serial port write was incomplete</translation>
     </message>
 </context>
-<context>
-    <name>PowerCommAppRuntimeService</name>
-    <message><source>Not loaded</source><translation>Not loaded</translation></message>
-    <message><source>Ready</source><translation>Ready</translation></message>
-    <message><source>Starting</source><translation>Starting</translation></message>
-    <message><source>Running</source><translation>Running</translation></message>
-    <message><source>Degraded</source><translation>Degraded</translation></message>
-    <message><source>Stopping</source><translation>Stopping</translation></message>
-    <message><source>Stopped</source><translation>Stopped</translation></message>
-    <message><source>Error</source><translation>Error</translation></message>
-    <message><source>Unknown</source><translation>Unknown</translation></message>
-</context>
 </TS>

@@ -41,7 +41,6 @@ target_include_directories(powercommtools_iec61850server
 target_link_libraries(powercommtools_iec61850server
     PUBLIC
         powercommtools_iec61850common
-        PowerComm::IEC61850Client
         PowerComm::IEC61850Server
         powercommtools_communicationlog
         Qt6::Core

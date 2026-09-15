@@ -6,13 +6,13 @@ IEC104 当前提供客户端与服务端标签页；服务端支持监听、客�
 主动上送和通信日志，使用入口与范围见 [服务端说明](docs/iec104server.md)。
 
 设置页支持跟随系统、简体中文和 English，切换后保留工作区与连接。
-当前中英翻译覆盖应用外壳、IEC104、IEC61850、网络、文件分析、Modbus、共享通信日志和
-统一运行时状态；历史记录的语言边界见
+当前中英翻译覆盖应用外壳、IEC104、IEC61850、网络、文件分析、Modbus 和共享通信日志；
+历史记录的语言边界见
 [界面语言与翻译](docs/internationalization.md)。
 
 项目采用：
 
-> 一个统一桌面框架 + 多个协议工具模块 + PowerCommApp 统一业务运行时 + PowerCommCore 公共核心库
+> 一个统一桌面框架 + 多个彼此独立的协议与数据工具模块 + PowerCommCore 公共核心库
 
 的架构。
 
@@ -29,13 +29,7 @@ IEC104 当前提供客户端与服务端标签页；服务端支持监听、客�
 - 数据查看与转换
 - 工程辅助工具
 
-IEC104/IEC61850 的业务点、协议绑定、实时值和点间映射由：
-
-```text
-PowerCommApp
-```
-
-统一编排；协议实现、工程文件解析等底层公共能力由：
+协议实现、工程文件解析等底层公共能力由：
 
 ```text
 PowerCommCore
@@ -51,22 +45,11 @@ PowerCommCore
 
 ```text
 PowerCommFramework
-├── PowerCommApp          统一业务运行时
 ├── PowerCommCore         协议与数据能力
 └── PowerCommFoundation   日志等产品无关基础能力
              │
              ↓
       PowerCommTools      电力通信工具集
-```
-
-其中 `PowerCommApp` 负责：
-
-```text
-业务点与协议地址解耦
-IEC104 / IEC61850 通道与绑定
-实时点值存储
-点间映射
-统一启停、状态和错误
 ```
 
 `PowerCommCore` 负责：
@@ -209,20 +192,8 @@ PowerCommCore::ScdParser / RcdParser / CIMEParser / XlsxParser
 
 > 将 Core 能力组织成稳定、易用、适合工程调试的产品。
 
-统一工程运行路径为：
-
-```text
-产品工程工作流
-    ↓ 类型安全的 ProjectModel + 不可变资源快照
-PowerCommAppRuntimeService
-    ↓
-PowerComm::App（IEC104 / IEC61850 共用业务点运行时）
-    ↓
-PowerCommCore
-```
-
-现有 IEC104/IEC61850 Client/Server 页面是协议调试工具，继续直接调用 Core，以保留读写、
-控制、原始报文和连接诊断能力；跨协议业务点映射不得在这些 Controller 中另建一套运行时。
+IEC104/IEC61850 Client/Server 页面都是彼此独立的协议调试工具，直接调用 Core，以保留读写、
+控制、原始报文和连接诊断能力。当前产品不提供跨协议业务点映射或统一工程运行。
 
 ---
 
@@ -249,9 +220,8 @@ workspace/
 └── pointmatchguide/
 ```
 
-PowerCommTools 通过 CMake 引用同级 `powercommfoundation` 仓库中的 App、Core 和 Foundation
-组件。统一工程运行时链接 `PowerComm::App`；进程日志链接 `PowerComm::Logging`；各协议调试
-Controller 按需直接链接 Core 的独立公共目标。
+PowerCommTools 通过 CMake 引用同级 `powercommfoundation` 仓库中的 Core 和 Foundation
+组件。进程日志链接 `PowerComm::Logging`；各协议调试 Controller 按需直接链接 Core 的独立公共目标。
 
 ## 共享工程测试数据
 
@@ -260,8 +230,7 @@ Controller 按需直接链接 Core 的独立公共目标。
 可重复的单元测试仍应使用本仓库内最小、合成或脱敏的夹具。共享样本适用于已显式准备 `powercommtestdata` 的本地或集成验证；样本的新增、归类、改名和用途记录统一回到该仓库维护，并遵循其 README 与 `SAMPLE_INDEX.md`。
 
 > 当前边界：PowerCommTools 使用 Qt 6，并同时启用 Core 的 Data、SclData、Modbus、IEC104、
-> IEC61850 Client 和基于 libiec61850 的 IEC61850 Server。PowerCommApp 统一运行时固定使用
-> SclData、IEC104 和 IEC61850 Client/Server，不支持 Qt 5 或 LEGACY Server 后端。文件浏览使用
+> IEC61850 Client 和基于 libiec61850 的 IEC61850 Server，不支持 Qt 5 或 LEGACY Server 后端。文件浏览使用
 > Core 的 SCL、RCD、CIM/E、XLS/XLSX 等解析与校验能力；产品侧承担异步调度、展示和交互。
 
 例如：
@@ -271,27 +240,21 @@ add_subdirectory(
     ${CMAKE_CURRENT_SOURCE_DIR}/../powercommfoundation/core
     ${CMAKE_CURRENT_BINARY_DIR}/powercommcore
 )
-add_subdirectory(
-    ${CMAKE_CURRENT_SOURCE_DIR}/../powercommfoundation/app
-    ${CMAKE_CURRENT_BINARY_DIR}/powercommapp
-)
 ```
 
-统一工程运行服务链接 App，协议调试模块按需链接 Core：
+协议调试模块按需链接 Core：
 
 例如：
 
 ```cmake
-target_link_libraries(product_runtime PRIVATE PowerComm::App)
-target_link_libraries(protocol_debug_tools PRIVATE
-    PowerComm::IEC104
-    PowerComm::IEC61850Client
-    PowerComm::IEC61850Server
-    PowerComm::Data)
+target_link_libraries(iec104_tool PRIVATE PowerComm::IEC104)
+target_link_libraries(iec61850_client_tool PRIVATE PowerComm::IEC61850Client)
+target_link_libraries(iec61850_server_tool PRIVATE PowerComm::IEC61850Server)
+target_link_libraries(data_tool PRIVATE PowerComm::Data)
 ```
 
-源码目录不存在时，CMake 分别消费已安装的 `PowerCommApp`、`PowerCommCore` 和
-`PowerCommFoundation` 包。完整变量与命令见 [构建说明](docs/build.md)。
+源码目录不存在时，CMake 分别消费已安装的 `PowerCommCore` 和 `PowerCommFoundation` 包。
+完整变量与命令见 [构建说明](docs/build.md)。
 
 ---
 
@@ -305,8 +268,7 @@ UI
 Tool / Module
  ↓
 Service / ViewModel
- ├─ 协议调试 ─────────────→ PowerCommCore ─→ 第三方库
- └─ 统一工程运行 → PowerCommApp ────────────┘
+    └─ 协议调试与数据工具 ──→ PowerCommCore ─→ 第三方库
 ```
 
 禁止：
@@ -606,13 +568,10 @@ Core 日志和产品日志已经统一持久化；后续可按需把普通日志
 
 ---
 
-# 十五、工程工作区与统一运行时
+# 十五、工程工作区
 
-应用启动时已经创建进程级 `PowerCommAppRuntimeService`，持有 IEC104/IEC61850 共用的内存
-`ProjectRuntime`，并向 QML 提供启停、状态和结构化错误。产品 C++ 工作流通过类型安全接口装载
-`ProjectModel` 和不可变资源快照，不使用 QVariantMap 复制 App 模型。
-
-当前尚未实现持久工程根和工程编辑/加载页面。后续可以增加：
+当前各协议和数据工具独立保存自身配置，没有持久工程根，也不提供跨协议统一运行时。
+后续如果实际产品需求需要，可以增加：
 
 ```text
 Workspace
@@ -632,8 +591,8 @@ Server 配置
 
 从而形成真正的工程化使用方式。
 
-持久化介质、原子保存、备份和迁移 UI 属于 PowerCommTools；公共模型校验、运行时和 104/61850
-数据闭环属于 PowerCommApp。
+持久化介质、原子保存、备份和迁移 UI 属于 PowerCommTools。跨协议运行能力不在当前产品范围内；
+若未来引入，应先单独评审业务模型、资源所有权与运行边界。
 
 ---
 
@@ -661,7 +620,7 @@ QtNetwork
 
 以及项目实际需要的其他模块。
 
-统一业务运行时通过 PowerCommApp 提供，底层通信与数据能力通过 PowerCommCore 提供。
+底层通信与数据能力通过 PowerCommCore 提供。
 
 ---
 
@@ -675,7 +634,6 @@ QtNetwork
 - [x] 左侧导航地基
 - [x] 模块目录与页面框架
 - [x] PowerCommCore IEC104 Qt 6 集成
-- [x] PowerCommApp Qt 6 集成与进程级统一运行时服务
 - [x] 统一日志底座（进程日志持久化与结构化通信日志）
 - [ ] 统一设置
 - [ ] 公共表格组件
@@ -724,8 +682,6 @@ IEC104：
 - [x] CIM/E Viewer
 - [ ] 点表转换
 - [ ] CSV / Excel 工具
-- [x] PowerCommApp 61850 ↔ 104 公共映射运行时接入
-- [ ] PowerCommTools 统一工程编辑、资源快照与运行监控页面
 
 ---
 
@@ -751,22 +707,14 @@ IEC104：
 
 # 十八、当前开发重点
 
-当前工作从单协议调试能力转向统一工程运行，优先顺序为：
+当前工作继续围绕协议调试和数据工具完善，优先顺序为：
 
 ```text
 PowerCommTools 现有 IEC104 / IEC61850 调试工具
         ↓
-PowerCommApp 统一运行时服务（已接入）
+连接、读写、控制与模拟能力完善
         ↓
-持久工程根与原子保存
-        ↓
-SCD 等资源的不可变快照
-        ↓
-业务点、Binding 与 Mapping 编辑/校验
-        ↓
-统一启停、状态与错误监控
-        ↓
-自动测试与报告
+通信日志、文件分析与可重复自动测试
 ```
 
 原则：
@@ -780,19 +728,16 @@ SCD 等资源的不可变快照
 最终架构：
 
 ```text
-        PowerCommCore                       PowerCommFoundation
-  IEC104 / IEC61850 / Data                         Logging
-          │        │                                  │
-          │        └────→ PowerCommApp                 │
-          │          业务点 / 绑定 / 映射 / 运行时     │
-          │                       │                    │
-          └───────协议调试────────┼────────────────────┘
-                                  ↓
-                           PowerCommTools
-                                │
-           ┌────────────────────┼────────────────────┐
-           ↓                    ↓                    ↓
-       通信调试              数据查看             工程运行/自动测试
+        PowerCommCore                 PowerCommFoundation
+  IEC104 / IEC61850 / Data                   Logging
+              │                                │
+              └──────────────┬─────────────────┘
+                             ↓
+                      PowerCommTools
+                            │
+             ┌──────────────┼──────────────┐
+             ↓              ↓              ↓
+         通信调试         数据查看       自动测试
 ```
 
 最终希望形成：

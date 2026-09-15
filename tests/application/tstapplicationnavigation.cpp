@@ -18,7 +18,6 @@
 #include "languageservice.h"
 #include "modbustcpprototypecontroller.h"
 #include "modbusrtuprototypecontroller.h"
-#include "powercommappruntimeservice.h"
 #include "settingsservice.h"
 #include <QSettings>
 #include <QTemporaryDir>
@@ -143,10 +142,6 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
     QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/PowerCommTools/images/homehero.png")));
     QVERIFY(QFile::exists(QStringLiteral(":/qt/qml/PowerCommTools/images/brandmark.png")));
     QQmlEngine engine;
-    auto *runtime = engine.singletonInstance<PowerCommAppRuntimeService *>(
-        "PowerCommTools", "PowerCommAppRuntime");
-    QVERIFY(runtime);
-    QCOMPARE(runtime->state(), static_cast<int>(PowerComm::App::ProjectRuntimeState::Empty));
     QQmlComponent component(&engine,
         QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/AppPages.qml")));
     QScopedPointer<QObject> pages(component.create());
@@ -674,11 +669,6 @@ void ApplicationNavigationTest::expandedModulesRetranslateInPlace()
     auto *language = engine.singletonInstance<LanguageService *>("PowerCommTools", "LanguageService");
     QVERIFY(language);
     QVERIFY(language->setLanguage("zh-CN"));
-    auto *runtime = engine.singletonInstance<PowerCommAppRuntimeService *>(
-        "PowerCommTools", "PowerCommAppRuntime");
-    QVERIFY(runtime);
-    QCOMPARE(runtime->stateText(), QStringLiteral("未装载"));
-
     QQmlComponent networkComponent(
         &engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/NetworkToolsPage.qml")));
     QScopedPointer<QObject> networkPage(networkComponent.create());
@@ -714,7 +704,6 @@ void ApplicationNavigationTest::expandedModulesRetranslateInPlace()
     QCOMPARE(localAddress->property("currentIndex").toInt(), 0);
 
     QVERIFY(language->setLanguage("en"));
-    QTRY_COMPARE(runtime->stateText(), QStringLiteral("Not loaded"));
     QTRY_COMPARE(networkStart->property("text").toString(), QStringLiteral("Start test"));
     QTRY_COMPARE(openFile->property("text").toString(), QStringLiteral("Open File"));
     QTRY_COMPARE(connectButton->property("text").toString(), QStringLiteral("Connect IED"));

@@ -7988,16 +7988,4 @@
         <translation>串口写入未完成</translation>
     </message>
 </context>
-<context>
-    <name>PowerCommAppRuntimeService</name>
-    <message><source>Not loaded</source><translation>未装载</translation></message>
-    <message><source>Ready</source><translation>就绪</translation></message>
-    <message><source>Starting</source><translation>正在启动</translation></message>
-    <message><source>Running</source><translation>运行中</translation></message>
-    <message><source>Degraded</source><translation>降级运行</translation></message>
-    <message><source>Stopping</source><translation>正在停止</translation></message>
-    <message><source>Stopped</source><translation>已停止</translation></message>
-    <message><source>Error</source><translation>错误</translation></message>
-    <message><source>Unknown</source><translation>未知</translation></message>
-</context>
 </TS>

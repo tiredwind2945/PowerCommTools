@@ -22,18 +22,6 @@ target_link_libraries(powercommtools_applicationlogging PUBLIC
     Qt6::Gui
 )
 
-add_library(powercommtools_powercommappruntime STATIC
-    app/powercommappruntimeservice.cpp
-    app/powercommappruntimeservice.h
-)
-target_include_directories(powercommtools_powercommappruntime PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/app
-)
-target_link_libraries(powercommtools_powercommappruntime PUBLIC
-    PowerComm::App
-    Qt6::Core
-)
-
 qt_add_executable(powercommtools
     app/main.cpp
     app/windowchrome.cpp
@@ -91,7 +79,6 @@ qt_add_qml_module(powercommtools
         ${powercommtools_fileanalysis_qml_types}
         ${powercommtools_modbus_qml_types}
         ${powercommtools_applicationlogging_qml_types}
-        ${powercommtools_powercommappruntime_qml_types}
     RESOURCES
         resources/icons/app.svg
         resources/images/brandmark.png
@@ -100,7 +87,6 @@ qt_add_qml_module(powercommtools
 
 target_link_libraries(powercommtools PRIVATE
     powercommtools_applicationlogging
-    powercommtools_powercommappruntime
     powercommtools_language
     powercommtools_iec61850client powercommtools_iec61850server
     powercommtools_iec104client powercommtools_network

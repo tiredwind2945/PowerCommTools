@@ -13,10 +13,6 @@ set(POWERCOMM_FRAMEWORK_SOURCE_DIR
 set(POWERCOMM_FOUNDATION_SOURCE_DIR
     "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/foundation" CACHE PATH
     "PowerCommFoundation source directory")
-set(POWERCOMMAPP_SOURCE_DIR
-    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/app" CACHE PATH
-    "PowerCommApp source directory")
-
 # Preserve explicit Core overrides while migrating build directories that still
 # cache the former sibling-repository default.
 set(_powercommtools_legacy_core_source_dir
@@ -121,16 +117,6 @@ if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
         "${CMAKE_CURRENT_BINARY_DIR}/powercommcore" EXCLUDE_FROM_ALL)
 else()
     find_package(PowerCommCore CONFIG REQUIRED COMPONENTS Data SclData IEC104 IEC61850Client IEC61850Server Modbus)
-endif()
-
-if(TARGET PowerComm::App)
-    # Supplied by a parent superbuild.
-elseif(EXISTS "${POWERCOMMAPP_SOURCE_DIR}/CMakeLists.txt")
-    set(POWERCOMM_APP_BUILD_TESTS OFF CACHE BOOL "Build PowerCommApp tests" FORCE)
-    add_subdirectory("${POWERCOMMAPP_SOURCE_DIR}"
-        "${CMAKE_CURRENT_BINARY_DIR}/powercommapp" EXCLUDE_FROM_ALL)
-else()
-    find_package(PowerCommApp 0.1 CONFIG REQUIRED)
 endif()
 
 include(cmake/libredwg.cmake)

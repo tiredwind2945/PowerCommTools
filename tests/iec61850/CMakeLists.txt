@@ -7,7 +7,6 @@ target_include_directories(iec61850servercontrollertest PRIVATE
 target_link_libraries(iec61850servercontrollertest PRIVATE
     powercommtools_iec61850server
     PowerComm::Data
-    PowerComm::IEC61850Client
     PowerComm::IEC61850Server
     Qt6::Core
     Qt6::Network

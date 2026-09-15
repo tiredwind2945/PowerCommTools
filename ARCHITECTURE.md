@@ -6,9 +6,9 @@
 ## 1. 系统定位
 
 PowerCommTools 是电力通信桌面工具集的产品层，使用 Qt 6.10、QML/Qt Quick、C++17
-和 CMake。它负责界面、交互、产品流程、配置、日志和数据展示；业务点、协议绑定、
-实时值、点间映射和统一通道生命周期由 PowerCommApp 提供；协议状态机、报文编解码和
-工程数据解析属于 PowerCommCore。
+和 CMake。它负责界面、交互、产品流程、配置、日志和数据展示；协议状态机、报文编解码和
+工程数据解析属于 PowerCommCore。当前产品只提供彼此独立的协议调试与数据工具，不承载
+跨协议业务点、协议绑定或点间映射运行时。
 
 ```text
 QML / Qt Quick UI
@@ -16,18 +16,17 @@ QML / Qt Quick UI
 ViewModel / Controller
         ↓
 Product Service / Adapter
-        ├── 协议调试 ──────────────> PowerCommCore ──> 第三方协议库
-        ├── 统一工程运行 ──> PowerCommApp ────────────┘
-        └── 产品无关基础能力 ──────> PowerCommFoundation
+        ├── 协议调试与数据工具 ──> PowerCommCore ──> 第三方协议库
+        └── 产品无关基础能力 ────> PowerCommFoundation
 ```
 
-依赖只能向下。QML 不直接访问 App/Core/Foundation 公共库，PowerCommApp 不依赖 PowerCommTools，
-PowerCommCore 不依赖 PowerCommApp 或任何 PowerCommTools 类型，PowerCommFoundation 不感知
-协议和产品语义。跨线程结果通过 signals/slots 或异步接口回到 GUI 线程。
+依赖只能向下。QML 不直接访问 Core/Foundation 公共库，PowerCommCore 不依赖任何
+PowerCommTools 类型，PowerCommFoundation 不感知协议和产品语义。跨线程结果通过 signals/slots
+或异步接口回到 GUI 线程。
 
 ## 2. 当前重要边界
 
-PowerCommTools、PowerCommApp 及其启用的 Core 组件统一采用 Qt 6。同级
+PowerCommTools 及其启用的 Core 组件统一采用 Qt 6。同级
 `powercommfoundation` 仓库已经提供并验证 Common、DataModel、Data、SclData、Modbus、IEC104
 与 IEC61850 Client/Server 的 Qt 6 构建路径；本项目在进程内
 启用 Data（SCL、RCD、CIM/E、XLS/XLSX/CSV 点表、CCD、COMTRADE CFG/DAT 与 SVG 结构
@@ -41,12 +40,10 @@ Qt 6 `PowerComm::Logging` 进程日志
 平台只负责异步写盘、轮转和有界通知，不理解产品页面、协议会话或工程语义。高频报文与性能
 分类默认关闭，显式诊断规则才可启用。IEC61850 管理员辅助进程不安装该管理器，其错误仍通过
 受限 IPC 返回主进程记录，避免写入管理员账户的应用数据目录。
-PowerCommTools 当前没有持久工程根，但应用入口已创建进程级 `PowerCommAppRuntimeService`，用于
-承载 104/61850 共用的内存 `ProjectRuntime` 生命周期。具体产品工作流负责把类型安全的
-`ProjectModel` 和不可变资源快照交给该服务；QML 只观察状态、结构化错误并发出启停命令，不使用
-无类型 Map 重建 App 公共模型。现有 IEC104/IEC61850 Client/Server 调试页仍直接使用 Core，保留
-报文、写值、控制和协议诊断能力；需要跨协议业务点映射的数据运行流程必须经 PowerCommApp，不能
-在各调试 Controller 中复制统一运行时。由于尚无持久工程根，进程日志仍只使用用户级应用数据目录，
+PowerCommTools 当前没有持久工程根。IEC104/IEC61850 Client/Server 调试页分别直接使用 Core，
+保留报文、写值、控制和协议诊断能力，彼此不共享业务点或通道生命周期。当前仓库不依赖
+跨协议业务运行层；若未来出现相关需求，应先单独确定产品边界、资源所有权和工程持久化方案，
+再评审是否引入公共能力。由于尚无持久工程根，进程日志仍只使用用户级应用数据目录，
 不调用 `setContextDirectory()`，也不向打开文件的相邻目录写日志。应用启动时在安装日志
 管理器前按产品策略清理历史文件；设置页可打开该目录或导出只包含进程日志和环境摘要的诊断包。
 
@@ -140,10 +137,6 @@ Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` �
   [界面语言与翻译](docs/internationalization.md)。
 - `src/services/communicationlog` 提供跨协议复用的通信事件/报文 QML 面板、展示模型、
   批量缓冲和导出编排；它只接收协议模块适配后的记录，不访问协议栈，也不解析协议字节。
-- `src/app/powercommappruntimeservice` 持有 `PowerComm::App::ProjectRuntime`，负责跨页面的统一
-  IEC104/IEC61850 工程运行时生命周期；产品工程加载和资源快照流程通过 C++ 类型安全接口接入。
-  服务以 QML 单例 `PowerCommAppRuntime` 注册，暴露启停、状态、状态文本和保留 Core cause 的
-  结构化错误；QML 不直接构造 `ProjectModel`。
 - `src/app/applicationlogging` 保存 PowerCommTools 的进程日志分类与路由策略；应用入口在创建
   QML Engine 前安装平台 `LogManager`，并保证它晚于 QML Engine 和协议日志生产者析构。
   进程日志与通信日志职责互补：前者提供运行诊断持久化，后者保留会话筛选、事件/报文关联、
@@ -178,8 +171,8 @@ Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` �
 
 开发与验证以 Qt 6.10 为基线，CMake 最低要求 Qt 6.10。
 
-统一 App 运行时、应用日志策略、设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析和 Modbus RTU 传输适配的 C++ 实现分别编入
-`powercommtools_powercommappruntime`、`powercommtools_applicationlogging`、`powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
+应用日志策略、设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析和 Modbus RTU 传输适配的 C++ 实现分别编入
+`powercommtools_applicationlogging`、`powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
 `powercommtools_iec104server`、`powercommtools_iec61850client`、`powercommtools_iec61850server`、`powercommtools_network` 和
 `powercommtools_fileanalysis`、`powercommtools_modbus` 静态库。IEC61850 两端共享的
 IED/点表模型及展示映射编入 `powercommtools_iec61850common`，供 Client 与 Server 库复用。模块在自己的 CMake 目标中
@@ -189,10 +182,9 @@ IED/点表模型及展示映射编入 `powercommtools_iec61850common`，供 Clie
 `POWERCOMM_FOUNDATION_SOURCE_DIR` 指向的源码树，缺失时消费已安装的
 PowerCommFoundation Logging 组件。PowerCommCore 只产生 Qt 分类日志，不依赖基础日志运行时。
 PowerCommFramework 配置默认通过 `POWERCOMM_FRAMEWORK_SOURCE_DIR` 消费同级
-`powercommfoundation` 源码树；`powercommtools_powercommappruntime` 链接 `PowerComm::App`，
-App 和 Core 仍可分别通过 `POWERCOMMAPP_SOURCE_DIR`、`POWERCOMMCORE_SOURCE_DIR` 单独覆盖。
-对应源码树不存在时，分别消费已安装的 `PowerCommFoundation` 和
-`PowerCommCore`、`PowerCommApp` 包。
+`powercommfoundation` 源码树；Core 与 Foundation 仍可分别通过 `POWERCOMMCORE_SOURCE_DIR`、
+`POWERCOMM_FOUNDATION_SOURCE_DIR` 单独覆盖。对应源码树不存在时，分别消费已安装的
+`PowerCommFoundation` 和 `PowerCommCore` 包。
 `powercommtools_language` 链接设置服务与 QtCore，使用 LinguistTools 将 `.ts` 编译为
 嵌入式 `.qm` 资源；QML 注册仍由宿主负责，语言库不依赖具体协议模块。
 IEC104 Server 通过 Core 公共会话接口管理监听、STARTDT 状态、定向上送和响应策略，
@@ -218,7 +210,5 @@ QML 仍使用统一的 `PowerCommTools` URI；各模块的 `*qmltypes.h` 用 `QM
 
 1. 应用外壳、导航、主题、国际化、设置和统一日志已经形成；
 2. IEC104 与 IEC61850 Client/Server 调试工具已在 Qt 6 边界内接入 Core；
-3. PowerCommApp 已通过进程级服务接入，104/61850 共用业务点运行时可由产品 C++ 工作流装载；
-4. 下一步实现 PowerCommTools 自己的持久工程根、原子保存、资源快照和模型编辑/加载流程；
-5. 在该产品工作流上增加统一运行监控、跨协议映射配置和自动测试，不在协议调试 Controller 中
-   复制 PowerCommApp 能力。
+3. 当前继续完善各协议调试模块、公共交互和可重复自动测试；
+4. 若产品范围扩展到持久工程或跨协议运行，先形成独立需求和资源所有权设计，再引入相应公共能力。
