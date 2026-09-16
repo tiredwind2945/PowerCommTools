@@ -5,7 +5,7 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import PowerCommTools
-import "../../qml/components"
+import PowerComm.Controls
 
 Item {
     id: root

@@ -2,7 +2,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import PowerCommTools
+import PowerComm.Controls
+import PowerComm.IEC61850
 
 Item {
     id: root

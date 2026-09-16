@@ -13,6 +13,32 @@ cmake --build --preset windows-msvc-debug
 cmake --install .build/windows-msvc-debug --config Debug
 ```
 
+默认 Build Preset 会构建四个 GUI 目标：
+
+```text
+powercommtools   -> PowerCommTools.exe
+powercomm104     -> PowerComm104.exe
+powercomm61850   -> PowerComm61850.exe
+powercommmodbus  -> PowerCommModbus.exe
+```
+
+只开发某个入口时可显式指定目标：
+
+```powershell
+cmake --build .build/windows-msvc-debug --config Debug --target powercomm104 --parallel 4
+cmake --build .build/windows-msvc-debug --config Debug --target powercomm61850 --parallel 4
+cmake --build .build/windows-msvc-debug --config Debug --target powercommmodbus --parallel 4
+```
+
+也可在配置时通过 `POWERCOMMTOOLS_BUILD_SUITE`、`POWERCOMMTOOLS_BUILD_IEC104_APP`、
+`POWERCOMMTOOLS_BUILD_IEC61850_APP` 和 `POWERCOMMTOOLS_BUILD_MODBUS_APP` 分别关闭不需要的
+可执行目标。
+
+四个入口共享 `PowerComm.Controls`、`PowerComm.Services` 和 `PowerComm.AppSupport` QML
+模块。`powercomm104`、`powercomm61850` 和 `powercommmodbus` 分别只增加 IEC104、IEC61850
+和 Modbus 模块；只有 `powercommtools` 链接完整工具集的导航、网络、文件分析及全部协议页面。
+因此显式构建某个独立入口不会把其他产品协议模块或完整工具集 QML 模块带入该目标。
+
 Release 与发布：
 
 ```powershell
@@ -22,7 +48,7 @@ cmake --install .build/windows-msvc-release --config Release
 powershell -ExecutionPolicy Bypass -File packaging/package_windows.ps1
 ```
 
-项目的 Build Preset 默认只构建 `powercommtools` 主程序及其必要依赖。即使配置时启用
+项目的 Build Preset 默认构建四个 GUI 程序及其必要依赖。即使配置时启用
 `POWERCOMMTOOLS_BUILD_TESTS=ON`，普通的默认构建也不会自动生成测试程序；测试必须按下文
 显式指定目标构建和运行。
 

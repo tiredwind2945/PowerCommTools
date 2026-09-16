@@ -6,16 +6,6 @@ qt_add_executable(scdviewercontrollertest
 target_compile_definitions(scdviewercontrollertest PRIVATE
     POWERCOMMTOOLS_TEST_ARTIFACT_DIR="${CMAKE_CURRENT_BINARY_DIR}/visualqa")
 
-set_source_files_properties(../../src/qml/theme/Theme.qml PROPERTIES
-    QT_QML_SINGLETON_TYPE TRUE
-    QT_RESOURCE_ALIAS qml/theme/Theme.qml
-)
-foreach(_component AppTextField AppToolButton AppScrollBar AppMenu AppMenuItem AppDialog AppCheckBox AppComboBox AppSwitch AppButton AppIcon ModernIcon PageHeader Panel SectionTabs)
-    set_source_files_properties(../../src/qml/components/${_component}.qml PROPERTIES
-        QT_RESOURCE_ALIAS qml/components/${_component}.qml
-    )
-endforeach()
-
 qt_add_qml_module(scdviewercontrollertest
     URI PowerCommTools
     VERSION 1.0
@@ -23,23 +13,7 @@ qt_add_qml_module(scdviewercontrollertest
     NO_GENERATE_EXTRA_QMLDIRS
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/scdqml/PowerCommTools
     QML_FILES
-        ../../src/qml/components/AppCheckBox.qml
-        ../../src/qml/components/AppComboBox.qml
-        ../../src/qml/components/AppSwitch.qml
-        ../../src/qml/components/AppTextField.qml
-        ../../src/qml/components/AppToolButton.qml
-        ../../src/qml/components/AppScrollBar.qml
-        ../../src/qml/components/AppMenu.qml
-        ../../src/qml/components/AppMenuItem.qml
-        ../../src/qml/components/AppDialog.qml
-        ../../src/qml/components/AppButton.qml
-        ../../src/qml/components/AppIcon.qml
-        ../../src/qml/components/ModernIcon.qml
-        ../../src/qml/components/PageHeader.qml
-        ../../src/qml/components/Panel.qml
-        ../../src/qml/components/SectionTabs.qml
         ${powercommtools_fileanalysis_qml_files}
-        ../../src/qml/theme/Theme.qml
     SOURCES
         ${powercommtools_fileanalysis_qml_types}
 )
@@ -50,6 +24,7 @@ target_include_directories(scdviewercontrollertest PRIVATE
 
 target_link_libraries(scdviewercontrollertest PRIVATE
     powercommtools_fileanalysis
+    powercommtools_controlsqmlplugin
     PowerComm::Data
     QXlsx::QXlsx
     Qt6::Concurrent

@@ -184,7 +184,7 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
 {
     QQmlEngine engine;
     QSignalSpy warnings(&engine, &QQmlEngine::warnings);
-    QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerCommTools/qml/pages/Iec104ServerPage.qml"));
+    QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerComm/IEC104/Iec104ServerPage.qml"));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
     QQuickWindow window;

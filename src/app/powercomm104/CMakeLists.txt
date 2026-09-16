@@ -1,0 +1,14 @@
+qt_add_executable(powercomm104 main.cpp)
+
+qt_add_qml_module(powercomm104
+    URI PowerComm104
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    IMPORTS
+        TARGET powercommtools_appsupportqml
+        TARGET powercommtools_iec104qml
+    QML_FILES Main.qml
+)
+
+powercommtools_configure_gui_target(powercomm104 "PowerComm104"
+    QML_PLUGINS powercommtools_iec104qmlplugin)

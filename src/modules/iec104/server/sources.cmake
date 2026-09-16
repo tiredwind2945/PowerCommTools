@@ -10,5 +10,5 @@ set(powercommtools_iec104server_qml_files
 )
 foreach(_qml IN LISTS powercommtools_iec104server_qml_files)
     get_filename_component(_name ${_qml} NAME)
-    set_source_files_properties(${_qml} PROPERTIES QT_RESOURCE_ALIAS qml/pages/${_name})
+    set_source_files_properties(${_qml} PROPERTIES QT_RESOURCE_ALIAS ${_name})
 endforeach()

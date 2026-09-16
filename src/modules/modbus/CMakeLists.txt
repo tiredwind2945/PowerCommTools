@@ -6,3 +6,26 @@ target_link_libraries(powercommtools_modbus
     PUBLIC powercommtools_communicationlog PowerComm::Modbus Qt6::Core Qt6::SerialPort
 )
 qt_extract_metatypes(powercommtools_modbus)
+
+qt_add_qml_module(powercommtools_modbusqml
+    STATIC
+    URI PowerComm.Modbus
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/PowerComm/Modbus
+    NO_GENERATE_EXTRA_QMLDIRS
+    IMPORTS
+        TARGET powercommtools_controlsqml
+        TARGET powercommtools_servicesqml
+    QML_FILES ${powercommtools_modbus_qml_files}
+    SOURCES ${powercommtools_modbus_qml_types}
+)
+
+target_link_libraries(powercommtools_modbusqml PRIVATE
+    powercommtools_modbus
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::QuickControls2
+)

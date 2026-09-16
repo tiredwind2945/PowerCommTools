@@ -84,9 +84,9 @@ void LanguageServiceTest::settingsPageRetranslatesInPlace()
 {
     SettingsService::writeGroup("interface", {{"language", "en"}});
     QQmlEngine engine;
-    auto *service = engine.singletonInstance<LanguageService *>("PowerCommTools", "LanguageService");
+    auto *service = engine.singletonInstance<LanguageService *>("PowerComm.Services", "LanguageService");
     QVERIFY(service);
-    QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerCommTools/qml/pages/SettingsPage.qml"));
+    QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerComm/Services/SettingsPage.qml"));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
     QObject *combo = page->findChild<QObject *>("cmb_settings_language");

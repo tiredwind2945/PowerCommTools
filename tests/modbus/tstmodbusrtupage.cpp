@@ -23,7 +23,7 @@ void ModbusRtuPageTest::loadsWithSafeInitialState()
 {
     QQmlEngine engine;
     QQmlComponent component(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/ModbusRtuPage.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Modbus/ModbusRtuPage.qml")));
     QScopedPointer<QObject> pageObject(component.create());
     QVERIFY2(pageObject, qPrintable(component.errorString()));
 

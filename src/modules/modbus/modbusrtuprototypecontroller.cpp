@@ -538,10 +538,17 @@ void ModbusRtuPrototypeController::handleSerialBytes(const QByteArray &bytes)
         return;
     const auto frames = m_streamParser.appendData(bytes);
     const auto rejectedFrames = m_streamParser.takeRejectedFrames();
-    for (const QByteArray &frame : rejectedFrames)
-        handleResponseFrame(frame);
-    for (const QByteArray &frame : frames)
-        handleResponseFrame(frame);
+
+    // The stream parser resynchronizes byte by byte, so one damaged wire frame
+    // can yield several overlapping rejected candidates. A recovered valid
+    // frame is the response; otherwise report the original rejected candidate
+    // once instead of counting every resynchronization attempt as a frame.
+    if (!frames.isEmpty()) {
+        for (const QByteArray &frame : frames)
+            handleResponseFrame(frame);
+    } else if (!rejectedFrames.isEmpty()) {
+        handleResponseFrame(rejectedFrames.first());
+    }
 }
 
 void ModbusRtuPrototypeController::handleResponseFrame(const QByteArray &frameBytes)

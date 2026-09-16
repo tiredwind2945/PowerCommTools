@@ -1,5 +1,5 @@
 import QtQuick
-import PowerCommTools
+import PowerComm.Controls
 
 // Segoe Fluent Icons is the native Windows icon library. The symbol fallback
 // keeps labels readable on platforms where that font is not installed.

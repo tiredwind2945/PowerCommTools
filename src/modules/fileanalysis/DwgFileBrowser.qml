@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import PowerCommTools
-import "../../qml/components"
+import PowerComm.Controls
 
 Item {
     id: root

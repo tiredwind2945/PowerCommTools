@@ -250,7 +250,7 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QQmlComponent component(
         &engine,
         QUrl(QStringLiteral(
-            "qrc:/qt/qml/PowerCommTools/qml/pages/Iec104Page.qml")));
+            "qrc:/qt/qml/PowerComm/IEC104/Iec104Page.qml")));
     QScopedPointer<QObject> page(component.create());
 
     QVERIFY2(page, qPrintable(component.errorString()));

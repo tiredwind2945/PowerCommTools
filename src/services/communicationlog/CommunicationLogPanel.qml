@@ -2,7 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import PowerCommTools
+import PowerComm.Controls
+import PowerComm.Services
 
 Panel {
     id: root

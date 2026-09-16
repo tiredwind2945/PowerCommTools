@@ -23,7 +23,7 @@ void ModbusTcpPageTest::loadsAndKeepsVisibleStateConsistent()
 {
     QQmlEngine engine;
     QQmlComponent component(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/ModbusTcpPage.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Modbus/ModbusTcpPage.qml")));
     QScopedPointer<QObject> pageObject(component.create());
     QVERIFY2(pageObject, qPrintable(component.errorString()));
 

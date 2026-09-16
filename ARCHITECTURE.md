@@ -60,7 +60,7 @@ powercommtools/
 ├── docs/                   产品、开发和运维文档
 ├── packaging/              Windows/Linux 打包脚本
 ├── src/
-│   ├── app/                入口与应用级组装
+│   ├── app/                公共启动运行时、完整工具集入口及协议独立程序入口
 │   ├── qml/                应用外壳、共享纯视觉组件和主题
 │   ├── resources/          应用图标、翻译和编译期资源
 │   ├── modules/            协议、网络、文件分析等完整产品模块
@@ -81,6 +81,11 @@ powercommtools/
 
 应用页面由 `src/qml/AppPages.qml` 统一登记稳定页面标识、导航信息和页面组件；首页
 通过页面标识导航，不维护另一套页面序号。尚未接入的功能使用对应占位页面。
+完整工具集入口仍加载该页面登记；`src/app/powercomm104`、`src/app/powercomm61850` 和
+`src/app/powercommmodbus` 是独立可执行程序的薄宿主，分别直接装配已有的
+`Iec104Workspace`、`Iec61850Workspace` 和 `ModbusWorkspace`。三个宿主不得复制协议页面、
+Controller 或 Model。
+`src/qml/ProtocolApplicationWindow.qml` 提供协议独立程序共用的窗口框架和关闭编排。
 IEC104 入口在应用导航中按客户端调试、模拟服务端、通信日志分析和故障排查分组；模块内
 `Iec104Workspace.qml` 保持 Client/Server 页面及各自 Controller 常驻，切换子工具时保留
 当前连接、点表和日志。日志分析页集中查看两端当前会话日志，故障排查页只组合 Controller
@@ -192,10 +197,25 @@ IEC104 Server 通过 Core 公共会话接口管理监听、STARTDT 状态、定�
 复用设置服务与通信日志服务；不依赖 Client 实现。Client 同样通过独立的通信日志 Controller
 接入共享面板，按连接尝试隔离会话并记录真实收发 APDU。协议操作留在 Core 私有工作线程。
 
-QML 仍使用统一的 `PowerCommTools` URI；各模块的 `*qmltypes.h` 用 `QML_FOREIGN` 在宿主中
-登记库内类型，库通过 `qt_extract_metatypes` 提供类型元数据。注册声明不混入业务类，
-应用入口只负责组装页面、注册类型及链接模块。源码和 QML 清单由所属模块或服务维护，
-宿主只消费清单变量，不直接枚举其他目录中的实现文件。
+QML 按依赖边界拆成静态模块：`PowerComm.Controls` 承载主题、稳定复用控件和通用占位页，
+`PowerComm.Services` 承载语言、设置与通信日志页面及 QML 类型，`PowerComm.AppSupport`
+承载协议独立程序共用的窗口外壳和应用级服务，`PowerComm.IEC104` 与
+`PowerComm.IEC61850` 分别承载对应协议的工作区、页面和 QML 类型，`PowerComm.Modbus`
+承载 Modbus TCP/RTU 工作区、页面和 QML 类型。完整工具集专属的首页、导航登记、网络和
+文件分析页面继续由 `PowerCommTools` 承载。模块间使用 QML
+`IMPORTS` 声明导入关系，不通过链接无关模块形成隐式依赖。
+
+各模块的 `*qmltypes.h` 用 `QML_FOREIGN` 登记库内类型，库通过 `qt_extract_metatypes`
+提供类型元数据。`powercommtools` 链接全部 QML 模块并加载 `PowerCommTools` 根组件；
+`powercomm104` 只链接公共 Controls、Services、AppSupport 和 IEC104 QML 模块，
+`powercomm61850` 对应链接公共模块与 IEC61850 QML 模块，`powercommmodbus` 对应链接公共模块与
+Modbus QML 模块。三个协议独立程序只负责选择根工作区，不链接完整工具集 QML 模块，也不复制
+页面、Controller 或 Model。
+注册声明不混入业务类，应用入口只负责装配根页面及链接模块。源码和 QML 清单由所属模块或
+服务维护，宿主只消费所属 QML 插件目标，不直接枚举其他目录中的实现文件。
+
+公共 GUI 启动、语言初始化和进程日志生命周期编入 `powercommtools_applicationruntime`；
+四个进程使用相同组织名但不同应用名，因此默认拥有彼此隔离的 `QSettings` 与用户日志目录。
 
 ```text
 源码 ──cmake configure/build──> .build/<preset>/

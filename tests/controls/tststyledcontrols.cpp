@@ -24,7 +24,7 @@ void StyledControlsTest::styledControlsPreserveInteraction()
     component.setData(R"(
         import QtQuick
         import QtQuick.Controls
-        import PowerCommTools
+        import PowerComm.Controls
         Rectangle {
             width: 520; height: 260; color: "#f3f8ff"
             AppCheckBox { objectName: "check"; x: 24; y: 24; text: "Auto response" }
@@ -98,7 +98,7 @@ void StyledControlsTest::remainingControlsPreserveInteraction()
     component.setData(R"(
         import QtQuick
         import QtQuick.Controls
-        import PowerCommTools
+        import PowerComm.Controls
         Rectangle {
             width: 600; height: 360; color: "#f3f8ff"
             AppTextField { objectName: "input"; x: 20; y: 20; width: 220; placeholderText: "Search" }

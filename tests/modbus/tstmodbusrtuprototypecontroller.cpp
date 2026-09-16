@@ -11,6 +11,7 @@ private slots:
     void encodesEditedParametersWithCrc();
     void onlyAllowsReadRequestsToPoll();
     void reassemblesAndMapsResponse();
+    void prefersRecoveredValidFrameOverRejectedCandidates();
 };
 
 void ModbusRtuPrototypeControllerTest::startsWithoutFabricatedLiveData()
@@ -118,6 +119,29 @@ void ModbusRtuPrototypeControllerTest::reassemblesAndMapsResponse()
     QCOMPARE(controller.receivedFrameCount(), 2);
     QVERIFY(controller.responseRows().isEmpty());
     QVERIFY(controller.statusText().contains(QStringLiteral("CRC")));
+    QVERIFY(!controller.sending());
+}
+
+void ModbusRtuPrototypeControllerTest::prefersRecoveredValidFrameOverRejectedCandidates()
+{
+    ModbusRtuPrototypeController controller;
+    QVERIFY(controller.updateSelectedRequest(1, QStringLiteral("03"),
+                                             QStringLiteral("40001"), 2,
+                                             QString()));
+    controller.m_pendingRequest = controller.selectedRequest();
+    controller.m_pendingCorrelationId = QStringLiteral("test-recovered-response");
+    controller.m_sending = true;
+
+    const QByteArray response = QByteArray::fromHex("010304000a01025a60");
+    QByteArray damaged = response;
+    damaged[damaged.size() - 1] = static_cast<char>(
+        static_cast<quint8>(damaged.at(damaged.size() - 1)) ^ 0x01U);
+    controller.handleSerialBytes(damaged + response);
+
+    QCOMPARE(controller.receivedFrameCount(), 1);
+    QCOMPARE(controller.responseRows().size(), 2);
+    QCOMPARE(controller.lastReceivedHex(), QStringLiteral("01 03 04 00 0A 01 02 5A 60"));
+    QVERIFY(controller.statusText().contains(QStringLiteral("CRC 正确")));
     QVERIFY(!controller.sending());
 }
 

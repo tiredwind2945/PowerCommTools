@@ -1,5 +1,5 @@
 import QtQuick
-import PowerCommTools
+import PowerComm.Controls
 
 Rectangle {
     id: root

@@ -1,3 +1,3 @@
 set(powercommtools_iec104pointtable_qml_files ${CMAKE_CURRENT_LIST_DIR}/Iec104PointImportDialog.qml)
 set_source_files_properties(${powercommtools_iec104pointtable_qml_files}
-    PROPERTIES QT_RESOURCE_ALIAS qml/components/Iec104PointImportDialog.qml)
+    PROPERTIES QT_RESOURCE_ALIAS Iec104PointImportDialog.qml)

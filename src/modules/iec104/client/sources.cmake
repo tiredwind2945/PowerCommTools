@@ -4,7 +4,7 @@ set(powercommtools_iec104client_qml_files
 
 set_source_files_properties(
     ${CMAKE_CURRENT_LIST_DIR}/Iec104Page.qml
-    PROPERTIES QT_RESOURCE_ALIAS qml/pages/Iec104Page.qml
+    PROPERTIES QT_RESOURCE_ALIAS Iec104Page.qml
 )
 
 set(powercommtools_iec104client_sources

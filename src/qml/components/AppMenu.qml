@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import PowerCommTools
+import PowerComm.Controls
 
 Menu {
     padding: 6

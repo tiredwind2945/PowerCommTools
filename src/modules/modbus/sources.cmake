@@ -3,18 +3,10 @@ set(powercommtools_modbus_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/ModbusTcpPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/ModbusRtuPage.qml
 )
-set_source_files_properties(
-    ${CMAKE_CURRENT_LIST_DIR}/ModbusTcpPage.qml
-    PROPERTIES QT_RESOURCE_ALIAS qml/pages/ModbusTcpPage.qml
-)
-set_source_files_properties(
-    ${CMAKE_CURRENT_LIST_DIR}/ModbusWorkspace.qml
-    PROPERTIES QT_RESOURCE_ALIAS qml/pages/ModbusWorkspace.qml
-)
-set_source_files_properties(
-    ${CMAKE_CURRENT_LIST_DIR}/ModbusRtuPage.qml
-    PROPERTIES QT_RESOURCE_ALIAS qml/pages/ModbusRtuPage.qml
-)
+foreach(_qml_file IN LISTS powercommtools_modbus_qml_files)
+    get_filename_component(_qml_name "${_qml_file}" NAME)
+    set_source_files_properties("${_qml_file}" PROPERTIES QT_RESOURCE_ALIAS "${_qml_name}")
+endforeach()
 
 set(powercommtools_modbus_sources
     ${CMAKE_CURRENT_LIST_DIR}/modbustcpprototypecontroller.cpp

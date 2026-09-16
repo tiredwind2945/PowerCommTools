@@ -334,7 +334,7 @@ void CommunicationLogTest::loadsReusableQmlPanel()
     QQmlComponent component(
         &engine,
         QUrl(QStringLiteral(
-            "qrc:/qt/qml/PowerCommTools/qml/components/CommunicationLogPanel.qml")));
+            "qrc:/qt/qml/PowerComm/Services/CommunicationLogPanel.qml")));
     QScopedPointer<QObject> panelObject(component.create());
     QVERIFY2(panelObject, qPrintable(component.errorString()));
 

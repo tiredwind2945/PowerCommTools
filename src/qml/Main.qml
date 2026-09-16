@@ -2,6 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import PowerCommTools
+import PowerComm.Controls
+import PowerComm.AppSupport
 
 ApplicationWindow {
     id: window
@@ -68,7 +70,7 @@ ApplicationWindow {
                     Image {
                         Layout.preferredWidth: 25
                         Layout.preferredHeight: 25
-                        source: "qrc:/qt/qml/PowerCommTools/icons/app.png"
+                        source: "qrc:/qt/qml/PowerComm/AppSupport/icons/app.png"
                         fillMode: Image.PreserveAspectFit
                     }
                     Label {

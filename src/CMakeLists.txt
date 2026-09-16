@@ -1,8 +1,10 @@
+add_subdirectory(qml)
 add_subdirectory(services)
-add_subdirectory(modules/iec61850)
 add_subdirectory(modules/iec104/pointtable)
 add_subdirectory(modules/iec104/client)
 add_subdirectory(modules/iec104/server)
+add_subdirectory(modules/iec104)
+add_subdirectory(modules/iec61850)
 add_subdirectory(modules/network)
 add_subdirectory(modules/fileanalysis)
 add_subdirectory(modules/modbus)
@@ -22,89 +24,141 @@ target_link_libraries(powercommtools_applicationlogging PUBLIC
     Qt6::Gui
 )
 
-qt_add_executable(powercommtools
-    app/main.cpp
-    app/windowchrome.cpp
-    app/windowchrome.h
+add_library(powercommtools_applicationruntime STATIC
+    app/applicationrunner.cpp
+    app/applicationrunner.h
+)
+target_include_directories(powercommtools_applicationruntime PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/app
+)
+target_link_libraries(powercommtools_applicationruntime PUBLIC
+    powercommtools_applicationlogging
+    powercommtools_language
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Qml
+    Qt6::QuickControls2
+)
+target_compile_definitions(powercommtools_applicationruntime PRIVATE
+    POWERCOMMTOOLS_VERSION="${PROJECT_VERSION}"
 )
 
 include(app/sources.cmake)
 include(qml/sources.cmake)
-include(services/language/sources.cmake)
-include(modules/iec61850/sources.cmake)
-include(modules/iec104/pointtable/sources.cmake)
-include(modules/iec104/client/sources.cmake)
-include(modules/iec104/server/sources.cmake)
-include(modules/iec104/sources.cmake)
 include(modules/network/sources.cmake)
 include(modules/fileanalysis/sources.cmake)
-include(modules/modbus/sources.cmake)
-include(services/communicationlog/sources.cmake)
 
-# Qt's generated QML type registrar includes registered C++ headers by their
-# basename, so the directory containing WindowChrome must be on this target's
-# private include path.
-target_include_directories(powercommtools PRIVATE
+set_source_files_properties(resources/icons/app.png
+    PROPERTIES QT_RESOURCE_ALIAS icons/app.png)
+set_source_files_properties(resources/images/brandmark.png
+    PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
+set_source_files_properties(resources/images/homehero.png
+    PROPERTIES QT_RESOURCE_ALIAS images/homehero.png)
+
+qt_add_qml_module(powercommtools_appsupportqml
+    STATIC
+    URI PowerComm.AppSupport
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/PowerComm/AppSupport
+    NO_GENERATE_EXTRA_QMLDIRS
+    IMPORTS TARGET powercommtools_controlsqml
+    QML_FILES ${powercommtools_appsupport_qml_files}
+    SOURCES
+        app/windowchrome.cpp
+        app/windowchrome.h
+        ${powercommtools_applicationlogging_qml_types}
+    RESOURCES resources/icons/app.png
+)
+
+target_include_directories(powercommtools_appsupportqml PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/app
 )
 
-set_source_files_properties(resources/icons/app.png PROPERTIES QT_RESOURCE_ALIAS icons/app.png)
-set_source_files_properties(resources/images/brandmark.png PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
-set_source_files_properties(resources/images/homehero.png PROPERTIES QT_RESOURCE_ALIAS images/homehero.png)
-
-qt_add_qml_module(powercommtools
-    URI PowerCommTools
-    VERSION 1.0
-    NO_GENERATE_EXTRA_QMLDIRS
-    QML_FILES
-        qml/Main.qml
-        ${powercommtools_shell_qml_files}
-        ${powercommtools_language_qml_files}
-        ${powercommtools_iec61850_qml_files}
-        ${powercommtools_communicationlog_qml_files}
-        ${powercommtools_fileanalysis_qml_files}
-        ${powercommtools_iec104pointtable_qml_files}
-        ${powercommtools_iec104client_qml_files}
-        ${powercommtools_iec104server_qml_files}
-        ${powercommtools_iec104_qml_files}
-        ${powercommtools_network_qml_files}
-        ${powercommtools_modbus_qml_files}
-    SOURCES
-        ${powercommtools_language_qml_types}
-        ${powercommtools_communicationlog_qml_types}
-        ${powercommtools_iec61850_qml_types}
-        ${powercommtools_iec104client_qml_types}
-        ${powercommtools_iec104server_qml_types}
-        ${powercommtools_network_qml_types}
-        ${powercommtools_fileanalysis_qml_types}
-        ${powercommtools_modbus_qml_types}
-        ${powercommtools_applicationlogging_qml_types}
-    RESOURCES
-        resources/icons/app.png
-        resources/images/brandmark.png
-        resources/images/homehero.png
-)
-
-target_link_libraries(powercommtools PRIVATE
+target_link_libraries(powercommtools_appsupportqml PRIVATE
     powercommtools_applicationlogging
-    powercommtools_language
-    powercommtools_iec61850client powercommtools_iec61850server
-    powercommtools_iec104client powercommtools_network
-    powercommtools_iec104server
-    powercommtools_fileanalysis powercommtools_communicationlog
-    powercommtools_modbus
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
 )
 
 if(WIN32)
-    target_sources(powercommtools PRIVATE app/powercommtools.rc)
-    target_link_libraries(powercommtools PRIVATE dwmapi)
+    target_link_libraries(powercommtools_appsupportqml PRIVATE dwmapi)
 endif()
 
-set_target_properties(powercommtools PROPERTIES
-    WIN32_EXECUTABLE TRUE
-    MACOSX_BUNDLE TRUE
-    OUTPUT_NAME "PowerCommTools"
+qt_add_qml_module(powercommtools_qml
+    STATIC
+    URI PowerCommTools
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/PowerCommTools
+    NO_GENERATE_EXTRA_QMLDIRS
+    IMPORTS
+        TARGET powercommtools_controlsqml
+        TARGET powercommtools_servicesqml
+        TARGET powercommtools_appsupportqml
+        TARGET powercommtools_iec104qml
+        TARGET powercommtools_iec61850qml
+        TARGET powercommtools_modbusqml
+    QML_FILES
+        qml/Main.qml
+        ${powercommtools_application_qml_files}
+        ${powercommtools_fileanalysis_qml_files}
+        ${powercommtools_network_qml_files}
+    SOURCES
+        ${powercommtools_network_qml_types}
+        ${powercommtools_fileanalysis_qml_types}
+    RESOURCES
+        resources/images/brandmark.png
+        resources/images/homehero.png
 )
 
-target_compile_definitions(powercommtools PRIVATE POWERCOMMTOOLS_VERSION="${PROJECT_VERSION}")
+target_link_libraries(powercommtools_qml PRIVATE
+    powercommtools_network
+    powercommtools_fileanalysis
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
+)
+
+function(powercommtools_configure_gui_target target output_name)
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "QML_PLUGINS")
+    target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/app)
+    target_link_libraries(${target} PRIVATE
+        powercommtools_applicationruntime
+        powercommtools_controlsqmlplugin
+        powercommtools_servicesqmlplugin
+        powercommtools_appsupportqmlplugin
+        ${arg_QML_PLUGINS}
+        Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
+    )
+    if(WIN32)
+        target_sources(${target} PRIVATE
+            ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/app/powercommtools.rc)
+    endif()
+    set_target_properties(${target} PROPERTIES
+        WIN32_EXECUTABLE TRUE
+        MACOSX_BUNDLE TRUE
+        OUTPUT_NAME "${output_name}"
+    )
+endfunction()
+
+if(POWERCOMMTOOLS_BUILD_SUITE)
+    qt_add_executable(powercommtools app/main.cpp)
+    target_link_libraries(powercommtools PRIVATE powercommtools_iec61850server)
+    powercommtools_configure_gui_target(powercommtools "PowerCommTools"
+        QML_PLUGINS
+            powercommtools_qmlplugin
+            powercommtools_iec104qmlplugin
+            powercommtools_iec61850qmlplugin
+            powercommtools_modbusqmlplugin
+    )
+endif()
+
+if(POWERCOMMTOOLS_BUILD_IEC104_APP)
+    add_subdirectory(app/powercomm104)
+endif()
+
+if(POWERCOMMTOOLS_BUILD_IEC61850_APP)
+    add_subdirectory(app/powercomm61850)
+endif()
+
+if(POWERCOMMTOOLS_BUILD_MODBUS_APP)
+    add_subdirectory(app/powercommmodbus)
+endif()

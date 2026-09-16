@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Layouts
-import PowerCommTools
+import PowerComm.Controls
+import PowerComm.Services
+import PowerComm.IEC61850
 
 Item {
     id: root

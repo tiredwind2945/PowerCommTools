@@ -4,6 +4,10 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import PowerCommTools
+import PowerComm.Services
+import PowerComm.IEC104
+import PowerComm.IEC61850
+import PowerComm.Modbus
 
 Item {
     id: root

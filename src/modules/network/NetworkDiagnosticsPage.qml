@@ -4,6 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import PowerCommTools
+import PowerComm.Controls
 
 Item {
     id: root

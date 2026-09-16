@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
-import PowerCommTools
+import PowerComm.Controls
+import PowerComm.Modbus
 
 Item {
     id: root

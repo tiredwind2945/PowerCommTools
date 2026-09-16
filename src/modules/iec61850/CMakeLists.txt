@@ -56,3 +56,27 @@ endif()
 
 qt_extract_metatypes(powercommtools_iec61850client)
 qt_extract_metatypes(powercommtools_iec61850server)
+
+qt_add_qml_module(powercommtools_iec61850qml
+    STATIC
+    URI PowerComm.IEC61850
+    VERSION 1.0
+    RESOURCE_PREFIX /qt/qml
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/PowerComm/IEC61850
+    NO_GENERATE_EXTRA_QMLDIRS
+    IMPORTS
+        TARGET powercommtools_controlsqml
+        TARGET powercommtools_servicesqml
+    QML_FILES ${powercommtools_iec61850_qml_files}
+    SOURCES ${powercommtools_iec61850_qml_types}
+)
+
+target_link_libraries(powercommtools_iec61850qml PRIVATE
+    powercommtools_iec61850client
+    powercommtools_iec61850server
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Qml
+    Qt6::Quick
+    Qt6::QuickControls2
+)

@@ -128,7 +128,7 @@ void ApplicationNavigationTest::navigationStartsCollapsedOnHome()
     QVERIFY2(pages, qPrintable(pagesComponent.errorString()));
 
     QQmlComponent navigationComponent(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/NavigationRail.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Controls/NavigationRail.qml")));
     QScopedPointer<QObject> navigation(navigationComponent.createWithInitialProperties({
         {QStringLiteral("navigationModel"), pages->property("navigationItems")}
     }));
@@ -239,7 +239,7 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
     QCOMPARE(navigationSpy.takeFirst().at(0).toInt(), indexOf(QStringLiteral("iec61850")));
 
     QQmlComponent navigationComponent(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/NavigationRail.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Controls/NavigationRail.qml")));
     QScopedPointer<QObject> navigation(navigationComponent.createWithInitialProperties({
         {QStringLiteral("navigationModel"), pages->property("navigationItems")},
         {QStringLiteral("currentIndex"), indexOf(QStringLiteral("iec61850"))},
@@ -362,7 +362,7 @@ void ApplicationNavigationTest::iec61850WorkspaceLayout()
 
     QQmlEngine engine;
     QQmlComponent component(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/Iec61850ServerPage.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ServerPage.qml")));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
     auto *item = qobject_cast<QQuickItem *>(page.get());
@@ -459,7 +459,7 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
 
     QQmlEngine engine;
     QQmlComponent component(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/Iec61850ClientPage.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ClientPage.qml")));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
     auto *item = qobject_cast<QQuickItem *>(page.get());
@@ -632,7 +632,7 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
     QVERIFY(subscribeButton->property("enabled").toBool());
 
     QQmlComponent workspaceComponent(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/Iec61850Workspace.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850Workspace.qml")));
     QScopedPointer<QObject> workspace(workspaceComponent.create());
     QVERIFY2(workspace, qPrintable(workspaceComponent.errorString()));
     auto *workspaceItem = qobject_cast<QQuickItem *>(workspace.get());
@@ -666,7 +666,7 @@ void ApplicationNavigationTest::iec61850ClientPageLayout()
 void ApplicationNavigationTest::expandedModulesRetranslateInPlace()
 {
     QQmlEngine engine;
-    auto *language = engine.singletonInstance<LanguageService *>("PowerCommTools", "LanguageService");
+    auto *language = engine.singletonInstance<LanguageService *>("PowerComm.Services", "LanguageService");
     QVERIFY(language);
     QVERIFY(language->setLanguage("zh-CN"));
     QQmlComponent networkComponent(
@@ -689,7 +689,7 @@ void ApplicationNavigationTest::expandedModulesRetranslateInPlace()
     const int tabCount = filePage->property("tabCount").toInt();
 
     QQmlComponent iec61850Component(
-        &engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/Iec61850ClientPage.qml")));
+        &engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ClientPage.qml")));
     QScopedPointer<QObject> iec61850Page(iec61850Component.create());
     QVERIFY2(iec61850Page, qPrintable(iec61850Component.errorString()));
     auto *client = iec61850Page->findChild<Iec61850ClientController *>();
@@ -726,7 +726,7 @@ void ApplicationNavigationTest::expandedModulesRetranslateInPlace()
 void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()
 {
     QQmlEngine engine;
-    auto *language = engine.singletonInstance<LanguageService *>("PowerCommTools", "LanguageService");
+    auto *language = engine.singletonInstance<LanguageService *>("PowerComm.Services", "LanguageService");
     QVERIFY(language);
     QVERIFY(language->setLanguage("en"));
     QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerCommTools/qml/AppPages.qml"));
@@ -878,7 +878,7 @@ void ApplicationNavigationTest::modbusRtuPrototypeLayout()
 {
     QQmlEngine engine;
     QQmlComponent component(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/ModbusRtuPage.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Modbus/ModbusRtuPage.qml")));
     QScopedPointer<QObject> pageObject(component.create());
     QVERIFY2(pageObject, qPrintable(component.errorString()));
 

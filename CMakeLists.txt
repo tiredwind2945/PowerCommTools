@@ -7,6 +7,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(POWERCOMMTOOLS_BUILD_TESTS "Build PowerCommTools tests" OFF)
+option(POWERCOMMTOOLS_BUILD_SUITE "Build the complete PowerCommTools application" ON)
+option(POWERCOMMTOOLS_BUILD_IEC104_APP "Build the standalone PowerComm104 application" ON)
+option(POWERCOMMTOOLS_BUILD_IEC61850_APP "Build the standalone PowerComm61850 application" ON)
+option(POWERCOMMTOOLS_BUILD_MODBUS_APP "Build the standalone PowerCommModbus application" ON)
 set(_powercommtools_legacy_framework_source_dir
     "${CMAKE_CURRENT_SOURCE_DIR}/../powercommfoundation")
 set(_powercommtools_default_framework_source_dir
@@ -175,20 +179,32 @@ include(cmake/libredwg.cmake)
 powercommtools_add_libredwg()
 
 add_subdirectory(src)
-add_dependencies(powercommtools dwg2dxf)
+if(TARGET powercommtools)
+    add_dependencies(powercommtools dwg2dxf)
+endif()
 
-install(TARGETS powercommtools BUNDLE DESTINATION . RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+set(_powercommtools_gui_targets)
+foreach(_target IN ITEMS powercommtools powercomm104 powercomm61850 powercommmodbus)
+    if(TARGET ${_target})
+        list(APPEND _powercommtools_gui_targets ${_target})
+    endif()
+endforeach()
 
-# install(TARGETS) copies only the executable. Generate the Qt deployment step
-# as part of installation so install/<preset> remains a runnable application
-# tree when QML imports (for example QtQuick.Dialogs) are added.
-qt_generate_deploy_qml_app_script(
-    TARGET powercommtools
-    OUTPUT_SCRIPT powercommtools_deploy_script
-    NO_UNSUPPORTED_PLATFORM_ERROR
-    DEPLOY_USER_QML_MODULES_ON_UNSUPPORTED_PLATFORM
-)
-install(SCRIPT ${powercommtools_deploy_script})
+foreach(_target IN LISTS _powercommtools_gui_targets)
+    install(TARGETS ${_target}
+        BUNDLE DESTINATION .
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+    # Keep every installed executable runnable, including its Qt and QML imports.
+    qt_generate_deploy_qml_app_script(
+        TARGET ${_target}
+        OUTPUT_SCRIPT _deploy_script
+        NO_UNSUPPORTED_PLATFORM_ERROR
+        DEPLOY_USER_QML_MODULES_ON_UNSUPPORTED_PLATFORM
+    )
+    install(SCRIPT ${_deploy_script})
+endforeach()
+unset(_powercommtools_gui_targets)
 
 if(POWERCOMMTOOLS_BUILD_TESTS)
     include(CTest)
