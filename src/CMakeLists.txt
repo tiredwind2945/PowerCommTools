@@ -50,6 +50,12 @@ include(modules/fileanalysis/sources.cmake)
 
 set_source_files_properties(resources/icons/app.png
     PROPERTIES QT_RESOURCE_ALIAS icons/app.png)
+set_source_files_properties(resources/icons/powercomm104.png
+    PROPERTIES QT_RESOURCE_ALIAS icons/powercomm104.png)
+set_source_files_properties(resources/icons/powercomm61850.png
+    PROPERTIES QT_RESOURCE_ALIAS icons/powercomm61850.png)
+set_source_files_properties(resources/icons/powercommmodbus.png
+    PROPERTIES QT_RESOURCE_ALIAS icons/powercommmodbus.png)
 set_source_files_properties(resources/images/brandmark.png
     PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
 set_source_files_properties(resources/images/homehero.png
@@ -68,7 +74,11 @@ qt_add_qml_module(powercommtools_appsupportqml
         app/windowchrome.cpp
         app/windowchrome.h
         ${powercommtools_applicationlogging_qml_types}
-    RESOURCES resources/icons/app.png
+    RESOURCES
+        resources/icons/app.png
+        resources/icons/powercomm104.png
+        resources/icons/powercomm61850.png
+        resources/icons/powercommmodbus.png
 )
 
 target_include_directories(powercommtools_appsupportqml PRIVATE
@@ -118,7 +128,7 @@ target_link_libraries(powercommtools_qml PRIVATE
 )
 
 function(powercommtools_configure_gui_target target output_name)
-    cmake_parse_arguments(PARSE_ARGV 2 arg "" "" "QML_PLUGINS")
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "WINDOWS_ICON" "QML_PLUGINS")
     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/app)
     target_link_libraries(${target} PRIVATE
         powercommtools_applicationruntime
@@ -129,8 +139,12 @@ function(powercommtools_configure_gui_target target output_name)
         Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
     )
     if(WIN32)
-        target_sources(${target} PRIVATE
-            ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/app/powercommtools.rc)
+        if(arg_WINDOWS_ICON)
+            target_sources(${target} PRIVATE ${arg_WINDOWS_ICON})
+        else()
+            target_sources(${target} PRIVATE
+                ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/app/powercommtools.rc)
+        endif()
     endif()
     set_target_properties(${target} PROPERTIES
         WIN32_EXECUTABLE TRUE

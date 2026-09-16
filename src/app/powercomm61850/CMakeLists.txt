@@ -12,4 +12,5 @@ qt_add_qml_module(powercomm61850
 
 target_link_libraries(powercomm61850 PRIVATE powercommtools_iec61850server)
 powercommtools_configure_gui_target(powercomm61850 "PowerComm61850"
+    WINDOWS_ICON ${CMAKE_CURRENT_SOURCE_DIR}/powercomm61850.rc
     QML_PLUGINS powercommtools_iec61850qmlplugin)

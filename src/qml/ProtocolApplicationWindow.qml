@@ -10,13 +10,26 @@ ApplicationWindow {
     default property alias pageData: pageHost.data
     property string applicationTitle: "PowerComm"
     property bool closeAfterCleanup: false
+    property var modeOptions: []
+    property string modeSelectorSubtitle: qsTr("选择本次要使用的工作模式")
+    property string selectedModeId: ""
+    property string activeModeId: ""
+    property bool modeSelectorVisible: false
+    property bool modeSelectionInitialized: false
+    readonly property string activeModeTitle: modeTitle(activeModeId)
+    readonly property string titleBarText:
+        activeModeTitle.length > 0
+        ? applicationTitle + " · " + activeModeTitle
+        : applicationTitle + " · " + qsTr("选择工作模式")
+
+    signal modeActivated(string modeId)
 
     width: 1440
     height: 900
     minimumWidth: 1120
     minimumHeight: 720
     visible: true
-    title: applicationTitle
+    title: titleBarText
     color: windowChrome.nativeChromeAvailable ? "transparent" : Theme.windowBackground
     flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint
            | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint
@@ -30,6 +43,45 @@ ApplicationWindow {
         closeAfterCleanup = true
         close()
     }
+
+    function hasMode(modeId) {
+        for (let index = 0; index < modeOptions.length; ++index) {
+            if (modeOptions[index].modeId === modeId)
+                return true
+        }
+        return false
+    }
+
+    function modeTitle(modeId) {
+        for (let index = 0; index < modeOptions.length; ++index) {
+            if (modeOptions[index].modeId === modeId)
+                return modeOptions[index].title || ""
+        }
+        return ""
+    }
+
+    function initializeModeSelection() {
+        if (modeSelectionInitialized || modeOptions.length === 0)
+            return
+        let initialMode = selectedModeId
+        if (!hasMode(initialMode))
+            initialMode = modeOptions[0].modeId
+        selectedModeId = initialMode
+        modeSelectorVisible = true
+        modeSelectionInitialized = true
+    }
+
+    function activateMode(modeId) {
+        if (!hasMode(modeId))
+            return
+        selectedModeId = modeId
+        activeModeId = modeId
+        modeSelectorVisible = false
+        modeActivated(modeId)
+    }
+
+    Component.onCompleted: Qt.callLater(initializeModeSelection)
+    onModeOptionsChanged: Qt.callLater(initializeModeSelection)
 
     onClosing: close => {
         const page = managedPage()
@@ -70,14 +122,9 @@ ApplicationWindow {
                     anchors.rightMargin: 14
                     spacing: 9
 
-                    Image {
-                        Layout.preferredWidth: 25
-                        Layout.preferredHeight: 25
-                        source: "qrc:/qt/qml/PowerComm/AppSupport/icons/app.png"
-                        fillMode: Image.PreserveAspectFit
-                    }
                     Label {
-                        text: window.applicationTitle
+                        objectName: "lbl_application_title"
+                        text: window.titleBarText
                         color: "#0845a2"
                         font.pixelSize: 15
                         font.weight: Font.Bold
@@ -85,7 +132,10 @@ ApplicationWindow {
                     Item { Layout.fillWidth: true }
                     AppButton {
                         id: minimizeButton
+                        objectName: "btn_window_minimize"
                         iconName: "minimize"
+                        modernIcons: true
+                        windowControlStyle: true
                         text: ""
                         implicitWidth: 40
                         implicitHeight: 32
@@ -96,7 +146,10 @@ ApplicationWindow {
                     }
                     AppButton {
                         id: maximizeButton
+                        objectName: "btn_window_maximize"
                         iconName: window.visibility === Window.Maximized ? "restore" : "maximize"
+                        modernIcons: true
+                        windowControlStyle: true
                         text: ""
                         implicitWidth: 40
                         implicitHeight: 32
@@ -109,12 +162,15 @@ ApplicationWindow {
                     }
                     AppButton {
                         id: closeButton
+                        objectName: "btn_window_close"
                         iconName: "close"
+                        modernIcons: true
+                        windowControlStyle: true
+                        dangerAction: true
                         text: ""
                         implicitWidth: 40
                         implicitHeight: 32
                         subtle: true
-                        accentColor: Theme.danger
                         leftPadding: 0
                         rightPadding: 0
                         onClicked: window.close()
@@ -139,8 +195,22 @@ ApplicationWindow {
                 id: pageHost
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                enabled: !window.modeSelectorVisible
             }
         }
+    }
+
+    StartupModeSelector {
+        id: modeSelector
+        anchors.fill: parent
+        anchors.topMargin: 46
+        z: 500
+        visible: window.modeSelectorVisible
+        options: window.modeOptions
+        subtitle: window.modeSelectorSubtitle
+        selectedModeId: window.selectedModeId
+        onSelectionRequested: modeId => window.selectedModeId = modeId
+        onEnterRequested: modeId => window.activateMode(modeId)
     }
 
     WindowResizeHandles {

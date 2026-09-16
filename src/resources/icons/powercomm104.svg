@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="surface" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f1fbff"/>
+      <stop offset="1" stop-color="#d8efff"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#068eff"/>
+      <stop offset="1" stop-color="#086bff"/>
+    </linearGradient>
+    <clipPath id="shape">
+      <rect x="48" y="48" width="928" height="928" rx="214"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#shape)">
+    <rect x="48" y="48" width="928" height="928" fill="url(#surface)"/>
+    <rect x="48" y="812" width="928" height="164" fill="url(#brand)"/>
+  </g>
+  <g fill="#06275f" text-anchor="middle"
+     font-family="Arial Narrow, Liberation Sans Narrow, DejaVu Sans Condensed, sans-serif"
+     font-stretch="condensed" font-weight="800">
+    <text x="512" y="320" font-size="160">IEC</text>
+    <text x="512" y="750" font-size="390" letter-spacing="-18">104</text>
+  </g>
+  <circle cx="116" cy="894" r="29" fill="#2ff3f2"/>
+</svg>

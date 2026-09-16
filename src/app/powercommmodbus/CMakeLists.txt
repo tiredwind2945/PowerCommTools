@@ -11,4 +11,5 @@ qt_add_qml_module(powercommmodbus
 )
 
 powercommtools_configure_gui_target(powercommmodbus "PowerCommModbus"
+    WINDOWS_ICON ${CMAKE_CURRENT_SOURCE_DIR}/powercommmodbus.rc
     QML_PLUGINS powercommtools_modbusqmlplugin)

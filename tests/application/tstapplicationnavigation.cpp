@@ -22,6 +22,7 @@
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTcpServer>
+#include <QUrl>
 
 class ApplicationNavigationTest : public QObject
 {
@@ -29,6 +30,7 @@ class ApplicationNavigationTest : public QObject
 
 private slots:
     void assemblesPagesAndRoutesHomeLinks();
+    void protocolStartupModeSelector();
     void modbusNavigationRoutesSubPages();
     void modbusRtuPrototypeLayout();
     void navigationStartsCollapsedOnHome();
@@ -118,6 +120,144 @@ qreal dragColumnDivider(QQuickWindow &window, QQuickItem *headerCell, int distan
 }
 
 } // namespace
+
+void ApplicationNavigationTest::protocolStartupModeSelector()
+{
+    const QVariantList options = {
+        QVariantMap{
+            {QStringLiteral("modeId"), QStringLiteral("iec104-client")},
+            {QStringLiteral("title"), QStringLiteral("客户端调试")},
+            {QStringLiteral("description"),
+             QStringLiteral("连接远端 104 服务端，读取点表、收发报文并执行控制")},
+            {QStringLiteral("iconName"), QStringLiteral("computer")},
+            {QStringLiteral("actionText"), QStringLiteral("进入客户端")},
+            {QStringLiteral("bullets"), QStringList{
+                 QStringLiteral("连接远端 104 服务端"),
+                 QStringLiteral("读取点表并实时监视数据"),
+                 QStringLiteral("发送控制命令并查看响应")}}
+        },
+        QVariantMap{
+            {QStringLiteral("modeId"), QStringLiteral("iec104-server")},
+            {QStringLiteral("title"), QStringLiteral("模拟服务端")},
+            {QStringLiteral("description"),
+             QStringLiteral("本机监听 2404 端口，维护模拟点表并响应客户端")},
+            {QStringLiteral("iconName"), QStringLiteral("database")},
+            {QStringLiteral("actionText"), QStringLiteral("进入服务端")},
+            {QStringLiteral("bullets"), QStringList{
+                 QStringLiteral("本机监听 2404 端口"),
+                 QStringLiteral("维护模拟点表与实时值"),
+                 QStringLiteral("响应读取、控制与总召请求")}}
+        }
+    };
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/AppSupport/ProtocolApplicationWindow.qml")));
+    QScopedPointer<QObject> object(component.createWithInitialProperties({
+        {QStringLiteral("applicationTitle"), QStringLiteral("PowerComm104")},
+        {QStringLiteral("modeSelectorSubtitle"),
+         QStringLiteral("选择本次要使用的 IEC 60870-5-104 端")},
+        {QStringLiteral("selectedModeId"), QStringLiteral("iec104-client")},
+        {QStringLiteral("modeOptions"), options}
+    }));
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY(window);
+    QTRY_VERIFY(window->property("modeSelectorVisible").toBool());
+    QCOMPARE(window->size(), QSize(1440, 900));
+
+    auto *selector = window->findChild<QQuickItem *>(
+        QStringLiteral("mode_startup_selector"));
+    auto *panel = window->findChild<QQuickItem *>(
+        QStringLiteral("pnl_mode_startup_selector"));
+    auto *enterButton = window->findChild<QObject *>(
+        QStringLiteral("btn_mode_enter"));
+    auto *titleLabel = window->findChild<QObject *>(
+        QStringLiteral("lbl_application_title"));
+    auto *minimizeButton = window->findChild<QQuickItem *>(
+        QStringLiteral("btn_window_minimize"));
+    auto *maximizeButton = window->findChild<QQuickItem *>(
+        QStringLiteral("btn_window_maximize"));
+    auto *closeButton = window->findChild<QQuickItem *>(
+        QStringLiteral("btn_window_close"));
+    QVERIFY(selector);
+    QVERIFY(panel);
+    QVERIFY(enterButton);
+    QVERIFY(titleLabel);
+    QVERIFY(minimizeButton);
+    QVERIFY(maximizeButton);
+    QVERIFY(closeButton);
+    QVERIFY(!window->findChild<QObject *>(QStringLiteral("btn_mode_later")));
+    QVERIFY(!window->findChild<QObject *>(QStringLiteral("btn_switch_mode")));
+    QVERIFY(!window->findChild<QObject *>(QStringLiteral("img_application_icon")));
+    QVERIFY(!window->findChild<QObject *>(QStringLiteral("chk_mode_remember")));
+    QVERIFY(minimizeButton->property("windowControlStyle").toBool());
+    QVERIFY(maximizeButton->property("windowControlStyle").toBool());
+    QVERIFY(closeButton->property("windowControlStyle").toBool());
+    QVERIFY(!minimizeButton->property("dangerAction").toBool());
+    QVERIFY(!maximizeButton->property("dangerAction").toBool());
+    QVERIFY(closeButton->property("dangerAction").toBool());
+    QVERIFY(panel->width() >= 1000);
+    QVERIFY(panel->height() >= 640);
+    QCOMPARE(window->property("selectedModeId").toString(),
+             QStringLiteral("iec104-client"));
+    QCOMPARE(enterButton->property("text").toString(),
+             QStringLiteral("进入客户端"));
+    QCOMPARE(titleLabel->property("text").toString(),
+             QStringLiteral("PowerComm104 · 选择工作模式"));
+
+    const QString screenshot =
+        qEnvironmentVariable("POWERCOMMTOOLS_MODE_SELECTOR_SCREENSHOT");
+    if (!screenshot.isEmpty()) {
+        QTest::qWait(200);
+        QVERIFY(window->grabWindow().save(screenshot));
+    }
+
+    const QString titleBarScreenshot =
+        qEnvironmentVariable("POWERCOMMTOOLS_TITLEBAR_SCREENSHOT");
+    if (!titleBarScreenshot.isEmpty()) {
+        QTest::qWait(200);
+        const QRect controlsRegion(window->width() - 180, 0, 180, 46);
+        const QImage defaultCapture = window->grabWindow();
+        QVERIFY(defaultCapture.save(titleBarScreenshot));
+        QVERIFY(defaultCapture.copy(controlsRegion).save(
+            titleBarScreenshot + QStringLiteral(".focused.png")));
+        const QPoint closeCenter = closeButton->mapToScene(
+            QPointF(closeButton->width() / 2, closeButton->height() / 2)).toPoint();
+        QTest::mouseMove(window, closeCenter);
+        QTRY_VERIFY(closeButton->property("hovered").toBool());
+        const QImage closeHoverCapture = window->grabWindow();
+        QVERIFY(closeHoverCapture.save(titleBarScreenshot
+                                       + QStringLiteral(".closehover.png")));
+        QVERIFY(closeHoverCapture.copy(controlsRegion).save(
+            titleBarScreenshot + QStringLiteral(".closehover.focused.png")));
+    }
+
+    const QPoint serverCardCenter(
+        qRound(panel->x() + panel->width() * 0.72),
+        qRound(panel->y() + panel->height() * 0.47));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      serverCardCenter);
+    QTRY_COMPARE(window->property("selectedModeId").toString(),
+                 QStringLiteral("iec104-server"));
+    QTRY_COMPARE(enterButton->property("text").toString(),
+                 QStringLiteral("进入服务端"));
+    QVERIFY(QMetaObject::invokeMethod(enterButton, "clicked"));
+    QTRY_COMPARE(window->property("activeModeId").toString(),
+                 QStringLiteral("iec104-server"));
+    QTRY_VERIFY(!window->property("modeSelectorVisible").toBool());
+    QTRY_COMPARE(titleLabel->property("text").toString(),
+                 QStringLiteral("PowerComm104 · 模拟服务端"));
+    QCOMPARE(window->property("selectedModeId").toString(),
+             QStringLiteral("iec104-server"));
+
+    const QString activeModeScreenshot =
+        qEnvironmentVariable("POWERCOMMTOOLS_ACTIVE_MODE_SCREENSHOT");
+    if (!activeModeScreenshot.isEmpty()) {
+        QTest::qWait(200);
+        QVERIFY(window->grabWindow().save(activeModeScreenshot));
+    }
+}
 
 void ApplicationNavigationTest::navigationStartsCollapsedOnHome()
 {

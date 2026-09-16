@@ -19,7 +19,7 @@ int runGuiApplication(int argc, char *argv[], const ApplicationLaunchConfig &con
     QCoreApplication::setApplicationName(QString::fromUtf8(config.applicationName));
     QCoreApplication::setApplicationVersion(QStringLiteral(POWERCOMMTOOLS_VERSION));
     QGuiApplication::setWindowIcon(
-        QIcon(QStringLiteral(":/qt/qml/PowerComm/AppSupport/icons/app.png")));
+        QIcon(QString::fromUtf8(config.iconResource)));
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     PowerCommTools::Logging::applyStartupFilterRules();

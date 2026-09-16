@@ -12,5 +12,6 @@ int main(int argc, char *argv[])
         return runIec61850NetworkHelper(argc, argv);
     }
     return runGuiApplication(argc, argv,
-                             {"PowerComm61850", "PowerComm61850", "Main"});
+                             {"PowerComm61850", "PowerComm61850", "Main",
+                              ":/qt/qml/PowerComm/AppSupport/icons/powercomm61850.png"});
 }

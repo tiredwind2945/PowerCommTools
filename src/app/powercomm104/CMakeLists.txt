@@ -11,4 +11,5 @@ qt_add_qml_module(powercomm104
 )
 
 powercommtools_configure_gui_target(powercomm104 "PowerComm104"
+    WINDOWS_ICON ${CMAKE_CURRENT_SOURCE_DIR}/powercomm104.rc
     QML_PLUGINS powercommtools_iec104qmlplugin)

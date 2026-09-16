@@ -3,6 +3,7 @@ import QtQuick.Shapes
 import PowerComm.Controls
 
 // Tabler Icons v3.34.1 (MIT); extracted path data, see 3rdparty/tablericons.
+// Window-control paths match the SVG assets used by PointMatchGuide.
 // Render the original 24-unit outlines directly, without platform icon fonts.
 Item {
     id: root
@@ -35,7 +36,17 @@ Item {
             "search": "M10 10m-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M21 21l-6 -6",
             "refresh": "M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4 M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4",
             "database": "M4 6c0 -1.657 3.582 -3 8 -3s8 1.343 8 3s-3.582 3 -8 3s-8 -1.343 -8 -3 M4 6v6c0 1.657 3.582 3 8 3s8 -1.343 8 -3v-6 M4 12v6c0 1.657 3.582 3 8 3s8 -1.343 8 -3v-6",
-            "plus": "M12 5l0 14 M5 12l14 0"
+            "plus": "M12 5l0 14 M5 12l14 0",
+            "minimize": "M5 12.5h14",
+            "maximize": "M6.8 6H17.2A0.8 0.8 0 0 1 18 6.8V17.2A0.8 0.8 0 0 1 17.2 18H6.8A0.8 0.8 0 0 1 6 17.2V6.8A0.8 0.8 0 0 1 6.8 6z",
+            "restore": "M8 8V6h10v10h-2 M6 8h10v10H6z",
+            "close": "M7 7l10 10 M17 7L7 17"
+        })
+    readonly property var strokeWidths: ({
+            "minimize": 1.6,
+            "maximize": 1.5,
+            "restore": 1.5,
+            "close": 1.6
         })
     AppIcon {
         anchors.centerIn: parent
@@ -54,7 +65,7 @@ Item {
             anchors.fill: parent
             ShapePath {
                 strokeColor: root.iconColor
-                strokeWidth: 1.8
+                strokeWidth: root.strokeWidths[root.name] || 1.8
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
                 joinStyle: ShapePath.RoundJoin
