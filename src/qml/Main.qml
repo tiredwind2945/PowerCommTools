@@ -99,7 +99,10 @@ ApplicationWindow {
                     }
                     AppButton {
                         id: btn_minimize
+                        objectName: "btn_window_minimize"
                         iconName: "minimize"
+                        modernIcons: true
+                        windowControlStyle: true
                         text: ""
                         implicitWidth: 40
                         implicitHeight: 32
@@ -110,7 +113,10 @@ ApplicationWindow {
                     }
                     AppButton {
                         id: btn_maximize
+                        objectName: "btn_window_maximize"
                         iconName: window.visibility === Window.Maximized ? "restore" : "maximize"
+                        modernIcons: true
+                        windowControlStyle: true
                         text: ""
                         implicitWidth: 40
                         implicitHeight: 32
@@ -122,12 +128,15 @@ ApplicationWindow {
                     }
                     AppButton {
                         id: btn_close
+                        objectName: "btn_window_close"
                         iconName: "close"
+                        modernIcons: true
+                        windowControlStyle: true
+                        dangerAction: true
                         text: ""
                         implicitWidth: 40
                         implicitHeight: 32
                         subtle: true
-                        accentColor: Theme.danger
                         leftPadding: 0
                         rightPadding: 0
                         onClicked: window.close()

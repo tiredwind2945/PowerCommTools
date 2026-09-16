@@ -120,7 +120,15 @@ void Iec104PointImportTest::importsRcdLikeReferenceServer()
         "<遥测转发信息>\n"
         "@ sn ycNo reference des alias type timeTag factor offset threshold priv\n"
         "# 1 2 IED1LD0/MMXU1$MX$PhV$phsA$cVal$mag$f A相电压 UA YC false 1 0 0.1 p\n"
-        "</遥测转发信息>\n");
+        "</遥测转发信息>\n"
+        "<遥控转发信息>\n"
+        "@ sn ykNo reference des type overtime controlMode associatedLockPoint associatedLockState priv\n"
+        "# 1 6001 IED1LD0/CSWI1$CO$Pos 开关控制 YK 5000 SBO none none p\n"
+        "</遥控转发信息>\n"
+        "<遥调转发信息>\n"
+        "@ sn ytNo reference des type factor offset overtime controlMode associatedPoint priv\n"
+        "# 1 6101 IED1LD0/ATCC1$CO$TapChg 分接头设定 YT 1 0 5000 SBO none p\n"
+        "</遥调转发信息>\n");
     const QString path = dir.filePath(QStringLiteral("points.rcd"));
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly));
@@ -133,6 +141,11 @@ void Iec104PointImportTest::importsRcdLikeReferenceServer()
     QCOMPARE(result.points.at(0).name, QStringLiteral("开关位置"));
     QCOMPARE(result.points.at(1).ioa, 0x4002);
     QCOMPARE(result.points.at(1).name, QStringLiteral("A相电压"));
+    QCOMPARE(result.controls.size(), 2);
+    QCOMPARE(result.controls.at(0).type, 3);
+    QCOMPARE(result.controls.at(0).ioa, 6001);
+    QCOMPARE(result.controls.at(1).type, 4);
+    QCOMPARE(result.controls.at(1).ioa, 6101);
     const auto direct = Iec104PointImporter::read(path, false, "UTF-8", 10000, true, true);
     QVERIFY2(direct.error.isEmpty(), qPrintable(direct.error));
     QCOMPARE(direct.points.at(1).ioa, 2);
@@ -153,6 +166,17 @@ void Iec104PointImportTest::retainsClientSamplesAndDefinitions()
     QCOMPARE(model.index(1).data(Iec104DataModel::QualityRole).toString(), QStringLiteral("待接收"));
     model.updateYx(1, true, 0, {});
     QCOMPARE(model.index(0).data(Iec104DataModel::NameRole).toString(), QStringLiteral("switch"));
+
+    Iec104DataModel commandModel;
+    commandModel.setPointDefinitions({{6001, 3, "control", {}, {}},
+                                      {6101, 4, "setpoint", "kV", {}}});
+    commandModel.updateYx(6001, true, 0, {});
+    commandModel.updateYc(6101, 112.5f, 0, {});
+    QCOMPARE(commandModel.rowCount(), 2);
+    QCOMPARE(commandModel.index(0).data(Iec104DataModel::PointKindRole).toString(), QStringLiteral("yk"));
+    QCOMPARE(commandModel.index(0).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("合"));
+    QCOMPARE(commandModel.index(1).data(Iec104DataModel::PointKindRole).toString(), QStringLiteral("yt"));
+    QCOMPARE(commandModel.index(1).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("112.5"));
 }
 
 void Iec104PointImportTest::importsAndServesRealPoints()
@@ -169,8 +193,8 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QCOMPARE(server.pointCount(), 3);
     QVERIFY(client.importPointTable(QUrl::fromLocalFile(path)));
     QTRY_VERIFY_WITH_TIMEOUT(!client.importing(), 5000);
-    QCOMPARE(client.totalDataCount(), 2);
-    QVERIFY(server.importMessage().contains(QStringLiteral("1 个遥控反馈")));
+    QCOMPARE(client.totalDataCount(), 3);
+    QVERIFY(server.importMessage().contains(QStringLiteral("1 个遥控/遥调")));
     QVERIFY(server.savePoint(2001, "2001", 2, "voltage", "12.5", "kV", 0));
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);

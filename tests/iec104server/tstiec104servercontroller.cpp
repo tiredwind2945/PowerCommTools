@@ -76,6 +76,15 @@ void Iec104ServerControllerTest::validatesConfigurationAndPoints()
 
 void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
 {
+    Iec104ServerPointModel qualityModel;
+    Iec104ServerPoint qualityPoint;
+    qualityPoint.ioa = 1;
+    qualityPoint.quality = 0xc0;
+    QVERIFY(qualityModel.upsert(qualityPoint));
+    QCOMPARE(qualityModel.index(0).data(Iec104ServerPointModel::QualityTextRole).toString(),
+             QStringLiteral("无效、非当前值"));
+    QVERIFY(!qualityModel.index(0).data(Iec104ServerPointModel::QualityGoodRole).toBool());
+
     Iec104ServerController c;
     QVERIFY(c.savePoint(-1, "1001", 1, "breaker", "1", "", 0));
     QVERIFY(c.savePoint(-1, "4001", 2, "voltage", "220.5", "kV", 0));
@@ -92,6 +101,9 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
     c.setPointColumnFilter(2, "");
     c.setPointColumnFilter(4, "220.5"); QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(4, "");
+    QVERIFY(c.savePoint(1001, "1001", 1, "breaker", "1", "", 0x80));
+    c.setPointColumnFilter(5, QStringLiteral("无效")); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(5, "");
     c.selectVisible(false); QCOMPARE(c.selectedCount(), 0);
     Iec104ServerPointModel model;
     Iec104ServerPoint point;
@@ -120,7 +132,7 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     QCOMPARE(c.pointModel()->index(1, 0).data(Iec104ServerPointModel::TypeRole).toInt(), 3);
     c.filterPoints("", 3);
     QCOMPARE(c.visiblePointCount(), 1);
-    c.setPointColumnFilter(2, QStringLiteral("遥控反馈"));
+    c.setPointColumnFilter(2, QStringLiteral("遥控"));
     QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(2, "");
     c.filterPoints("", 0);
@@ -139,6 +151,10 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     QVERIFY(client.sendRemoteControl(6001, false));
     QTRY_COMPARE(commands.size(), 2);
     QVERIFY(commands.last()[2].toBool());
+    QTRY_VERIFY(c.commandVisible());
+    QTRY_VERIFY(c.commandApplied());
+    QCOMPARE(c.commandIoa(), 6001);
+    QVERIFY(!c.commandCorrelationId().isEmpty());
     QTRY_VERIFY(received.last()[0].toUInt() == quint32(6001)
                 && !received.last()[1].toBool());
     QVERIFY(client.sendRemoteControl(6002, true));
@@ -247,12 +263,21 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QVERIFY(!page->findChild<QObject *>("tab_104srv_data"));
     QVERIFY(!page->findChild<QObject *>("lsv_104srv_controls"));
     QVERIFY(!page->findChild<QObject *>("le_104srv_point_ioa"));
+    auto *commandDrawer = page->findChild<QObject *>("drawer_104_server_command");
+    QVERIFY(commandDrawer);
+    Iec104Client commandClient;
+    commandClient.connectTo(QStringLiteral("127.0.0.1"), port->property("text").toString().toInt());
+    QTRY_VERIFY(commandClient.isConnected());
+    QVERIFY(commandClient.sendRemoteSelect(900, true));
+    QTRY_VERIFY(c->commandVisible());
+    QTRY_VERIFY(commandDrawer->property("shown").toBool());
     const QString screenshot = qEnvironmentVariable("POWERCOMMTOOLS_TEST_SCREENSHOT");
     if (!screenshot.isEmpty()) {
-        QCoreApplication::processEvents();
+        QTest::qWait(250);
         QVERIFY(window.grabWindow().save(screenshot));
     }
     c->stop(); QTRY_VERIFY(!c->busy());
+    commandClient.disconnect();
     QCoreApplication::processEvents();
     QVERIFY2(warnings.isEmpty(), "QML emitted warnings while loading or operating the server page");
 }

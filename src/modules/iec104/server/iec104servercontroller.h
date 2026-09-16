@@ -4,6 +4,7 @@
 #include "communicationlogcontroller.h"
 #include "iec104pointimporter.h"
 #include <powercomm/iec104/iec104server.h>
+#include <QHash>
 #include <QSet>
 
 class Iec104ServerController : public QObject
@@ -34,6 +35,15 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(quint32 receiveCount READ receiveCount NOTIFY statisticsChanged)
     Q_PROPERTY(quint32 sendCount READ sendCount NOTIFY statisticsChanged)
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
+    Q_PROPERTY(bool commandVisible READ commandVisible NOTIFY commandStateChanged)
+    Q_PROPERTY(int commandIoa READ commandIoa NOTIFY commandStateChanged)
+    Q_PROPERTY(QString commandTypeText READ commandTypeText NOTIFY commandStateChanged)
+    Q_PROPERTY(QString commandPointName READ commandPointName NOTIFY commandStateChanged)
+    Q_PROPERTY(QString commandDescription READ commandDescription NOTIFY commandStateChanged)
+    Q_PROPERTY(QString commandStateText READ commandStateText NOTIFY commandStateChanged)
+    Q_PROPERTY(QString commandCorrelationId READ commandCorrelationId NOTIFY commandStateChanged)
+    Q_PROPERTY(bool commandApplied READ commandApplied NOTIFY commandStateChanged)
+    Q_PROPERTY(bool commandKnown READ commandKnown NOTIFY commandStateChanged)
 public:
     bool importing() const { return m_importer.loading() || m_importApplying; }
     QString importMessage() const { return m_importMessage; }
@@ -65,6 +75,15 @@ public:
     quint32 receiveCount() const { return m_server.rxCount(); }
     quint32 sendCount() const { return m_server.txCount(); }
     CommunicationLogController *logController() { return &m_log; }
+    bool commandVisible() const { return m_commandVisible; }
+    int commandIoa() const { return m_commandIoa; }
+    QString commandTypeText() const { return m_commandTypeText; }
+    QString commandPointName() const { return m_commandPointName; }
+    QString commandDescription() const { return m_commandDescription; }
+    QString commandStateText() const { return m_commandStateText; }
+    QString commandCorrelationId() const { return m_commandCorrelationId; }
+    bool commandApplied() const { return m_commandApplied; }
+    bool commandKnown() const { return m_commandKnown; }
 
     Q_INVOKABLE bool start(const QString &address, const QString &port,
                            const QString &ca, const QString &maximum);
@@ -82,6 +101,7 @@ public:
     Q_INVOKABLE void setPointColumnFilter(int column, const QString &text);
     Q_INVOKABLE bool sendSelected(const QString &targetKey);
     Q_INVOKABLE void clearError();
+    Q_INVOKABLE void dismissCommand();
 signals:
     void importChanged();
     void stateChanged();
@@ -90,6 +110,8 @@ signals:
     void sessionsChanged();
     void pointsChanged();
     void statisticsChanged();
+    void commandStateChanged();
+    void commandAutoDismissRequested();
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     Iec104PointImporter m_importer;
@@ -115,7 +137,7 @@ private:
     Iec104ServerSessionModel m_sessions;
     CommunicationLogController m_log;
     QSet<int> m_pendingSubmissions;
-    QSet<int> m_controlIoas;
+    QHash<int, int> m_controlTypes;
     Phase m_phase = Stopped;
     QString m_address = QStringLiteral("0.0.0.0");
     int m_port = 2404;
@@ -125,4 +147,16 @@ private:
     bool m_clockSync = true;
     QString m_error;
     QString m_status;
+    bool m_commandVisible = false;
+    bool m_commandApplied = false;
+    bool m_commandKnown = false;
+    bool m_commandCaptureActive = false;
+    int m_commandIoa = 0;
+    int m_commandPointType = 0;
+    QString m_commandTypeText;
+    QString m_commandPointName;
+    QString m_commandDescription;
+    QString m_commandStateText;
+    QString m_commandCorrelationId;
+    quint64 m_commandSequence = 0;
 };

@@ -1,6 +1,39 @@
 #include "iec104servermodels.h"
 
+namespace {
+QString pointTypeText(int type)
+{
+    switch (type) {
+    case PointType::YX: return Iec104ServerPointModel::tr("遥信");
+    case PointType::YC: return Iec104ServerPointModel::tr("遥测");
+    case PointType::YK: return Iec104ServerPointModel::tr("遥控");
+    case PointType::YT: return Iec104ServerPointModel::tr("遥调");
+    default: return Iec104ServerPointModel::tr("未知类型");
+    }
+}
+}
+
 Iec104ServerPointModel::Iec104ServerPointModel(QObject *parent) : QAbstractListModel(parent) {}
+QString Iec104ServerPointModel::qualityText(quint8 quality)
+{
+    if (quality == 0)
+        return tr("有效");
+
+    QStringList states;
+    if (quality & 0x80)
+        states.append(tr("无效"));
+    if (quality & 0x40)
+        states.append(tr("非当前值"));
+    if (quality & 0x20)
+        states.append(tr("被替代"));
+    if (quality & 0x10)
+        states.append(tr("被封锁"));
+    if (quality & 0x01)
+        states.append(tr("溢出"));
+    if (states.isEmpty())
+        states.append(tr("未知品质（0x%1）").arg(quality, 2, 16, QLatin1Char('0')));
+    return states.join(QStringLiteral("、"));
+}
 int Iec104ServerPointModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : m_points.size();
@@ -19,6 +52,8 @@ QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
     case SelectedRole: return p.selected;
     case PendingRole: return p.pending;
     case TimeRole: return p.submittedAt.isValid() ? p.submittedAt.toLocalTime().toString("HH:mm:ss.zzz") : QStringLiteral("—");
+    case QualityTextRole: return qualityText(p.quality);
+    case QualityGoodRole: return p.quality == 0;
     default: return {};
     }
 }
@@ -26,7 +61,8 @@ QHash<int, QByteArray> Iec104ServerPointModel::roleNames() const
 {
     return {{IoaRole, "ioa"}, {TypeRole, "pointType"}, {NameRole, "pointName"},
             {ValueRole, "pointValue"}, {UnitRole, "unit"}, {QualityRole, "quality"},
-            {SelectedRole, "pointSelected"}, {PendingRole, "pending"}, {TimeRole, "submittedTime"}};
+            {SelectedRole, "pointSelected"}, {PendingRole, "pending"}, {TimeRole, "submittedTime"},
+            {QualityTextRole, "qualityText"}, {QualityGoodRole, "qualityGood"}};
 }
 const Iec104ServerPoint *Iec104ServerPointModel::point(int ioa) const
 {
@@ -138,22 +174,13 @@ bool Iec104ServerPointFilter::filterAcceptsRow(int row, const QModelIndex &paren
         case 1: matched = roleMatches(Iec104ServerPointModel::IoaRole, filter); break;
         case 2: {
             const int type = idx.data(Iec104ServerPointModel::TypeRole).toInt();
-            matched = (type == 1 ? tr("遥信") : type == 2 ? tr("遥测") : tr("遥控反馈"))
-                          .contains(filter, Qt::CaseInsensitive);
+            matched = pointTypeText(type).contains(filter, Qt::CaseInsensitive);
             break;
         }
         case 3: matched = roleMatches(Iec104ServerPointModel::NameRole, filter); break;
         case 4: matched = roleMatches(Iec104ServerPointModel::ValueRole, filter)
                 || roleMatches(Iec104ServerPointModel::UnitRole, filter); break;
-        case 5: {
-            const int quality = idx.data(Iec104ServerPointModel::QualityRole).toInt();
-            const QString qualityText = quality == 0 ? tr("有效")
-                : quality == 0x80 ? QStringLiteral("IV")
-                : quality == 0x10 ? QStringLiteral("BL")
-                                  : QStringLiteral("0x%1").arg(quality, 0, 16);
-            matched = qualityText.contains(filter, Qt::CaseInsensitive);
-            break;
-        }
+        case 5: matched = roleMatches(Iec104ServerPointModel::QualityTextRole, filter); break;
         case 6: matched = roleMatches(Iec104ServerPointModel::TimeRole, filter); break;
         }
         if (!matched) return false;

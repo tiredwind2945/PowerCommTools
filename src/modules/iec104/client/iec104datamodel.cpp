@@ -36,10 +36,21 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
     case IoaRole:
         return row.ioa;
     case TypeRole:
-        return row.kind == PointKind::Yx ? tr("遥信") : tr("遥测");
+        switch (row.kind) {
+        case PointKind::Yx: return tr("遥信");
+        case PointKind::Yc: return tr("遥测");
+        case PointKind::Yk: return tr("遥控");
+        case PointKind::Yt: return tr("遥调");
+        }
+        return {};
     case PointKindRole:
-        return row.kind == PointKind::Yx ? QStringLiteral("yx")
-                                         : QStringLiteral("yc");
+        switch (row.kind) {
+        case PointKind::Yx: return QStringLiteral("yx");
+        case PointKind::Yc: return QStringLiteral("yc");
+        case PointKind::Yk: return QStringLiteral("yk");
+        case PointKind::Yt: return QStringLiteral("yt");
+        }
+        return {};
     case NameRole:
         return m_definitionByKey.value(pointKey(row.kind, row.ioa)).name.isEmpty()
             ? tr("未命名点") : m_definitionByKey.value(pointKey(row.kind, row.ioa)).name;
@@ -48,7 +59,7 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
     case ValueRole:
         if (!row.timestamp.isValid())
             return QStringLiteral("—");
-        if (row.kind == PointKind::Yx)
+        if (row.kind == PointKind::Yx || row.kind == PointKind::Yk)
             return row.value == QStringLiteral("1") ? tr("合") : tr("分");
         return row.value;
     case QualityRole:
@@ -79,15 +90,23 @@ QHash<int, QByteArray> Iec104DataModel::roleNames() const
 void Iec104DataModel::updateYx(quint32 ioa, bool value, quint8 quality,
                                const QDateTime &timestamp)
 {
-    updatePoint(PointKind::Yx, ioa, value ? QStringLiteral("1") : QStringLiteral("0"),
-                quality, timestamp);
+    const QString pointValue = value ? QStringLiteral("1") : QStringLiteral("0");
+    const bool commandFeedback = hasDefinition(PointKind::Yk, ioa);
+    if (!commandFeedback || hasDefinition(PointKind::Yx, ioa))
+        updatePoint(PointKind::Yx, ioa, pointValue, quality, timestamp);
+    if (commandFeedback)
+        updatePoint(PointKind::Yk, ioa, pointValue, quality, timestamp);
 }
 
 void Iec104DataModel::updateYc(quint32 ioa, float value, quint8 quality,
                                const QDateTime &timestamp)
 {
-    updatePoint(PointKind::Yc, ioa, QString::number(value, 'g', 7), quality,
-                timestamp);
+    const QString pointValue = QString::number(value, 'g', 7);
+    const bool commandFeedback = hasDefinition(PointKind::Yt, ioa);
+    if (!commandFeedback || hasDefinition(PointKind::Yc, ioa))
+        updatePoint(PointKind::Yc, ioa, pointValue, quality, timestamp);
+    if (commandFeedback)
+        updatePoint(PointKind::Yt, ioa, pointValue, quality, timestamp);
 }
 
 void Iec104DataModel::clear()
@@ -97,7 +116,7 @@ void Iec104DataModel::clear()
     m_rowByKey.clear();
     m_nextSequence = 1;
     for (const auto &point : m_definitions) {
-        const auto kind = point.type == 1 ? PointKind::Yx : PointKind::Yc;
+        const auto kind = static_cast<PointKind>(point.type);
         m_rowByKey.insert(pointKey(kind, point.ioa), m_rows.size());
         m_rows.append({m_nextSequence++, quint32(point.ioa), kind, {}, 0x80, {}});
     }
@@ -116,7 +135,7 @@ void Iec104DataModel::setPointDefinitions(const QVector<Iec104PointDefinition> &
     m_rowByKey.clear();
     m_nextSequence = 1;
     for (const auto &point : points) {
-        const auto kind = point.type == 1 ? PointKind::Yx : PointKind::Yc;
+        const auto kind = static_cast<PointKind>(point.type);
         const auto key = pointKey(kind, point.ioa);
         m_definitionByKey.insert(key, point);
         Row row{m_nextSequence++, quint32(point.ioa), kind, {}, 0x80, {}};
@@ -135,6 +154,11 @@ void Iec104DataModel::setPointDefinitions(const QVector<Iec104PointDefinition> &
         m_rows.append(row);
     }
     endResetModel();
+}
+
+bool Iec104DataModel::hasDefinition(PointKind kind, quint32 ioa) const
+{
+    return m_definitionByKey.contains(pointKey(kind, ioa));
 }
 
 void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,

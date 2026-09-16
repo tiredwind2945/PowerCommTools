@@ -304,7 +304,7 @@ Item {
                                     objectName: "cmb_104srv_data_type"
                                     Layout.preferredWidth: 126
                                     translationContext: "Iec104ServerPage"
-                                    model: [QT_TR_NOOP("全部数据"), QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"), QT_TR_NOOP("遥控反馈")]
+                                    model: [QT_TR_NOOP("全部数据"), QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"), QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调")]
                                     onActivated: controller.filterPoints("", currentIndex)
                                 }
                             }
@@ -346,7 +346,8 @@ Item {
                                                 required property string pointName
                                                 required property string pointValue
                                                 required property string unit
-                                                required property int quality
+                                                required property string qualityText
+                                                required property bool qualityGood
                                                 required property bool pointSelected
                                                 required property bool pending
                                                 required property string submittedTime
@@ -366,9 +367,9 @@ Item {
                                                         Accessible.name: qsTr("选择 IOA %1").arg(ioa)
                                                     }
                                                     Repeater {
-                                                        model: [String(ioa), pointType === 1 ? qsTr("遥信") : pointType === 2 ? qsTr("遥测") : qsTr("遥控反馈"), pointName,
+                                                        model: [String(ioa), pointType === 1 ? qsTr("遥信") : pointType === 2 ? qsTr("遥测") : pointType === 3 ? qsTr("遥控") : qsTr("遥调"), pointName,
                                                                 displayValue + (unit.length ? " " + unit : "") + (pending ? " *" : ""),
-                                                                quality === 0 ? qsTr("有效") : quality === 128 ? "IV" : quality === 16 ? "BL" : "0x" + quality.toString(16), submittedTime]
+                                                                qualityText, submittedTime]
                                                         Label {
                                                             required property int index
                                                             required property string modelData
@@ -378,7 +379,7 @@ Item {
                                                             text: modelData
                                                             elide: Text.ElideRight
                                                             verticalAlignment: Text.AlignVCenter
-                                                            color: index === 4 ? (pointRow.quality === 0 ? Theme.success : Theme.orange) : Theme.secondaryText
+                                                            color: index === 4 ? (pointRow.qualityGood ? Theme.success : Theme.orange) : Theme.secondaryText
                                                             font.pixelSize: Theme.fontSmall
                                                         }
                                                     }
@@ -420,6 +421,12 @@ Item {
                                     onClicked: controller.sendSelected(String(targetField.currentValue))
                                 }
                             }
+
+                        }
+                        Iec104ServerCommandDrawer {
+                            anchors.top: parent.top
+                            anchors.bottom: parent.bottom
+                            controller: controller
                         }
                     }
                 }

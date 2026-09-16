@@ -32,8 +32,8 @@ AppDialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: root.serverSide
-                ? qsTr("使用所选文件替换当前点表。Excel 遥控作为同 IOA 的遥控反馈点导入并自动启用；数据初值为 0、质量为 IV（无效）。须停止监听后导入。")
-                : qsTr("替换点表描述，保留已收到的数值；未收到数据的点显示“待接收”。同一类型按 IOA 匹配名称和单位。")
+                ? qsTr("使用所选文件替换当前点表。遥控/遥调按同 IOA 反馈点导入并自动启用；数据初值为 0、质量为 IV（无效）。须停止监听后导入。")
+                : qsTr("替换点表描述并导入遥控/遥调定义，保留已收到的反馈值；未回读点显示“待接收”。同一类型按 IOA 匹配名称和单位。")
             color: Theme.secondaryText
         }
         Label {
@@ -74,7 +74,7 @@ AppDialog {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Excel：识别遥信、遥测、遥控工作表；兼容从 0 开始的点号，零号遥信/遥测会跳过。RCD：导入遥信和遥测。CSV：包含 IOA、name、type（YX/YC/YK），可选 unit。Excel 中无效行会跳过并提示，重复地址采用最后一条；CSV 无效数据仍整批拒绝。文件上限 32 MiB。")
+            text: qsTr("Excel：识别遥信、遥测、遥控工作表；兼容从 0 开始的点号，零号遥信/遥测会跳过。RCD：导入遥信、遥测、遥控和遥调。CSV：包含 IOA、name、type（YX/YC/YK），可选 unit。Excel 中无效行会跳过并提示，重复地址采用最后一条；CSV 无效数据仍整批拒绝。文件上限 32 MiB。")
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
         }

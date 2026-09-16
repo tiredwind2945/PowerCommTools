@@ -28,7 +28,7 @@ public:
     };
     Q_ENUM(Role)
 
-    enum class PointKind { Yx, Yc };
+    enum class PointKind { Yx = 1, Yc = 2, Yk = 3, Yt = 4 };
 
     explicit Iec104DataModel(QObject *parent = nullptr);
 
@@ -60,6 +60,7 @@ private:
 
     void updatePoint(PointKind kind, quint32 ioa, const QString &value,
                      quint8 quality, const QDateTime &timestamp);
+    bool hasDefinition(PointKind kind, quint32 ioa) const;
     void trimOldestRows();
     static quint64 pointKey(PointKind kind, quint32 ioa);
     static QString qualityText(quint8 quality);

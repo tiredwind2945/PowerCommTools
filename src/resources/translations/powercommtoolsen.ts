@@ -8008,4 +8008,518 @@ Rollback failed: %1</translation>
         <translation>Serial port write was incomplete</translation>
     </message>
 </context>
+<context>
+    <name>Iec104ClientCommandDrawer</name>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="40" />
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="169" />
+        <source>合</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="107" />
+        <source>遥调操作</source>
+        <translation>Setpoint operation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="107" />
+        <source>遥控操作</source>
+        <translation>Control operation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="117" />
+        <source>关闭操作面板</source>
+        <translation>Close operation panel</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="140" />
+        <source>名称</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="142" />
+        <source>当前值</source>
+        <translation>Current value</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="144" />
+        <source>质量</source>
+        <translation>Quality</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="145" />
+        <source>有效</source>
+        <translation>Valid</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="151" />
+        <source>命令值</source>
+        <translation>Command value</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="162" />
+        <source>分</source>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="184" />
+        <source>输入短浮点设定值</source>
+        <translation>Enter a short floating-point setpoint</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="205" />
+        <source>预置</source>
+        <translation>Select</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="215" />
+        <source>执行</source>
+        <translation>Execute</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="254" />
+        <source>关联号：%1</source>
+        <translation>Correlation ID: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="268" />
+        <source>等待确认…</source>
+        <translation>Awaiting confirmation…</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="269" />
+        <source>发送执行</source>
+        <translation>Send execute</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="270" />
+        <source>重新预置</source>
+        <translation>Select again</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="270" />
+        <source>发送预置</source>
+        <translation>Send select</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="292" />
+        <source>撤销选择</source>
+        <translation>Cancel select</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="292" />
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="305" />
+        <source>执行确认后自动收起；失败或超时将保留此窗口。</source>
+        <translation>Closes automatically after execute confirmation; remains open on failure or timeout.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ClientController</name>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="39" />
+        <source>已导入 %1 个遥信/遥测点、%2 个遥控/遥调点；未回读点显示为待接收。</source>
+        <translation>Imported %1 indication/measurement points and %2 control/setpoint points; points without feedback are shown as awaiting data.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="76" />
+        <source>连接已断开，原预置状态已失效。</source>
+        <translation>Connection lost; the previous select state is no longer valid.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="294" />
+        <source>正在等待预置确认</source>
+        <translation>Waiting for select confirmation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="295" />
+        <source>预置已确认，可以发送执行</source>
+        <translation>Select confirmed; ready to execute</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="296" />
+        <source>正在等待执行确认</source>
+        <translation>Waiting for execute confirmation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="297" />
+        <source>正在等待撤销确认</source>
+        <translation>Waiting for cancel confirmation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="298" />
+        <source>激活确认：已接收</source>
+        <translation>Activation confirmed: accepted</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="299" />
+        <source>命令未完成</source>
+        <translation>Command incomplete</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="300" />
+        <source>等待操作</source>
+        <translation>Awaiting operation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="307" />
+        <source>请先连接服务端，再执行遥控或遥调。</source>
+        <translation>Connect to the server before sending a control or setpoint command.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="311" />
+        <source>只能操作有效的遥控或遥调点。</source>
+        <translation>Only valid control or setpoint points can be operated.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="315" />
+        <source>请先完成或撤销当前命令。</source>
+        <translation>Complete or cancel the current command first.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="337" />
+        <source>连接已断开，无法发送命令。</source>
+        <translation>Connection lost; unable to send the command.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="343" />
+        <source>命令通道繁忙，未发送。</source>
+        <translation>The command channel is busy; the command was not sent.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="350" />
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="444" />
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="454" />
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="464" />
+        <source>控制命令</source>
+        <translation>Control command</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="362" />
+        <source>发送遥控预置：IOA %1，命令值 %2</source>
+        <translation>Sending control select: IOA %1, command value %2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="363" />
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="374" />
+        <source>合</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="363" />
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="374" />
+        <source>分</source>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="373" />
+        <source>发送遥控执行：IOA %1，命令值 %2</source>
+        <translation>Sending control execute: IOA %1, command value %2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="386" />
+        <source>发送遥调预置：IOA %1，设定值 %2</source>
+        <translation>Sending setpoint select: IOA %1, setpoint %2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="399" />
+        <source>发送遥调执行：IOA %1，设定值 %2</source>
+        <translation>Sending setpoint execute: IOA %1, setpoint %2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="413" />
+        <source>发送命令撤销：IOA %1</source>
+        <translation>Sending command cancel: IOA %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="436" />
+        <source>设备返回否定确认或命令超时。</source>
+        <translation>The device returned a negative confirmation or the command timed out.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="442" />
+        <source>激活确认：已接收。请核对命令值后发送执行。</source>
+        <translation>Activation confirmed: accepted. Verify the command value before sending execute.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="451" />
+        <source>撤销确认：已接收。</source>
+        <translation>Cancel confirmed: accepted.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="452" />
+        <source>激活确认：已接收；设备状态：等待遥信或遥测回读。</source>
+        <translation>Activation confirmed: accepted; device state: awaiting indication or measurement feedback.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104DataModel</name>
+    <message>
+        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="42" />
+        <source>遥控</source>
+        <translation>Controls</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="43" />
+        <source>遥调</source>
+        <translation>Setpoints</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="63" />
+        <source>合</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="63" />
+        <source>分</source>
+        <translation>Open</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104Page</name>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="214" />
+        <source>双击遥控/遥调点进行操作</source>
+        <translation>Double-click a control or setpoint point to operate</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="267" />
+        <source>遥控</source>
+        <translation>Controls</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="268" />
+        <source>遥调</source>
+        <translation>Setpoints</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="443" />
+        <source>命令已被设备接收 · 查看通信日志</source>
+        <translation>Command accepted by device · View communication log</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104PointImportDialog</name>
+    <message>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="35" />
+        <source>使用所选文件替换当前点表。遥控/遥调按同 IOA 反馈点导入并自动启用；数据初值为 0、质量为 IV（无效）。须停止监听后导入。</source>
+        <translation>Replace the current point table with the selected file. Controls and setpoints use feedback points with the same IOA and are enabled automatically; initial data is 0 with IV (invalid) quality. Stop listening before importing.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="36" />
+        <source>替换点表描述并导入遥控/遥调定义，保留已收到的反馈值；未回读点显示“待接收”。同一类型按 IOA 匹配名称和单位。</source>
+        <translation>Replace point descriptions and import control/setpoint definitions while preserving received feedback values. Points without feedback show “Awaiting data”. Names and units are matched by IOA within each type.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="77" />
+        <source>Excel：识别遥信、遥测、遥控工作表；兼容从 0 开始的点号，零号遥信/遥测会跳过。RCD：导入遥信、遥测、遥控和遥调。CSV：包含 IOA、name、type（YX/YC/YK），可选 unit。Excel 中无效行会跳过并提示，重复地址采用最后一条；CSV 无效数据仍整批拒绝。文件上限 32 MiB。</source>
+        <translation>Excel: recognizes indication, measurement, and control worksheets; supports zero-based point numbers, skipping zero-numbered indication/measurement rows. RCD: imports indications, measurements, controls, and setpoints. CSV: requires IOA, name, and type (YX/YC/YK), with optional unit. Invalid Excel rows are skipped with a notice and the last duplicate address wins; invalid CSV data rejects the entire file. Maximum file size: 32 MiB.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104PointImporter</name>
+    <message>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="136" />
+        <source>未从 RCD 中找到可导入的遥信、遥测、遥控或遥调点。</source>
+        <translation>No importable indication, measurement, control, or setpoint points were found in the RCD file.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ServerCommandDrawer</name>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerCommandDrawer.qml" line="66" />
+        <source>收到%1命令</source>
+        <translation>%1 command received</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerCommandDrawer.qml" line="74" />
+        <source>关闭命令面板</source>
+        <translation>Close command panel</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerCommandDrawer.qml" line="94" />
+        <source>名称</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerCommandDrawer.qml" line="96" />
+        <source>命令</source>
+        <translation>Command</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerCommandDrawer.qml" line="98" />
+        <source>响应方式</source>
+        <translation>Response</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerCommandDrawer.qml" line="99" />
+        <source>按导入点表自动校验并确认</source>
+        <translation>Validate and confirm automatically using the imported point table</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerCommandDrawer.qml" line="130" />
+        <source>关联号：%1</source>
+        <translation>Correlation ID: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerCommandDrawer.qml" line="138" />
+        <source>执行并更新反馈值后自动收起；被拒绝的命令将保留，便于核对日志。</source>
+        <translation>Closes automatically after execution updates the feedback value; rejected commands remain visible for log review.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ServerController</name>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="132" />
+        <source>遥调</source>
+        <translation>Setpoints</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="132" />
+        <source>遥控</source>
+        <translation>Controls</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="134" />
+        <source>未配置点位</source>
+        <translation>Unconfigured point</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="139" />
+        <source>地址未配置，服务端将返回否定确认</source>
+        <translation>Address is not configured; the server will return a negative confirmation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="140" />
+        <source>执行</source>
+        <translation>Execute</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="141" />
+        <source>已收到执行，等待反馈值更新</source>
+        <translation>Execute received; awaiting feedback update</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="142" />
+        <source>撤销</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="143" />
+        <source>已收到撤销，正在返回确认</source>
+        <translation>Cancel received; returning confirmation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="145" />
+        <source>已收到预置，正在返回确认</source>
+        <translation>Select received; returning confirmation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="155" />
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="204" />
+        <source>控制命令</source>
+        <translation>Control command</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="198" />
+        <source>命令已应用，反馈值已更新</source>
+        <translation>Command applied; feedback value updated</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="500" />
+        <source>已替换点表：%1 个遥信/遥测，%2 个遥控/遥调；初值 0、质量 IV。</source>
+        <translation>Point table replaced: %1 indication/measurement points and %2 control/setpoint points; initial value 0, quality IV.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ServerPage</name>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="307" />
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="370" />
+        <source>遥控</source>
+        <translation>Controls</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="307" />
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="370" />
+        <source>遥调</source>
+        <translation>Setpoints</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="355" />
+        <source>合</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="355" />
+        <source>分</source>
+        <translation>Open</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ServerPointModel</name>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="7" />
+        <source>遥信</source>
+        <translation>Indications</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="8" />
+        <source>遥测</source>
+        <translation>Measurements</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="9" />
+        <source>遥控</source>
+        <translation>Controls</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="10" />
+        <source>遥调</source>
+        <translation>Setpoints</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="11" />
+        <source>未知类型</source>
+        <translation>Unknown type</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="20" />
+        <source>有效</source>
+        <translation>Valid</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="24" />
+        <source>无效</source>
+        <translation>Invalid</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="26" />
+        <source>非当前值</source>
+        <translation>Not current</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="28" />
+        <source>被替代</source>
+        <translation>Substituted</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="30" />
+        <source>被封锁</source>
+        <translation>Blocked</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="32" />
+        <source>溢出</source>
+        <translation>Overflow</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="34" />
+        <source>未知品质（0x%1）</source>
+        <translation>Unknown quality (0x%1)</translation>
+    </message>
+</context>
 </TS>

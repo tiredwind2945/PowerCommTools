@@ -26,7 +26,8 @@ class Iec104ServerPointModel : public QAbstractListModel
     Q_OBJECT
 public:
     enum Role { IoaRole = Qt::UserRole + 1, TypeRole, NameRole, ValueRole,
-                UnitRole, QualityRole, SelectedRole, PendingRole, TimeRole };
+                UnitRole, QualityRole, SelectedRole, PendingRole, TimeRole,
+                QualityTextRole, QualityGoodRole };
     explicit Iec104ServerPointModel(QObject *parent = nullptr);
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -39,6 +40,7 @@ public:
     QList<int> selectedIoas() const;
     void markSubmitted(int ioa);
     QVariantMap pointMap(int ioa) const;
+    static QString qualityText(quint8 quality);
     static constexpr int MaximumPoints = PowerComm::Iec104::Iec104Server::MaximumPointCount;
 private:
     QList<Iec104ServerPoint> m_points;

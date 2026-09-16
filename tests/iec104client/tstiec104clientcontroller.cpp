@@ -27,6 +27,7 @@ private slots:
     void rejectsInvalidConnectionParameters();
     void savingConfigurationCancelsPendingReconnect();
     void connectsAndReceivesGeneralInterrogationData();
+    void executesRemoteControlAndSetpoint();
     void loadsIec104Page();
 };
 
@@ -234,6 +235,62 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
 }
 
+void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
+{
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+
+    PowerComm::Iec104::Iec104Server server;
+    server.setPointValue(6001, PointType::YX, false, 0.0f);
+    server.setCommandMapping(6001, PointType::YK, 6001);
+    server.setPointValue(6101, PointType::YC, false, 110.0f);
+    server.setCommandMapping(6101, PointType::YT, 6101);
+    server.start(QStringLiteral("127.0.0.1"), port, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+
+    Iec104ClientController controller;
+    QSignalSpy autoDismiss(&controller,
+                           &Iec104ClientController::commandAutoDismissRequested);
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+
+    QVERIFY(controller.prepareCommand(6001, PointType::YK));
+    QVERIFY(controller.sendRemoteSelect(true));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
+    QVERIFY(controller.sendRemoteExecute(true));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandSucceeded(), 5000);
+    QCOMPARE(autoDismiss.size(), 1);
+    QVERIFY(controller.commandResultText().contains(QStringLiteral("等待遥信或遥测回读")));
+    const QString remoteCorrelation = controller.commandCorrelationId();
+    QVERIFY(!remoteCorrelation.isEmpty());
+    QVERIFY(controller.resetCommand());
+
+    QVERIFY(controller.prepareCommand(6101, PointType::YT));
+    QVERIFY(controller.sendSetpointSelect(112.5));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
+    QVERIFY(controller.sendSetpointExecute(112.5));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandSucceeded(), 5000);
+    QCOMPARE(autoDismiss.size(), 2);
+    QVERIFY(controller.commandCorrelationId() != remoteCorrelation);
+
+    QTRY_VERIFY(controller.logController()->eventModelObject()->rowCount() > 0);
+    bool foundCorrelatedCommand = false;
+    for (const auto &event : controller.logController()->eventModelObject()->visibleRecords()) {
+        if (event.categoryKey == QStringLiteral("command")
+            && !event.correlationId.isEmpty()) {
+            foundCorrelatedCommand = true;
+            break;
+        }
+    }
+    QVERIFY(foundCorrelatedCommand);
+
+    controller.disconnectFromServer();
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
 void Iec104ClientControllerTest::loadsIec104Page()
 {
     QTcpServer portProbe;
@@ -267,6 +324,8 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(!page->findChild<QObject *>(QStringLiteral("le_104_data_filter")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("cmb_104_data_type")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("lsv_104_realtime_data")));
+    auto *commandDrawer = page->findChild<QObject *>(QStringLiteral("drawer_104_client_command"));
+    QVERIFY(commandDrawer);
 
     QQuickWindow window;
     window.resize(1200, 720);
@@ -306,7 +365,17 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(controller->connectToServer(QStringLiteral("127.0.0.1"), port,
                                         QString(), 1));
     QTRY_COMPARE_WITH_TIMEOUT(controller->totalDataCount(), 1, 5000);
-    QTest::qWait(100);
+    QVariant drawerOpened;
+    QVERIFY(QMetaObject::invokeMethod(commandDrawer, "openForPoint",
+                                     Q_RETURN_ARG(QVariant, drawerOpened),
+                                     Q_ARG(QVariant, 6001), Q_ARG(QVariant, 3),
+                                     Q_ARG(QVariant, QStringLiteral("1号主变分接头升降")),
+                                     Q_ARG(QVariant, QString()),
+                                     Q_ARG(QVariant, QStringLiteral("分")),
+                                     Q_ARG(QVariant, QStringLiteral("有效"))));
+    QVERIFY(drawerOpened.toBool());
+    QTRY_VERIFY(commandDrawer->property("shown").toBool());
+    QTest::qWait(250);
     QCOMPARE(warnings.count(), 0);
     const QString capture = qEnvironmentVariable("IEC104_QA_CAPTURE");
     if (!capture.isEmpty())

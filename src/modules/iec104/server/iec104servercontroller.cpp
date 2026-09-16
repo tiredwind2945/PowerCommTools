@@ -49,11 +49,11 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_importOverwrittenRows = result.overwrittenRows;
         m_importOffset = 0;
         m_importControlOffset = 0;
-        for (int ioa : m_controlIoas)
-            m_server.removeCommandMapping(ioa, PointType::YK);
+        for (auto it = m_controlTypes.cbegin(); it != m_controlTypes.cend(); ++it)
+            m_server.removeCommandMapping(it.key(), it.value());
         for (int ioa : m_points.ioas())
             m_server.removePoint(ioa);
-        m_controlIoas.clear();
+        m_controlTypes.clear();
         m_points.clear();
         emit pointsChanged();
         clearError();
@@ -84,6 +84,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         setPhase(Stopped);
         emit sessionsChanged();
         emit pointsChanged();
+        dismissCommand();
     });
     connect(&m_server, &Iec104Server::sessionOpened, this, [this](quint64 id, const QString &endpoint) {
         m_sessions.add(id, endpoint);
@@ -115,7 +116,49 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         record.summary = tr("%1 · %2 字节").arg(endpoint).arg(raw.size());
         record.rawBytes = raw;
         record.originalByteCount = raw.size();
+        if (m_commandCaptureActive)
+            record.correlationId = m_commandCorrelationId;
         m_log.enqueueFrame(std::move(record));
+    });
+    connect(&m_server, &Iec104Server::commandReceived, this,
+            [this](quint8 type, quint32 ioa, const QString &description) {
+        m_commandVisible = true;
+        m_commandApplied = false;
+        m_commandCaptureActive = true;
+        m_commandIoa = int(ioa);
+        m_commandPointType = type == PowerComm::Iec104::toValue(
+                                 PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? PointType::YT
+                                                                              : PointType::YK;
+        m_commandTypeText = m_commandPointType == PointType::YT ? tr("遥调") : tr("遥控");
+        const auto *point = m_points.point(m_commandIoa);
+        m_commandPointName = point ? point->name : tr("未配置点位");
+        m_commandDescription = description;
+        m_commandKnown = m_controlTypes.contains(m_commandIoa)
+            && m_controlTypes.value(m_commandIoa) == m_commandPointType;
+        if (!m_commandKnown) {
+            m_commandStateText = tr("地址未配置，服务端将返回否定确认");
+        // Core's current command description contract uses these protocol-stage tokens.
+        } else if (description.contains(QStringLiteral("执行"))) {
+            m_commandStateText = tr("已收到执行，等待反馈值更新");
+        } else if (description.contains(QStringLiteral("撤销"))) {
+            m_commandStateText = tr("已收到撤销，正在返回确认");
+        } else {
+            m_commandStateText = tr("已收到预置，正在返回确认");
+        }
+        m_commandCorrelationId = QStringLiteral("SRV-%1-%2")
+            .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
+            .arg(++m_commandSequence);
+        CommunicationEventRecord record;
+        record.protocol = QStringLiteral("IEC104");
+        record.channelId = QStringLiteral("server");
+        record.severity = QStringLiteral("info");
+        record.categoryKey = QStringLiteral("command");
+        record.categoryLabel = tr("控制命令");
+        record.summary = description;
+        record.correlationId = m_commandCorrelationId;
+        m_log.enqueueEvent(std::move(record));
+        emit commandStateChanged();
+        QTimer::singleShot(500, this, [this] { m_commandCaptureActive = false; });
     });
     connect(&m_server, &Iec104Server::pointSubmitted, this,
             [this](int ioa, quint64, const PowerComm::Error &error) {
@@ -130,11 +173,13 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::pointUpdated, this,
             [this](int ioa, int type, bool on, float value, quint8 quality) {
         const auto *existing = m_points.point(ioa);
-        const bool controlFeedback = existing && existing->type == PointType::YK
-            && type == PointType::YX && m_controlIoas.contains(ioa);
+        const bool controlFeedback = existing && m_controlTypes.contains(ioa)
+            && ((existing->type == PointType::YK && type == PointType::YX)
+                || (existing->type == PointType::YT && type == PointType::YC));
         // Core must not send YK-typed pointUpdated for feedback IOAs;
         // doing so would strip the YK type and break command mapping.
-        Q_ASSERT(!m_controlIoas.contains(ioa) || type != PointType::YK);
+        Q_ASSERT(!m_controlTypes.contains(ioa)
+                 || (type != PointType::YK && type != PointType::YT));
         if (existing && existing->type != type && !controlFeedback)
             invalidateControlMappingForFeedback(ioa, type);
         auto point = existing ? *existing : Iec104ServerPoint{};
@@ -149,6 +194,21 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             fail(tr("点表已达到 10000 点上限，已拒绝接收该点"));
         }
         emit pointsChanged();
+        if (controlFeedback && m_commandVisible && m_commandIoa == ioa) {
+            m_commandApplied = true;
+            m_commandStateText = tr("命令已应用，反馈值已更新");
+            CommunicationEventRecord record;
+            record.protocol = QStringLiteral("IEC104");
+            record.channelId = QStringLiteral("server");
+            record.severity = QStringLiteral("info");
+            record.categoryKey = QStringLiteral("command");
+            record.categoryLabel = tr("控制命令");
+            record.summary = m_commandStateText;
+            record.correlationId = m_commandCorrelationId;
+            m_log.enqueueEvent(std::move(record));
+            emit commandStateChanged();
+            emit commandAutoDismissRequested();
+        }
     });
 }
 
@@ -186,6 +246,25 @@ void Iec104ServerController::clearError()
     m_error.clear();
     emit messageChanged();
 }
+
+void Iec104ServerController::dismissCommand()
+{
+    if (!m_commandVisible && m_commandIoa == 0)
+        return;
+    m_commandVisible = false;
+    m_commandApplied = false;
+    m_commandKnown = false;
+    m_commandCaptureActive = false;
+    m_commandIoa = 0;
+    m_commandPointType = 0;
+    m_commandTypeText.clear();
+    m_commandPointName.clear();
+    m_commandDescription.clear();
+    m_commandStateText.clear();
+    m_commandCorrelationId.clear();
+    emit commandStateChanged();
+}
+
 void Iec104ServerController::event(const QString &message)
 {
     m_status = message;
@@ -305,10 +384,14 @@ bool Iec104ServerController::savePoint(int originalIoa, const QString &ioaText, 
     return true;
 }
 void Iec104ServerController::invalidateControlMappingForFeedback(int feedbackIoa,
-                                                                  int actualPointType)
+                                                                 int actualPointType)
 {
-    if (actualPointType == 1 || !m_controlIoas.remove(feedbackIoa)) return;
-    m_server.removeCommandMapping(feedbackIoa, PointType::YK);
+    const auto it = m_controlTypes.constFind(feedbackIoa);
+    if (it == m_controlTypes.cend()) return;
+    const int requiredFeedbackType = it.value() == PointType::YT ? PointType::YC : PointType::YX;
+    if (actualPointType == requiredFeedbackType) return;
+    m_server.removeCommandMapping(feedbackIoa, it.value());
+    m_controlTypes.remove(feedbackIoa);
 }
 QVariantMap Iec104ServerController::selectedPoint() const
 {
@@ -395,15 +478,17 @@ void Iec104ServerController::applyImportBatch()
             const auto &definition = m_importControls.at(m_importControlOffset);
             Iec104ServerPoint point;
             point.ioa = definition.ioa;
-            point.type = PointType::YK;
+            point.type = definition.type;
             point.name = definition.name;
+            point.unit = definition.unit;
             point.quality = 0x80;
             if (m_points.point(point.ioa))
                 m_server.removePoint(point.ioa);
             m_points.upsert(point);
-            m_server.setPointValue(point.ioa, PointType::YX, false, 0, 0x80, false);
-            m_controlIoas.insert(definition.ioa);
-            m_server.setCommandMapping(definition.ioa, PointType::YK, definition.ioa);
+            const int feedbackType = point.type == PointType::YT ? PointType::YC : PointType::YX;
+            m_server.setPointValue(point.ioa, feedbackType, false, 0, 0x80, false);
+            m_controlTypes.insert(definition.ioa, point.type);
+            m_server.setCommandMapping(definition.ioa, point.type, definition.ioa);
         }
         emit pointsChanged();
     }
@@ -411,9 +496,9 @@ void Iec104ServerController::applyImportBatch()
         QTimer::singleShot(0, this, &Iec104ServerController::applyImportBatch);
         return;
     }
-    const int importedControls = m_controlIoas.size();
+    const int importedControls = m_controlTypes.size();
     const int importedPoints = m_points.rowCount() - importedControls;
-    m_importMessage = tr("已替换点表：%1 个遥信/遥测，%2 个遥控反馈；初值 0、质量 IV。")
+    m_importMessage = tr("已替换点表：%1 个遥信/遥测，%2 个遥控/遥调；初值 0、质量 IV。")
         .arg(importedPoints).arg(importedControls);
     if (m_importSkippedRows > 0)
         m_importMessage += tr(" 已跳过 %1 行无效或零号数据。").arg(m_importSkippedRows);

@@ -209,6 +209,12 @@ Item {
                                 font.pixelSize: Theme.fontSection
                                 font.weight: Font.Bold
                             }
+                            Label {
+                                visible: controller.pointDefinitionCount > 0
+                                text: qsTr("双击遥控/遥调点进行操作")
+                                color: Theme.mutedText
+                                font.pixelSize: Theme.fontSmall
+                            }
                             Item {
                                 Layout.fillWidth: true
                             }
@@ -255,9 +261,11 @@ Item {
                                 objectName: "cmb_104_data_type"
                                 Layout.preferredWidth: 126
                                 model: [
-                                    { text: QT_TR_NOOP("全部数据"), value: "" },
-                                    { text: QT_TR_NOOP("遥信"), value: "yx" },
-                                    { text: QT_TR_NOOP("遥测"), value: "yc" }
+                                     { text: QT_TR_NOOP("全部数据"), value: "" },
+                                     { text: QT_TR_NOOP("遥信"), value: "yx" },
+                                     { text: QT_TR_NOOP("遥测"), value: "yc" },
+                                     { text: QT_TR_NOOP("遥控"), value: "yk" },
+                                     { text: QT_TR_NOOP("遥调"), value: "yt" }
                                 ]
                                 translationContext: "Iec104Page"
                                 textRole: "text"
@@ -299,6 +307,7 @@ Item {
                                 required property int sequence
                                 required property int ioa
                                 required property string typeName
+                                required property string pointKind
                                 required property string pointName
                                 required property string pointUnit
                                 required property string pointValue
@@ -310,7 +319,9 @@ Item {
 
                                 width: tableView.width
                                 height: Theme.tableRowHeight
-                                color: index % 2 === 0 ? Theme.surface : "#fbfdff"
+                                color: commandDrawer.shown && commandDrawer.pointIoa === ioa
+                                    && (pointKind === "yk" || pointKind === "yt")
+                                    ? Theme.accentSoft : index % 2 === 0 ? Theme.surface : "#fbfdff"
                                 border.color: Theme.divider
                                 Row {
                                     anchors.fill: parent
@@ -334,6 +345,16 @@ Item {
                                                 font.pixelSize: Theme.fontSmall
                                             }
                                         }
+                                    }
+                                }
+                                HoverHandler { id: pointHover }
+                                TapHandler {
+                                    acceptedButtons: Qt.LeftButton
+                                    onDoubleTapped: {
+                                        const commandType = pointKind === "yk" ? 3 : pointKind === "yt" ? 4 : 0
+                                        if (commandType !== 0)
+                                            commandDrawer.openForPoint(ioa, commandType, pointName,
+                                                                       pointUnit, pointValue, qualityText)
                                     }
                                 }
                             }
@@ -382,6 +403,54 @@ Item {
                                 font.pixelSize: Theme.fontSmall
                             }
                         }
+                    }
+
+                    Iec104ClientCommandDrawer {
+                        id: commandDrawer
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        controller: controller
+                        onDismissed: (showResult, correlationId) => {
+                            if (!showResult)
+                                return
+                            commandToastCorrelation = correlationId
+                            commandToast.visible = true
+                            commandToastTimer.restart()
+                        }
+                    }
+
+                    property string commandToastCorrelation: ""
+                    Rectangle {
+                        id: commandToast
+                        objectName: "toast_104_command_result"
+                        visible: false
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 52
+                        anchors.rightMargin: 16
+                        z: 30
+                        implicitWidth: Math.min(360, commandToastRow.implicitWidth + 24)
+                        implicitHeight: 38
+                        radius: Theme.radiusSmall
+                        color: Theme.successSoft
+                        border.color: "#bdeedc"
+                        RowLayout {
+                            id: commandToastRow
+                            anchors.centerIn: parent
+                            spacing: 7
+                            ModernIcon { name: "check"; iconSize: Theme.iconControl; iconColor: Theme.success }
+                            Label {
+                                text: qsTr("命令已被设备接收 · 查看通信日志")
+                                color: Theme.success
+                                font.pixelSize: Theme.fontSmall
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                    }
+                    Timer {
+                        id: commandToastTimer
+                        interval: 4000
+                        onTriggered: commandToast.visible = false
                     }
                 }
             }

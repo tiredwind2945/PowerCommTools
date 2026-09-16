@@ -10,6 +10,8 @@
 #include <QObject>
 #include <QTimer>
 
+#include <functional>
+
 class Iec104ClientController : public QObject
 {
     Q_OBJECT
@@ -39,8 +41,28 @@ class Iec104ClientController : public QObject
                    NOTIFY filterTextChanged)
     Q_PROPERTY(QString typeFilter READ typeFilter WRITE setTypeFilter
                    NOTIFY typeFilterChanged)
+    Q_PROPERTY(bool commandBusy READ commandBusy NOTIFY commandStateChanged)
+    Q_PROPERTY(bool commandSelected READ commandSelected NOTIFY commandStateChanged)
+    Q_PROPERTY(bool commandSucceeded READ commandSucceeded NOTIFY commandStateChanged)
+    Q_PROPERTY(bool commandFailed READ commandFailed NOTIFY commandStateChanged)
+    Q_PROPERTY(QString commandStateText READ commandStateText NOTIFY commandStateChanged)
+    Q_PROPERTY(QString commandResultText READ commandResultText NOTIFY commandStateChanged)
+    Q_PROPERTY(QString commandCorrelationId READ commandCorrelationId NOTIFY commandStateChanged)
+    Q_PROPERTY(int commandIoa READ commandIoa NOTIFY commandStateChanged)
+    Q_PROPERTY(int commandPointType READ commandPointType NOTIFY commandStateChanged)
 
 public:
+    enum CommandStage {
+        CommandIdle,
+        CommandWaitingSelect,
+        CommandSelected,
+        CommandWaitingExecute,
+        CommandWaitingCancel,
+        CommandSucceeded,
+        CommandFailed
+    };
+    Q_ENUM(CommandStage)
+
     bool importing() const { return m_importer.loading(); }
     QString importMessage() const { return m_importMessage; }
     Q_INVOKABLE bool importPointTable(const QUrl &url, bool useHeaderStart = true,
@@ -74,6 +96,23 @@ public:
     void setTypeFilter(const QString &type);
     Q_INVOKABLE void setDataColumnFilter(int column, const QString &text);
 
+    bool commandBusy() const;
+    bool commandSelected() const { return m_commandStage == CommandSelected; }
+    bool commandSucceeded() const { return m_commandStage == CommandSucceeded; }
+    bool commandFailed() const { return m_commandStage == CommandFailed; }
+    QString commandStateText() const;
+    QString commandResultText() const { return m_commandResultText; }
+    QString commandCorrelationId() const { return m_commandCorrelationId; }
+    int commandIoa() const { return m_commandIoa; }
+    int commandPointType() const { return m_commandPointType; }
+    Q_INVOKABLE bool prepareCommand(int ioa, int pointType);
+    Q_INVOKABLE bool sendRemoteSelect(bool close);
+    Q_INVOKABLE bool sendRemoteExecute(bool close);
+    Q_INVOKABLE bool sendSetpointSelect(double value);
+    Q_INVOKABLE bool sendSetpointExecute(double value);
+    Q_INVOKABLE bool cancelCommand();
+    Q_INVOKABLE bool resetCommand();
+
     Q_INVOKABLE bool connectToServer(const QString &serverAddress, int serverPort,
                                      const QString &localAddress,
                                      int commonAddress);
@@ -96,6 +135,8 @@ signals:
     void filterTextChanged();
     void typeFilterChanged();
     void dataArrived();
+    void commandStateChanged();
+    void commandAutoDismissRequested();
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -109,9 +150,14 @@ private:
     void loadConfiguration();
     void logEvent(const QString &summary, const QString &severity,
                   const QString &categoryKey, const QString &categoryLabel,
-                  bool sessionScoped = true);
+                  bool sessionScoped = true,
+                  const QString &correlationId = {});
     void logFrame(const QByteArray &frame, bool sent);
     void updateStatusDetail(const QString &detail);
+    bool beginCommandStep(CommandStage waitingStage, const QString &summary,
+                          const std::function<bool()> &sender);
+    void finishCommand(bool ok, const QString &description);
+    void setCommandFailure(const QString &message);
     static QString formatDuration(qint64 seconds);
 
     PowerComm::Iec104::Iec104Client m_client;
@@ -134,4 +180,12 @@ private:
     bool m_retryPending = false;
     quint64 m_bytesSinceLastTick = 0;
     quint64 m_bitsPerSecond = 0;
+    CommandStage m_commandStage = CommandIdle;
+    int m_commandIoa = 0;
+    int m_commandPointType = 0;
+    bool m_commandCloseValue = false;
+    float m_commandSetpointValue = 0.0f;
+    QString m_commandResultText;
+    QString m_commandCorrelationId;
+    quint64 m_commandSequence = 0;
 };

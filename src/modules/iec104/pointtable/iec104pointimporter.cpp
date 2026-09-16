@@ -70,9 +70,10 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path, bool useH
             output.error = tr("%1：%2").arg(file.fileName(), status.error().message);
             return output;
         }
-        QHash<int, int> rows;
+        QHash<quint64, int> rows;
         const auto appendRcdPoint = [&](int pointNo, int type, const QString &description,
-                                        const QString &alias, const QString &reference) {
+                                        const QString &alias, const QString &reference,
+                                        QVector<Iec104PointDefinition> &destination) {
             int ioa = pointNo;
             if (useHeaderStart && type == 2 && ioa > 0 && ioa < 0x4000)
                 ioa += 0x4000;
@@ -85,25 +86,55 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path, bool useH
             if (name.size() > 80) name.truncate(80);
             Iec104PointDefinition definition{ioa, type, name, {},
                 tr("RCD 点号 %1").arg(pointNo)};
-            const auto existing = rows.constFind(ioa);
+            const quint64 key = (uniqueAcrossTypes ? 0 : quint64(type) << 32) | quint64(ioa);
+            const auto existing = rows.constFind(key);
             if (existing == rows.cend()) {
-                rows.insert(ioa, output.points.size());
-                output.points.append(std::move(definition));
+                rows.insert(key, destination.size());
+                destination.append(std::move(definition));
             } else {
-                output.points[existing.value()] = std::move(definition);
+                destination[existing.value()] = std::move(definition);
                 ++output.overwrittenRows;
             }
         };
         for (const auto &point : parser.yxList())
-            appendRcdPoint(point.yxNo, 1, point.des, point.alias, point.reference);
+            appendRcdPoint(point.yxNo, 1, point.des, point.alias, point.reference,
+                           output.points);
         for (const auto &point : parser.ycList())
-            appendRcdPoint(point.ycNo, 2, point.des, point.alias, point.reference);
-        output.ignoredControls = parser.ykList().size();
-        if (output.points.size() > maximumPoints) {
+            appendRcdPoint(point.ycNo, 2, point.des, point.alias, point.reference,
+                           output.points);
+        if (includeControls) {
+            rows.clear();
+            for (const auto &point : parser.ykList())
+                appendRcdPoint(point.ykNo, 3, point.des, {}, point.reference,
+                               output.controls);
+            for (const auto &point : parser.ytList())
+                appendRcdPoint(point.ytNo, 4, point.des, {}, point.reference,
+                               output.controls);
+            if (uniqueAcrossTypes && !output.controls.isEmpty()) {
+                QSet<int> controlIoas;
+                for (const auto &control : output.controls)
+                    controlIoas.insert(control.ioa);
+                QVector<Iec104PointDefinition> remainingPoints;
+                remainingPoints.reserve(output.points.size());
+                for (auto &point : output.points) {
+                    if (controlIoas.contains(point.ioa))
+                        ++output.overwrittenRows;
+                    else
+                        remainingPoints.append(std::move(point));
+                }
+                output.points = std::move(remainingPoints);
+            }
+        } else {
+            output.ignoredControls = parser.ykList().size() + parser.ytList().size();
+        }
+        if (output.points.size() + output.controls.size() > maximumPoints) {
             output.points.clear();
+            output.controls.clear();
             output.error = tr("导入点数超过上限 %1，原表未修改。").arg(maximumPoints);
-        } else if (output.points.isEmpty()) {
-            output.error = tr("未从 RCD 中找到可导入的遥信或遥测点。");
+        } else if (output.points.isEmpty() && output.controls.isEmpty()) {
+            output.error = includeControls
+                ? tr("未从 RCD 中找到可导入的遥信、遥测、遥控或遥调点。")
+                : tr("未从 RCD 中找到可导入的遥信或遥测点。");
         }
         return output;
     }
