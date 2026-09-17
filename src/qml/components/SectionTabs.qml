@@ -48,7 +48,6 @@ TabBar {
                     : tabButton.hovered ? Theme.surfaceBlue : "transparent"
                 border.width: tabButton.active ? 1 : 0
                 border.color: Theme.border
-                Behavior on color { ColorAnimation { duration: 120 } }
             }
         }
     }
