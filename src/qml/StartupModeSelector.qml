@@ -25,7 +25,8 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: Qt.rgba(243 / 255, 248 / 255, 1, 0.92)
+        color: Qt.rgba(Theme.windowBackground.r, Theme.windowBackground.g,
+                       Theme.windowBackground.b, 0.92)
     }
 
     Rectangle {
@@ -36,7 +37,7 @@ Item {
         height: Math.min(parent.height - 64, 670)
         radius: Theme.radiusLarge
         color: Theme.surface
-        border.color: "#cfe0f5"
+        border.color: Theme.border
 
         ColumnLayout {
             anchors.fill: parent
@@ -95,7 +96,7 @@ Item {
                         background: Rectangle {
                             radius: Theme.radius
                             color: modeCard.selected
-                                   ? "#f3f8ff"
+                                   ? Theme.windowBackground
                                    : modeCard.hovered ? Theme.surfaceMuted
                                                       : Theme.surface
                             border.width: modeCard.visualFocus ? 3
@@ -124,7 +125,7 @@ Item {
                                     height: 28
                                     radius: 14
                                     color: modeCard.selected ? Theme.accent : "transparent"
-                                    border.color: modeCard.selected ? Theme.accent : "#9fb4d2"
+                                    border.color: modeCard.selected ? Theme.accent : Theme.controlBorder
 
                                     ModernIcon {
                                         anchors.centerIn: parent
@@ -177,7 +178,7 @@ Item {
                                         color: modeCard.selected
                                                ? Theme.accent : Theme.surfaceBlue
                                         border.color: modeCard.selected
-                                                      ? Theme.accent : "#b9cce5"
+                                                      ? Theme.accent : Theme.controlBorderHover
 
                                         ModernIcon {
                                             anchors.centerIn: parent

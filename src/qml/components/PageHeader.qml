@@ -18,11 +18,11 @@ Item {
         anchors.fill: parent
         visible: root.highlighted
         radius: Theme.radiusLarge
-        border.color: "#d4e6fb"
+        border.color: Theme.border
         gradient: Gradient {
             orientation: Gradient.Horizontal
-            GradientStop { position: 0; color: "#edf6ff" }
-            GradientStop { position: 0.58; color: "#f8fbff" }
+            GradientStop { position: 0; color: Theme.surfaceBlue }
+            GradientStop { position: 0.58; color: Theme.surface }
             GradientStop { position: 1; color: Theme.surface }
         }
     }
@@ -37,7 +37,7 @@ Item {
             Layout.preferredHeight: root.highlighted ? 50 : 42
             radius: root.highlighted ? 13 : 11
             color: root.highlighted ? Theme.surface : Theme.surfaceBlue
-            border.color: "#c9e2ff"
+            border.color: Theme.chipBorder
 
             AppIcon {
                 anchors.centerIn: parent
@@ -68,7 +68,7 @@ Item {
                     Layout.preferredHeight: 22
                     radius: 11
                     color: Theme.accentSoft
-                    border.color: "#c9e2ff"
+                    border.color: Theme.chipBorder
 
                     Label {
                         id: headerBadge

@@ -206,8 +206,11 @@ IEC104 Server 通过 Core 公共会话接口管理监听、STARTDT 状态、定�
 接入共享面板，按连接尝试隔离会话并记录真实收发 APDU。协议操作留在 Core 私有工作线程。
 
 QML 按依赖边界拆成静态模块：`PowerComm.Controls` 承载主题、稳定复用控件和通用占位页，
-`PowerComm.Services` 承载语言、设置与通信日志页面及 QML 类型，`PowerComm.AppSupport`
-承载协议独立程序共用的窗口外壳和应用级服务，`PowerComm.IEC104` 与
+主题色板集中于 Controls 的 `Theme` 单例，提供标准（科技蓝）、浅色、深色三套色板和统一
+语义色 token；模式持久化由 `PowerComm.Services` 的 `ThemeService` 负责，窗口外壳在启动与
+切换时同步两者，避免 Controls 反向依赖 Services。`PowerComm.Services` 承载语言、主题模式、
+设置与通信日志页面及 QML 类型，`PowerComm.AppSupport` 承载协议独立程序共用的窗口外壳、
+主题切换入口和应用级服务，`PowerComm.IEC104` 与
 `PowerComm.IEC61850` 分别承载对应协议的工作区、页面和 QML 类型，`PowerComm.Modbus`
 承载 Modbus TCP/RTU 工作区、页面和 QML 类型。完整工具集专属的首页、导航登记、网络和
 文件分析页面继续由 `PowerCommTools` 承载。模块间使用 QML

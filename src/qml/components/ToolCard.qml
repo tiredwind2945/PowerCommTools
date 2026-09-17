@@ -14,8 +14,8 @@ Rectangle {
 
     implicitHeight: 94
     radius: Theme.radius
-    color: mouseArea.containsMouse ? "#f9fcff" : Theme.surface
-    border.color: mouseArea.containsMouse ? "#b9d9ff" : Theme.border
+    color: mouseArea.containsMouse ? Theme.surfaceMuted : Theme.surface
+    border.color: mouseArea.containsMouse ? Theme.chipBorder : Theme.border
 
     RowLayout {
         anchors.fill: parent
@@ -44,14 +44,14 @@ Rectangle {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 text: root.title
-                color: "#243247"
+                color: Theme.headingText
                 font.pixelSize: 15
                 font.weight: Font.Bold
             }
             Label {
                 Layout.fillWidth: true
                 text: root.subtitle
-                color: "#596579"
+                color: Theme.neutralText
                 font.pixelSize: 13
                 wrapMode: Text.WordWrap
                 maximumLineCount: 2

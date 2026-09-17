@@ -8525,4 +8525,42 @@
         <translation>未知品质（0x%1）</translation>
     </message>
 </context>
+<context>
+    <name>ThemeMenuButton</name>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="17"/>
+        <source>切换主题</source>
+        <translation>切换主题</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="42"/>
+        <source>主题模式</source>
+        <translation>主题模式</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="49"/>
+        <source>标准模式</source>
+        <translation>标准模式</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="50"/>
+        <source>科技蓝</source>
+        <translation>科技蓝</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="55"/>
+        <source>浅色模式</source>
+        <translation>浅色模式</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="56"/>
+        <source>当前默认</source>
+        <translation>当前默认</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="61"/>
+        <source>深色模式</source>
+        <translation>深色模式</translation>
+    </message>
+</context>
 </TS>

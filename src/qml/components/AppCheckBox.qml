@@ -19,7 +19,7 @@ CheckBox {
         color: control.checkState !== Qt.Unchecked ? Theme.accent
                : control.down ? Theme.accentSoft : Theme.surface
         border.color: control.checkState !== Qt.Unchecked || control.hovered
-                      ? Theme.accent : "#a8b8cc"
+                      ? Theme.accent : Theme.controlBorder
         Rectangle {
             anchors.fill: parent
             anchors.margins: -3

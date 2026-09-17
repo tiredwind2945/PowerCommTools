@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import PowerComm.Controls
 import PowerComm.AppSupport
+import PowerComm.Services
 
 ApplicationWindow {
     id: window
@@ -80,9 +81,11 @@ ApplicationWindow {
         modeActivated(modeId)
     }
 
-    Component.onCompleted: Qt.callLater(initializeModeSelection)
+    Component.onCompleted: {
+        Theme.mode = ThemeService.mode
+        Qt.callLater(initializeModeSelection)
+    }
     onModeOptionsChanged: Qt.callLater(initializeModeSelection)
-
     onClosing: close => {
         const page = managedPage()
         if (!closeAfterCleanup && page && page.requestClose && !page.requestClose())
@@ -94,15 +97,17 @@ ApplicationWindow {
         window: window
         titleBarItem: titleBar
         maximizeButtonItem: maximizeButton
-        interactiveItems: [minimizeButton, closeButton]
+        darkFrame: Theme.mode === "dark"
+        interactiveItems: [themeButton, minimizeButton, closeButton]
     }
 
     Rectangle {
         anchors.fill: parent
         color: windowChrome.nativeChromeAvailable
-               ? Qt.rgba(243 / 255, 248 / 255, 1, 0.95)
+               ? Qt.rgba(Theme.windowBackground.r, Theme.windowBackground.g,
+                         Theme.windowBackground.b, 0.95)
                : Theme.windowBackground
-        border.color: "#c9dcf3"
+        border.color: Theme.windowBorder
 
         ColumnLayout {
             anchors.fill: parent
@@ -113,7 +118,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 46
                 color: windowChrome.nativeChromeAvailable
-                       ? Qt.rgba(1, 1, 1, 0.84) : Theme.surface
+                       ? Qt.rgba(Theme.surface.r, Theme.surface.g,
+                                 Theme.surface.b, 0.84) : Theme.surface
                 border.color: Theme.divider
 
                 RowLayout {
@@ -125,11 +131,14 @@ ApplicationWindow {
                     Label {
                         objectName: "lbl_application_title"
                         text: window.titleBarText
-                        color: "#0845a2"
+                        color: Theme.titleText
                         font.pixelSize: 15
                         font.weight: Font.Bold
                     }
                     Item { Layout.fillWidth: true }
+                    ThemeMenuButton {
+                        id: themeButton
+                    }
                     AppButton {
                         id: minimizeButton
                         objectName: "btn_window_minimize"

@@ -123,8 +123,8 @@ Item {
                 }
                 Label {
                     text: root.controller.fileType || root.controller.viewerKind.toUpperCase()
-                    color: root.controller.viewerKind === "pointtable" ? "#087a53"
-                           : root.controller.viewerKind === "cime" ? "#6542c8" : Theme.accentDark
+                    color: root.controller.viewerKind === "pointtable" ? Theme.successText
+                           : root.controller.viewerKind === "cime" ? Theme.purple : Theme.accentDark
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
                     padding: 8
@@ -166,7 +166,7 @@ Item {
                     height: parent.height - 18
                     radius: 2
                     color: SplitHandle.pressed ? Theme.accent
-                           : SplitHandle.hovered ? "#8bbcff" : Theme.border
+                           : SplitHandle.hovered ? Theme.controlBorderHover : Theme.border
                 }
             }
 
@@ -231,7 +231,7 @@ Item {
                             radius: 6
                             color: root.controller.selectedSection === navigationDelegate.modelData.id
                                    ? Theme.accentSoft : navigationMouse.containsMouse
-                                                        ? "#f5f9ff" : "transparent"
+                                                        ? Theme.surfaceMuted : "transparent"
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: 9 + navigationDelegate.modelData.level * 18
@@ -416,7 +416,7 @@ Item {
                                 required property int column
                                 objectName: "header_filebrowser_" + column
                                 implicitHeight: 34
-                                color: "#edf5ff"
+                                color: Theme.surfaceBlue
                                 border.color: Theme.divider
                                 Label {
                                     anchors.fill: parent
@@ -451,7 +451,7 @@ Item {
                                 required property var display
                                 required property string status
                                 color: root.controller.selectedRow === browserCell.row ? Theme.accentSoft
-                                       : browserCell.row % 2 ? "#fbfdff" : Theme.surface
+                                       : browserCell.row % 2 ? Theme.tableZebra : Theme.surface
                                 border.color: Theme.divider
                                 Label {
                                     anchors.fill: parent
@@ -531,7 +531,7 @@ Item {
                                 required property var modelData
                                 width: ListView.view.width
                                 height: 36
-                                color: detailDelegate.index % 2 ? "#fbfdff" : Theme.surface
+                                color: detailDelegate.index % 2 ? Theme.tableZebra : Theme.surface
                                 border.color: Theme.divider
                                 RowLayout {
                                     anchors.fill: parent
@@ -544,7 +544,7 @@ Item {
                                         color: Theme.secondaryText
                                         font.pixelSize: 13
                                         verticalAlignment: Text.AlignVCenter
-                                        background: Rectangle { color: "#f4f8fd" }
+                                        background: Rectangle { color: Theme.surfaceMuted }
                                         elide: Text.ElideRight
                                     }
                                     Label {

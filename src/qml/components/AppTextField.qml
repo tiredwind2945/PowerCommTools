@@ -9,7 +9,7 @@ TextField {
     rightPadding: 10
     font.pixelSize: Theme.fontBody
     color: enabled ? Theme.primaryText : Theme.mutedText
-    placeholderTextColor: "#73839a"
+    placeholderTextColor: Theme.neutralMuted
     selectionColor: Theme.accent
     selectedTextColor: Theme.surface
     selectByMouse: true
@@ -19,6 +19,7 @@ TextField {
         radius: Theme.radiusSmall
         color: !control.enabled || control.readOnly ? Theme.surfaceMuted : Theme.surface
         border.width: control.activeFocus ? 2 : 1
-        border.color: control.activeFocus ? Theme.accent : control.hovered ? "#8faed4" : "#bdcbdc"
+        border.color: control.activeFocus ? Theme.accent
+                      : control.hovered ? Theme.controlBorderHover : Theme.controlBorder
     }
 }

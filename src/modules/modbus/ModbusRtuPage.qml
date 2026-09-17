@@ -160,7 +160,7 @@ Item {
                     Layout.preferredHeight: 30
                     radius: 15
                     color: controller.connected ? Theme.successSoft : Theme.surfaceMuted
-                    border.color: controller.connected ? "#c9f3e4" : Theme.border
+                    border.color: controller.connected ? Theme.successBorder : Theme.border
                     RowLayout {
                         anchors.centerIn: parent
                         spacing: 7
@@ -276,7 +276,7 @@ Item {
                                 width: requestList.width
                                 height: 72
                                 color: modelData.name === controller.selectedRequest.name
-                                    ? Theme.accentSoft : (index % 2 ? "#fbfdff" : Theme.surface)
+                                    ? Theme.accentSoft : (index % 2 ? Theme.tableZebra : Theme.surface)
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.ListItem
                                 Accessible.name: modelData.name + "，" + modelData.subtitle
@@ -569,7 +569,7 @@ Item {
                                 width: responseTable.width
                                 height: Theme.tableRowHeight
                                 color: root.selectedResponseIndex === index ? Theme.accentSoft
-                                    : (index % 2 ? "#fbfdff" : Theme.surface)
+                                    : (index % 2 ? Theme.tableZebra : Theme.surface)
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.ListItem
                                 Accessible.name: modelData.address + "，" + modelData.name

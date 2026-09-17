@@ -20,6 +20,7 @@ class WindowChrome : public QObject, public QAbstractNativeEventFilter
     Q_PROPERTY(QVariantList interactiveItems READ interactiveItems WRITE setInteractiveItems
                    NOTIFY interactiveItemsChanged)
     Q_PROPERTY(bool nativeChromeAvailable READ nativeChromeAvailable CONSTANT)
+    Q_PROPERTY(bool darkFrame READ darkFrame WRITE setDarkFrame NOTIFY darkFrameChanged)
     Q_PROPERTY(bool maximizeButtonHovered READ maximizeButtonHovered
                    NOTIFY maximizeButtonHoveredChanged)
 
@@ -40,6 +41,8 @@ public:
     void setInteractiveItems(const QVariantList &items);
 
     bool nativeChromeAvailable() const;
+    bool darkFrame() const;
+    void setDarkFrame(bool dark);
     bool maximizeButtonHovered() const;
 
     bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override;
@@ -49,6 +52,7 @@ signals:
     void titleBarItemChanged();
     void maximizeButtonItemChanged();
     void interactiveItemsChanged();
+    void darkFrameChanged();
     void maximizeButtonHoveredChanged();
 
 private:
@@ -62,5 +66,6 @@ private:
     QVariantList m_interactiveItems;
     WId m_windowId = 0;
     bool m_filterInstalled = false;
+    bool m_darkFrame = false;
     bool m_maximizeButtonHovered = false;
 };

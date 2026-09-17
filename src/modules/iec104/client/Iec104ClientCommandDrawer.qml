@@ -221,8 +221,8 @@ Item {
                     radius: Theme.radiusSmall
                     color: root.controller.commandFailed ? Theme.dangerSoft
                          : root.controller.commandSucceeded ? Theme.successSoft : Theme.surfaceMuted
-                    border.color: root.controller.commandFailed ? "#ffc7d1"
-                                : root.controller.commandSucceeded ? "#bdeedc" : Theme.divider
+                    border.color: root.controller.commandFailed ? Theme.dangerBorder
+                                : root.controller.commandSucceeded ? Theme.successBorder : Theme.divider
                     ColumnLayout {
                         id: resultColumn
                         anchors.left: parent.left

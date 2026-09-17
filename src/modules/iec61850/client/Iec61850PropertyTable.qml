@@ -18,7 +18,7 @@ Item {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 30
-            color: "#edf5ff"
+            color: Theme.surfaceBlue
             RowLayout {
                 anchors.fill: parent
                 anchors.leftMargin: 8
@@ -45,7 +45,7 @@ Item {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 28
-                color: index % 2 ? "#fbfdff" : Theme.surface
+                color: index % 2 ? Theme.tableZebra : Theme.surface
                 border.color: Theme.divider
                 RowLayout {
                     anchors.fill: parent

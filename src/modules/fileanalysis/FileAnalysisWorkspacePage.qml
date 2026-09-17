@@ -263,7 +263,7 @@ Item {
                                 color: active ? Theme.accentSoft
                                               : tabMouse.containsMouse ? Theme.surfaceMuted
                                                                        : "transparent"
-                                border.color: active ? "#bddcff" : "transparent"
+                                border.color: active ? Theme.chipBorder : "transparent"
                                 ToolTip.visible: tabMouse.containsMouse
                                                  && tabDelegate.fileUrl.length > 0
                                 ToolTip.text: tabDelegate.fileUrl
@@ -316,7 +316,7 @@ Item {
                                                  && tabDelegate.documentItem.validationWarningCount > 0
                                         text: "W " + (tabDelegate.documentItem
                                                        ? tabDelegate.documentItem.validationWarningCount : 0)
-                                        color: "#b66700"
+                                        color: Theme.warningText
                                         font.pixelSize: 10
                                         font.weight: Font.Bold
                                     }

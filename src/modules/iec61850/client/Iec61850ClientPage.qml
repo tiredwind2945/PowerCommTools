@@ -254,7 +254,7 @@ Item {
                     implicitHeight: 30
                     radius: 15
                     color: root.connected ? Theme.successSoft : Theme.surfaceMuted
-                    border.color: root.connected ? "#c9f3e4" : Theme.border
+                    border.color: root.connected ? Theme.successBorder : Theme.border
                     RowLayout {
                         anchors.centerIn: parent
                         spacing: 6
@@ -460,7 +460,7 @@ Item {
                                             width: dataList.width
                                             height: Theme.tableRowHeight
                                             color: index === root.selectedDataIndex ? Theme.accentSoft
-                                                : index % 2 ? "#fbfdff" : Theme.surface
+                                                : index % 2 ? Theme.tableZebra : Theme.surface
                                             border.color: Theme.divider
                                             Row {
                                                 anchors.fill: parent
@@ -656,7 +656,7 @@ Item {
                                         width: reportList.width
                                         height: 44
                                         color: index === root.selectedReportIndex ? Theme.accentSoft
-                                            : index % 2 ? "#fbfdff" : Theme.surface
+                                            : index % 2 ? Theme.tableZebra : Theme.surface
                                         border.color: Theme.divider
                                         Row {
                                             anchors.fill: parent

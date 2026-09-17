@@ -265,8 +265,8 @@ Item {
                                     radius: 14
                                     color: controller.running ? Theme.successSoft
                                         : controller.busy ? Theme.orangeSoft : Theme.surfaceMuted
-                                    border.color: controller.running ? "#c9f3e4"
-                                        : controller.busy ? "#ffd9b8" : Theme.border
+                                    border.color: controller.running ? Theme.successBorder
+                                        : controller.busy ? Theme.warningBorder : Theme.border
 
                                     RowLayout {
                                         anchors.centerIn: parent
@@ -421,7 +421,7 @@ Item {
                                                     : pointValue
                                                 width: pointView.width
                                                 height: Theme.tableRowHeight
-                                                color: pointSelected ? Theme.accentSoft : index % 2 ? "#fbfdff" : Theme.surface
+                                                color: pointSelected ? Theme.accentSoft : index % 2 ? Theme.tableZebra : Theme.surface
                                                 Row {
                                                     anchors.fill: parent
                                                     AppCheckBox {

@@ -43,14 +43,14 @@ Panel {
             Layout.fillWidth: true
             Layout.preferredHeight: healthLabel.implicitHeight + 14
             radius: Theme.radiusSmall
-            color: root.summary.warning ? "#fff7e8" : Theme.successSoft
+            color: root.summary.warning ? Theme.warningSoft : Theme.successSoft
             border.color: root.summary.warning ? Theme.warning : Theme.success
             Label {
                 id: healthLabel
                 anchors.fill: parent
                 anchors.margins: 7
                 text: root.summary.health || qsTr("正在读取网络状态…")
-                color: root.summary.warning ? "#9a5a00" : "#08785a"
+                color: root.summary.warning ? Theme.warningText : Theme.successText
                 font.pixelSize: Theme.fontSmall
                 wrapMode: Text.Wrap
             }

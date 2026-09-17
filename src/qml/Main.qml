@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import PowerCommTools
 import PowerComm.Controls
 import PowerComm.AppSupport
+import PowerComm.Services
 
 ApplicationWindow {
     id: window
@@ -23,12 +24,15 @@ ApplicationWindow {
         window: window
         titleBarItem: titleBar
         maximizeButtonItem: btn_maximize
-        interactiveItems: [btn_notification, btn_minimize, btn_close]
+        darkFrame: Theme.mode === "dark"
+        interactiveItems: [btn_theme, btn_notification, btn_minimize, btn_close]
     }
 
     property int currentPage: 0
     readonly property var navigationItems: appPages.navigationItems
     property bool closeAfterCleanup: false
+
+    Component.onCompleted: Theme.mode = ThemeService.mode
 
     onClosing: close => {
         if (!closeAfterCleanup && !appPages.requestClose())
@@ -47,8 +51,11 @@ ApplicationWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: windowChrome.nativeChromeAvailable ? Qt.rgba(243 / 255, 248 / 255, 1, 0.95) : Theme.windowBackground
-        border.color: "#c9dcf3"
+        color: windowChrome.nativeChromeAvailable
+               ? Qt.rgba(Theme.windowBackground.r, Theme.windowBackground.g,
+                         Theme.windowBackground.b, 0.95)
+               : Theme.windowBackground
+        border.color: Theme.windowBorder
 
         ColumnLayout {
             anchors.fill: parent
@@ -58,7 +65,9 @@ ApplicationWindow {
                 id: titleBar
                 Layout.fillWidth: true
                 Layout.preferredHeight: 46
-                color: windowChrome.nativeChromeAvailable ? Qt.rgba(1, 1, 1, 0.84) : Theme.surface
+                color: windowChrome.nativeChromeAvailable
+                       ? Qt.rgba(Theme.surface.r, Theme.surface.g,
+                                 Theme.surface.b, 0.84) : Theme.surface
                 border.color: Theme.divider
 
                 RowLayout {
@@ -75,12 +84,15 @@ ApplicationWindow {
                     }
                     Label {
                         text: "PowerCommTools"
-                        color: "#0845a2"
+                        color: Theme.titleText
                         font.pixelSize: 15
                         font.weight: Font.Bold
                     }
                     Item {
                         Layout.fillWidth: true
+                    }
+                    ThemeMenuButton {
+                        id: btn_theme
                     }
                     AppButton {
                         id: btn_notification

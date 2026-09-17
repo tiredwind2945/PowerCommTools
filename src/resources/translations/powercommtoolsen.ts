@@ -8522,4 +8522,42 @@ Rollback failed: %1</translation>
         <translation>Unknown quality (0x%1)</translation>
     </message>
 </context>
+<context>
+    <name>ThemeMenuButton</name>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="17"/>
+        <source>切换主题</source>
+        <translation>Switch theme</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="42"/>
+        <source>主题模式</source>
+        <translation>Theme Mode</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="49"/>
+        <source>标准模式</source>
+        <translation>Standard Mode</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="50"/>
+        <source>科技蓝</source>
+        <translation>Tech Blue</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="55"/>
+        <source>浅色模式</source>
+        <translation>Light Mode</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="56"/>
+        <source>当前默认</source>
+        <translation>Default</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ThemeMenuButton.qml" line="61"/>
+        <source>深色模式</source>
+        <translation>Dark Mode</translation>
+    </message>
+</context>
 </TS>

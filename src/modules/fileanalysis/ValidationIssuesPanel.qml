@@ -118,12 +118,12 @@ Item {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 64
                         radius: 9
-                        color: summaryCard.modelData.severity === "error" ? "#fff1f3"
-                               : summaryCard.modelData.severity === "warning" ? "#fff8e8"
+                        color: summaryCard.modelData.severity === "error" ? Theme.dangerSoft
+                               : summaryCard.modelData.severity === "warning" ? Theme.warningSoft
                                                                               : Theme.accentSoft
-                        border.color: summaryCard.modelData.severity === "error" ? "#fecdd6"
-                                      : summaryCard.modelData.severity === "warning" ? "#fde1a5"
-                                                                                     : "#c9e2ff"
+                        border.color: summaryCard.modelData.severity === "error" ? Theme.dangerBorder
+                                      : summaryCard.modelData.severity === "warning" ? Theme.warningBorder
+                                                                                     : Theme.chipBorder
                         RowLayout {
                             anchors.fill: parent
                             anchors.margins: 11
@@ -226,8 +226,8 @@ Item {
                     width: ListView.view.width
                     height: 116
                     radius: 9
-                    color: issueMouse.containsMouse ? "#f3f8ff" : Theme.surfaceMuted
-                    border.color: issueMouse.containsMouse ? "#b9d7fb" : Theme.border
+                    color: issueMouse.containsMouse ? Theme.windowBackground : Theme.surfaceMuted
+                    border.color: issueMouse.containsMouse ? Theme.chipBorder : Theme.border
 
                     Rectangle {
                         anchors.left: parent.left

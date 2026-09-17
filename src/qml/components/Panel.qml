@@ -19,7 +19,7 @@ Rectangle {
         anchors.rightMargin: -1
         anchors.bottomMargin: -3
         radius: parent.radius
-        color: "#0d5ca8"
+        color: Theme.accentDark
         opacity: 0.045
     }
 

@@ -4,9 +4,11 @@ target_link_libraries(powercommtools_settings PUBLIC Qt6::Core)
 
 add_subdirectory(communicationlog)
 add_subdirectory(language)
+add_subdirectory(theme)
 
 include(language/sources.cmake)
 include(communicationlog/sources.cmake)
+include(theme/sources.cmake)
 
 qt_add_qml_module(powercommtools_servicesqml
     STATIC
@@ -22,11 +24,13 @@ qt_add_qml_module(powercommtools_servicesqml
     SOURCES
         ${powercommtools_language_qml_types}
         ${powercommtools_communicationlog_qml_types}
+        ${powercommtools_theme_qml_types}
 )
 
 target_link_libraries(powercommtools_servicesqml PRIVATE
     powercommtools_language
     powercommtools_communicationlog
+    powercommtools_theme
     Qt6::Core
     Qt6::Gui
     Qt6::Qml

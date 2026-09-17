@@ -88,7 +88,7 @@ Item {
                 objectName: root.headerObjectNamePrefix + index
                 width: root.columnWidth(index, root.width)
                 height: root.height
-                color: root.filtersVisible ? Theme.surface : "#edf5ff"
+                color: root.filtersVisible ? Theme.surface : Theme.surfaceBlue
                 border.color: Theme.divider
 
                 Rectangle {
@@ -96,7 +96,7 @@ Item {
                     anchors.right: parent.right
                     anchors.top: parent.top
                     height: Theme.tableHeaderHeight
-                    color: "#edf5ff"
+                    color: Theme.surfaceBlue
 
                     Label {
                         anchors.fill: parent

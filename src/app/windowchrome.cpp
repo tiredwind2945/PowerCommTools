@@ -110,6 +110,20 @@ bool WindowChrome::nativeChromeAvailable() const
 #endif
 }
 
+bool WindowChrome::darkFrame() const
+{
+    return m_darkFrame;
+}
+
+void WindowChrome::setDarkFrame(bool dark)
+{
+    if (m_darkFrame == dark)
+        return;
+    m_darkFrame = dark;
+    emit darkFrameChanged();
+    applyNativeStyle();
+}
+
 bool WindowChrome::maximizeButtonHovered() const
 {
     return m_maximizeButtonHovered;
@@ -155,7 +169,8 @@ void WindowChrome::applyNativeStyle()
     const MARGINS shadowMargins{1, 1, 1, 1};
     DwmExtendFrameIntoClientArea(hwnd, &shadowMargins);
 
-    const BOOL darkMode = FALSE;
+    // 深色主题时让 DWM 边框、阴影与 Mica 材质进入深色渲染。
+    const BOOL darkMode = m_darkFrame ? TRUE : FALSE;
     DwmSetWindowAttribute(hwnd, static_cast<DWMWINDOWATTRIBUTE>(20), &darkMode,
                           sizeof(darkMode));
 
@@ -188,8 +203,10 @@ void WindowChrome::applyNativeStyle()
             reinterpret_cast<SetWindowCompositionAttribute>(GetProcAddress(
                 GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute"));
         if (setWindowCompositionAttribute) {
-            // ABGR tint for #f3f8ff at roughly 85% opacity.
-            AccentPolicy policy{4, 2, 0xD9FFF8F3, 0};
+            // ABGR tint at roughly 85% opacity; matches Theme windowBackground
+            // (#f3f8ff light, #10161f dark) so the fallback follows the theme.
+            AccentPolicy policy{
+                4, 2, m_darkFrame ? 0xD91F1610u : 0xD9FFF8F3u, 0};
             WindowCompositionAttributeData data{19, &policy, sizeof(policy)};
             setWindowCompositionAttribute(hwnd, &data);
         }

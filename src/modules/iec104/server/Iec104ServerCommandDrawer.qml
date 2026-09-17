@@ -106,8 +106,8 @@ Item {
                     color: root.controller.commandApplied ? Theme.successSoft
                          : !root.controller.commandKnown ? Theme.dangerSoft
                          : Theme.surfaceMuted
-                    border.color: root.controller.commandApplied ? "#bdeedc"
-                                : !root.controller.commandKnown ? "#ffc7d1"
+                    border.color: root.controller.commandApplied ? Theme.successBorder
+                                : !root.controller.commandKnown ? Theme.dangerBorder
                                 : Theme.divider
                     Label {
                         id: serverStateLabel

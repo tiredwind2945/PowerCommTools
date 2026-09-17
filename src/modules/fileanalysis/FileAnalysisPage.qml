@@ -142,10 +142,10 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: 34
             radius: Theme.radiusSmall
-            color: session.errorMessage.length > 0 ? "#fff1f3"
+            color: session.errorMessage.length > 0 ? Theme.dangerSoft
                                                        : root.activeController.loading ? Theme.accentSoft
                                                                             : Theme.surfaceMuted
-            border.color: session.errorMessage.length > 0 ? "#fecdd6" : Theme.border
+            border.color: session.errorMessage.length > 0 ? Theme.dangerBorder : Theme.border
 
             RowLayout {
                 anchors.fill: parent

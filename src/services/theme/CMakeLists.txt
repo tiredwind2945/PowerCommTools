@@ -1,0 +1,4 @@
+add_library(powercommtools_theme STATIC themeservice.cpp themeservice.h)
+target_include_directories(powercommtools_theme PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(powercommtools_theme PUBLIC powercommtools_settings Qt6::Core)
+qt_extract_metatypes(powercommtools_theme)

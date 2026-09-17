@@ -69,6 +69,7 @@ qt_add_qml_module(powercommtools_appsupportqml
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/PowerComm/AppSupport
     NO_GENERATE_EXTRA_QMLDIRS
     IMPORTS TARGET powercommtools_controlsqml
+    IMPORTS TARGET powercommtools_servicesqml
     QML_FILES ${powercommtools_appsupport_qml_files}
     SOURCES
         app/windowchrome.cpp

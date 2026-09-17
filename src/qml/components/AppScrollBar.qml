@@ -12,7 +12,7 @@ ScrollBar {
         implicitWidth: 6
         implicitHeight: 6
         radius: 3
-        color: control.pressed ? Theme.accent : control.hovered ? "#7f9cc2" : "#b4c4d9"
+        color: control.pressed ? Theme.accent : control.hovered ? Theme.scrollbarHover : Theme.scrollbarIdle
         opacity: control.size < 1 && control.enabled ? 1 : 0
     }
     background: Rectangle {

@@ -16,6 +16,7 @@
 #include "iec61850clientcontroller.h"
 #include "iec61850servercontroller.h"
 #include "languageservice.h"
+#include "themeservice.h"
 #include "modbustcpprototypecontroller.h"
 #include "modbusrtuprototypecontroller.h"
 #include "settingsservice.h"
@@ -39,9 +40,26 @@ private slots:
     void iec61850WorkspaceLayout();
     void expandedModulesRetranslateInPlace();
     void languageSwitchPreservesConnectedWorkspace();
+    void titleBarThemeMenuSwitchesModes();
 };
 
 namespace {
+
+// Repeater 动态创建的委托只有 visual parent、没有 QObject parent，
+// findChild 找不到它们，因此按 objectName 在 visual 子项树中查找。
+QQuickItem *findVisualItem(QQuickItem *root, const QString &name)
+{
+    if (!root)
+        return nullptr;
+    if (root->objectName() == name)
+        return root;
+    const auto children = root->childItems();
+    for (QQuickItem *child : children) {
+        if (QQuickItem *found = findVisualItem(child, name))
+            return found;
+    }
+    return nullptr;
+}
 
 QByteArray iec61850WorkspaceScd()
 {
@@ -1133,6 +1151,110 @@ void ApplicationNavigationTest::modbusRtuPrototypeLayout()
     QCOMPARE(controller->frameFormat(), QStringLiteral("8-E-1"));
     controller->toggleConnection();
     QCOMPARE(controller->connected(), false);
+}
+
+void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
+{
+    const QVariantList options = {
+        QVariantMap{
+            {QStringLiteral("modeId"), QStringLiteral("iec104-client")},
+            {QStringLiteral("title"), QStringLiteral("客户端调试")},
+            {QStringLiteral("description"), QStringLiteral("主题切换用例")},
+            {QStringLiteral("iconName"), QStringLiteral("computer")},
+            {QStringLiteral("actionText"), QStringLiteral("进入客户端")}}
+    };
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/AppSupport/ProtocolApplicationWindow.qml")));
+    QScopedPointer<QObject> object(component.createWithInitialProperties({
+        {QStringLiteral("applicationTitle"), QStringLiteral("PowerComm104")},
+        {QStringLiteral("selectedModeId"), QStringLiteral("iec104-client")},
+        {QStringLiteral("modeOptions"), options}
+    }));
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY(window);
+
+    auto *theme = engine.singletonInstance<QObject *>(
+        QStringLiteral("PowerComm.Controls"), QStringLiteral("Theme"));
+    auto *themeService = engine.singletonInstance<ThemeService *>(
+        QStringLiteral("PowerComm.Services"), QStringLiteral("ThemeService"));
+    QVERIFY(theme);
+    QVERIFY(themeService);
+
+    auto *themeButton = window->findChild<QQuickItem *>(
+        QStringLiteral("btn_window_theme"));
+    auto *menu = window->findChild<QObject *>(QStringLiteral("mnu_window_theme"));
+    QVERIFY(themeButton);
+    QVERIFY(menu);
+    QVERIFY(themeButton->property("windowControlStyle").toBool());
+
+    const auto themeItem = [menu](const QString &modeId) {
+        auto *content = menu->property("contentItem").value<QQuickItem *>();
+        return content
+            ? findVisualItem(content, QStringLiteral("mni_theme_") + modeId)
+            : nullptr;
+    };
+
+    // 窗口启动时把持久化模式同步进 Theme 单例（全新设置环境默认浅色）。
+    QTRY_COMPARE(theme->property("mode").toString(), themeService->mode());
+    QCOMPARE(themeService->mode(), QStringLiteral("light"));
+    const QColor lightBackground = theme->property("windowBackground").value<QColor>();
+    QCOMPARE(lightBackground, QColor(QStringLiteral("#f3f8ff")));
+
+    // 打开下拉并切换到深色：色板、服务与持久化同步更新，并影响原生边框。
+    QVERIFY(QMetaObject::invokeMethod(themeButton, "clicked"));
+    QTRY_VERIFY(menu->property("visible").toBool());
+    auto *darkItem = themeItem(QStringLiteral("dark"));
+    QVERIFY(darkItem);
+    QVERIFY(themeItem(QStringLiteral("standard")));
+    QVERIFY(themeItem(QStringLiteral("light")));
+    QVERIFY(QMetaObject::invokeMethod(darkItem, "clicked"));
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QTRY_COMPARE(theme->property("mode").toString(), QStringLiteral("dark"));
+    QCOMPARE(themeService->mode(), QStringLiteral("dark"));
+    QCOMPARE(theme->property("windowBackground").value<QColor>(),
+             QColor(QStringLiteral("#10161f")));
+    QVERIFY(lightBackground
+            != theme->property("windowBackground").value<QColor>());
+    QCOMPARE(SettingsService::readGroup(QStringLiteral("interface"))
+                  .value(QStringLiteral("themeMode")).toString(),
+             QStringLiteral("dark"));
+
+    bool darkFrame = false;
+    const auto chromeChildren = window->findChildren<QObject *>();
+    for (QObject *child : chromeChildren) {
+        if (QLatin1String(child->metaObject()->className())
+                == QLatin1String("WindowChrome")) {
+            darkFrame = child->property("darkFrame").toBool();
+            break;
+        }
+    }
+    QVERIFY(darkFrame);
+
+    // 再切到标准（科技蓝）并验证非法模式被拒绝。
+    QVERIFY(QMetaObject::invokeMethod(themeButton, "clicked"));
+    QTRY_VERIFY(menu->property("visible").toBool());
+    auto *standardItem = themeItem(QStringLiteral("standard"));
+    QVERIFY(standardItem);
+    QVERIFY(QMetaObject::invokeMethod(standardItem, "clicked"));
+    QTRY_COMPARE(theme->property("mode").toString(), QStringLiteral("standard"));
+    QCOMPARE(theme->property("windowBackground").value<QColor>(),
+             QColor(QStringLiteral("#dfeaf9")));
+    QVERIFY(!themeService->setMode(QStringLiteral("neon")));
+    QCOMPARE(themeService->mode(), QStringLiteral("standard"));
+
+    // 恢复浅色，避免影响后续用例与下次运行。
+    QVERIFY(QMetaObject::invokeMethod(themeButton, "clicked"));
+    QTRY_VERIFY(menu->property("visible").toBool());
+    auto *lightItem = themeItem(QStringLiteral("light"));
+    QVERIFY(lightItem);
+    QVERIFY(QMetaObject::invokeMethod(lightItem, "clicked"));
+    QTRY_COMPARE(theme->property("mode").toString(), QStringLiteral("light"));
+    QCOMPARE(SettingsService::readGroup(QStringLiteral("interface"))
+                  .value(QStringLiteral("themeMode")).toString(),
+             QStringLiteral("light"));
 }
 
 int main(int argc, char **argv)

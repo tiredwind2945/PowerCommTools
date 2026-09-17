@@ -158,11 +158,11 @@ Item {
                     implicitHeight: 30
                     radius: 15
                     color: controller.running && controller.networkHealthy ? Theme.successSoft
-                        : controller.running ? "#fff0f2"
+                        : controller.running ? Theme.dangerSoft
                         : controller.busy ? Theme.orangeSoft : Theme.surfaceMuted
-                    border.color: controller.running && controller.networkHealthy ? "#c9f3e4"
+                    border.color: controller.running && controller.networkHealthy ? Theme.successBorder
                         : controller.running ? Theme.danger
-                        : controller.busy ? "#ffd9b8" : Theme.border
+                        : controller.busy ? Theme.warningBorder : Theme.border
                     RowLayout {
                         anchors.centerIn: parent
                         spacing: 6
@@ -360,7 +360,7 @@ Item {
                                 width: pointList.width
                                 height: Theme.tableRowHeight
                                 readonly property bool editing: pointList.currentIndex === index && editable && controller.running
-                                color: editing || pointHover.hovered ? Theme.accentSoft : index % 2 ? "#fbfdff" : Theme.surface
+                                color: editing || pointHover.hovered ? Theme.accentSoft : index % 2 ? Theme.tableZebra : Theme.surface
                                 border.width: activeFocus ? 2 : 0
                                 border.color: Theme.accent
                                 activeFocusOnTab: pointRow.editable

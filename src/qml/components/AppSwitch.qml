@@ -16,7 +16,7 @@ Switch {
         y: (control.height - height) / 2
         radius: 11
         opacity: control.enabled ? 1 : 0.45
-        color: control.checked ? (control.down ? Theme.accentDark : Theme.accent) : "#b5c1d0"
+        color: control.checked ? (control.down ? Theme.accentDark : Theme.accent) : Theme.controlBorder
         border.color: control.hovered ? Theme.accent : color
         Rectangle {
             anchors.fill: parent

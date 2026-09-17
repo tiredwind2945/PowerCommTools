@@ -313,8 +313,8 @@ Item {
                                 radius: 14
                                 color: root.connected ? Theme.successSoft
                                     : controller.connecting ? Theme.orangeSoft : Theme.surfaceMuted
-                                border.color: root.connected ? "#c9f3e4"
-                                    : controller.connecting ? "#ffd9b8" : Theme.border
+                                border.color: root.connected ? Theme.successBorder
+                                    : controller.connecting ? Theme.warningBorder : Theme.border
 
                                 RowLayout {
                                     anchors.centerIn: parent
@@ -500,7 +500,7 @@ Item {
                                 height: Theme.tableRowHeight
                                 color: commandDrawer.shown && commandDrawer.pointIoa === ioa
                                     && (pointKind === "yk" || pointKind === "yt")
-                                    ? Theme.accentSoft : index % 2 === 0 ? Theme.surface : "#fbfdff"
+                                    ? Theme.accentSoft : index % 2 === 0 ? Theme.surface : Theme.tableZebra
                                 border.color: Theme.divider
                                 Row {
                                     anchors.fill: parent
@@ -612,7 +612,7 @@ Item {
                         implicitHeight: 38
                         radius: Theme.radiusSmall
                         color: Theme.successSoft
-                        border.color: "#bdeedc"
+                        border.color: Theme.successBorder
                         RowLayout {
                             id: commandToastRow
                             anchors.centerIn: parent

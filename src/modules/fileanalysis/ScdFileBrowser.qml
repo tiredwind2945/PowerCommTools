@@ -62,7 +62,7 @@ SplitView {
             height: parent.height - 18
             radius: 2
             color: SplitHandle.pressed ? Theme.accent
-                   : SplitHandle.hovered ? "#8bbcff" : Theme.border
+                   : SplitHandle.hovered ? Theme.controlBorderHover : Theme.border
         }
     }
 
@@ -150,7 +150,7 @@ SplitView {
                         anchors.fill: parent
                         radius: 5
                         color: root.controller.currentLocation === treeDelegate.nodePath ? Theme.accentSoft
-                              : treeMouse.containsMouse ? "#f5f9ff" : "transparent"
+                              : treeMouse.containsMouse ? Theme.surfaceMuted : "transparent"
                     }
 
                     Row {
@@ -183,7 +183,7 @@ SplitView {
                             name: treeDelegate.nodeIcon
                             iconSize: 15
                             iconColor: root.controller.currentLocation === treeDelegate.nodePath
-                                       ? Theme.accent : "#2f72c4"
+                                       ? Theme.accent : Theme.accentDark
                         }
                         Label {
                             width: Math.max(30, treeView.width - parent.x - x - 8)
@@ -253,7 +253,7 @@ SplitView {
                 height: SplitHandle.hovered || SplitHandle.pressed ? 3 : 1
                 radius: 2
                 color: SplitHandle.pressed ? Theme.accent
-                       : SplitHandle.hovered ? "#8bbcff" : Theme.border
+                       : SplitHandle.hovered ? Theme.controlBorderHover : Theme.border
             }
         }
 
@@ -336,7 +336,7 @@ SplitView {
                     Layout.preferredHeight: 66
                     radius: 8
                     color: Theme.surfaceBlue
-                    border.color: "#d4e7fb"
+                    border.color: Theme.border
 
                     RowLayout {
                         anchors.fill: parent
@@ -381,7 +381,7 @@ SplitView {
                             padding: 7
                             background: Rectangle {
                                 radius: 6
-                                color: "#dceeff"
+                                color: Theme.surfaceBlue
                             }
                         }
                     }
@@ -403,7 +403,7 @@ SplitView {
                         required property var modelData
                         width: ListView.view.width
                         height: 36
-                        color: index % 2 ? "#fbfdff" : Theme.surface
+                        color: index % 2 ? Theme.tableZebra : Theme.surface
                         border.color: Theme.divider
                         RowLayout {
                             anchors.fill: parent
@@ -416,7 +416,7 @@ SplitView {
                                 color: Theme.secondaryText
                                 font.pixelSize: 13
                                 verticalAlignment: Text.AlignVCenter
-                                background: Rectangle { color: "#f4f8fd" }
+                                background: Rectangle { color: Theme.surfaceMuted }
                             }
                             Label {
                                 Layout.fillWidth: true
@@ -469,7 +469,7 @@ SplitView {
                             required property int column
                             objectName: "header_scd_dataobjects_" + column
                             implicitHeight: 36
-                            color: "#edf5ff"
+                            color: Theme.surfaceBlue
                             border.color: Theme.divider
                             Label {
                                 anchors.fill: parent
@@ -552,7 +552,7 @@ SplitView {
                         required property int row
                         required property int column
                         required property var display
-                        color: row % 2 ? "#fbfdff" : Theme.surface
+                        color: row % 2 ? Theme.tableZebra : Theme.surface
                         border.color: Theme.divider
                         Label {
                             anchors.fill: parent

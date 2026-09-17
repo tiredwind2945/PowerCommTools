@@ -2,6 +2,7 @@ qt_add_executable(applicationnavigationtest tstapplicationnavigation.cpp)
 target_link_libraries(applicationnavigationtest PRIVATE
     powercommtools_applicationlogging
     powercommtools_language
+    powercommtools_theme
     powercommtools_iec104client powercommtools_network powercommtools_fileanalysis
     powercommtools_iec104server powercommtools_iec61850client powercommtools_iec61850server
     powercommtools_communicationlog

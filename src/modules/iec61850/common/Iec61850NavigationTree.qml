@@ -65,7 +65,7 @@ Item {
                 width: treeView.width
                 height: root.rowHeight
                 radius: 4
-                color: index === root.selectedIndex ? Theme.accentSoft : mouseArea.containsMouse ? "#f6faff" : "transparent"
+                color: index === root.selectedIndex ? Theme.accentSoft : mouseArea.containsMouse ? Theme.surfaceMuted : "transparent"
 
                 Row {
                     anchors.fill: parent
@@ -86,7 +86,7 @@ Item {
                         height: parent.height
                         name: treeRow.rowIcon
                         iconSize: 12
-                        iconColor: index === root.selectedIndex ? Theme.accent : "#2c7ad6"
+                        iconColor: index === root.selectedIndex ? Theme.accent : Theme.accentDark
                     }
                     Label {
                         height: parent.height

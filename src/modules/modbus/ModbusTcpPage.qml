@@ -119,7 +119,7 @@ Item {
                     Layout.preferredHeight: 30
                     radius: 15
                     color: controller.connected ? Theme.successSoft : Theme.surfaceMuted
-                    border.color: controller.connected ? "#c9f3e4" : Theme.border
+                    border.color: controller.connected ? Theme.successBorder : Theme.border
                     RowLayout {
                         anchors.centerIn: parent
                         spacing: 7
@@ -197,7 +197,7 @@ Item {
                                 required property int index
                                 required property var modelData
                                 width: requestList.width; height: 72
-                                color: modelData.name === controller.selectedRequest.name ? Theme.accentSoft : (index % 2 ? "#fbfdff" : Theme.surface)
+                                color: modelData.name === controller.selectedRequest.name ? Theme.accentSoft : (index % 2 ? Theme.tableZebra : Theme.surface)
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.ListItem
                                 Accessible.name: modelData.name + "，" + modelData.subtitle
@@ -242,7 +242,7 @@ Item {
                                 Layout.preferredHeight: 24
                                 radius: 12
                                 color: Theme.orangeSoft
-                                border.color: "#f0d5a6"
+                                border.color: Theme.warningBorder
                                 Label {
                                     id: prototypeLabel
                                     anchors.centerIn: parent
@@ -313,7 +313,7 @@ Item {
                             delegate: Rectangle {
                                 required property int index; required property var modelData
                                 width: responseTable.width; height: Theme.tableRowHeight
-                                color: root.selectedResponseIndex === index ? Theme.accentSoft : (index % 2 ? "#fbfdff" : Theme.surface)
+                                color: root.selectedResponseIndex === index ? Theme.accentSoft : (index % 2 ? Theme.tableZebra : Theme.surface)
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.ListItem
                                 Accessible.name: qsTr("地址 %1，无符号 %2，有符号 %3，浮点 %4")
@@ -382,7 +382,7 @@ Item {
                         Label { Layout.fillWidth: true; text: controller.transactionDetail.txHex ?? "—"; color: Theme.primaryText; font.family: "Consolas"; font.pixelSize: 11; wrapMode: Text.WrapAnywhere }
                         Label { Layout.topMargin: 8; text: qsTr("RX · %1 字节").arg(controller.transactionDetail.rxBytes ?? 0); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
                         Label { Layout.fillWidth: true; text: controller.transactionDetail.rxHex || qsTr("尚无响应"); color: Theme.primaryText; font.family: "Consolas"; font.pixelSize: 11; wrapMode: Text.WrapAnywhere }
-                        Rectangle { visible: Boolean(controller.transactionDetail.exceptionText); Layout.fillWidth: true; Layout.preferredHeight: exceptionLabel.implicitHeight + 18; Layout.topMargin: 10; radius: Theme.radiusSmall; color: Theme.orangeSoft; border.color: "#f0d5a6"; Label { id: exceptionLabel; anchors.fill: parent; anchors.margins: 9; text: controller.transactionDetail.exceptionText; color: Theme.warning; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap } }
+                        Rectangle { visible: Boolean(controller.transactionDetail.exceptionText); Layout.fillWidth: true; Layout.preferredHeight: exceptionLabel.implicitHeight + 18; Layout.topMargin: 10; radius: Theme.radiusSmall; color: Theme.orangeSoft; border.color: Theme.warningBorder; Label { id: exceptionLabel; anchors.fill: parent; anchors.margins: 9; text: controller.transactionDetail.exceptionText; color: Theme.warning; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap } }
                         Item { Layout.fillHeight: true }
                         RowLayout {
                             Layout.fillWidth: true

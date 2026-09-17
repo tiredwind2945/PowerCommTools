@@ -31,14 +31,14 @@ Button {
         radius: root.windowControlStyle ? 7 : Theme.radiusSmall
         color: root.windowControlStyle
                ? (root.down
-                  ? (root.dangerAction ? "#e65363" : "#dcecff")
+                  ? (root.dangerAction ? Qt.darker(Theme.danger, 1.15) : Theme.interactivePressed)
                   : root.effectiveHover
-                    ? (root.dangerAction ? "#ff6673" : "#edf5ff")
+                    ? (root.dangerAction ? Theme.danger : Theme.surfaceBlue)
                     : "transparent")
                : root.down
                  ? (root.primary ? Theme.accentDark : Theme.accentSoft)
                  : root.effectiveHover
-                   ? (root.primary ? "#2c86ff" : "#f0f6ff")
+                   ? (root.primary ? Theme.accentHover : Theme.surfaceBlue)
                    : root.primary
                      ? root.accentColor
                      : root.subtle ? Theme.surfaceMuted : Theme.surface
