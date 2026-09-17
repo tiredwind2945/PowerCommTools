@@ -99,7 +99,7 @@ qt_add_qml_module(powercommtools_qml
     URI PowerCommTools
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
-    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/PowerCommTools
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml
     NO_GENERATE_EXTRA_QMLDIRS
     IMPORTS
         TARGET powercommtools_controlsqml
