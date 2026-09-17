@@ -33,7 +33,7 @@ build_linux:
         -DCMAKE_INSTALL_PREFIX="$CI_PROJECT_DIR/install" \
         -DPOWERCOMM_FRAMEWORK_SOURCE_DIR="$CI_PROJECT_DIR/../powercommframework"
       cmake --build build --parallel "$(nproc)"
-    - cmake --install build --prefix install
+    - cmake --install build --prefix "$CI_PROJECT_DIR/install"
     - bash packaging/package_linux.sh install package
   artifacts:
     when: always
