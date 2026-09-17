@@ -417,7 +417,7 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_local_address")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_104_connect")));
     QVERIFY(!page->findChild<QObject *>(QStringLiteral("le_104_data_filter")));
-    QVERIFY(page->findChild<QObject *>(QStringLiteral("cmb_104_data_type")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("tab_104_data_type")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("lsv_104_realtime_data")));
     auto *commandDrawer = page->findChild<QObject *>(QStringLiteral("drawer_104_client_command"));
     QVERIFY(commandDrawer);

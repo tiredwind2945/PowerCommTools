@@ -289,13 +289,15 @@ Item {
                                     }
                                 }
                                 Item { Layout.fillWidth: true }
-                                AppComboBox {
-                                    id: typeFilter
-                                    objectName: "cmb_104srv_data_type"
-                                    Layout.preferredWidth: 126
+                                SectionTabs {
+                                    objectName: "tab_104srv_data_type"
                                     translationContext: "Iec104ServerPage"
-                                    model: [QT_TR_NOOP("全部数据"), QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"), QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调")]
-                                    onActivated: controller.filterPoints("", currentIndex)
+                                    titles: [QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"),
+                                             QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调")]
+                                    // 过滤类型 0 = 全部、1..4 = 四遥；
+                                    // 页签索引从 0 开始对应遥信。
+                                    onCurrentIndexChanged: controller.filterPoints(
+                                        "", currentIndex >= 0 ? currentIndex + 1 : 0)
                                 }
                             }
                             Item {

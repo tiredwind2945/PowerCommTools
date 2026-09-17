@@ -339,20 +339,17 @@ Item {
                             Item {
                                 Layout.fillWidth: true
                             }
-                            AppComboBox {
-                                objectName: "cmb_104_data_type"
-                                Layout.preferredWidth: 126
-                                model: [
-                                     { text: QT_TR_NOOP("全部数据"), value: "" },
-                                     { text: QT_TR_NOOP("遥信"), value: "yx" },
-                                     { text: QT_TR_NOOP("遥测"), value: "yc" },
-                                     { text: QT_TR_NOOP("遥控"), value: "yk" },
-                                     { text: QT_TR_NOOP("遥调"), value: "yt" }
-                                ]
+                            SectionTabs {
+                                objectName: "tab_104_data_type"
                                 translationContext: "Iec104Page"
-                                textRole: "text"
-                                valueRole: "value"
-                                onCurrentValueChanged: controller.typeFilter = currentValue
+                                titles: [QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"),
+                                         QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调")]
+                                onCurrentIndexChanged: {
+                                    const values = ["yx", "yc", "yk", "yt"]
+                                    controller.typeFilter = currentIndex >= 0
+                                        && currentIndex < values.length
+                                        ? values[currentIndex] : ""
+                                }
                             }
                         }
 

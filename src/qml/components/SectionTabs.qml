@@ -2,52 +2,53 @@ import QtQuick
 import QtQuick.Controls
 import PowerComm.Controls
 
+// 分段式页签：浅色凹槽容器 + 白色浮起的活动页签。
 TabBar {
     id: root
     required property var titles
+    // titles 传"源文"（QT_TR_NOOP），由页签按钮在委托内翻译：
+    // 语言切换只更新按钮文本，不重建数组，页签选择得以保留。
+    property string translationContext: ""
 
-    spacing: 2
+    spacing: 3
+    padding: 3
+    implicitHeight: 38
+
     background: Rectangle {
-        color: "transparent"
-        Rectangle {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: 1
-            color: Theme.border
-        }
+        radius: 10
+        color: Theme.surfaceMuted
+        border.width: 1
+        border.color: Theme.border
     }
 
     Repeater {
         model: root.titles
         TabButton {
+            id: tabButton
             property int tabIndex: index
-            text: modelData
-            implicitHeight: 42
-            implicitWidth: Math.max(104, contentItem.implicitWidth + 34)
-            font.pixelSize: 14
-            font.weight: root.currentIndex === tabIndex ? Font.DemiBold : Font.Medium
-            palette.buttonText: root.currentIndex === tabIndex ? Theme.accent : Theme.secondaryText
+            readonly property bool active: root.currentIndex === tabIndex
+            text: root.translationContext.length > 0
+                ? qsTranslate(root.translationContext, modelData) : modelData
+            implicitHeight: 32
+            implicitWidth: Math.max(88, contentItem.implicitWidth + 28)
+            font.pixelSize: 13
+            font.weight: active ? Font.DemiBold : Font.Medium
             contentItem: Text {
-                text: parent.text
-                color: root.currentIndex === parent.tabIndex ? Theme.accent : Theme.secondaryText
-                font: parent.font
+                text: tabButton.text
+                color: tabButton.active ? Theme.accentDark : Theme.secondaryText
+                font: tabButton.font
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
+                Behavior on color { ColorAnimation { duration: 120 } }
             }
             background: Rectangle {
-                color: root.currentIndex === tabIndex ? Theme.surface : Theme.surfaceMuted
-                radius: 7
+                radius: 8
+                color: tabButton.active ? Theme.surface
+                    : tabButton.hovered ? Theme.surfaceBlue : "transparent"
+                border.width: tabButton.active ? 1 : 0
                 border.color: Theme.border
-                Rectangle {
-                    visible: root.currentIndex === tabIndex
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    height: 2
-                    color: Theme.accent
-                }
+                Behavior on color { ColorAnimation { duration: 120 } }
             }
         }
     }

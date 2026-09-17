@@ -887,7 +887,7 @@ void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()
     auto *client = iec104->findChild<Iec104ClientController *>();
     QVERIFY(server);
     QVERIFY(client);
-    auto *filter = iec104->findChild<QObject *>("cmb_104_data_type");
+    auto *filter = iec104->findChild<QObject *>("tab_104_data_type");
     auto *connectButton = iec104->findChild<QObject *>("btn_104_connect");
     QVERIFY(filter);
     QVERIFY(connectButton);
@@ -899,11 +899,26 @@ void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()
     server->selectPoint(1001, true);
     QVERIFY(server->start("127.0.0.1", QString::number(port), "1", "2"));
     QTRY_VERIFY(server->running());
+    // connectToServer() requires a loaded client point table (guard added in
+    // 633dff4). Import a matching YX point so general interrogation yields data.
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const QString path = dir.filePath(QStringLiteral("clientpoints.csv"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::Text));
+        const QByteArray bytes = QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n");
+        QCOMPARE(file.write(bytes), qint64(bytes.size()));
+        file.close();
+        QVERIFY(client->importPointTable(QUrl::fromLocalFile(path)));
+        QTRY_VERIFY(!client->importing());
+        QCOMPARE(client->pointDefinitionCount(), 1);
+    }
     QVERIFY(client->connectToServer("127.0.0.1", port, "", 1));
     QTRY_VERIFY(client->connected());
     QTRY_COMPARE(server->activeClientCount(), 1);
     QTRY_COMPARE(client->totalDataCount(), 1);
-    QVERIFY(filter->setProperty("currentIndex", 1));
+    QVERIFY(filter->setProperty("currentIndex", 0));
     QCOMPARE(client->typeFilter(), "yx");
     auto *data = client->realTimeDataModel();
     const int typeRole = data->roleNames().key("typeName");
@@ -922,8 +937,13 @@ void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()
         QCOMPARE(client->stateText(), "Connected");
         QCOMPARE(server->stateText(), "Listening");
         QCOMPARE(data->data(data->index(0, 0), typeRole).toString(), "Indications");
-        QCOMPARE(filter->property("displayText").toString(), "Indications");
-        QCOMPARE(filter->property("currentIndex").toInt(), 1);
+        // SectionTabs 的 titles 保持源文，由页签按钮在委托内翻译，
+        // 因此校验当前页签按钮的文本（retranslate 为异步事件，用 QTRY 等待）。
+        auto *currentTab = filter->property("currentItem").value<QObject *>();
+        QVERIFY(currentTab);
+        QTRY_COMPARE(currentTab->property("text").toString(),
+                     QStringLiteral("Indications"));
+        QCOMPARE(filter->property("currentIndex").toInt(), 0);
         QCOMPARE(client->typeFilter(), "yx");
         QCOMPARE(workspace(), iec104);
         QCOMPARE(iec104->findChild<Iec104ClientController *>(), client);
