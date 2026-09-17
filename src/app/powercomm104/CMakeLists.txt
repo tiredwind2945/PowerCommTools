@@ -4,6 +4,7 @@ qt_add_qml_module(powercomm104
     URI PowerComm104
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml
     IMPORTS
         TARGET powercommtools_appsupportqml
         TARGET powercommtools_iec104qml
