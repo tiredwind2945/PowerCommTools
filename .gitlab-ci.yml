@@ -3,6 +3,7 @@ stages:
   - publish
 
 variables:
+  BUILD_IMAGE: "local/qt-builder:6.10.2-cpp17-ubuntu22.04"
   NEXTCLOUD_USER: "1"
   NEXTCLOUD_DAV_URL: "http://172.18.87.100/remote.php/dav/files/1/07%20%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/%E5%AF%B9%E7%82%B9/%E7%AB%99%E7%82%B9%E4%BE%A7"
 
@@ -10,6 +11,9 @@ build_linux:
   stage: build
   tags:
     - qt6-ubuntu22
+  image:
+    name: $BUILD_IMAGE
+    pull_policy: if-not-present
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
     - when: never
@@ -40,6 +44,9 @@ publish_to_nextcloud:
   stage: publish
   tags:
     - qt6-ubuntu22
+  image:
+    name: $BUILD_IMAGE
+    pull_policy: if-not-present
   needs:
     - job: build_linux
       artifacts: true
