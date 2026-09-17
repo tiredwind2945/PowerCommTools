@@ -13,7 +13,102 @@ Item {
 
     readonly property var columnFractions: [0.05, 0.09, 0.15, 0.25, 0.10, 0.12, 0.24]
 
+    // 点详情弹窗里的"字段名 + 值"行。
+    component DetailRow : RowLayout {
+        id: row
+        property string fieldLabel: ""
+        property string fieldValue: ""
+        spacing: 12
+        Label {
+            text: row.fieldLabel
+            color: Theme.secondaryText
+            font.pixelSize: Theme.fontSmall
+            Layout.preferredWidth: 96
+        }
+        Label {
+            text: row.fieldValue
+            color: Theme.primaryText
+            font.pixelSize: Theme.fontBody
+            wrapMode: Text.WrapAnywhere
+            Layout.fillWidth: true
+        }
+    }
+
     Iec104PointImportDialog { id: importDialog; targetController: controller }
+
+    // 右键"查看点详情"弹窗：展示该点的完整信息与质量位明细。
+    AppDialog {
+        id: pointDetailDialog
+        objectName: "dlg_104_point_detail"
+        modal: true
+        title: qsTr("点详情")
+        standardButtons: Dialog.Close
+
+        property int detailIoa: 0
+        property int detailSequence: 0
+        property string detailType: ""
+        property string detailName: ""
+        property string detailValue: ""
+        property string detailQuality: ""
+        property int detailQualityRaw: 0
+        property string detailTimestamp: ""
+
+        function fill(row) {
+            detailIoa = row.ioa
+            detailSequence = row.sequence
+            detailType = row.typeName
+            detailName = row.pointName
+            detailValue = row.pointUnit.length > 0
+                ? row.pointValue + " " + row.pointUnit : row.pointValue
+            detailQuality = row.qualityText
+            detailQualityRaw = row.qualityRaw
+            detailTimestamp = row.timestampText
+        }
+
+        // 与 Iec104DataModel::qualityText 的位定义保持一致。
+        readonly property var qualityFlags: [
+            { bit: 0x80, name: qsTr("无效") },
+            { bit: 0x40, name: qsTr("非当前值") },
+            { bit: 0x20, name: qsTr("被替代") },
+            { bit: 0x10, name: qsTr("被封锁") },
+            { bit: 0x01, name: qsTr("溢出") }
+        ]
+        function qualityFlagText(raw) {
+            if (raw === 0)
+                return qsTr("无（数据正常）")
+            const active = []
+            for (const flag of qualityFlags)
+                if (raw & flag.bit)
+                    active.push(flag.name)
+            return active.length > 0 ? active.join("、")
+                : qsTr("未知标志位")
+        }
+
+        ColumnLayout {
+            spacing: 8
+            DetailRow { fieldLabel: qsTr("序号"); fieldValue: String(pointDetailDialog.detailSequence) }
+            DetailRow { fieldLabel: qsTr("信息对象地址"); fieldValue: String(pointDetailDialog.detailIoa) }
+            DetailRow { fieldLabel: qsTr("类型"); fieldValue: pointDetailDialog.detailType }
+            DetailRow { fieldLabel: qsTr("名称"); fieldValue: pointDetailDialog.detailName }
+            DetailRow { fieldLabel: qsTr("当前值"); fieldValue: pointDetailDialog.detailValue }
+            DetailRow { fieldLabel: qsTr("质量描述"); fieldValue: pointDetailDialog.detailQuality }
+            DetailRow { fieldLabel: qsTr("质量码"); fieldValue: "0x" + ("0" + pointDetailDialog.detailQualityRaw.toString(16).toUpperCase()).slice(-2) }
+            DetailRow { fieldLabel: qsTr("质量位明细"); fieldValue: pointDetailDialog.qualityFlagText(pointDetailDialog.detailQualityRaw) }
+            DetailRow { fieldLabel: qsTr("最后更新"); fieldValue: pointDetailDialog.detailTimestamp }
+        }
+    }
+    Connections {
+        target: controller
+        function onImportChanged() {
+            if (!importDialog.startAfterImport || controller.importing)
+                return
+            importDialog.startAfterImport = false
+            importDialog.close()
+            controller.connectToServer(
+                serverAddress.text, Number(serverPort.text),
+                localAddress.text, Number(commonAddress.text))
+        }
+    }
 
     Iec104ClientController {
         id: controller
@@ -128,10 +223,14 @@ Item {
                                     onClicked: {
                                         if (root.connected || controller.connecting || controller.retryPending)
                                             controller.disconnectFromServer()
-                                        else
+                                        else if (controller.totalDataCount === 0) {
+                                            importDialog.startAfterImport = true
+                                            importDialog.open()
+                                        } else {
                                             controller.connectToServer(
                                                 serverAddress.text, Number(serverPort.text),
                                                 localAddress.text, Number(commonAddress.text))
+                                        }
                                     }
                                 }
                             }
@@ -169,16 +268,6 @@ Item {
                                     subtle: true
                                     enabled: root.connected
                                     onClicked: controller.sendTestFrame()
-                                }
-                            }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                AppButton {
-                                    Layout.fillWidth: true
-                                    text: qsTr("清空数据")
-                                    iconName: "trash"
-                                    subtle: true
-                                    onClicked: controller.clearData()
                                 }
                             }
                             Item {
@@ -250,13 +339,6 @@ Item {
                             Item {
                                 Layout.fillWidth: true
                             }
-                            AppButton {
-                                objectName: "btn_104_import"
-                                text: controller.importing ? qsTr("正在导入…") : qsTr("导入点表")
-                                compact: true
-                                enabled: !controller.importing
-                                onClicked: importDialog.open()
-                            }
                             AppComboBox {
                                 objectName: "cmb_104_data_type"
                                 Layout.preferredWidth: 126
@@ -298,8 +380,107 @@ Item {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             model: controller.realTimeDataModel
+                            // The delegate the user right-clicked on, plus the
+                            // column under the cursor. "复制内容" copies only
+                            // that single cell.
+                            property var rightClickedItem: null
+                            property int rightClickedColumn: -1
                             ScrollBar.vertical: AppScrollBar {
                                 policy: ScrollBar.AsNeeded
+                            }
+
+                            function rowText(row) {
+                                if (!row)
+                                    return ""
+                                const valueWithUnit = row.pointUnit.length > 0
+                                    ? row.pointValue + " " + row.pointUnit
+                                    : row.pointValue
+                                return [String(row.sequence), String(row.ioa),
+                                        row.typeName, row.pointName, valueWithUnit,
+                                        row.qualityText, row.timestampText].join("\t")
+                            }
+
+                            function cellText(row, col) {
+                                if (!row || col < 0)
+                                    return ""
+                                const cells = rowText(row).split("\t")
+                                return col < cells.length ? cells[col] : ""
+                            }
+
+                            // Right-click context menu on the data area. The
+                            // menu's parent is the ListView itself so popup()
+                            // coordinates stay in list-local space and follow
+                            // scrolling/sizing correctly.
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                onTapped: (eventPoint, button) => {
+                                    const rowIdx = tableView.indexAt(eventPoint.position.x,
+                                                                     eventPoint.position.y)
+                                    tableView.rightClickedItem = rowIdx >= 0
+                                        ? tableView.itemAtIndex(rowIdx) : null
+                                    tableView.rightClickedColumn = dataHeader.columnAt(
+                                        eventPoint.position.x, tableView.width)
+                                    tableContextMenu.parent = tableView
+                                    const y = Math.min(eventPoint.position.y,
+                                                       tableView.height - tableContextMenu.implicitHeight)
+                                    const x = Math.min(eventPoint.position.x,
+                                                       tableView.width - tableContextMenu.implicitWidth)
+                                    tableContextMenu.popup(Math.max(0, x), Math.max(0, y))
+                                }
+                            }
+                            AppMenu {
+                                id: tableContextMenu
+                                AppMenuItem {
+                                    text: qsTr("复制内容")
+                                    iconName: "copy"
+                                    enabled: tableView.rightClickedItem !== null
+                                    onTriggered: controller.copyToClipboard(
+                                        tableView.cellText(tableView.rightClickedItem,
+                                                           tableView.rightClickedColumn))
+                                }
+                                AppMenuItem {
+                                    text: qsTr("复制整行")
+                                    iconName: "copy"
+                                    enabled: tableView.rightClickedItem !== null
+                                    onTriggered: controller.copyToClipboard(
+                                        tableView.rowText(tableView.rightClickedItem))
+                                }
+                                MenuSeparator {}
+                                AppMenuItem {
+                                    text: tableView.rightClickedItem
+                                          && tableView.rightClickedItem.pointKind === "yt"
+                                          ? qsTr("对此点遥调…") : qsTr("对此点遥控…")
+                                    iconName: "terminal"
+                                    enabled: tableView.rightClickedItem !== null
+                                        && (tableView.rightClickedItem.pointKind === "yk"
+                                            || tableView.rightClickedItem.pointKind === "yt")
+                                    onTriggered: {
+                                        const row = tableView.rightClickedItem
+                                        if (!row) return
+                                        commandDrawer.openForPoint(
+                                            row.ioa,
+                                            row.pointKind === "yk" ? 3 : 4,
+                                            row.pointName, row.pointUnit,
+                                            row.pointValue, row.qualityText)
+                                    }
+                                }
+                                AppMenuItem {
+                                    text: qsTr("查看点详情")
+                                    iconName: "report"
+                                    enabled: tableView.rightClickedItem !== null
+                                    onTriggered: {
+                                        const row = tableView.rightClickedItem
+                                        if (!row) return
+                                        pointDetailDialog.fill(row)
+                                        pointDetailDialog.open()
+                                    }
+                                }
+                                MenuSeparator {}
+                                AppMenuItem {
+                                    text: qsTr("清空实时数据")
+                                    iconName: "trash"
+                                    onTriggered: controller.clearData()
+                                }
                             }
 
                             delegate: Rectangle {
@@ -313,6 +494,7 @@ Item {
                                 required property string pointValue
                                 required property string qualityText
                                 required property bool qualityGood
+                                required property int qualityRaw
                                 required property string timestampText
                                 readonly property var cells: [sequence, ioa, typeName,
                                     pointName, pointValue + (pointUnit.length ? " " + pointUnit : ""), qualityText, timestampText]
@@ -363,7 +545,7 @@ Item {
                                 anchors.centerIn: parent
                                 visible: controller.visibleDataCount === 0
                                 text: controller.totalDataCount === 0
-                                    ? qsTr("导入点表查看待接收点，或连接后自动总召接收数据")
+                                    ? qsTr("点击\"连接\"后自动总召接收数据")
                                     : qsTr("没有符合筛选条件的数据")
                                 color: Theme.mutedText
                                 font.pixelSize: Theme.fontBody

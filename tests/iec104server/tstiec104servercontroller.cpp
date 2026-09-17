@@ -25,6 +25,7 @@ private slots:
     void pointFiltersSelectionAndLimit();
     void loopbackInterrogationAndSubmission();
     void failureCancelRestartAndRelease();
+    void clearsPointsAndReimportsAfterStop();
     void loadsAndOperatesPage();
 };
 
@@ -196,6 +197,41 @@ void Iec104ServerControllerTest::failureCancelRestartAndRelease()
     QTcpServer probe; QVERIFY(probe.listen(QHostAddress::LocalHost, port.toUShort()));
 }
 
+void Iec104ServerControllerTest::clearsPointsAndReimportsAfterStop()
+{
+    QTemporaryDir pointDir;
+    QVERIFY(pointDir.isValid());
+    const QString firstPath = pointDir.filePath(QStringLiteral("serverpoints.csv"));
+    QFile firstFile(firstPath);
+    QVERIFY(firstFile.open(QIODevice::WriteOnly));
+    const QByteArray firstCsv("ioa,name,type\n1001,breaker,YX\n");
+    QCOMPARE(firstFile.write(firstCsv), qint64(firstCsv.size()));
+    firstFile.close();
+
+    const QString secondPath = pointDir.filePath(QStringLiteral("serverpoints2.csv"));
+    QFile secondFile(secondPath);
+    QVERIFY(secondFile.open(QIODevice::WriteOnly));
+    const QByteArray secondCsv("ioa,name,type\n2002,voltage,YC\n");
+    QCOMPARE(secondFile.write(secondCsv), qint64(secondCsv.size()));
+    secondFile.close();
+
+    Iec104ServerController c;
+    QVERIFY(c.importPointTable(QUrl::fromLocalFile(firstPath)));
+    QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
+    QCOMPARE(c.pointCount(), 1);
+
+    // clearPoints removes the current table without starting the listener;
+    // it must succeed so the operator can swap in another file.
+    c.clearPoints();
+    QCOMPARE(c.pointCount(), 0);
+    QVERIFY(c.pointTableName().isEmpty());
+
+    QVERIFY(c.importPointTable(QUrl::fromLocalFile(secondPath)));
+    QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
+    QCOMPARE(c.pointCount(), 1);
+    QCOMPARE(c.pointTableName(), QStringLiteral("serverpoints2.csv"));
+}
+
 void Iec104ServerControllerTest::loadsAndOperatesPage()
 {
     QQmlEngine engine;
@@ -209,16 +245,8 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     auto *item = qobject_cast<QQuickItem *>(page.get()); QVERIFY(item);
     item->setParentItem(window.contentItem()); item->setSize(QSizeF(1260, 780));
     window.show();
-    auto *importButton = page->findChild<QObject *>("btn_104srv_import");
-    QVERIFY(importButton);
     auto *importDialog = page->findChild<QObject *>("dlg_104_point_import");
     QVERIFY(importDialog);
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        QVERIFY(QMetaObject::invokeMethod(importButton, "clicked"));
-        QTRY_VERIFY(importDialog->property("visible").toBool());
-        QVERIFY(QMetaObject::invokeMethod(importDialog, "close"));
-        QTRY_VERIFY(!importDialog->property("visible").toBool());
-    }
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *c = page->findChild<Iec104ServerController *>(); QVERIFY(c);
     auto *listen = page->findChild<QObject *>("btn_104srv_listen"); QVERIFY(listen);

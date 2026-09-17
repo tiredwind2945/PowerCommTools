@@ -50,6 +50,17 @@ Item {
             ? availableWidth * fractions[column] : 0
     }
 
+    function columnAt(x, availableWidth) {
+        const fractions = root.effectiveFractions()
+        let offset = 0
+        for (let column = 0; column < fractions.length; ++column) {
+            offset += availableWidth * fractions[column]
+            if (x < offset)
+                return column
+        }
+        return fractions.length > 0 ? fractions.length - 1 : -1
+    }
+
     function minimumWidth(column) {
         return column < root.minimumColumnWidths.length
             ? Number(root.minimumColumnWidths[column]) : 48

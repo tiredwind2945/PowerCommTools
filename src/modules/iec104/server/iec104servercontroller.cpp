@@ -2,9 +2,11 @@
 #include "settingsservice.h"
 
 #include <QHostAddress>
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QTimer>
 #include <cmath>
 #include <limits>
@@ -265,6 +267,29 @@ void Iec104ServerController::dismissCommand()
     m_commandStateText.clear();
     m_commandCorrelationId.clear();
     emit commandStateChanged();
+}
+
+void Iec104ServerController::clearPoints()
+{
+    if (m_phase != Stopped || importing())
+        return;
+    for (auto it = m_controlTypes.cbegin(); it != m_controlTypes.cend(); ++it)
+        m_server.removeCommandMapping(it.key(), it.value());
+    for (int ioa : m_points.ioas())
+        m_server.removePoint(ioa);
+    m_controlTypes.clear();
+    m_points.clear();
+    m_pointTableName.clear();
+    m_pendingSubmissions.clear();
+    event(tr("已清空点表"));
+    emit pointsChanged();
+    emit importChanged();
+}
+
+void Iec104ServerController::copyToClipboard(const QString &text) const
+{
+    if (QClipboard *clipboard = QGuiApplication::clipboard())
+        clipboard->setText(text);
 }
 
 void Iec104ServerController::event(const QString &message)

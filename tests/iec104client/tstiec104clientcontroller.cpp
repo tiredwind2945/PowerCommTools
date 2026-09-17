@@ -3,6 +3,7 @@
 
 #include <powercomm/iec104/iec104server.h>
 
+#include <QFile>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQmlComponent>
@@ -13,6 +14,8 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTcpServer>
+#include <QTemporaryDir>
+#include <QUrl>
 #include <QtTest>
 
 class Iec104ClientControllerTest : public QObject
@@ -28,8 +31,42 @@ private slots:
     void savingConfigurationCancelsPendingReconnect();
     void connectsAndReceivesGeneralInterrogationData();
     void executesRemoteControlAndSetpoint();
+    void disconnectDuringCommandFailsStateMachine();
     void loadsIec104Page();
 };
+
+namespace {
+
+// The controller refuses to connect before a point table is loaded; tests that
+// drive the live IEC 104 state machine therefore prime the controller with a
+// minimal CSV before exercising connect/command flows. Each entry is an
+// (ioa, type) pair where type is one of "YX" / "YC" / "YK" — matching the CSV
+// parser's accepted kind tokens. Command prepare/send do not consult the table
+// for whether the IOA exists, so a single dummy entry is enough to unlock
+// connectToServer; data-driven tests pass the rows they expect to receive.
+void primeClientPointTable(Iec104ClientController &controller,
+                           const QVector<QPair<quint32, QString>> &points)
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("clientpoints.csv"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QString csv = QStringLiteral("ioa,name,type\n");
+    int index = 1;
+    for (const auto &entry : points) {
+        csv += QStringLiteral("%1,point%2,%3\n")
+                   .arg(entry.first).arg(index++).arg(entry.second);
+    }
+    const QByteArray bytes = csv.toUtf8();
+    QCOMPARE(file.write(bytes), qint64(bytes.size()));
+    file.close();
+    QVERIFY(controller.importPointTable(QUrl::fromLocalFile(path)));
+    QTRY_VERIFY(!controller.importing());
+    QVERIFY(controller.pointDefinitionCount() >= int(points.size()));
+}
+
+} // namespace
 
 void Iec104ClientControllerTest::modelUpsertsAndDescribesQuality()
 {
@@ -149,6 +186,9 @@ void Iec104ClientControllerTest::savingConfigurationCancelsPendingReconnect()
     const int originalPort = controller.serverPort();
     const QString originalLocalAddress = controller.localAddress();
     const int originalCommonAddress = controller.commonAddress();
+    // connectToServer now refuses to start without a loaded point table;
+    // supply a dummy YK row so the retry-queueing branch can run.
+    primeClientPointTable(controller, {{9999, QStringLiteral("YK")}});
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), unavailablePort,
                                        {}, 1));
     QTRY_VERIFY_WITH_TIMEOUT(controller.retryPending(), 5000);
@@ -186,6 +226,10 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
 
     Iec104ClientController controller;
+    // Match server's published YX/YC rows so the client subscribes to both
+    // and receives the spontaneous + interrogation values back.
+    primeClientPointTable(controller, {{1001, QStringLiteral("YX")},
+                                       {2001, QStringLiteral("YC")}});
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port,
                                        QStringLiteral("127.0.0.1"), 1));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
@@ -217,7 +261,9 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     QCOMPARE(model->data(model->index(0, 0), Iec104DataModel::IoaRole).toUInt(),
              quint32(2001));
     controller.clearData();
-    QCOMPARE(controller.totalDataCount(), 0);
+    // clearData() keeps the loaded point-table definitions (no real-data rows
+    // remain), so the row count equals the number of definitions we primed.
+    QCOMPARE(controller.totalDataCount(), 2);
 
     controller.disconnectFromServer();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
@@ -253,6 +299,10 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
     Iec104ClientController controller;
     QSignalSpy autoDismiss(&controller,
                            &Iec104ClientController::commandAutoDismissRequested);
+    // The CSV parser only recognises YX/YC/YK; commands themselves don't consult
+    // the table — a dummy row for each IOA is enough to unlock connect.
+    primeClientPointTable(controller, {{6001, QStringLiteral("YK")},
+                                       {6101, QStringLiteral("YK")}});
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
 
@@ -287,6 +337,51 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
     QVERIFY(foundCorrelatedCommand);
 
     controller.disconnectFromServer();
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::disconnectDuringCommandFailsStateMachine()
+{
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+
+    PowerComm::Iec104::Iec104Server server;
+    server.setPointValue(6001, PointType::YX, false, 0.0f);
+    server.setCommandMapping(6001, PointType::YK, 6001);
+    server.start(QStringLiteral("127.0.0.1"), port, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+
+    Iec104ClientController controller;
+    primeClientPointTable(controller, {{6001, QStringLiteral("YK")}});
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+    QVERIFY(controller.prepareCommand(6001, PointType::YK));
+    QVERIFY(controller.sendRemoteSelect(true));
+    // Wait for ACT_CON and the command to settle in CommandSelected.
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
+
+    controller.disconnectFromServer();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandFailed(), 3000);
+    QVERIFY(controller.commandResultText().contains(QStringLiteral("断开")));
+    // After disconnecting the stage is idle; a new command can be prepared without restart.
+    QVERIFY(controller.resetCommand());
+
+    // Exercise the WaitingExecute branch: dropping the connection while waiting
+    // for an execute acknowledgement must not leave the state machine stuck.
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+    QVERIFY(controller.prepareCommand(6001, PointType::YK));
+    QVERIFY(controller.sendRemoteSelect(true));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
+    QVERIFY(controller.sendRemoteExecute(true));
+    QVERIFY(controller.commandBusy());
+    controller.disconnectFromServer();
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandFailed(), 3000);
+
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
 }
@@ -346,25 +441,30 @@ void Iec104ClientControllerTest::loadsIec104Page()
     };
     QTRY_VERIFY(findItem(QStringLiteral("le_104_data_column_filter_0")));
     QTRY_VERIFY(findItem(QStringLiteral("le_104_data_column_filter_6")));
-    auto *importButton = page->findChild<QObject *>("btn_104_import");
-    QVERIFY(importButton);
     auto *importDialog = page->findChild<QObject *>("dlg_104_point_import");
     QVERIFY(importDialog);
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        QVERIFY(QMetaObject::invokeMethod(importButton, "clicked"));
-        QTRY_VERIFY(importDialog->property("visible").toBool());
-        const QString importCapture = qEnvironmentVariable("IEC104_IMPORT_QA_CAPTURE");
-        if (attempt == 0 && !importCapture.isEmpty()) {
-            QVERIFY(QTest::qWaitForWindowExposed(&window));
-            QTest::qWait(80);
-            QVERIFY(window.grabWindow().save(importCapture));
-        }
-        QVERIFY(QMetaObject::invokeMethod(importDialog, "close"));
-        QTRY_VERIFY(!importDialog->property("visible").toBool());
+    QVERIFY(!page->findChild<QObject *>("btn_104_import"));
+
+    auto *connectButton = page->findChild<QObject *>("btn_104_connect");
+    QVERIFY(connectButton);
+    QVERIFY(QMetaObject::invokeMethod(connectButton, "clicked"));
+    QTRY_VERIFY(importDialog->property("visible").toBool());
+    const QString importCapture = qEnvironmentVariable("IEC104_IMPORT_QA_CAPTURE");
+    if (!importCapture.isEmpty()) {
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QTest::qWait(80);
+        QVERIFY(window.grabWindow().save(importCapture));
     }
+    QVERIFY(QMetaObject::invokeMethod(importDialog, "close"));
+    QTRY_VERIFY(!importDialog->property("visible").toBool());
+
+    primeClientPointTable(*controller, {{3001, QStringLiteral("YX")}});
     QVERIFY(controller->connectToServer(QStringLiteral("127.0.0.1"), port,
                                         QString(), 1));
-    QTRY_COMPARE_WITH_TIMEOUT(controller->totalDataCount(), 1, 5000);
+    // totalDataCount becomes non-zero as soon as the definition row is
+    // appended; wait on the actual link state so the command drawer can
+    // succeed in prepareCommand (which refuses to act unless connected).
+    QTRY_VERIFY_WITH_TIMEOUT(controller->connected(), 5000);
     QVariant drawerOpened;
     QVERIFY(QMetaObject::invokeMethod(commandDrawer, "openForPoint",
                                      Q_RETURN_ARG(QVariant, drawerOpened),

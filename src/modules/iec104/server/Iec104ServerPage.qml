@@ -289,16 +289,6 @@ Item {
                                     }
                                 }
                                 Item { Layout.fillWidth: true }
-                                AppButton {
-                                    objectName: "btn_104srv_import"
-                                    text: controller.importing ? qsTr("正在导入…") : qsTr("导入点表")
-                                    compact: true
-                                    enabled: !controller.running && !controller.busy && !controller.importing
-                                    onClicked: {
-                                        importDialog.startAfterImport = false
-                                        importDialog.open()
-                                    }
-                                }
                                 AppComboBox {
                                     id: typeFilter
                                     objectName: "cmb_104srv_data_type"
@@ -337,7 +327,79 @@ Item {
                                             Layout.fillHeight: true
                                             clip: true
                                             model: controller.pointModel
+                                            // 记录用户右键命中的点表行与列，
+                                            // "复制内容"只复制该单元格。
+                                            property var rightClickedItem: null
+                                            property int rightClickedColumn: -1
                                             ScrollBar.vertical: AppScrollBar {}
+                                            // 第 0 列是选择框，没有可复制文本，
+                                            // 数据列从第 1 列开始。
+                                            function rowText(row) {
+                                                if (!row)
+                                                    return ""
+                                                const typeText = row.pointType === 1 ? qsTr("遥信")
+                                                    : row.pointType === 2 ? qsTr("遥测")
+                                                    : row.pointType === 3 ? qsTr("遥控")
+                                                    : qsTr("遥调")
+                                                const valueWithUnit = row.unit.length > 0
+                                                    ? row.displayValue + " " + row.unit
+                                                    : row.displayValue
+                                                return [String(row.ioa), typeText,
+                                                        row.pointName, valueWithUnit,
+                                                        row.qualityText,
+                                                        row.submittedTime].join("\t")
+                                            }
+                                            function cellText(row, col) {
+                                                if (!row || col < 1)
+                                                    return ""
+                                                const cells = rowText(row).split("\t")
+                                                return col - 1 < cells.length ? cells[col - 1] : ""
+                                            }
+                                            TapHandler {
+                                                acceptedButtons: Qt.RightButton
+                                                onTapped: (eventPoint, button) => {
+                                                    const rowIdx = pointView.indexAt(eventPoint.position.x,
+                                                                                      eventPoint.position.y)
+                                                    pointView.rightClickedItem = rowIdx >= 0
+                                                        ? pointView.itemAtIndex(rowIdx) : null
+                                                    pointView.rightClickedColumn = pointHeader.columnAt(
+                                                        eventPoint.position.x, pointView.width)
+                                                    pointContextMenu.parent = pointView
+                                                    const y = Math.min(eventPoint.position.y,
+                                                                       pointView.height - pointContextMenu.implicitHeight)
+                                                    const x = Math.min(eventPoint.position.x,
+                                                                       pointView.width - pointContextMenu.implicitWidth)
+                                                    pointContextMenu.popup(Math.max(0, x), Math.max(0, y))
+                                                }
+                                            }
+                                            AppMenu {
+                                                id: pointContextMenu
+                                                AppMenuItem {
+                                                    text: qsTr("复制内容")
+                                                    iconName: "copy"
+                                                    enabled: pointView.rightClickedItem !== null
+                                                        && pointView.rightClickedColumn >= 1
+                                                    onTriggered: controller.copyToClipboard(
+                                                        pointView.cellText(pointView.rightClickedItem,
+                                                                           pointView.rightClickedColumn))
+                                                }
+                                                AppMenuItem {
+                                                    text: qsTr("复制整行")
+                                                    iconName: "copy"
+                                                    enabled: pointView.rightClickedItem !== null
+                                                    onTriggered: controller.copyToClipboard(
+                                                        pointView.rowText(pointView.rightClickedItem))
+                                                }
+                                                MenuSeparator {}
+                                                AppMenuItem {
+                                                    text: qsTr("全选")
+                                                    onTriggered: controller.selectVisible(true)
+                                                }
+                                                AppMenuItem {
+                                                    text: qsTr("全不选")
+                                                    onTriggered: controller.selectVisible(false)
+                                                }
+                                            }
                                             delegate: Rectangle {
                                                 id: pointRow
                                                 required property int index
@@ -352,6 +414,7 @@ Item {
                                                 required property bool pending
                                                 required property string submittedTime
                                                 readonly property string displayValue: pointType === 1
+                                                    || pointType === 3
                                                     ? (pointValue === "1" ? qsTr("合") : qsTr("分"))
                                                     : pointValue
                                                 width: pointView.width

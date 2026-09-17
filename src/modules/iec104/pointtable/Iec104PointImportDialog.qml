@@ -19,6 +19,8 @@ AppDialog {
     modal: true
     title: qsTr("导入 IEC104 点表")
     closePolicy: targetController.importing ? Popup.NoAutoClose : Popup.CloseOnEscape
+    // Reset the "导入后自动连接/启动" 标记，避免用户取消后再做无关导入时被误触发。
+    onClosed: startAfterImport = false
 
     FileDialog {
         id: filePicker
@@ -39,7 +41,10 @@ AppDialog {
         Label {
             Layout.fillWidth: true
             visible: root.startAfterImport
-            text: qsTr("导入成功后将自动启动监听。")
+            text: root.startAfterImport
+                ? (root.serverSide ? qsTr("导入成功后将自动启动监听。")
+                                   : qsTr("导入成功后将自动连接。"))
+                : ""
             wrapMode: Text.Wrap
             color: Theme.accent
             font.weight: Font.DemiBold

@@ -5,9 +5,11 @@
 #include <powercomm/common/error.h>
 
 #include <QHostAddress>
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -75,8 +77,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         } else {
             m_statisticsTimer.stop();
             m_bitsPerSecond = 0;
-            if (m_commandStage == CommandSelected)
-                setCommandFailure(tr("连接已断开，原预置状态已失效。"));
+            invalidateCommandOnDisconnect();
         }
         emit connectionStateChanged();
         emit statisticsChanged();
@@ -114,13 +115,16 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::commandFinished,
             this, [this](quint8 type, quint32 ioa, bool ok,
-                         const QString &description, bool) {
+                         const QString &description, bool sequenced) {
         const int pointType = type == PowerComm::Iec104::toValue(
                                       PowerComm::Iec104::TypeId::SingleCommand) ? 3
                             : type == PowerComm::Iec104::toValue(
                                       PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? 4 : 0;
         if (int(ioa) != m_commandIoa || pointType != m_commandPointType)
             return;
+        // sequenced 仅是 Core 用于标识“本类自动串联的多步命令”的元数据，
+        // UI 侧不应据此判成败；ok=false 已经覆盖了否定确认/超时/中断。
+        Q_UNUSED(sequenced);
         finishCommand(ok, description);
     });
 
@@ -511,6 +515,16 @@ void Iec104ClientController::disconnectFromServer()
     m_manualDisconnectRequested = true;
     m_client.disconnect();
     setRetryPending(false);
+    invalidateCommandOnDisconnect();
+}
+
+void Iec104ClientController::invalidateCommandOnDisconnect()
+{
+    // Force any in-progress select/execute/cancel or pre-selected stage to a
+    // failed state; waiting for an ACK that will not come leaves the operator
+    // unable to start a new command or dismiss the existing dialog.
+    if (commandBusy() || m_commandStage == CommandSelected)
+        setCommandFailure(tr("连接已断开，原预置状态已失效。"));
 }
 
 bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
@@ -563,6 +577,12 @@ void Iec104ClientController::sendTestFrame()
 void Iec104ClientController::clearData()
 {
     m_dataModel.clear();
+}
+
+void Iec104ClientController::copyToClipboard(const QString &text) const
+{
+    if (QClipboard *clipboard = QGuiApplication::clipboard())
+        clipboard->setText(text);
 }
 
 bool Iec104ClientController::applyConfiguration(

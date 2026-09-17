@@ -24,7 +24,8 @@ public:
         QualityRole,
         QualityGoodRole,
         TimestampRole,
-        UnitRole
+        UnitRole,
+        QualityRawRole
     };
     Q_ENUM(Role)
 

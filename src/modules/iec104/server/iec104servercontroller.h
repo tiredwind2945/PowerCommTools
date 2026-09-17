@@ -104,6 +104,8 @@ public:
     Q_INVOKABLE bool sendSelected(const QString &targetKey);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void dismissCommand();
+    Q_INVOKABLE void clearPoints();
+    Q_INVOKABLE void copyToClipboard(const QString &text) const;
 signals:
     void importChanged();
     void stateChanged();

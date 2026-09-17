@@ -68,6 +68,8 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
         return row.timestamp.isValid() && row.quality == 0;
     case TimestampRole:
         return timestampText(row.timestamp);
+    case QualityRawRole:
+        return row.quality;
     default:
         return {};
     }
@@ -84,7 +86,8 @@ QHash<int, QByteArray> Iec104DataModel::roleNames() const
             {QualityRole, "qualityText"},
             {QualityGoodRole, "qualityGood"},
             {TimestampRole, "timestampText"},
-            {UnitRole, "pointUnit"}};
+            {UnitRole, "pointUnit"},
+            {QualityRawRole, "qualityRaw"}};
 }
 
 void Iec104DataModel::updateYx(quint32 ioa, bool value, quint8 quality,

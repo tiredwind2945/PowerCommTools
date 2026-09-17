@@ -125,6 +125,7 @@ public:
     Q_INVOKABLE void requestGeneralInterrogation();
     Q_INVOKABLE void sendTestFrame();
     Q_INVOKABLE void clearData();
+    Q_INVOKABLE void copyToClipboard(const QString &text) const;
 
 signals:
     void importChanged();
@@ -162,6 +163,7 @@ private:
                           const std::function<bool()> &sender);
     void finishCommand(bool ok, const QString &description);
     void setCommandFailure(const QString &message);
+    void invalidateCommandOnDisconnect();
     static QString formatDuration(qint64 seconds);
 
     PowerComm::Iec104::Iec104Client m_client;
