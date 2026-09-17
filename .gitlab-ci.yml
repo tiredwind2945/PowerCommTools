@@ -23,6 +23,7 @@ build_linux:
     - mkdir -p build install package
     - |
       git config --global credential.helper '!f() { echo username=$GITLAB_DEPENDENCY_USER; echo password=$GITLAB_DEPENDENCY_PASSWORD; }; f'
+      rm -rf ../powercommframework
       git clone --depth 1 "${CI_SERVER_URL%/}/jwang3/powercommframework.git" ../powercommframework
     - |
       cmake -S . -B build -G Ninja \
