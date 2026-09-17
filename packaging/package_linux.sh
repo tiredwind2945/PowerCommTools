@@ -1,19 +1,159 @@
 #!/usr/bin/env bash
+# 用法: package_linux.sh <install_dir> <output_dir>
+# 示例: package_linux.sh install/linux-release dist
 set -euo pipefail
 
-script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(dirname "$script_dir")"
-install_dir="${1:-$repo_root/install/linux-release}"
-output_dir="${2:-$repo_root/dist}"
-application="$install_dir/bin/PowerCommTools"
+install_dir="${1:?用法: $0 <install_dir> <output_dir>}"
+output_dir="${2:?用法: $0 <install_dir> <output_dir>}"
 
-if [ ! -x "$application" ]; then
-    echo "未找到已安装的 Release 程序：$application" >&2
-    echo "请先在目标 Linux 发行版构建并执行 cmake --install。" >&2
+version="${PACKAGE_VERSION:-0.1.0}"
+package_name="PowerCommTools_${version}_linux_x64"
+package_root="$output_dir/$package_name"
+
+apps=("PowerCommTools" "PowerComm104" "PowerComm61850" "PowerCommModbus")
+
+if [ ! -x "$install_dir/bin/PowerCommTools" ]; then
+    echo "未找到已安装的 Release 程序：$install_dir/bin/PowerCommTools" >&2
+    echo "请先构建并执行 cmake --install ——prefix $install_dir。" >&2
     exit 1
 fi
 
-mkdir -p "$output_dir"
-echo "Linux 发布格式和目标发行版尚未确定。"
-echo "应用已就绪：$application"
-echo "确定 AppImage/目录包策略后，在本脚本中加入 Qt 6 QML 依赖收集。"
+qmake_bin="$(command -v qmake6 || command -v qmake || true)"
+qt_plugin_dir=""
+qt_qml_dir=""
+if [ -n "$qmake_bin" ]; then
+    qt_plugin_dir="$("$qmake_bin" -query QT_INSTALL_PLUGINS 2>/dev/null || true)"
+    qt_qml_dir="$("$qmake_bin" -query QT_INSTALL_QML 2>/dev/null || true)"
+fi
+
+TOTAL_LIBS=()
+# 收集可执行文件依赖的共享库（Qt6、PowerCommCore 及其他非系统库）
+collect_libs() {
+    local binary="$1"
+    while IFS= read -r line; do
+        case "$line" in
+            *" => "*)
+                local lib_path="${line#* => }"
+                lib_path="${lib_path%% *}"
+                local lib_name="$(basename "$lib_path")"
+                case "$lib_name" in
+                    libstdc++*|libgcc_s*|libc.so*|libm.so*|libdl.so*|libpthread.so*|librt.so*)
+                        continue ;;
+                esac
+                if [ -f "$lib_path" ]; then
+                    TOTAL_LIBS+=("$lib_path")
+                fi
+                ;;
+        esac
+    done < <(ldd "$binary" 2>/dev/null || true)
+}
+
+rm -rf "$package_root"
+mkdir -p "$package_root"/{bin,lib,plugins,Qml}
+
+for app in "${apps[@]}"; do
+    if [ -x "$install_dir/bin/$app" ]; then
+        cp "$install_dir/bin/$app" "$package_root/bin/"
+        collect_libs "$package_root/bin/$app"
+    fi
+done
+
+for lib_path in "${TOTAL_LIBS[@]:-}"; do
+    lib_name="$(basename "$lib_path")"
+    if [ ! -f "$package_root/lib/$lib_name" ]; then
+        cp -L "$lib_path" "$package_root/lib/"
+    fi
+done
+
+# 对已收集的 .so 与 Qt 插件再次收集依赖，补齐运行期加载的库（如平台插件的间接依赖）
+one_more_round="yes"
+while [ "$one_more_round" = "yes" ]; do
+    one_more_round="no"
+    new_libs=()
+    while IFS= read -r -d '' so_file; do
+        collect_libs "$so_file"
+    done < <(find "$package_root/lib" "$package_root/plugins" -type f \( -name '*.so' -o -name '*.so.*' \) -print0)
+    for lib_path in "${TOTAL_LIBS[@]:-}"; do
+        lib_name="$(basename "$lib_path")"
+        if [ ! -f "$package_root/lib/$lib_name" ]; then
+            cp -L "$lib_path" "$package_root/lib/"
+            new_libs+=("$lib_path")
+            one_more_round="yes"
+        fi
+    done
+done
+
+# Qt 插件（优先使用 install 中部署的，否则回退到 Qt 安装目录）
+plugin_src_dirs=("$install_dir/plugins")
+if [ -n "$qt_plugin_dir" ] && [ -d "$qt_plugin_dir" ]; then
+    plugin_src_dirs+=("$qt_plugin_dir")
+fi
+for plugin_sub in platforms imageformats iconengines generic styles tls xcbglintegrations wayland-shell-integration; do
+    for src_dir in "${plugin_src_dirs[@]}"; do
+        if [ -d "$src_dir/$plugin_sub" ]; then
+            cp -r "$src_dir/$plugin_sub" "$package_root/plugins/" 2>/dev/null
+            break
+        fi
+    done
+done
+
+# QML 模块：先复制安装目录中部署的模块，再从 Qt 安装目录补齐缺失的运行时模块
+qml_candidates=("$install_dir/qml")
+if [ -n "$qt_qml_dir" ] && [ -d "$qt_qml_dir" ]; then
+    qml_candidates+=("$qt_qml_dir")
+fi
+for src_dir in "${qml_candidates[@]}"; do
+    [ -d "$src_dir" ] || continue
+    for sub in "$src_dir"/*; do
+        [ -d "$sub" ] || continue
+        rel="$(basename "$sub")"
+        rm -rf "$package_root/Qml/$rel"
+        cp -r "$sub" "$package_root/Qml/"
+    done
+done
+# 有一级命名空间选择性地被安装目录覆盖后，再补齐更深层 Qt 模块（如 QtQuick/Controls）
+for src_dir in "${qml_candidates[@]}"; do
+    [ -d "$src_dir" ] || continue
+    for sub in "$src_dir"/*; do
+        [ -d "$sub" ] || continue
+        rel="$(basename "$sub")"
+        for deep in "$sub"/*; do
+            [ -d "$deep" ] || continue
+            rel_deep="$rel/$(basename "$deep")"
+            if [ ! -e "$package_root/Qml/$rel_deep" ]; then
+                mkdir -p "$package_root/Qml/$rel"
+                cp -r "$deep" "$package_root/Qml/$rel_deep"
+            fi
+        done
+    done
+done
+
+# LibreDWG 运行时（主程序文件分析使用）
+if [ -d "$install_dir/libexec/libredwg" ]; then
+    mkdir -p "$package_root/libexec/libredwg"
+    cp -r "$install_dir/libexec/libredwg/." "$package_root/libexec/libredwg/"
+fi
+
+# 为四个应用生成启动脚本（设置库与插件路径）
+for app in "${apps[@]}"; do
+    [ -x "$package_root/bin/$app" ] || continue
+    if [ "$app" = "PowerCommTools" ]; then
+        launcher="$package_root/run.sh"
+    else
+        launcher="$package_root/run_${app#PowerComm}.sh"
+    fi
+    cat > "$launcher" << EOF
+#!/usr/bin/env bash
+SCRIPT_DIR="\$(cd "\$(dirname "\$0")" && pwd)"
+export LD_LIBRARY_PATH="\$SCRIPT_DIR/lib:\${LD_LIBRARY_PATH:-}"
+export QT_PLUGIN_PATH="\$SCRIPT_DIR/plugins"
+export QML2_IMPORT_PATH="\$SCRIPT_DIR/Qml"
+exec "\$SCRIPT_DIR/bin/$app" "\$@"
+EOF
+    chmod +x "$launcher"
+done
+
+# 打包为 tar.gz
+tar -czf "$output_dir/$package_name.tar.gz" -C "$output_dir" "$package_name"
+rm -rf "$package_root"
+echo "发布包已生成：$output_dir/$package_name.tar.gz"
