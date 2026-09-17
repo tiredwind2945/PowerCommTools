@@ -7,6 +7,7 @@
 #include <QHostAddress>
 #include <QCoreApplication>
 #include <QEvent>
+#include <QFileInfo>
 #include <QTimer>
 #include <QVariantMap>
 
@@ -35,6 +36,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             QVector<Iec104PointDefinition> definitions = result.points;
             definitions += result.controls;
             m_dataModel.setPointDefinitions(definitions);
+            m_pointTableName = m_pendingPointTableName;
             setErrorText({});
             m_importMessage = tr("已导入 %1 个遥信/遥测点、%2 个遥控/遥调点；未回读点显示为待接收。")
                 .arg(result.points.size()).arg(result.controls.size());
@@ -44,6 +46,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
                 m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(result.overwrittenRows);
             updateStatusDetail(m_importMessage);
         }
+        m_pendingPointTableName.clear();
         emit importChanged();
     });
     loadConfiguration();
@@ -482,6 +485,10 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
         setErrorText(error, false);
         return false;
     }
+    if (pointDefinitionCount() == 0) {
+        setErrorText(tr("请先选择点表，再连接服务端。"), false);
+        return false;
+    }
 
     m_manualDisconnectRequested = false;
     setRetryPending(false);
@@ -696,5 +703,9 @@ bool Iec104ClientController::importPointTable(const QUrl &url, bool useHeaderSta
 {
     if (importing()) return false;
     m_importMessage = tr("正在解析点表…");
-    return m_importer.load(url, useHeaderStart, encoding, 50000, false, true);
+    m_pendingPointTableName = QFileInfo(url.toLocalFile()).fileName();
+    const bool started = m_importer.load(url, useHeaderStart, encoding, 50000, false, true);
+    if (!started)
+        m_pendingPointTableName.clear();
+    return started;
 }

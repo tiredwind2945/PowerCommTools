@@ -4,6 +4,7 @@
 #include <QHostAddress>
 #include <QCoreApplication>
 #include <QEvent>
+#include <QFileInfo>
 #include <QTimer>
 #include <cmath>
 #include <limits>
@@ -38,6 +39,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         }
         if (!error.isEmpty()) {
             m_importMessage = error;
+            m_pendingPointTableName.clear();
             fail(error);
             emit importChanged();
             return;
@@ -446,8 +448,12 @@ bool Iec104ServerController::importPointTable(const QUrl &url, bool useHeaderSta
         return false;
     }
     m_importMessage = tr("正在解析点表…");
-    return m_importer.load(url, useHeaderStart, encoding,
-                           Iec104ServerPointModel::MaximumPoints, true, true);
+    m_pendingPointTableName = QFileInfo(url.toLocalFile()).fileName();
+    const bool started = m_importer.load(url, useHeaderStart, encoding,
+                                         Iec104ServerPointModel::MaximumPoints, true, true);
+    if (!started)
+        m_pendingPointTableName.clear();
+    return started;
 }
 
 void Iec104ServerController::applyImportBatch()
@@ -506,6 +512,8 @@ void Iec104ServerController::applyImportBatch()
         m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(m_importOverwrittenRows);
     m_importPoints.clear();
     m_importControls.clear();
+    m_pointTableName = m_pendingPointTableName;
+    m_pendingPointTableName.clear();
     m_importApplying = false;
     event(m_importMessage);
     emit importChanged();

@@ -17,6 +17,7 @@ class Iec104ClientController : public QObject
     Q_OBJECT
     Q_PROPERTY(bool importing READ importing NOTIFY importChanged)
     Q_PROPERTY(QString importMessage READ importMessage NOTIFY importChanged)
+    Q_PROPERTY(QString pointTableName READ pointTableName NOTIFY importChanged)
 
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
     Q_PROPERTY(bool connected READ connected NOTIFY connectionStateChanged)
@@ -65,6 +66,7 @@ public:
 
     bool importing() const { return m_importer.loading(); }
     QString importMessage() const { return m_importMessage; }
+    QString pointTableName() const { return m_pointTableName; }
     Q_INVOKABLE bool importPointTable(const QUrl &url, bool useHeaderStart = true,
                                      const QString &encoding = QStringLiteral("UTF-8"));
     explicit Iec104ClientController(QObject *parent = nullptr);
@@ -142,6 +144,8 @@ private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     Iec104PointImporter m_importer;
     QString m_importMessage;
+    QString m_pointTableName;
+    QString m_pendingPointTableName;
     bool applyConfiguration(const QString &serverAddress, int serverPort,
                             const QString &localAddress, int commonAddress,
                             QString *error);
