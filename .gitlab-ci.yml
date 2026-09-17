@@ -19,8 +19,8 @@ build_linux:
     - when: never
   script:
     - set -eu
-    - rm -rf build install package
-    - mkdir -p build install package
+    - rm -rf build install
+    - mkdir -p build install
     - |
       git config --global credential.helper '!f() { echo username=$GITLAB_DEPENDENCY_USER; echo password=$GITLAB_DEPENDENCY_PASSWORD; }; f'
       rm -rf ../powercommframework
@@ -34,12 +34,11 @@ build_linux:
         -DPOWERCOMM_FRAMEWORK_SOURCE_DIR="$CI_PROJECT_DIR/../powercommframework"
       cmake --build build --parallel "$(nproc)"
     - cmake --install build --prefix "$CI_PROJECT_DIR/install"
-    - bash packaging/package_linux.sh install package
   artifacts:
     when: always
     expire_in: 7 days
     paths:
-      - package/
+      - install/bin/
 
 publish_to_nextcloud:
   stage: publish
@@ -58,11 +57,11 @@ publish_to_nextcloud:
     - set -eu
     - test -n "${NEXTCLOUD_PASSWORD:-}" || { echo '请在 GitLab CI/CD Variables 中设置 NEXTCLOUD_PASSWORD'; exit 1; }
     - |
-      for artifact in package/*; do
-        test -f "$artifact" || continue
-        echo "上传 $(basename "$artifact") 到 Nextcloud"
+      for app in PowerCommTools PowerComm104 PowerComm61850 PowerCommModbus; do
+        test -f "install/bin/$app" || { echo "未找到 install/bin/$app"; exit 1; }
+        echo "上传 $app 到 Nextcloud"
         curl --fail --silent --show-error --retry 3 \
           --user "${NEXTCLOUD_USER}:${NEXTCLOUD_PASSWORD}" \
-          --upload-file "$artifact" \
-          "${NEXTCLOUD_DAV_URL}/$(basename "$artifact")"
+          --upload-file "install/bin/$app" \
+          "${NEXTCLOUD_DAV_URL}/$app"
       done
