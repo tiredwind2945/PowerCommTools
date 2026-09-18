@@ -12,10 +12,12 @@ Iec104DataModel::Iec104DataModel(QObject *parent)
 
 bool Iec104DataModel::eventFilter(QObject *watched, QEvent *event)
 {
+    // ValueRole also carries translated text (合/分) for 遥信/遥控 rows, so it must
+    // be refreshed together with the other text roles.
     if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange
         && !m_rows.isEmpty())
         emit dataChanged(index(0), index(m_rows.size() - 1),
-                         {TypeRole, NameRole, QualityRole, TimestampRole});
+                         {TypeRole, NameRole, ValueRole, QualityRole, TimestampRole});
     return QAbstractListModel::eventFilter(watched, event);
 }
 

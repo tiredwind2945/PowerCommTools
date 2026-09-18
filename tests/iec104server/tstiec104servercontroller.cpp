@@ -1,5 +1,7 @@
 #include "iec104servercontroller.h"
 #include <powercomm/iec104/iec104client.h>
+#include <QCoreApplication>
+#include <QEvent>
 #include <QGuiApplication>
 #include <QFontDatabase>
 #include <QFile>
@@ -23,6 +25,8 @@ private slots:
     void init() { QSettings().clear(); }
     void validatesConfigurationAndPoints();
     void pointFiltersSelectionAndLimit();
+    void mapsCommandStageFromCoreDescriptions();
+    void languageChangeRefreshesQualityText();
     void loopbackInterrogationAndSubmission();
     void failureCancelRestartAndRelease();
     void clearsPointsAndReimportsAfterStop();
@@ -114,6 +118,66 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
     point.ioa++; QVERIFY(!model.upsert(point));
     point.ioa = 1; point.value = 42; QVERIFY(model.upsert(point));
     QCOMPARE(model.point(1)->value, 42.0);
+}
+
+void Iec104ServerControllerTest::languageChangeRefreshesQualityText()
+{
+    Iec104ServerController c;
+    QVERIFY(c.savePoint(-1, "1001", 1, "breaker", "1", "", 0x80));
+    auto *model = c.pointModel();
+    QCOMPARE(model->rowCount(), 1);
+    QVERIFY(model->index(0, 0).data(Iec104ServerPointModel::QualityTextRole).toString()
+                .contains(QStringLiteral("无效")));
+
+    // QualityTextRole is produced by tr(); the table must be told to re-read it when
+    // the application switches language.
+    QSignalSpy changed(model, &QAbstractItemModel::dataChanged);
+    QEvent languageChange(QEvent::LanguageChange);
+    QCoreApplication::sendEvent(QCoreApplication::instance(), &languageChange);
+
+    QCOMPARE(changed.count(), 1);
+    QVERIFY(changed.first().at(2).value<QList<int>>()
+                .contains(Iec104ServerPointModel::QualityTextRole));
+}
+
+void Iec104ServerControllerTest::mapsCommandStageFromCoreDescriptions()
+{
+    Iec104ServerController c;
+    QTemporaryDir pointDir;
+    QVERIFY(pointDir.isValid());
+    const QString pointPath = pointDir.filePath(QStringLiteral("serverpoints.csv"));
+    QFile pointFile(pointPath);
+    QVERIFY(pointFile.open(QIODevice::WriteOnly));
+    const QByteArray pointCsv("ioa,name,type\n6001,breaker command,YK\n");
+    QCOMPARE(pointFile.write(pointCsv), qint64(pointCsv.size()));
+    pointFile.close();
+    QVERIFY(c.importPointTable(QUrl::fromLocalFile(pointPath)));
+    QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
+
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY(c.start("127.0.0.1", port, "1", "2"));
+    QTRY_VERIFY(c.running());
+
+    // 抽屉文案必须按 Core 的协议阶段词切换；识别不到时回退为中性描述，
+    // 因此断言阶段词本身，Core 一旦改写描述会在这里失败。
+    QString states;
+    connect(&c, &Iec104ServerController::commandStateChanged, &c,
+            [&c, &states] { states += c.commandStateText() + QLatin1Char('\n'); });
+
+    Iec104Client client;
+    client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
+    QTRY_VERIFY(client.isConnected());
+
+    QVERIFY(client.sendRemoteSelect(6001, true));
+    QTRY_VERIFY_WITH_TIMEOUT(states.contains(QStringLiteral("预置")), 5000);
+    QVERIFY(client.sendRemoteExecute(6001, true));
+    QTRY_VERIFY_WITH_TIMEOUT(states.contains(QStringLiteral("执行")), 5000);
+    QTRY_VERIFY(c.commandApplied());
+    QVERIFY(client.sendRemoteCancel(
+        6001, PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SingleCommand)));
+    QTRY_VERIFY_WITH_TIMEOUT(states.contains(QStringLiteral("撤销")), 5000);
+
+    c.stop(); QTRY_VERIFY(!c.busy());
 }
 
 void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
@@ -284,6 +348,25 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QTRY_VERIFY(c->running());
     QTRY_VERIFY(!importDialog->property("visible").toBool());
     QVERIFY(!ip->property("enabled").toBool());
+
+    // 行勾选框与模型选中状态必须双向一致：真实点击要写入模型，
+    // 模型侧的“全选/取消选择”也要回写到勾选框。
+    auto *rowCheck = findItem(QStringLiteral("chk_104srv_pointselect"));
+    QVERIFY(rowCheck);
+    QTRY_VERIFY(rowCheck->isVisible());
+    const QPointF checkCenter = rowCheck->mapToItem(
+        window.contentItem(), QPointF(rowCheck->width() / 2, rowCheck->height() / 2));
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, checkCenter.toPoint());
+    QTRY_COMPARE(c->selectedCount(), 1);
+    QTRY_VERIFY(rowCheck->property("checked").toBool());
+    c->selectVisible(false);
+    QCOMPARE(c->selectedCount(), 0);
+    QTRY_VERIFY(!rowCheck->property("checked").toBool());
+    c->selectVisible(true);
+    QTRY_COMPARE(c->selectedCount(), 1);
+    QTRY_VERIFY(rowCheck->property("checked").toBool());
+    c->selectVisible(false);
+    QCOMPARE(c->selectedCount(), 0);
     QVERIFY(!page->findChild<QObject *>("btn_104srv_add"));
     QVERIFY(!page->findChild<QObject *>("btn_104srv_edit"));
     QVERIFY(!page->findChild<QObject *>("btn_104srv_control_add"));

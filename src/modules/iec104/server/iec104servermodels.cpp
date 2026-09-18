@@ -1,5 +1,8 @@
 #include "iec104servermodels.h"
 
+#include <QCoreApplication>
+#include <QEvent>
+
 namespace {
 QString pointTypeText(int type)
 {
@@ -13,7 +16,20 @@ QString pointTypeText(int type)
 }
 }
 
-Iec104ServerPointModel::Iec104ServerPointModel(QObject *parent) : QAbstractListModel(parent) {}
+Iec104ServerPointModel::Iec104ServerPointModel(QObject *parent) : QAbstractListModel(parent)
+{
+    // QualityTextRole is produced by tr(); without this the visible table keeps the
+    // previous language until each point happens to be updated again.
+    if (auto *application = QCoreApplication::instance())
+        application->installEventFilter(this);
+}
+bool Iec104ServerPointModel::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange
+        && !m_points.isEmpty())
+        emit dataChanged(index(0), index(m_points.size() - 1), {QualityTextRole});
+    return QAbstractListModel::eventFilter(watched, event);
+}
 QString Iec104ServerPointModel::qualityText(quint8 quality)
 {
     if (quality == 0)

@@ -22,6 +22,7 @@ private slots:
     void settingsPageRetranslatesInPlace();
     void catalogsPreservePlaceholders();
     void catalogsAreComplete();
+    void iec104UiCatalogsResolveAtRuntime();
 };
 
 void LanguageServiceTest::resolvesSystemLanguages_data()
@@ -165,6 +166,73 @@ void LanguageServiceTest::catalogsAreComplete()
         QVERIFY2(!xml.hasError(), qPrintable(xml.errorString()));
         QVERIFY(count > 0);
     }
+}
+
+namespace {
+// 104 工作区实际会显示的翻译上下文：
+//  - 模块自身的 Iec104* 上下文；
+//  - powercomm104 独立程序入口 Main.qml（三个独立程序共用该上下文）；
+//  - 页面内嵌的共享组件：通信日志面板/控制器、应用窗壳与启动模式选择。
+bool isIec104UiContext(const QString &context)
+{
+    return context.startsWith(QStringLiteral("Iec104"))
+        || context == QStringLiteral("Main")
+        || context == QStringLiteral("CommunicationLogPanel")
+        || context == QStringLiteral("CommunicationLogController")
+        || context == QStringLiteral("ProtocolApplicationWindow")
+        || context == QStringLiteral("StartupModeSelector");
+}
+
+/// 读取目录中的 {上下文, 源文本, 译文} 条目。
+QVector<QStringList> readCatalogEntries(const QString &catalog)
+{
+    QVector<QStringList> entries;
+    QFile file(QStringLiteral(":/testtranslations/%1.ts").arg(catalog));
+    if (!file.open(QIODevice::ReadOnly))
+        return entries;
+    QXmlStreamReader xml(&file);
+    QString context;
+    QString source;
+    while (!xml.atEnd()) {
+        xml.readNext();
+        if (!xml.isStartElement())
+            continue;
+        if (xml.name() == QStringLiteral("name"))
+            context = xml.readElementText();
+        else if (xml.name() == QStringLiteral("source"))
+            source = xml.readElementText();
+        else if (xml.name() == QStringLiteral("translation")) {
+            const QString translation = xml.readElementText();
+            if (isIec104UiContext(context) && !source.isEmpty())
+                entries.append({context, source, translation});
+        }
+    }
+    return entries;
+}
+} // namespace
+
+void LanguageServiceTest::iec104UiCatalogsResolveAtRuntime()
+{
+    // 目录里有译文不等于运行时能命中：逐条用与 qsTr()/tr() 相同的 (上下文, 源文本)
+    // 查询，确认取到的是目录中的译文，而不是静默回退到中文源文本。
+    const auto verifyCatalog = [](const QString &catalog, const QString &language) {
+        const auto entries = readCatalogEntries(catalog);
+        QVERIFY(entries.size() > 300);
+        LanguageService service;
+        QVERIFY(service.setLanguage(language));
+        for (const QStringList &entry : entries) {
+            const QString context = entry.at(0);
+            const QString source = entry.at(1);
+            const QString expected = entry.at(2);
+            const QString actual = QCoreApplication::translate(
+                context.toUtf8().constData(), source.toUtf8().constData());
+            QVERIFY2(actual == expected,
+                     qPrintable(QStringLiteral("%1 :: %2 => %3（目录 %4）")
+                                    .arg(context, source, actual, expected)));
+        }
+    };
+    verifyCatalog(QStringLiteral("powercommtoolsen"), QStringLiteral("en"));
+    verifyCatalog(QStringLiteral("powercommtoolszhcn"), QStringLiteral("zh-CN"));
 }
 
 int main(int argc, char **argv)

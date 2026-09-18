@@ -425,6 +425,7 @@ Item {
                                                 Row {
                                                     anchors.fill: parent
                                                     AppCheckBox {
+                                                        objectName: "chk_104srv_pointselect"
                                                         width: pointHeader.columnWidth(0, pointView.width)
                                                         height: parent.height
                                                         checked: pointSelected

@@ -43,6 +43,7 @@ public:
     static QString qualityText(quint8 quality);
     static constexpr int MaximumPoints = PowerComm::Iec104::Iec104Server::MaximumPointCount;
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     QList<Iec104ServerPoint> m_points;
     QHash<int, int> m_rows;
 };

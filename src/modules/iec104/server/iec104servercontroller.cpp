@@ -19,6 +19,25 @@ namespace {
 constexpr auto settingsGroup = "protocols/iec104/server";
 constexpr auto legacySettingsGroup = "iec104server";
 constexpr int settingsSchemaVersion = 1;
+/// 命令关联窗口：覆盖一次命令往返，超时后不再给原始 APDU 打关联号。
+constexpr int commandCaptureWindowMs = 2000;
+/// 反馈联动到达后的宽限期，用于收齐命令确认与反馈 APDU。
+constexpr int commandCaptureGraceMs = 300;
+
+/// Core 在 commandReceived 的 desc 中拼接协议阶段词（撤销/预置/执行），不是本地化
+/// 文案。产品层只做显式解码，且识别失败时回退为中性描述，不谎报为"预置"。
+enum class CommandStageKind { Select, Execute, Cancel, Unknown };
+
+CommandStageKind commandStageFromDescription(const QString &description)
+{
+    if (description.contains(QStringLiteral("撤销")))
+        return CommandStageKind::Cancel;
+    if (description.contains(QStringLiteral("执行")))
+        return CommandStageKind::Execute;
+    if (description.contains(QStringLiteral("预置")))
+        return CommandStageKind::Select;
+    return CommandStageKind::Unknown;
+}
 }
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
@@ -64,6 +83,10 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         applyImportBatch();
     });
     m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
+    m_commandCaptureTimer.setSingleShot(true);
+    connect(&m_commandCaptureTimer, &QTimer::timeout, this, [this] {
+        m_commandCaptureActive = false;
+    });
     const auto config = SettingsService::readVersionedGroup(
         QString::fromLatin1(settingsGroup), settingsSchemaVersion,
         {QString::fromLatin1(legacySettingsGroup)});
@@ -129,6 +152,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_commandVisible = true;
         m_commandApplied = false;
         m_commandCaptureActive = true;
+        m_commandCaptureTimer.start(commandCaptureWindowMs);
         m_commandIoa = int(ioa);
         m_commandPointType = type == PowerComm::Iec104::toValue(
                                  PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? PointType::YT
@@ -141,13 +165,21 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             && m_controlTypes.value(m_commandIoa) == m_commandPointType;
         if (!m_commandKnown) {
             m_commandStateText = tr("地址未配置，服务端将返回否定确认");
-        // Core's current command description contract uses these protocol-stage tokens.
-        } else if (description.contains(QStringLiteral("执行"))) {
-            m_commandStateText = tr("已收到执行，等待反馈值更新");
-        } else if (description.contains(QStringLiteral("撤销"))) {
-            m_commandStateText = tr("已收到撤销，正在返回确认");
         } else {
-            m_commandStateText = tr("已收到预置，正在返回确认");
+            switch (commandStageFromDescription(description)) {
+            case CommandStageKind::Execute:
+                m_commandStateText = tr("已收到执行，等待反馈值更新");
+                break;
+            case CommandStageKind::Cancel:
+                m_commandStateText = tr("已收到撤销，正在返回确认");
+                break;
+            case CommandStageKind::Select:
+                m_commandStateText = tr("已收到预置，正在返回确认");
+                break;
+            case CommandStageKind::Unknown:
+                m_commandStateText = tr("已收到命令，正在返回确认");
+                break;
+            }
         }
         m_commandCorrelationId = QStringLiteral("SRV-%1-%2")
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
@@ -162,7 +194,6 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         record.correlationId = m_commandCorrelationId;
         m_log.enqueueEvent(std::move(record));
         emit commandStateChanged();
-        QTimer::singleShot(500, this, [this] { m_commandCaptureActive = false; });
     });
     connect(&m_server, &Iec104Server::pointSubmitted, this,
             [this](int ioa, quint64, const PowerComm::Error &error) {
@@ -212,6 +243,9 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             m_log.enqueueEvent(std::move(record));
             emit commandStateChanged();
             emit commandAutoDismissRequested();
+            // 反馈联动已到达，命令交互结束：保留一段宽限期收齐尾部 APDU。
+            if (m_commandCaptureActive)
+                m_commandCaptureTimer.start(commandCaptureGraceMs);
         }
     });
 }
@@ -242,7 +276,7 @@ void Iec104ServerController::setPhase(Phase phase)
 bool Iec104ServerController::fail(const QString &message)
 {
     m_error = message;
-    event(message);
+    logMessage(message, QStringLiteral("error"));
     return false;
 }
 void Iec104ServerController::clearError()
@@ -253,6 +287,8 @@ void Iec104ServerController::clearError()
 
 void Iec104ServerController::dismissCommand()
 {
+    m_commandCaptureActive = false;
+    m_commandCaptureTimer.stop();
     if (!m_commandVisible && m_commandIoa == 0)
         return;
     m_commandVisible = false;
@@ -294,11 +330,18 @@ void Iec104ServerController::copyToClipboard(const QString &text) const
 
 void Iec104ServerController::event(const QString &message)
 {
+    // Core 自己描述的事件按信息记录；产品侧判定的失败统一经 fail() 记为错误级别，
+    // 不再用"文本等于当前错误"反推级别。
+    logMessage(message, QStringLiteral("info"));
+}
+
+void Iec104ServerController::logMessage(const QString &message, const QString &severity)
+{
     m_status = message;
     CommunicationEventRecord record;
     record.protocol = QStringLiteral("IEC104");
     record.channelId = QStringLiteral("server");
-    record.severity = message == m_error ? QStringLiteral("error") : QStringLiteral("info");
+    record.severity = severity;
     record.categoryKey = QStringLiteral("server");
     record.categoryLabel = tr("服务端");
     record.summary = message;

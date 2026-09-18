@@ -1335,11 +1335,6 @@
 <context>
     <name>Iec104ClientController</name>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="29"/>
-        <source>已导入 %1 个点，未接收点显示为待接收；忽略 %2 个遥控点。</source>
-        <translation>已导入 %1 个点，未接收点显示为待接收；忽略 %2 个遥控点。</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="32"/>
         <source> 已跳过 %1 行无效或零号数据。</source>
         <translation> 已跳过 %1 行无效或零号数据。</translation>
@@ -1611,11 +1606,6 @@
         <translation>测试链路</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="176"/>
-        <source>清空数据</source>
-        <translation>清空数据</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/client/Iec104Page.qml" line="204"/>
         <source>实时数据（共 %1 点）</source>
         <translation>实时数据（共 %1 点）</translation>
@@ -1629,21 +1619,6 @@
         <location filename="../../modules/iec104/client/Iec104Page.qml" line="234"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="247"/>
-        <source>正在导入…</source>
-        <translation>正在导入…</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="247"/>
-        <source>导入点表</source>
-        <translation>导入点表</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="256"/>
-        <source>全部数据</source>
-        <translation>全部数据</translation>
     </message>
     <message>
         <location filename="../../modules/iec104/client/Iec104Page.qml" line="257"/>
@@ -1679,11 +1654,6 @@
         <location filename="../../modules/iec104/client/Iec104Page.qml" line="272"/>
         <source>时间</source>
         <translation>时间</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="343"/>
-        <source>导入点表查看待接收点，或连接后自动总召接收数据</source>
-        <translation>导入点表查看待接收点，或连接后自动总召接收数据</translation>
     </message>
     <message>
         <location filename="../../modules/iec104/client/Iec104Page.qml" line="344"/>
@@ -1734,16 +1704,6 @@
         <translation>点表 (*.xlsx *.xls *.csv *.rcd)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="33"/>
-        <source>使用所选文件替换当前点表。Excel 遥控作为同 IOA 的遥控反馈点导入并自动启用；数据初值为 0、质量为 IV（无效）。须停止监听后导入。</source>
-        <translation>使用所选文件替换当前点表。Excel 遥控作为同 IOA 的遥控反馈点导入并自动启用；数据初值为 0、质量为 IV（无效）。须停止监听后导入。</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="34"/>
-        <source>替换点表描述，保留已收到的数值；未收到数据的点显示“待接收”。同一类型按 IOA 匹配名称和单位。</source>
-        <translation>替换点表描述，保留已收到的数值；未收到数据的点显示“待接收”。同一类型按 IOA 匹配名称和单位。</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="49"/>
         <source>尚未选择文件</source>
         <translation>尚未选择文件</translation>
@@ -1767,11 +1727,6 @@
         <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="61"/>
         <source>点号直接作为 IOA（忽略表头和分段规则）</source>
         <translation>点号直接作为 IOA（忽略表头和分段规则）</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="75"/>
-        <source>Excel：识别遥信、遥测、遥控工作表；兼容从 0 开始的点号，零号遥信/遥测会跳过。RCD：导入遥信和遥测。CSV：包含 IOA、name、type（YX/YC/YK），可选 unit。Excel 中无效行会跳过并提示，重复地址采用最后一条；CSV 无效数据仍整批拒绝。文件上限 32 MiB。</source>
-        <translation>Excel：识别遥信、遥测、遥控工作表；兼容从 0 开始的点号，零号遥信/遥测会跳过。RCD：导入遥信和遥测。CSV：包含 IOA、name、type（YX/YC/YK），可选 unit。Excel 中无效行会跳过并提示，重复地址采用最后一条；CSV 无效数据仍整批拒绝。文件上限 32 MiB。</translation>
     </message>
     <message>
         <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="64"/>
@@ -2058,11 +2013,6 @@
         <translation>正在解析点表…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="399"/>
-        <source>已替换点表：%1 个遥信/遥测，%2 个遥控反馈；初值 0、质量 IV。</source>
-        <translation>已替换点表：%1 个遥信/遥测，%2 个遥控反馈；初值 0、质量 IV。</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="402"/>
         <source> 已跳过 %1 行无效或零号数据。</source>
         <translation> 已跳过 %1 行无效或零号数据。</translation>
@@ -2206,21 +2156,6 @@
         <translation>请先导入点表</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="288"/>
-        <source>正在导入…</source>
-        <translation>正在导入…</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="288"/>
-        <source>导入点表</source>
-        <translation>导入点表</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="301"/>
-        <source>全部数据</source>
-        <translation>全部数据</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="301"/>
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="360"/>
         <source>遥信</source>
@@ -2231,12 +2166,6 @@
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="360"/>
         <source>遥测</source>
         <translation>遥测</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="301"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="360"/>
-        <source>遥控反馈</source>
-        <translation>遥控反馈</translation>
     </message>
     <message>
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="316"/>
@@ -2274,11 +2203,6 @@
         <translation>选择 IOA %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="362"/>
-        <source>有效</source>
-        <translation>有效</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="383"/>
         <source>没有符合筛选条件的数据</source>
         <translation>没有符合筛选条件的数据</translation>
@@ -2309,11 +2233,6 @@
         <translation>上送选中</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="417"/>
-        <source>* 表示尚未手动上送；提交时间不代表对端确认。</source>
-        <translation>* 表示尚未手动上送；提交时间不代表对端确认。</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="418"/>
         <source>接收：%1 APDU    发送：%2 APDU</source>
         <translation>接收：%1 APDU    发送：%2 APDU</translation>
@@ -2327,29 +2246,6 @@
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="323"/>
         <source>按%1过滤</source>
         <translation>按%1过滤</translation>
-    </message>
-</context>
-<context>
-    <name>Iec104ServerPointFilter</name>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="141"/>
-        <source>遥信</source>
-        <translation>遥信</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="141"/>
-        <source>遥测</source>
-        <translation>遥测</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="141"/>
-        <source>遥控反馈</source>
-        <translation>遥控反馈</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="150"/>
-        <source>有效</source>
-        <translation>有效</translation>
     </message>
 </context>
 <context>
@@ -8396,19 +8292,9 @@
         <translation>地址未配置，服务端将返回否定确认</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="140" />
-        <source>执行</source>
-        <translation>执行</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="141" />
         <source>已收到执行，等待反馈值更新</source>
         <translation>已收到执行，等待反馈值更新</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="142" />
-        <source>撤销</source>
-        <translation>撤销</translation>
     </message>
     <message>
         <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="143" />
@@ -8561,6 +8447,307 @@
         <location filename="../../qml/ThemeMenuButton.qml" line="61"/>
         <source>深色模式</source>
         <translation>深色模式</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ClientController</name>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="493" />
+        <source>请先选择点表，再连接服务端。</source>
+        <translation>请先选择点表，再连接服务端。</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104Page</name>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="44" />
+        <source>点详情</source>
+        <translation>点详情</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="70" />
+        <source>无效</source>
+        <translation>无效</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="71" />
+        <source>非当前值</source>
+        <translation>非当前值</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="72" />
+        <source>被替代</source>
+        <translation>被替代</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="73" />
+        <source>被封锁</source>
+        <translation>被封锁</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="74" />
+        <source>溢出</source>
+        <translation>溢出</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="78" />
+        <source>无（数据正常）</source>
+        <translation>无（数据正常）</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="84" />
+        <source>未知标志位</source>
+        <translation>未知标志位</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="89" />
+        <source>序号</source>
+        <translation>序号</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="90" />
+        <source>信息对象地址</source>
+        <translation>信息对象地址</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="93" />
+        <source>当前值</source>
+        <translation>当前值</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="94" />
+        <source>质量描述</source>
+        <translation>质量描述</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="95" />
+        <source>质量码</source>
+        <translation>质量码</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="96" />
+        <source>质量位明细</source>
+        <translation>质量位明细</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="97" />
+        <source>最后更新</source>
+        <translation>最后更新</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="431" />
+        <source>复制内容</source>
+        <translation>复制内容</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="439" />
+        <source>复制整行</source>
+        <translation>复制整行</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="449" />
+        <source>对此点遥调…</source>
+        <translation>对此点遥调…</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="449" />
+        <source>对此点遥控…</source>
+        <translation>对此点遥控…</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="465" />
+        <source>查看点详情</source>
+        <translation>查看点详情</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="477" />
+        <source>清空实时数据</source>
+        <translation>清空实时数据</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="545" />
+        <source>点击&quot;连接&quot;后自动总召接收数据</source>
+        <translation>点击&quot;连接&quot;后自动总召接收数据</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104PointImportDialog</name>
+    <message>
+        <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="46" />
+        <source>导入成功后将自动连接。</source>
+        <translation>导入成功后将自动连接。</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ServerController</name>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="180" />
+        <source>已收到命令，正在返回确认</source>
+        <translation>已收到命令，正在返回确认</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="320" />
+        <source>已清空点表</source>
+        <translation>已清空点表</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ServerPage</name>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="380" />
+        <source>复制内容</source>
+        <translation>复制内容</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="389" />
+        <source>复制整行</source>
+        <translation>复制整行</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="401" />
+        <source>全不选</source>
+        <translation>全不选</translation>
+    </message>
+</context>
+<context>
+    <name>Main</name>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="9" />
+        <source>选择本次要使用的 IEC 60870-5-104 端</source>
+        <translation>选择本次要使用的 IEC 60870-5-104 端</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="13" />
+        <source>客户端调试</source>
+        <translation>客户端调试</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="14" />
+        <source>连接远端 104 服务端，读取点表、收发报文并执行控制</source>
+        <translation>连接远端 104 服务端，读取点表、收发报文并执行控制</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="16" />
+        <source>进入客户端</source>
+        <translation>进入客户端</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="18" />
+        <source>连接远端 104 服务端</source>
+        <translation>连接远端 104 服务端</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="19" />
+        <source>读取点表并实时监视数据</source>
+        <translation>读取点表并实时监视数据</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="20" />
+        <source>发送控制命令并查看响应</source>
+        <translation>发送控制命令并查看响应</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="25" />
+        <source>模拟服务端</source>
+        <translation>模拟服务端</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="26" />
+        <source>本机监听 2404 端口，维护模拟点表并响应客户端</source>
+        <translation>本机监听 2404 端口，维护模拟点表并响应客户端</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="28" />
+        <source>进入服务端</source>
+        <translation>进入服务端</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="30" />
+        <source>本机监听 2404 端口</source>
+        <translation>本机监听 2404 端口</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="31" />
+        <source>维护模拟点表与实时值</source>
+        <translation>维护模拟点表与实时值</translation>
+    </message>
+    <message>
+        <location filename="../../app/powercomm104/Main.qml" line="32" />
+        <source>响应读取、控制与总召请求</source>
+        <translation>响应读取、控制与总召请求</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogController</name>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="255" />
+        <source>已恢复显示</source>
+        <translation>已恢复显示</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogPanel</name>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="368" />
+        <source>搜索</source>
+        <translation>搜索</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="370" />
+        <source>显示搜索框</source>
+        <translation>显示搜索框</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="406" />
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="408" />
+        <source>隐藏搜索框</source>
+        <translation>隐藏搜索框</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="709" />
+        <source>新增 %1</source>
+        <translation>新增 %1</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="710" />
+        <source>待刷新 %1</source>
+        <translation>待刷新 %1</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="711" />
+        <source>已省略 %1</source>
+        <translation>已省略 %1</translation>
+    </message>
+</context>
+<context>
+    <name>ProtocolApplicationWindow</name>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="15" />
+        <source>选择本次要使用的工作模式</source>
+        <translation>选择本次要使用的工作模式</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="24" />
+        <source>选择工作模式</source>
+        <translation>选择工作模式</translation>
+    </message>
+</context>
+<context>
+    <name>StartupModeSelector</name>
+    <message>
+        <location filename="../../qml/StartupModeSelector.qml" line="11" />
+        <source>选择本次要使用的工作模式</source>
+        <translation>选择本次要使用的工作模式</translation>
+    </message>
+    <message>
+        <location filename="../../qml/StartupModeSelector.qml" line="51" />
+        <source>选择工作模式</source>
+        <translation>选择工作模式</translation>
+    </message>
+    <message>
+        <location filename="../../qml/StartupModeSelector.qml" line="220" />
+        <source>进入工作区</source>
+        <translation>进入工作区</translation>
     </message>
 </context>
 </TS>

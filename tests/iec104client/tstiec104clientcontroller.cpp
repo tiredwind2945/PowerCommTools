@@ -3,6 +3,8 @@
 
 #include <powercomm/iec104/iec104server.h>
 
+#include <QCoreApplication>
+#include <QEvent>
 #include <QFile>
 #include <QFontDatabase>
 #include <QGuiApplication>
@@ -27,6 +29,7 @@ private slots:
     void modelBoundsDistinctPoints();
     void filterMatchesTypeAndText();
     void formatsPartialTimestampWithoutInventingDate();
+    void languageChangeRefreshesTranslatedColumns();
     void rejectsInvalidConnectionParameters();
     void savingConfigurationCancelsPendingReconnect();
     void connectsAndReceivesGeneralInterrogationData();
@@ -149,6 +152,25 @@ void Iec104ClientControllerTest::formatsPartialTimestampWithoutInventingDate()
 
     model.setPointDefinitions({{1001, 1, QStringLiteral("switch"), {}, {}}});
     QCOMPARE(model.pointDefinitionCount(), 1);
+}
+
+void Iec104ClientControllerTest::languageChangeRefreshesTranslatedColumns()
+{
+    // ValueRole carries translated text (合/分) for 遥信/遥控 rows: without it the
+    // 值 column keeps the previous language even though the model is retranslated.
+    Iec104DataModel model;
+    model.updateYx(1001, true, 0, {});
+    model.updateYc(2001, 12.5f, 0, {});
+    QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    QEvent languageChange(QEvent::LanguageChange);
+    QCoreApplication::sendEvent(QCoreApplication::instance(), &languageChange);
+
+    QCOMPARE(changed.count(), 1);
+    const QList<int> roles = changed.first().at(2).value<QList<int>>();
+    QVERIFY(roles.contains(Iec104DataModel::TypeRole));
+    QVERIFY(roles.contains(Iec104DataModel::ValueRole));
+    QVERIFY(roles.contains(Iec104DataModel::QualityRole));
+    QVERIFY(roles.contains(Iec104DataModel::TimestampRole));
 }
 
 void Iec104ClientControllerTest::rejectsInvalidConnectionParameters()

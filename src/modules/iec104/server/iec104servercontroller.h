@@ -6,6 +6,7 @@
 #include <powercomm/iec104/iec104server.h>
 #include <QHash>
 #include <QSet>
+#include <QTimer>
 
 class Iec104ServerController : public QObject
 {
@@ -136,6 +137,7 @@ private:
     void invalidateControlMappingForFeedback(int feedbackIoa, int actualPointType);
     bool fail(const QString &message);
     void event(const QString &message);
+    void logMessage(const QString &message, const QString &severity);
     void setPhase(Phase phase);
     PowerComm::Iec104::Iec104Server m_server;
     Iec104ServerPointModel m_points;
@@ -144,6 +146,8 @@ private:
     CommunicationLogController m_log;
     QSet<int> m_pendingSubmissions;
     QHash<int, int> m_controlTypes;
+    /// 命令关联窗口：仅在该窗口内的原始 APDU 会带上当前命令的关联号。
+    QTimer m_commandCaptureTimer;
     Phase m_phase = Stopped;
     QString m_address = QStringLiteral("0.0.0.0");
     int m_port = 2404;
