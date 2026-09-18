@@ -84,9 +84,9 @@ AppButton {
                     leftPadding: 10
                     rightPadding: 10
 
+                    // 只请求服务切换；色板由窗口外壳监听 ThemeService.modeChanged 统一同步。
                     function applyMode() {
-                        if (ThemeService.setMode(modelData.modeId))
-                            Theme.mode = modelData.modeId
+                        ThemeService.setMode(modelData.modeId)
                     }
                     onClicked: {
                         applyMode()

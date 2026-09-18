@@ -36,7 +36,12 @@ Rectangle {
     onCurrentIndexChanged: expandCurrentGroup()
     Component.onCompleted: expandCurrentGroup()
 
-    color: Qt.platform.os === "windows" ? Qt.rgba(251 / 255, 253 / 255, 1, 0.82) : Theme.navigationBackground
+    // Windows 原生材质下用半透明底色让 Mica 透出，与标题栏半透明处理一致；
+    // 颜色取自主题令牌，保证深色模式跟随主题切换。
+    color: Qt.platform.os === "windows"
+           ? Qt.rgba(Theme.navigationBackground.r, Theme.navigationBackground.g,
+                     Theme.navigationBackground.b, 0.82)
+           : Theme.navigationBackground
     border.color: Theme.divider
 
     ColumnLayout {

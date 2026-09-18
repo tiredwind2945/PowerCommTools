@@ -102,6 +102,14 @@ cmake --install .build/linux-debug
   作为 artifacts 保留。
 - `publish_to_nextcloud`：拉取 `build_linux` 的 artifacts，将四个
   `<应用>-<版本>-x86_64.AppImage` 通过 WebDAV 上传到 `NEXTCLOUD_DAV_URL` 目录。
+- `build_windows`：在带 `qt6-win11` 标签的 Windows Runner 上执行 Release 构建，
+  使用 `local/qt-builder:6.10.2-cpp17-win11` 构建镜像；先克隆同级 PowerCommFramework，
+  再用 `Visual Studio 17 2022` 生成器配置并构建，产物安装到 `install/`；随后用
+  `packaging/package_windows.ps1` 对四个入口分别执行 `windeployqt`，收集 Qt 运行库、
+  插件、QML 模块与 LibreDWG 运行时，生成 `PowerCommTools_<版本>_windows_x64.zip`，
+  作为 artifacts 保留。
+- `publish_to_nextcloud_windows`：拉取 `build_windows` 的 artifacts，将
+  `PowerCommTools_<版本>_windows_x64.zip` 上传到与 Linux 相同的 `NEXTCLOUD_DAV_URL` 目录。
 
 四个 AppImage 合计约 180MB，GitLab 实例的 artifacts 大小上限需不小于 512MB
 （本环境已在 `gitlab.rb` 设置 `gitlab_rails['artifacts_max_size'] = 512`，并在管理设置中
@@ -110,7 +118,28 @@ cmake --install .build/linux-debug
 `NEXTCLOUD_PASSWORD`（上传密码）、`GITLAB_DEPENDENCY_USER` 与
 `GITLAB_DEPENDENCY_PASSWORD`（框架依赖克隆凭据）由 GitLab Runner 的
 `config.toml` `environment` 注入，无需在项目 Settings → CI/CD → Variables 中重复配置。
-认证方式与公开的 WebDAV 地址与 pointmatchguide 保持一致。
+认证方式与公开的 WebDAV 地址与 pointmatchguide 保持一致。Linux（`qt6-ubuntu22`）与
+Windows（`qt6-win11`）两个 Runner 都需要注入上述三个变量。
+
+### Windows 构建镜像
+
+`build_windows` 与 `publish_to_nextcloud_windows` 使用
+`local/qt-builder:6.10.2-cpp17-win11` 容器镜像。该镜像不由本仓库流水线构建，需先在支持
+Windows 容器的 Windows 主机上生成：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging/windowsimage/buildimage_windows.ps1
+```
+
+镜像定义位于 `packaging/windowsimage/Dockerfile`，包含 MSVC 2022 生成工具（VCTools 工作负载）、
+Qt 6.10.2 `msvc2022_64`（含 QtSerialPort、QtSvg、QtQuickControls2 与 LinguistTools 的
+`lupdate`/`lrelease`）、CMake、Ninja、Git 和 Python。镜像内已设置 `CMAKE_PREFIX_PATH` 并把
+Qt 的 `bin` 加入 `PATH`，流水线只需通过 `image:` 引用，无需再传入 Qt 路径。Windows 容器只能在
+Windows 主机上构建和运行，无法在 Linux 主机或 Linux Runner 上生成；脚本的 `-Registry` /
+`-Push` 参数用于把镜像推送到部署目标，`-BaseImage` 用于更换与宿主版本匹配的基础镜像。
+
+`build_windows` 指向 Windows Runner 的构建环境，脚本行为与 `build_linux` 对齐，区别仅在生成器
+（`Visual Studio 17 2022`）、平台部署工具（`windeployqt`）和交付物格式（ZIP）。
 
 AppImage 是 CI 的正式交付形态：单文件、内含 Qt 库/插件/QML 与 `dwg2dxf`，目标机无需安装
 Qt，直接 `chmod +x` 双击或命令行执行即可；LibreDWG 因架构约定以独立进程运行，随 AppImage

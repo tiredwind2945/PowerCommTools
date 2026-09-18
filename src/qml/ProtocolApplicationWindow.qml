@@ -81,9 +81,15 @@ ApplicationWindow {
         modeActivated(modeId)
     }
 
+    // 主题模式由窗口外壳统一同步：启动读取持久化值，之后跟随 ThemeService 变化，
+    // 避免任何通过服务切换模式的路径与 Theme 单例出现状态漂移。
     Component.onCompleted: {
         Theme.mode = ThemeService.mode
         Qt.callLater(initializeModeSelection)
+    }
+    Connections {
+        target: ThemeService
+        function onModeChanged() { Theme.mode = ThemeService.mode }
     }
     onModeOptionsChanged: Qt.callLater(initializeModeSelection)
     onClosing: close => {

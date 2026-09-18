@@ -199,7 +199,7 @@ Panel {
             Layout.fillWidth: true
             implicitHeight: 40
             currentIndex: frameDetails.selectedTab
-            background: Rectangle { color: "white"; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor } }
+            background: Rectangle { color: Theme.surface; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor } }
             Repeater {
                 model: [qsTr("摘要"), qsTr("原始报文"), qsTr("上下文")]
                 TabButton {
@@ -209,7 +209,7 @@ Panel {
                     height: 40
                     text: modelData
                     onClicked: frameDetails.selectedTab = index
-                    contentItem: Text { text: modelData; color: frameDetails.selectedTab === index ? Theme.accent : "#556277"; font.pixelSize: 15; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter }
+                    contentItem: Text { text: modelData; color: frameDetails.selectedTab === index ? Theme.accent : Theme.secondaryText; font.pixelSize: 15; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter }
                     background: Rectangle { color: "transparent"; Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: Theme.accent; visible: frameDetails.selectedTab === index } }
                 }
             }
@@ -232,7 +232,7 @@ Panel {
             }
             ScrollView {
                 clip: true
-                TextArea { readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere; font.family: "Consolas"; font.pixelSize: root.bodySize; color: root.ink; text: root.logController.selectedFrameHex; placeholderText: qsTr("原始报文不可用"); background: Rectangle { color: "white" } }
+                TextArea { readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere; font.family: "Consolas"; font.pixelSize: root.bodySize; color: root.ink; text: root.logController.selectedFrameHex; placeholderText: qsTr("原始报文不可用"); background: Rectangle { color: Theme.surface } }
             }
             ColumnLayout {
                 ScrollView {
@@ -241,7 +241,7 @@ Panel {
                         readOnly: true; selectByMouse: true; wrapMode: TextEdit.Wrap; font.pixelSize: root.bodySize; color: root.ink
                         text: root.logController.selectedFrameContext + (root.logController.selectedFrameParseError ? "\n" + root.logController.selectedFrameParseError : "")
                               + (root.logController.selectedFrameAscii ? "\nASCII  " + root.logController.selectedFrameAscii : "")
-                        background: Rectangle { color: "white" }
+                        background: Rectangle { color: Theme.surface }
                     }
                 }
                 ListView {
@@ -550,13 +550,13 @@ ListView {
                         required property bool selected
                         width: eventList.width
                         height: root.rowHeight
-                        color: selected ? Theme.accentSoft : (index % 2 ? "#fbfdff" : Theme.surface)
+                        color: selected ? Theme.accentSoft : (index % 2 ? Theme.tableZebra : Theme.surface)
  Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
  Rectangle { visible: selected; width: 3; height: parent.height; color: Theme.accent }
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: root.tableGutter; anchors.rightMargin: root.tableGutter; spacing: 8
                             Cell { text: timestampText; Layout.preferredWidth: root.timeWidth; color: Theme.secondaryText; font.pixelSize: root.compact ? 10 : root.bodySize }
-                            Cell { text: root.severityText(severity); Layout.preferredWidth: root.directionWidth; color: severity === "error" ? Theme.danger : severity === "warning" ? "#976000" : (severity === "info" ? Theme.accent : root.ink) }
+                            Cell { text: root.severityText(severity); Layout.preferredWidth: root.directionWidth; color: severity === "error" ? Theme.danger : severity === "warning" ? Theme.warningText : (severity === "info" ? Theme.accent : root.ink) }
                             Cell { text: categoryLabel; Layout.preferredWidth: root.categoryWidth; color: Theme.secondaryText }
                             Cell { text: summary; Layout.fillWidth: true; color: Theme.secondaryText }
                         }
@@ -646,13 +646,13 @@ ListView {
                         required property bool selected
                         width: frameList.width
                         height: root.rowHeight
-                        color: selected ? Theme.accentSoft : (index % 2 ? "#fbfdff" : Theme.surface)
+                        color: selected ? Theme.accentSoft : (index % 2 ? Theme.tableZebra : Theme.surface)
  Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
  Rectangle { visible: selected; width: 3; height: parent.height; color: Theme.accent }
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: root.tableGutter; anchors.rightMargin: root.tableGutter; spacing: 8
                             Cell { text: timestampText; Layout.preferredWidth: root.timeWidth; color: Theme.secondaryText; font.pixelSize: root.compact ? 10 : root.bodySize }
-                            Cell { text: direction.toLowerCase() === "tx" ? qsTr("发送") : direction.toLowerCase() === "rx" ? qsTr("接收") : direction; Layout.preferredWidth: root.directionWidth; color: direction.toLowerCase() === "tx" ? Theme.accent : "#087c62" }
+                            Cell { text: direction.toLowerCase() === "tx" ? qsTr("发送") : direction.toLowerCase() === "rx" ? qsTr("接收") : direction; Layout.preferredWidth: root.directionWidth; color: direction.toLowerCase() === "tx" ? Theme.accent : Theme.successText }
                             Cell { text: functionLabel; Layout.preferredWidth: root.functionWidth; font.family: "Consolas" }
                             Cell { text: summary; Layout.fillWidth: true; color: Theme.secondaryText }
 

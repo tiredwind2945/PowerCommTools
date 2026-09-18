@@ -41,6 +41,7 @@ private slots:
     void expandedModulesRetranslateInPlace();
     void languageSwitchPreservesConnectedWorkspace();
     void titleBarThemeMenuSwitchesModes();
+    void themePalettesExposeMatchingTokens();
 };
 
 namespace {
@@ -1255,6 +1256,46 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QCOMPARE(SettingsService::readGroup(QStringLiteral("interface"))
                   .value(QStringLiteral("themeMode")).toString(),
              QStringLiteral("light"));
+}
+
+void ApplicationNavigationTest::themePalettesExposeMatchingTokens()
+{
+    // Theme 单例按 mode 取色，色板缺键会得到 undefined 且无编译期报错；
+    // 这里校验三套色板暴露完全相同的 token 集合，且取值均为合法颜色。
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+import QtQuick
+import PowerComm.Controls
+
+QtObject {
+    readonly property string tokenError: {
+        const modes = Object.keys(Theme.palettes)
+        if (modes.length !== 3)
+            return "色板数量异常：" + modes.length
+        const reference = Object.keys(Theme.palettes.light)
+        for (let index = 0; index < modes.length; ++index) {
+            const mode = modes[index]
+            const palette = Theme.palettes[mode]
+            if (Object.keys(palette).length !== reference.length)
+                return mode + " 色板令牌数量与 light 不一致"
+            for (let token = 0; token < reference.length; ++token) {
+                const name = reference[token]
+                if (!(name in palette))
+                    return mode + " 色板缺少令牌 " + name
+                if (!/^#[0-9a-fA-F]{6}$/.test(palette[name]))
+                    return mode + "." + name + " 不是合法颜色：" + palette[name]
+            }
+        }
+        return "ok"
+    }
+}
+)", QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTests/ThemePaletteProbe.qml")));
+    QScopedPointer<QObject> probe(component.create());
+    QVERIFY2(probe, qPrintable(component.errorString()));
+
+    const QString result = probe->property("tokenError").toString();
+    QVERIFY2(result == QStringLiteral("ok"), qPrintable(result));
 }
 
 int main(int argc, char **argv)
