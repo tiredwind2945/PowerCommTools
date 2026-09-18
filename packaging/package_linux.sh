@@ -21,13 +21,17 @@ fi
 qmake_bin="$(command -v qmake6 || command -v qmake || true)"
 qt_plugin_dir=""
 qt_qml_dir=""
+qt_lib_dir=""
 if [ -n "$qmake_bin" ]; then
     qt_plugin_dir="$("$qmake_bin" -query QT_INSTALL_PLUGINS 2>/dev/null || true)"
     qt_qml_dir="$("$qmake_bin" -query QT_INSTALL_QML 2>/dev/null || true)"
+    qt_lib_dir="$("$qmake_bin" -query QT_INSTALL_LIBS 2>/dev/null || true)"
 fi
 
 TOTAL_LIBS=()
-# 收集可执行文件依赖的共享库（Qt6、PowerCommCore 及其他非系统库）
+# 收集可执行文件依赖的共享库（Qt6、PowerCommCore 及其他非系统库）。
+# 显式通过 LD_LIBRARY_PATH 带上 Qt 库目录：安装后的可执行文件 RPATH 通常只含 $ORIGIN，
+# 不带路径时 ldd 解析不到 Qt，会静默漏掉 Qt 与 ICU 等运行时库。
 collect_libs() {
     local binary="$1"
     while IFS= read -r line; do
@@ -45,7 +49,7 @@ collect_libs() {
                 fi
                 ;;
         esac
-    done < <(ldd "$binary" 2>/dev/null || true)
+    done < <(LD_LIBRARY_PATH="${qt_lib_dir:+$qt_lib_dir:}${LD_LIBRARY_PATH:-}" ldd "$binary" 2>/dev/null || true)
 }
 
 rm -rf "$package_root"
@@ -72,7 +76,7 @@ while [ "$one_more_round" = "yes" ]; do
     new_libs=()
     while IFS= read -r -d '' so_file; do
         collect_libs "$so_file"
-    done < <(find "$package_root/lib" "$package_root/plugins" -type f \( -name '*.so' -o -name '*.so.*' \) -print0)
+    done < <(find "$package_root/lib" "$package_root/plugins" "$package_root/Qml" -type f \( -name '*.so' -o -name '*.so.*' \) -print0)
     for lib_path in "${TOTAL_LIBS[@]:-}"; do
         lib_name="$(basename "$lib_path")"
         if [ ! -f "$package_root/lib/$lib_name" ]; then
