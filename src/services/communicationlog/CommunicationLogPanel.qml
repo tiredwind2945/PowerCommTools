@@ -14,6 +14,7 @@ Panel {
     property bool searchExpanded: false
     property bool eventFollowSuspended: false
     property bool frameFollowSuspended: false
+    property bool hexWrapEnabled: true
     readonly property bool compact: height < 520
     readonly property bool sideBySide: width >= 980
     readonly property bool inlineDetails: !compact && detailsExpanded
@@ -60,6 +61,10 @@ Panel {
     function resetFilters() { searchDelay.stop(); logController.resetFilters(); }
     function severityText(value) { return ({"info": qsTr("信息"), "warning": qsTr("警告"), "error": qsTr("错误"), "debug": qsTr("调试")})[value] || value; }
     function directionText(value) { return value === "tx" ? qsTr("发送") : value === "rx" ? qsTr("接收") : value; }
+    function intervalText() {
+        var micros = root.logController.selectedFrameIntervalUs;
+        return micros < 0 ? "—" : qsTr("%1 ms").arg((micros / 1000).toFixed(2));
+    }
     CommunicationLogController { id: internalController }
 
     component Cell: Label {
@@ -226,13 +231,38 @@ Panel {
                     [qsTr("功能："), frameDetails.record.function],
                     [qsTr("说明："), frameDetails.record.summary],
                     [qsTr("时间："), frameDetails.record.timestamp],
+                    [qsTr("与上一帧间隔："), root.intervalText()],
                     [qsTr("原始长度："), qsTr("%1 字节").arg(frameDetails.record.byteCount)],
                     [qsTr("解析状态："), root.logController.selectedFrameParseState === "parsed" ? qsTr("已解析") : root.logController.selectedFrameParseState === "error" ? qsTr("解析失败") : qsTr("尚无解析结果")]
                 ] : [[qsTr("报文详情："), qsTr("请选择一条报文")]]
             }
-            ScrollView {
-                clip: true
-                TextArea { readOnly: true; selectByMouse: true; wrapMode: TextEdit.WrapAnywhere; font.family: "Consolas"; font.pixelSize: root.bodySize; color: root.ink; text: root.logController.selectedFrameHex; placeholderText: qsTr("原始报文不可用"); background: Rectangle { color: Theme.surface } }
+            ColumnLayout {
+                spacing: 4
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Cell {
+                        visible: !root.logController.selectedFrameFullDataAvailable
+                        text: qsTr("仅显示已捕获的 %1 字节，原始报文 %2 字节")
+                                  .arg(root.logController.selectedFrameCapturedBytes)
+                                  .arg(root.logController.selectedFrameByteCount)
+                        color: Theme.warningText
+                        Layout.fillWidth: true
+                    }
+                    Item { Layout.fillWidth: true; visible: root.logController.selectedFrameFullDataAvailable }
+                    Toggle {
+                        objectName: "chk_communicationlog_hexwrap"
+                        text: qsTr("自动换行")
+                        checked: true
+                        onToggled: root.hexWrapEnabled = checked
+                        implicitHeight: root.compact ? 24 : 28
+                    }
+                }
+                ScrollView {
+                    Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
+                    clip: true
+                    TextArea { readOnly: true; selectByMouse: true; wrapMode: root.hexWrapEnabled ? TextEdit.WrapAnywhere : TextEdit.NoWrap; font.family: "Consolas"; font.pixelSize: root.bodySize; color: root.ink; text: root.logController.selectedFrameHex; placeholderText: qsTr("原始报文不可用"); background: Rectangle { color: Theme.surface } }
+                }
             }
             ColumnLayout {
                 ScrollView {
@@ -277,13 +307,32 @@ Panel {
             if (!root.autoScroll || root.logController.paused) return;
             if (!root.eventFollowSuspended) Qt.callLater(function() { eventList.positionViewAtEnd(); });
             if (!root.frameFollowSuspended) Qt.callLater(function() { frameList.positionViewAtEnd(); });
+            // 已经跟随到最新记录：确认新增计数。向上滚动或暂停显示时保留计数用于提示“有 N 条新消息”。
+            root.logController.acknowledgePendingCounts();
         }
         function onViewRequested(tabIndex) { root.currentTab = tabIndex; }
+        function onEventRowRequested(visibleRow) {
+            eventList.currentIndex = visibleRow;
+            eventList.positionViewAtIndex(visibleRow, ListView.Center);
+        }
     }
     FileDialog {
         id: exportDialog
+        objectName: "dlg_communicationlog_export"
         fileMode: FileDialog.SaveFile
-        nameFilters: root.exportTab === 0 ? [qsTr("文本文件 (*.txt)"), qsTr("JSON 文件 (*.json)")] : [qsTr("文本文件 (*.txt)"), qsTr("JSON 文件 (*.json)"), qsTr("PCAP 文件 (*.pcap)"), qsTr("PCAPNG 文件 (*.pcapng)")]
+        // 明确导出范围：当前筛选结果，而不是整个缓冲区或持久化日志。
+        title: root.exportTab === 0 ? qsTr("导出当前筛选结果：通信事件") : qsTr("导出当前筛选结果：协议报文")
+        readonly property var textFilters: [qsTr("文本文件 (*.txt)"), qsTr("JSON 文件 (*.json)")]
+        // 抓包格式只在当前可见报文都带完整原始帧和有效链路类型时提供，避免给出必然失败的入口。
+        readonly property var captureFilters: {
+            var filters = [];
+            if (root.logController.framePcapExportAvailable)
+                filters.push(qsTr("PCAP 文件 (*.pcap)"));
+            if (root.logController.frameCaptureExportAvailable)
+                filters.push(qsTr("PCAPNG 文件 (*.pcapng)"));
+            return filters;
+        }
+        nameFilters: root.exportTab === 0 ? textFilters : textFilters.concat(captureFilters)
         onAccepted: {
             var filter = selectedNameFilter.name.toLowerCase();
             var format = filter.indexOf("pcapng") >= 0 ? "pcapng" : filter.indexOf("pcap") >= 0 ? "pcap" : filter.indexOf("json") >= 0 ? "json" : "txt";
@@ -308,8 +357,8 @@ Panel {
     }
     AppMenu {
         id: exportMenu
-        AppMenuItem { text: qsTr("导出事件…"); iconName: "download"; enabled: root.logController.eventCount > 0; onTriggered: root.beginExport(0) }
-        AppMenuItem { text: qsTr("导出报文…"); iconName: "download"; enabled: root.logController.frameCount > 0; onTriggered: root.beginExport(1) }
+        AppMenuItem { text: qsTr("导出事件…"); iconName: "download"; enabled: root.logController.eventCount > 0 && !root.logController.exporting; onTriggered: root.beginExport(0) }
+        AppMenuItem { text: qsTr("导出报文…"); iconName: "download"; enabled: root.logController.frameCount > 0 && !root.logController.exporting; onTriggered: root.beginExport(1) }
     }
     AppMenu {
         id: moreMenu
@@ -319,6 +368,9 @@ Panel {
         AppMenuItem { text: qsTr("报文筛选…"); iconName: "settings"; onTriggered: extraFilters.open() }
         AppMenuItem { text: qsTr("重置所有筛选"); iconName: "refresh"; onTriggered: root.resetFilters() }
         AppMenuItem { text: qsTr("定位关联事件"); iconName: "link"; enabled: root.logController.selectedFrameCorrelationId.length > 0; onTriggered: root.logController.showRelatedEvents() }
+        MenuRule {}
+        AppMenuItem { text: qsTr("上一个异常"); iconName: "chevron"; onTriggered: root.logController.selectAdjacentAnomaly(false) }
+        AppMenuItem { text: qsTr("下一个异常"); iconName: "chevron"; onTriggered: root.logController.selectAdjacentAnomaly(true) }
         MenuRule {}
         AppMenuItem { text: qsTr("查看事件详情"); iconName: "report"; onTriggered: root.showDetails(0) }
         AppMenuItem { text: qsTr("查看报文详情"); iconName: "document"; onTriggered: root.showDetails(1) }
@@ -683,7 +735,7 @@ ListView {
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: 12
                 Cell {
-                    text: root.logController.followSelectedEvent ? qsTr("当前关联条件：所选事件") : root.logController.relatedEventsOnly ? qsTr("当前关联条件：所选报文") : qsTr("事件 %1 · 报文 %2").arg(root.logController.eventCount).arg(root.logController.frameCount)
+                    text: root.logController.followSelectedEvent ? qsTr("当前关联条件：所选事件") : root.logController.relatedEventsOnly ? qsTr("当前关联条件：所选报文") : qsTr("事件 %1/%2 · 报文 %3/%4").arg(root.logController.eventCount).arg(root.logController.eventTotalCount).arg(root.logController.frameCount).arg(root.logController.frameTotalCount)
                     color: Theme.secondaryText
                 }
                 Cell {

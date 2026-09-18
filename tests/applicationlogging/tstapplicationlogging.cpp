@@ -122,9 +122,18 @@ void ApplicationLoggingTest::exportsDiagnosticBundleWithoutSettingsOrDocuments()
     writeFile(root.filePath("system/readme.txt"), "not a managed log");
 
     ApplicationLogService service(directory.path(), nullptr);
+    QSignalSpy finishedSpy(&service, &ApplicationLogService::diagnosticBundleFinished);
     const QString bundlePath = root.filePath("diagnostics.zip");
+    // 导出在后台执行：调用立即返回，完成后经信号通知，期间 busy 为真。
     QVERIFY2(service.exportDiagnosticBundle(QUrl::fromLocalFile(bundlePath)),
              qPrintable(service.errorString()));
+    QVERIFY(service.busy());
+    QTRY_COMPARE_WITH_TIMEOUT(finishedSpy.count(), 1, 5000);
+    QVERIFY2(finishedSpy.at(0).at(0).toBool(), qPrintable(service.errorString()));
+    QVERIFY(!service.busy());
+    QVERIFY(service.errorString().isEmpty());
+    QVERIFY(!QFile::exists(bundlePath + QStringLiteral(".tmp")));
+
     const QByteArray bundle = readFile(bundlePath);
     QVERIFY(bundle.startsWith("PK\x03\x04"));
     QVERIFY(bundle.contains("diagnostics.txt"));
@@ -140,15 +149,34 @@ void ApplicationLoggingTest::exportsDiagnosticBundleWithoutSettingsOrDocuments()
     QCOMPARE(read16(bundle, endRecord + 10), quint16(3));
     const quint32 centralSize = read32(bundle, endRecord + 12);
     const quint32 centralOffset = read32(bundle, endRecord + 16);
+    // CRC 与数据必须来自同一份内容：条目校验失败会让诊断包在解压时报损坏。
+    const auto crc32 = [](const QByteArray &data) {
+        quint32 crc = 0xffffffffU;
+        for (unsigned char byte : data) {
+            crc ^= byte;
+            for (int bit = 0; bit < 8; ++bit)
+                crc = (crc >> 1) ^ (0xedb88320U & quint32(-qint32(crc & 1U)));
+        }
+        return crc ^ 0xffffffffU;
+    };
     qsizetype position = centralOffset;
     QStringList archivedNames;
     for (int index = 0; index < 3; ++index) {
         QCOMPARE(read32(bundle, position), quint32(0x02014b50));
+        const quint32 centralCrc = read32(bundle, position + 16);
+        const quint32 entrySize = read32(bundle, position + 24);
         const quint16 nameLength = read16(bundle, position + 28);
         const quint16 extraLength = read16(bundle, position + 30);
         const quint16 commentLength = read16(bundle, position + 32);
         const quint32 localOffset = read32(bundle, position + 42);
         QCOMPARE(read32(bundle, localOffset), quint32(0x04034b50));
+        // 本地头必须与中央目录一致，且 CRC 覆盖的就是写入的数据。
+        QCOMPARE(read32(bundle, localOffset + 14), centralCrc);
+        QCOMPARE(read32(bundle, localOffset + 18), entrySize);
+        const quint16 localNameLength = read16(bundle, localOffset + 26);
+        const quint16 localExtraLength = read16(bundle, localOffset + 28);
+        const qsizetype dataOffset = localOffset + 30 + localNameLength + localExtraLength;
+        QCOMPARE(crc32(bundle.mid(dataOffset, qsizetype(entrySize))), centralCrc);
         archivedNames.append(QString::fromUtf8(bundle.mid(position + 46, nameLength)));
         position += 46 + nameLength + extraLength + commentLength;
     }
@@ -157,6 +185,11 @@ void ApplicationLoggingTest::exportsDiagnosticBundleWithoutSettingsOrDocuments()
              QStringList({QStringLiteral("diagnostics.txt"),
                           QStringLiteral("logs/system/20260914.log"),
                           QStringLiteral("logs/communication/20260914_104.log")}));
+
+    // 非法目标仍在调用线程立即拒绝，不进入后台任务。
+    QVERIFY(!service.exportDiagnosticBundle(QUrl()));
+    QVERIFY(!service.errorString().isEmpty());
+    QVERIFY(!service.busy());
 }
 
 void ApplicationLoggingTest::appliesEnvironmentOverridesAfterSafeDefaults()

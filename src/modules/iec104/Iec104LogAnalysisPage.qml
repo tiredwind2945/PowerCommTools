@@ -8,8 +8,8 @@ import PowerComm.IEC104
 Item {
     id: root
     objectName: "page_104_loganalysis"
-    required property var clientLogController
-    required property var serverLogController
+    required property CommunicationLogController clientLogController
+    required property CommunicationLogController serverLogController
 
     ColumnLayout {
         anchors.fill: parent

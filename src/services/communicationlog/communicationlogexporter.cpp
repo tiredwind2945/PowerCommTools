@@ -14,26 +14,22 @@ void setError(QString *errorMessage, const QString &message)
         *errorMessage = message;
 }
 
-bool saveBytes(const QString &path, const QByteArray &bytes, QString *errorMessage)
+// 只负责写盘：错误一律使用系统返回文本（可能为空），由调用方决定如何呈现，
+// 因此可以在后台线程调用而不依赖 GUI 线程的翻译器状态。
+bool writeBytesToFile(const QString &path, const QByteArray &bytes, QString *errorMessage)
 {
-    if (path.trimmed().isEmpty()) {
-        setError(errorMessage, QStringLiteral("导出路径为空"));
-        return false;
-    }
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) {
         setError(errorMessage, file.errorString());
         return false;
     }
     if (file.write(bytes) != bytes.size()) {
-        setError(errorMessage, file.errorString().isEmpty()
-            ? QStringLiteral("写入导出文件失败") : file.errorString());
+        setError(errorMessage, file.errorString());
         file.cancelWriting();
         return false;
     }
     if (!file.commit()) {
-        setError(errorMessage, file.errorString().isEmpty()
-            ? QStringLiteral("提交导出文件失败") : file.errorString());
+        setError(errorMessage, file.errorString());
         return false;
     }
     if (errorMessage)
@@ -113,27 +109,28 @@ bool validateCaptureRecords(const QVector<ProtocolFrameRecord> &records,
                             bool requireSingleLinkType, QString *errorMessage)
 {
     if (records.isEmpty()) {
-        setError(errorMessage, QStringLiteral("当前筛选结果没有可导出的报文"));
+        setError(errorMessage, CommunicationLogExporter::tr("当前筛选结果没有可导出的报文"));
         return false;
     }
     int linkType = -1;
     for (const ProtocolFrameRecord &record : records) {
         if (!record.fullDataAvailable || record.rawBytes.isEmpty()) {
             setError(errorMessage,
-                     QStringLiteral("序号 %1 没有完整原始帧，不能导出抓包文件")
+                     CommunicationLogExporter::tr("序号 %1 没有完整原始帧，不能导出抓包文件")
                          .arg(record.sequence));
             return false;
         }
         if (record.captureLinkType < 0 || record.captureLinkType > 0xffff) {
             setError(errorMessage,
-                     QStringLiteral("序号 %1 未提供有效的抓包链路类型")
+                     CommunicationLogExporter::tr("序号 %1 未提供有效的抓包链路类型")
                          .arg(record.sequence));
             return false;
         }
         if (linkType < 0)
             linkType = record.captureLinkType;
         if (requireSingleLinkType && record.captureLinkType != linkType) {
-            setError(errorMessage, QStringLiteral("PCAP 不支持混合链路类型，请改用 PCAPNG"));
+            setError(errorMessage,
+                     CommunicationLogExporter::tr("PCAP 不支持混合链路类型，请改用 PCAPNG"));
             return false;
         }
     }
@@ -216,24 +213,58 @@ QByteArray pcapNgBytes(const QVector<ProtocolFrameRecord> &records)
 }
 }
 
-bool CommunicationLogExporter::exportEvents(
+bool CommunicationLogExporter::validateEvents(
     const QVector<CommunicationEventRecord> &records, const QString &path,
     Format format, QString *errorMessage)
 {
+    if (path.trimmed().isEmpty()) {
+        setError(errorMessage, tr("导出路径为空"));
+        return false;
+    }
     if (format == Format::Pcap || format == Format::PcapNg) {
-        setError(errorMessage, QStringLiteral("通信事件不支持导出为抓包格式"));
+        setError(errorMessage, tr("通信事件不支持导出为抓包格式"));
         return false;
     }
     if (records.isEmpty()) {
-        setError(errorMessage, QStringLiteral("当前筛选结果没有可导出的通信事件"));
+        setError(errorMessage, tr("当前筛选结果没有可导出的通信事件"));
         return false;
     }
+    if (errorMessage)
+        errorMessage->clear();
+    return true;
+}
+
+bool CommunicationLogExporter::validateFrames(
+    const QVector<ProtocolFrameRecord> &records, const QString &path,
+    Format format, QString *errorMessage)
+{
+    if (path.trimmed().isEmpty()) {
+        setError(errorMessage, tr("导出路径为空"));
+        return false;
+    }
+    if (format == Format::Pcap)
+        return validateCaptureRecords(records, true, errorMessage);
+    if (format == Format::PcapNg)
+        return validateCaptureRecords(records, false, errorMessage);
+    if (records.isEmpty()) {
+        setError(errorMessage, tr("当前筛选结果没有可导出的报文"));
+        return false;
+    }
+    if (errorMessage)
+        errorMessage->clear();
+    return true;
+}
+
+bool CommunicationLogExporter::writeEvents(
+    const QVector<CommunicationEventRecord> &records, const QString &path,
+    Format format, QString *errorMessage)
+{
     if (format == Format::Json) {
         QJsonArray array;
         for (const CommunicationEventRecord &record : records)
             array.append(eventJson(record));
-        return saveBytes(path, QJsonDocument(array).toJson(QJsonDocument::Indented),
-                         errorMessage);
+        return writeBytesToFile(path, QJsonDocument(array).toJson(QJsonDocument::Indented),
+                                errorMessage);
     }
     QByteArray output;
     for (const CommunicationEventRecord &record : records) {
@@ -245,33 +276,23 @@ bool CommunicationLogExporter::exportEvents(
             output += QStringLiteral(" — %1").arg(record.detail).toUtf8();
         output += '\n';
     }
-    return saveBytes(path, output, errorMessage);
+    return writeBytesToFile(path, output, errorMessage);
 }
 
-bool CommunicationLogExporter::exportFrames(
+bool CommunicationLogExporter::writeFrames(
     const QVector<ProtocolFrameRecord> &records, const QString &path,
     Format format, QString *errorMessage)
 {
-    if (format == Format::Pcap) {
-        if (!validateCaptureRecords(records, true, errorMessage))
-            return false;
-        return saveBytes(path, pcapBytes(records), errorMessage);
-    }
-    if (format == Format::PcapNg) {
-        if (!validateCaptureRecords(records, false, errorMessage))
-            return false;
-        return saveBytes(path, pcapNgBytes(records), errorMessage);
-    }
-    if (records.isEmpty()) {
-        setError(errorMessage, QStringLiteral("当前筛选结果没有可导出的报文"));
-        return false;
-    }
+    if (format == Format::Pcap)
+        return writeBytesToFile(path, pcapBytes(records), errorMessage);
+    if (format == Format::PcapNg)
+        return writeBytesToFile(path, pcapNgBytes(records), errorMessage);
     if (format == Format::Json) {
         QJsonArray array;
         for (const ProtocolFrameRecord &record : records)
             array.append(frameJson(record));
-        return saveBytes(path, QJsonDocument(array).toJson(QJsonDocument::Indented),
-                         errorMessage);
+        return writeBytesToFile(path, QJsonDocument(array).toJson(QJsonDocument::Indented),
+                                errorMessage);
     }
     QByteArray output;
     for (const ProtocolFrameRecord &record : records) {
@@ -282,7 +303,37 @@ bool CommunicationLogExporter::exportFrames(
                       .toUtf8();
         output += '\n';
     }
-    return saveBytes(path, output, errorMessage);
+    return writeBytesToFile(path, output, errorMessage);
+}
+
+bool CommunicationLogExporter::exportEvents(
+    const QVector<CommunicationEventRecord> &records, const QString &path,
+    Format format, QString *errorMessage)
+{
+    if (!validateEvents(records, path, format, errorMessage))
+        return false;
+    QString systemError;
+    if (writeEvents(records, path, format, &systemError)) {
+        setError(errorMessage, {});
+        return true;
+    }
+    setError(errorMessage, systemError.isEmpty() ? tr("写入导出文件失败") : systemError);
+    return false;
+}
+
+bool CommunicationLogExporter::exportFrames(
+    const QVector<ProtocolFrameRecord> &records, const QString &path,
+    Format format, QString *errorMessage)
+{
+    if (!validateFrames(records, path, format, errorMessage))
+        return false;
+    QString systemError;
+    if (writeFrames(records, path, format, &systemError)) {
+        setError(errorMessage, {});
+        return true;
+    }
+    setError(errorMessage, systemError.isEmpty() ? tr("写入导出文件失败") : systemError);
+    return false;
 }
 
 bool CommunicationLogExporter::formatFromName(const QString &name, Format *format)

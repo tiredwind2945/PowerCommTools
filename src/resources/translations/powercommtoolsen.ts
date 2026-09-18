@@ -8747,4 +8747,205 @@ Rollback failed: %1</translation>
         <translation>Open workspace</translation>
     </message>
 </context>
+<context>
+    <name>CommunicationLogExporter</name>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="20" />
+        <source>导出路径为空</source>
+        <translation>Export path is empty</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="30" />
+        <source>写入导出文件失败</source>
+        <translation>Failed to write the export file</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="36" />
+        <source>提交导出文件失败</source>
+        <translation>Failed to commit the export file</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="116" />
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="267" />
+        <source>当前筛选结果没有可导出的报文</source>
+        <translation>No frames in the current filter to export</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="123" />
+        <source>序号 %1 没有完整原始帧，不能导出抓包文件</source>
+        <translation>Frame %1 has no complete raw frame and cannot be exported to a capture file</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="129" />
+        <source>序号 %1 未提供有效的抓包链路类型</source>
+        <translation>Frame %1 has no valid capture link type</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="137" />
+        <source>PCAP 不支持混合链路类型，请改用 PCAPNG</source>
+        <translation>PCAP does not support mixed link types; use PCAPNG instead</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="225" />
+        <source>通信事件不支持导出为抓包格式</source>
+        <translation>Communication events cannot be exported as a capture file</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="229" />
+        <source>当前筛选结果没有可导出的通信事件</source>
+        <translation>No communication events in the current filter to export</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogController</name>
+    <message>
+        <source>已定位到异常：%1</source>
+        <translation>Located anomaly: %1</translation>
+    </message>
+    <message>
+        <source>当前筛选结果没有异常事件</source>
+        <translation>No anomalous events in the current filter</translation>
+    </message>
+    <message>
+        <source>当前筛选结果没有可定位的事件</source>
+        <translation>No events in the current filter to navigate</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogPanel</name>
+    <message>
+        <source>事件 %1/%2 · 报文 %3/%4</source>
+        <translation>Events %1/%2 · Frames %3/%4</translation>
+    </message>
+    <message>
+        <source>仅显示已捕获的 %1 字节，原始报文 %2 字节</source>
+        <translation>Showing the %1 captured bytes; the original frame is %2 bytes</translation>
+    </message>
+    <message>
+        <source>与上一帧间隔：</source>
+        <translation>Interval from previous frame:</translation>
+    </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <source>自动换行</source>
+        <translation>Wrap lines</translation>
+    </message>
+    <message>
+        <source>导出当前筛选结果：通信事件</source>
+        <translation>Export current filter: communication events</translation>
+    </message>
+    <message>
+        <source>导出当前筛选结果：协议报文</source>
+        <translation>Export current filter: protocol frames</translation>
+    </message>
+    <message>
+        <source>上一个异常</source>
+        <translation>Previous anomaly</translation>
+    </message>
+    <message>
+        <source>下一个异常</source>
+        <translation>Next anomaly</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850ClientController</name>
+    <message>
+        <source>开始批量读取 %1 个%2点</source>
+        <translation>Starting batch read of %1 %2 points</translation>
+    </message>
+    <message>
+        <source>批量读取完成：成功 %1，失败 %2</source>
+        <translation>Batch read finished: %1 succeeded, %2 failed</translation>
+    </message>
+    <message>
+        <source>窗口内收到 %1 份报告 · %2 个数据项 · 最新 SqNum %3</source>
+        <translation>%1 reports in this window · %2 data items · latest SqNum %3</translation>
+    </message>
+    <message>
+        <source>窗口内收到 %1 份报告 · %2 个数据项 · 最新 SqNum %3 · 缓冲溢出</source>
+        <translation>%1 reports in this window · %2 data items · latest SqNum %3 · buffer overflow</translation>
+    </message>
+    <message>
+        <source>数据集：%1</source>
+        <translation>Data set: %1</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850ServerController</name>
+    <message>
+        <source>GI 开始 · %1 · %2 项</source>
+        <translation>GI started · %1 · %2 items</translation>
+    </message>
+    <message>
+        <source>流量高于监控上限，已省略 %1 条报文预览</source>
+        <translation>Traffic exceeded the monitoring limit; %1 frame previews were omitted</translation>
+    </message>
+</context>
+<context>
+    <name>ApplicationLogService</name>
+    <message>
+        <source>Too many files for the diagnostic bundle.</source>
+        <translation>Too many files for the diagnostic bundle.</translation>
+    </message>
+    <message>
+        <source>Could not read %1: %2</source>
+        <translation>Could not read %1: %2</translation>
+    </message>
+    <message>
+        <source>The diagnostic bundle exceeds the ZIP format limits.</source>
+        <translation>The diagnostic bundle exceeds the ZIP format limits.</translation>
+    </message>
+    <message>
+        <source>Could not finish the diagnostic bundle.</source>
+        <translation>Could not finish the diagnostic bundle.</translation>
+    </message>
+    <message>
+        <source>Could not create the log directory.</source>
+        <translation>Could not create the log directory.</translation>
+    </message>
+    <message>
+        <source>The operating system could not open the log directory.</source>
+        <translation>The operating system could not open the log directory.</translation>
+    </message>
+    <message>
+        <source>Select a local ZIP file.</source>
+        <translation>Select a local ZIP file.</translation>
+    </message>
+    <message>
+        <source>Log file is too large to export: %1</source>
+        <translation>Log file is too large to export: %1</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogController</name>
+    <message>
+        <source>正在导出当前筛选结果…</source>
+        <translation>Exporting the current filtered results…</translation>
+    </message>
+    <message>
+        <source>导出文件写入失败</source>
+        <translation>Failed to write the export file</translation>
+    </message>
+    <message>
+        <source>已有导出任务正在进行</source>
+        <translation>An export is already running</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <source>Exporting diagnostic bundle…</source>
+        <translation>Exporting diagnostic bundle…</translation>
+    </message>
+</context>
+<context>
+    <name>ApplicationLogService</name>
+    <message>
+        <source>A diagnostic bundle export is already running.</source>
+        <translation>A diagnostic bundle export is already running.</translation>
+    </message>
+</context>
 </TS>

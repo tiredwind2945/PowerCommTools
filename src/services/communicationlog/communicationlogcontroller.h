@@ -1,7 +1,10 @@
 #pragma once
 
+#include "communicationlogcopytext.h"
+#include "communicationlogexportcoordinator.h"
 #include "communicationlogmodels.h"
 
+#include <QElapsedTimer>
 #include <QQueue>
 #include <QTimer>
 #include <QUrl>
@@ -41,6 +44,9 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(int eventTotalCount READ eventTotalCount NOTIFY countsChanged)
     Q_PROPERTY(int frameCount READ frameCount NOTIFY countsChanged)
     Q_PROPERTY(int frameTotalCount READ frameTotalCount NOTIFY countsChanged)
+    // 当前可见报文是否具备抓包导出条件；界面据此决定是否提供 PCAP/PCAPNG 选项。
+    Q_PROPERTY(bool frameCaptureExportAvailable READ frameCaptureExportAvailable NOTIFY countsChanged)
+    Q_PROPERTY(bool framePcapExportAvailable READ framePcapExportAvailable NOTIFY countsChanged)
     Q_PROPERTY(int selectedEventCount READ selectedEventCount NOTIFY selectionChanged)
     Q_PROPERTY(int selectedFrameCount READ selectedFrameCount NOTIFY selectionChanged)
     Q_PROPERTY(quint64 newEventCount READ newEventCount NOTIFY pendingStateChanged)
@@ -64,8 +70,15 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(QString selectedFrameParseState READ selectedFrameParseState NOTIFY selectedFrameChanged)
     Q_PROPERTY(QString selectedFrameParseError READ selectedFrameParseError NOTIFY selectedFrameChanged)
     Q_PROPERTY(int selectedFrameByteCount READ selectedFrameByteCount NOTIFY selectedFrameChanged)
+    // 已捕获字节数与完整性：原始内容被截断时界面必须明确提示，不能当作完整报文展示。
+    Q_PROPERTY(int selectedFrameCapturedBytes READ selectedFrameCapturedBytes NOTIFY selectedFrameChanged)
+    Q_PROPERTY(bool selectedFrameFullDataAvailable READ selectedFrameFullDataAvailable NOTIFY selectedFrameChanged)
+    // 与上一条可见报文的单调时间差（微秒，-1 表示不可用）。
+    Q_PROPERTY(qint64 selectedFrameIntervalUs READ selectedFrameIntervalUs NOTIFY selectedFrameChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
+    // 导出在后台线程写盘；界面据此禁用重复导出并显示进行中状态。
+    Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
 
 public:
     explicit CommunicationLogController(QObject *parent = nullptr);
@@ -120,6 +133,8 @@ public:
     int eventTotalCount() const { return m_eventModel.totalCount(); }
     int frameCount() const { return m_frameModel.rowCount(); }
     int frameTotalCount() const { return m_frameModel.totalCount(); }
+    bool frameCaptureExportAvailable() const { return m_frameModel.captureExportAvailable(); }
+    bool framePcapExportAvailable() const { return m_frameModel.pcapExportAvailable(); }
     int selectedEventCount() const { return m_eventModel.selectedCount(); }
     int selectedFrameCount() const { return m_frameModel.selectedCount(); }
     quint64 newEventCount() const { return m_newEventCount; }
@@ -144,8 +159,12 @@ public:
     QString selectedFrameParseState() const;
     QString selectedFrameParseError() const;
     int selectedFrameByteCount() const;
+    int selectedFrameCapturedBytes() const;
+    bool selectedFrameFullDataAvailable() const;
+    qint64 selectedFrameIntervalUs() const;
     QString statusMessage() const { return m_statusMessage; }
     QString errorMessage() const { return m_errorMessage; }
+    bool exporting() const { return m_exportCoordinator.exporting(); }
 
     bool enqueueEvent(CommunicationEventRecord record);
     bool enqueueFrame(ProtocolFrameRecord record);
@@ -164,6 +183,8 @@ public:
     Q_INVOKABLE void showRelatedEvents();
     Q_INVOKABLE void clearCorrelationFilter();
     Q_INVOKABLE void acknowledgePendingCounts();
+    // 定位上一条/下一条 warning 或 error 事件；返回是否命中（面板据此滚动到该行）。
+    Q_INVOKABLE bool selectAdjacentAnomaly(bool forward);
     Q_INVOKABLE bool exportCurrent(const QString &recordKind, const QUrl &fileUrl,
                                    const QString &formatName);
 
@@ -184,6 +205,8 @@ signals:
     void statusMessageChanged();
     void errorMessageChanged();
     void viewRequested(int tabIndex);
+    void eventRowRequested(int visibleRow);
+    void exportingChanged();
 
 private:
     void scheduleFlush();
@@ -194,15 +217,17 @@ private:
     void setErrorMessage(const QString &message);
     bool validateEvent(const CommunicationEventRecord &record, QString *error) const;
     bool validateFrame(const ProtocolFrameRecord &record, QString *error) const;
-    static QString combinedCopyText(const QVector<CommunicationEventRecord> &records);
-    static QString combinedCopyText(const QVector<ProtocolFrameRecord> &records);
 
     CommunicationEventModel m_eventModel;
     ProtocolFrameModel m_frameModel;
     ProtocolFieldModel m_fieldModel;
+    // 单调时钟：适配器未提供 monotonicOffsetUs 时，入队时补一个与系统校时无关的偏移。
+    QElapsedTimer m_clock;
     QQueue<CommunicationEventRecord> m_pendingEvents;
     QQueue<ProtocolFrameRecord> m_pendingFrames;
     QTimer m_flushTimer;
+    // 导出的编码与写盘在后台线程执行，结果经 finished 回到 GUI 线程。
+    CommunicationLogExportCoordinator m_exportCoordinator;
     int m_pendingLimit = 500;
     int m_batchSize = 64;
     bool m_paused = false;

@@ -194,6 +194,8 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
     });
     connect(&m_server, &Iec61850Server::associationConnected, this,
             [this](const AssociationInfo &association) {
+        ++m_activeAssociationCount;
+        m_lastAssociationId = association.associationId;
         if (!association.iedName.isEmpty())
             ++m_iedSessionCounts[association.iedName];
         appendEvent(QStringLiteral("connection"), tr("连接"),
@@ -204,6 +206,7 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
     });
     connect(&m_server, &Iec61850Server::associationDisconnected, this,
             [this](const AssociationInfo &association) {
+        m_activeAssociationCount = qMax(0, m_activeAssociationCount - 1);
         const auto count = m_iedSessionCounts.value(association.iedName);
         if (count <= 1)
             m_iedSessionCounts.remove(association.iedName);
@@ -223,6 +226,18 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
             [this](const PowerComm::Iec61850::ServerTrafficSnapshot &snapshot) {
         for (const TrafficFramePreview &preview : snapshot.frames)
             appendFramePreview(preview);
+        // Core 每个刷新窗口只保留有限条预览；累计省略数并定期提示，避免静默丢帧。
+        if (snapshot.omittedPreviews > 0) {
+            m_omittedPreviews += snapshot.omittedPreviews;
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            if (m_omittedPreviewLoggedMs == 0 || now - m_omittedPreviewLoggedMs >= 5000) {
+                appendEvent(QStringLiteral("transport"), tr("传输"),
+                            tr("流量高于监控上限，已省略 %1 条报文预览").arg(m_omittedPreviews),
+                            QStringLiteral("warning"));
+                m_omittedPreviews = 0;
+                m_omittedPreviewLoggedMs = now;
+            }
+        }
         for (const auto &summary : snapshot.reports) {
             appendEvent(QStringLiteral("report"), tr("报告"),
                         tr("本批已提交 %1 份报告").arg(summary.submittedCount),
@@ -270,11 +285,21 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
                     QString::number(state.association.associationId),
                     state.association.iedName);
     });
+    connect(&m_server, &Iec61850Server::generalInterrogationStarted, this,
+            [this](const QString &reference, int itemCount) {
+        m_activeCorrelationId = nextCorrelationId(QStringLiteral("GI"));
+        appendEvent(QStringLiteral("report"), tr("报告"),
+                    tr("GI 开始 · %1 · %2 项").arg(reference).arg(itemCount),
+                    QStringLiteral("info"), {}, {}, {}, {}, m_activeCorrelationId);
+    });
     connect(&m_server, &Iec61850Server::generalInterrogationFinished, this,
             [this](const QString &reference, int segments, int items, qint64 elapsedMs) {
         appendEvent(QStringLiteral("report"), tr("报告"),
                     tr("GI 完成 · %1 · %2 项/%3 段 · %4 ms")
-                        .arg(reference).arg(items).arg(segments).arg(elapsedMs));
+                        .arg(reference).arg(items).arg(segments).arg(elapsedMs),
+                    QStringLiteral("info"), {}, {}, {}, {}, m_activeCorrelationId);
+        // 总召期间到达的报文已归入该编号；结束即释放，避免后续报文被误关联。
+        m_activeCorrelationId.clear();
     });
     connect(&m_server, &Iec61850Server::dataUpdateFinished, this,
             [this](quint64 requestId, Iec61850Server::DataUpdateResult result) {
@@ -1276,7 +1301,7 @@ void Iec61850ServerController::appendEvent(
     const QString &categoryKey, const QString &categoryLabel,
     const QString &summary, const QString &severity, const QString &detail,
     const QString &remoteEndpoint, const QString &sessionId,
-    const QString &channelId)
+    const QString &channelId, const QString &correlationId)
 {
     CommunicationEventRecord record;
     record.observedAtUtc = QDateTime::currentDateTimeUtc();
@@ -1290,7 +1315,13 @@ void Iec61850ServerController::appendEvent(
     record.categoryLabel = categoryLabel;
     record.summary = summary;
     record.detail = detail;
+    record.correlationId = correlationId;
     m_log.enqueueEvent(std::move(record));
+}
+
+QString Iec61850ServerController::nextCorrelationId(const QString &kind)
+{
+    return QStringLiteral("IEC61850-%1-%2").arg(kind).arg(++m_correlationSequence);
 }
 
 void Iec61850ServerController::appendFrame(const QByteArray &raw, bool sent)
@@ -1299,8 +1330,10 @@ void Iec61850ServerController::appendFrame(const QByteArray &raw, bool sent)
     record.observedAtUtc = QDateTime::currentDateTimeUtc();
     record.protocol = QStringLiteral("IEC61850");
     record.channelId = QStringLiteral("server");
+    record.sessionId = m_activeAssociationCount == 1
+        ? QString::number(m_lastAssociationId) : QString();
     record.localEndpoint = QStringLiteral("%1:%2").arg(m_listenAddress).arg(m_listenPort);
-    record.direction = sent ? QStringLiteral("tx") : QStringLiteral("rx");
+    record.direction = sent ? QStringLiteral("TX") : QStringLiteral("RX");
     record.layerKey = QStringLiteral("mms");
     record.layerLabel = QStringLiteral("MMS");
     record.functionKey = QStringLiteral("raw");
@@ -1308,6 +1341,7 @@ void Iec61850ServerController::appendFrame(const QByteArray &raw, bool sent)
     record.summary = tr("%1 · %2 字节").arg(sent ? tr("发送") : tr("接收")).arg(raw.size());
     record.rawBytes = raw;
     record.originalByteCount = raw.size();
+    record.correlationId = m_activeCorrelationId;
     m_log.enqueueFrame(std::move(record));
 }
 
@@ -1318,8 +1352,10 @@ void Iec61850ServerController::appendFramePreview(const TrafficFramePreview &pre
         ? preview.observedAt.toUTC() : QDateTime::currentDateTimeUtc();
     record.protocol = QStringLiteral("IEC61850");
     record.channelId = QStringLiteral("server");
+    record.sessionId = m_activeAssociationCount == 1
+        ? QString::number(m_lastAssociationId) : QString();
     record.localEndpoint = QStringLiteral("%1:%2").arg(m_listenAddress).arg(m_listenPort);
-    record.direction = preview.sent ? QStringLiteral("tx") : QStringLiteral("rx");
+    record.direction = preview.sent ? QStringLiteral("TX") : QStringLiteral("RX");
     record.layerKey = QStringLiteral("mms");
     record.layerLabel = QStringLiteral("MMS");
     const auto function = trafficFunctionText(preview.function);
@@ -1331,6 +1367,7 @@ void Iec61850ServerController::appendFramePreview(const TrafficFramePreview &pre
     record.summary = tr("%1 · %2 · %3 字节")
         .arg(preview.sent ? tr("发送") : tr("接收"), function.second)
         .arg(record.originalByteCount);
+    record.correlationId = m_activeCorrelationId;
     m_log.enqueueFrame(std::move(record));
 }
 

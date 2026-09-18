@@ -8750,4 +8750,205 @@
         <translation>进入工作区</translation>
     </message>
 </context>
+<context>
+    <name>CommunicationLogExporter</name>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="20" />
+        <source>导出路径为空</source>
+        <translation>导出路径为空</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="30" />
+        <source>写入导出文件失败</source>
+        <translation>写入导出文件失败</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="36" />
+        <source>提交导出文件失败</source>
+        <translation>提交导出文件失败</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="116" />
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="267" />
+        <source>当前筛选结果没有可导出的报文</source>
+        <translation>当前筛选结果没有可导出的报文</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="123" />
+        <source>序号 %1 没有完整原始帧，不能导出抓包文件</source>
+        <translation>序号 %1 没有完整原始帧，不能导出抓包文件</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="129" />
+        <source>序号 %1 未提供有效的抓包链路类型</source>
+        <translation>序号 %1 未提供有效的抓包链路类型</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="137" />
+        <source>PCAP 不支持混合链路类型，请改用 PCAPNG</source>
+        <translation>PCAP 不支持混合链路类型，请改用 PCAPNG</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="225" />
+        <source>通信事件不支持导出为抓包格式</source>
+        <translation>通信事件不支持导出为抓包格式</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/communicationlogexporter.cpp" line="229" />
+        <source>当前筛选结果没有可导出的通信事件</source>
+        <translation>当前筛选结果没有可导出的通信事件</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogController</name>
+    <message>
+        <source>已定位到异常：%1</source>
+        <translation>已定位到异常：%1</translation>
+    </message>
+    <message>
+        <source>当前筛选结果没有异常事件</source>
+        <translation>当前筛选结果没有异常事件</translation>
+    </message>
+    <message>
+        <source>当前筛选结果没有可定位的事件</source>
+        <translation>当前筛选结果没有可定位的事件</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogPanel</name>
+    <message>
+        <source>事件 %1/%2 · 报文 %3/%4</source>
+        <translation>事件 %1/%2 · 报文 %3/%4</translation>
+    </message>
+    <message>
+        <source>仅显示已捕获的 %1 字节，原始报文 %2 字节</source>
+        <translation>仅显示已捕获的 %1 字节，原始报文 %2 字节</translation>
+    </message>
+    <message>
+        <source>与上一帧间隔：</source>
+        <translation>与上一帧间隔：</translation>
+    </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 毫秒</translation>
+    </message>
+    <message>
+        <source>自动换行</source>
+        <translation>自动换行</translation>
+    </message>
+    <message>
+        <source>导出当前筛选结果：通信事件</source>
+        <translation>导出当前筛选结果：通信事件</translation>
+    </message>
+    <message>
+        <source>导出当前筛选结果：协议报文</source>
+        <translation>导出当前筛选结果：协议报文</translation>
+    </message>
+    <message>
+        <source>上一个异常</source>
+        <translation>上一个异常</translation>
+    </message>
+    <message>
+        <source>下一个异常</source>
+        <translation>下一个异常</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850ClientController</name>
+    <message>
+        <source>开始批量读取 %1 个%2点</source>
+        <translation>开始批量读取 %1 个%2点</translation>
+    </message>
+    <message>
+        <source>批量读取完成：成功 %1，失败 %2</source>
+        <translation>批量读取完成：成功 %1，失败 %2</translation>
+    </message>
+    <message>
+        <source>窗口内收到 %1 份报告 · %2 个数据项 · 最新 SqNum %3</source>
+        <translation>窗口内收到 %1 份报告 · %2 个数据项 · 最新 SqNum %3</translation>
+    </message>
+    <message>
+        <source>窗口内收到 %1 份报告 · %2 个数据项 · 最新 SqNum %3 · 缓冲溢出</source>
+        <translation>窗口内收到 %1 份报告 · %2 个数据项 · 最新 SqNum %3 · 缓冲溢出</translation>
+    </message>
+    <message>
+        <source>数据集：%1</source>
+        <translation>数据集：%1</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850ServerController</name>
+    <message>
+        <source>GI 开始 · %1 · %2 项</source>
+        <translation>GI 开始 · %1 · %2 项</translation>
+    </message>
+    <message>
+        <source>流量高于监控上限，已省略 %1 条报文预览</source>
+        <translation>流量高于监控上限，已省略 %1 条报文预览</translation>
+    </message>
+</context>
+<context>
+    <name>ApplicationLogService</name>
+    <message>
+        <source>Too many files for the diagnostic bundle.</source>
+        <translation>诊断包文件数量过多。</translation>
+    </message>
+    <message>
+        <source>Could not read %1: %2</source>
+        <translation>无法读取 %1：%2</translation>
+    </message>
+    <message>
+        <source>The diagnostic bundle exceeds the ZIP format limits.</source>
+        <translation>诊断包超出 ZIP 格式限制。</translation>
+    </message>
+    <message>
+        <source>Could not finish the diagnostic bundle.</source>
+        <translation>无法完成诊断包写入。</translation>
+    </message>
+    <message>
+        <source>Could not create the log directory.</source>
+        <translation>无法创建日志目录。</translation>
+    </message>
+    <message>
+        <source>The operating system could not open the log directory.</source>
+        <translation>操作系统无法打开日志目录。</translation>
+    </message>
+    <message>
+        <source>Select a local ZIP file.</source>
+        <translation>请选择本地 ZIP 文件。</translation>
+    </message>
+    <message>
+        <source>Log file is too large to export: %1</source>
+        <translation>日志文件过大，无法导出：%1</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogController</name>
+    <message>
+        <source>正在导出当前筛选结果…</source>
+        <translation>正在导出当前筛选结果…</translation>
+    </message>
+    <message>
+        <source>导出文件写入失败</source>
+        <translation>导出文件写入失败</translation>
+    </message>
+    <message>
+        <source>已有导出任务正在进行</source>
+        <translation>已有导出任务正在进行</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsPage</name>
+    <message>
+        <source>Exporting diagnostic bundle…</source>
+        <translation>正在导出诊断包…</translation>
+    </message>
+</context>
+<context>
+    <name>ApplicationLogService</name>
+    <message>
+        <source>A diagnostic bundle export is already running.</source>
+        <translation>已有诊断包导出任务正在进行。</translation>
+    </message>
+</context>
 </TS>

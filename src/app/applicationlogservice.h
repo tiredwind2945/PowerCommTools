@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QFutureWatcher>
 #include <QObject>
 #include <QString>
 #include <QUrl>
@@ -9,6 +10,7 @@ class ApplicationLogService final : public QObject
     Q_OBJECT
     Q_PROPERTY(QString logDirectory READ logDirectory CONSTANT)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
 public:
     explicit ApplicationLogService(QObject *parent = nullptr);
@@ -16,16 +18,23 @@ public:
 
     QString logDirectory() const { return m_logDirectory; }
     QString errorString() const { return m_errorString; }
+    bool busy() const { return m_busy; }
 
     Q_INVOKABLE bool openLogDirectory();
+    /// 返回 true 表示已受理并在后台执行；结果经 diagnosticBundleFinished 通知。
     Q_INVOKABLE bool exportDiagnosticBundle(const QUrl &target);
 
 signals:
     void errorStringChanged();
+    void busyChanged();
+    /// 诊断包导出完成；ok=false 时 message 与 errorString 一致。
+    void diagnosticBundleFinished(bool ok, const QString &message);
 
 private:
     void setErrorString(const QString &error);
 
     QString m_logDirectory;
     QString m_errorString;
+    QFutureWatcher<QString> m_exportWatcher; ///< 结果为空字符串表示导出成功
+    bool m_busy = false;
 };

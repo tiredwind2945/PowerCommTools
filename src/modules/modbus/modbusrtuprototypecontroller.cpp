@@ -164,7 +164,7 @@ ModbusRtuPrototypeController::ModbusRtuPrototypeController(QObject *parent)
     : QObject(parent), m_serial(this)
 {
     m_log.setProtocolDisplayName(QStringLiteral("Modbus RTU"));
-    m_log.setBufferingLimits(200, 64, 1);
+    m_log.setBufferingLimits(200, 64, 100);
     m_responseTimer.setSingleShot(true);
     m_responseTimer.setInterval(1000);
 
@@ -795,7 +795,7 @@ void ModbusRtuPrototypeController::appendRequestLog(
     frame.localEndpoint = m_localEndpoint;
     frame.remoteEndpoint = tr("从站 %1")
         .arg(requestData.value(QStringLiteral("slave")).toInt());
-    frame.direction = QStringLiteral("tx");
+    frame.direction = QStringLiteral("TX");
     frame.layerKey = QStringLiteral("rtu");
     frame.layerLabel = QStringLiteral("RTU");
     frame.functionKey = functionCode;
@@ -821,7 +821,7 @@ void ModbusRtuPrototypeController::appendResponseLog(
     frame.sessionId = QStringLiteral("modbus-rtu-live");
     frame.localEndpoint = m_localEndpoint;
     frame.remoteEndpoint = m_remoteEndpoint;
-    frame.direction = QStringLiteral("rx");
+    frame.direction = QStringLiteral("RX");
     frame.layerKey = QStringLiteral("rtu");
     frame.layerLabel = QStringLiteral("RTU");
     frame.functionKey = functionCode;

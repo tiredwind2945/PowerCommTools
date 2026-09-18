@@ -172,13 +172,14 @@ namespace {
 // 104 工作区实际会显示的翻译上下文：
 //  - 模块自身的 Iec104* 上下文；
 //  - powercomm104 独立程序入口 Main.qml（三个独立程序共用该上下文）；
-//  - 页面内嵌的共享组件：通信日志面板/控制器、应用窗壳与启动模式选择。
+//  - 页面内嵌的共享组件：通信日志面板/控制器/导出器、应用窗壳与启动模式选择。
 bool isIec104UiContext(const QString &context)
 {
     return context.startsWith(QStringLiteral("Iec104"))
         || context == QStringLiteral("Main")
         || context == QStringLiteral("CommunicationLogPanel")
         || context == QStringLiteral("CommunicationLogController")
+        || context == QStringLiteral("CommunicationLogExporter")
         || context == QStringLiteral("ProtocolApplicationWindow")
         || context == QStringLiteral("StartupModeSelector");
 }

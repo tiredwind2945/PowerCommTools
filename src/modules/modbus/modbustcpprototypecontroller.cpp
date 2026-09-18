@@ -91,7 +91,7 @@ ModbusTcpPrototypeController::ModbusTcpPrototypeController(QObject *parent)
     : QObject(parent)
 {
     m_log.setProtocolDisplayName(QStringLiteral("Modbus TCP"));
-    m_log.setBufferingLimits(200, 64, 1);
+    m_log.setBufferingLimits(200, 64, 100);
     m_responseTimer.setSingleShot(true);
     m_responseTimer.setInterval(140);
     connect(&m_responseTimer, &QTimer::timeout, this, [this] {
@@ -464,13 +464,13 @@ void ModbusTcpPrototypeController::appendExchange(const QVariantMap &requestData
     addEvent(tr("发送模拟请求：单元 %1，功能码 %2，逻辑地址 %3，数量 %4")
                  .arg(m_unitId).arg(functionCode, address).arg(quantity),
              QStringLiteral("request"), tr("请求"), 1);
-    addFrame(tx, QStringLiteral("tx"),
+    addFrame(tx, QStringLiteral("TX"),
              tr("%1（逻辑地址 %2，PDU 偏移 %3）")
                  .arg(functionName, address)
                  .arg(requestData.value(QStringLiteral("pduOffset")).toInt()));
     addEvent(tr("收到模拟响应：%1 项").arg(responseRows().size()),
              QStringLiteral("response"), tr("响应"), 18);
-    addFrame(rx, QStringLiteral("rx"),
+    addFrame(rx, QStringLiteral("RX"),
              tr("模拟响应 %1 项 · MBAP/PDU 正常").arg(responseRows().size()));
     ++m_transactionId;
 }

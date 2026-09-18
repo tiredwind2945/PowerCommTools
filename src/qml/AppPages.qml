@@ -177,9 +177,16 @@ Item {
                                       ApplicationLogService.errorString)
             }
             onExportDiagnosticBundleRequested: target => {
-                const succeeded = ApplicationLogService.exportDiagnosticBundle(target)
-                setLogOperationResult(succeeded ? "exported" : "failed",
-                                      ApplicationLogService.errorString)
+                if (ApplicationLogService.exportDiagnosticBundle(target))
+                    setLogOperationResult("exporting", "")
+                else
+                    setLogOperationResult("failed", ApplicationLogService.errorString)
+            }
+            Connections {
+                target: ApplicationLogService
+                function onDiagnosticBundleFinished(ok, message) {
+                    setLogOperationResult(ok ? "exported" : "failed", message)
+                }
             }
         }
     }

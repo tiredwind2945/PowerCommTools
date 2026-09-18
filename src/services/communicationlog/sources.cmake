@@ -1,6 +1,9 @@
 set(powercommtools_communicationlog_sources
     ${CMAKE_CURRENT_LIST_DIR}/communicationlogcontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/communicationlogcontroller.h
+    ${CMAKE_CURRENT_LIST_DIR}/communicationlogcopytext.h
+    ${CMAKE_CURRENT_LIST_DIR}/communicationlogexportcoordinator.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/communicationlogexportcoordinator.h
     ${CMAKE_CURRENT_LIST_DIR}/communicationlogexporter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/communicationlogexporter.h
     ${CMAKE_CURRENT_LIST_DIR}/communicationlogmodels.cpp

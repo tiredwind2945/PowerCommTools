@@ -61,7 +61,9 @@ $env:QT_LOGGING_RULES="*.debug=false;powercomm.comm.packet.*=false;powercomm.com
 - 通道、会话、方向、级别和协议字段筛选；
 - 事件与报文关联；
 - 完整十六进制、ASCII 和解析详情；
-- 页面内有界缓存、暂停显示、复制、清空和当前筛选结果导出。
+- 页面内有界缓存、暂停显示、复制、清空和当前筛选结果导出；
+- 底栏“命中数 / 缓冲区总数”、异常快速定位（上一个/下一个 warning 或 error 事件）、
+  原始报文截断提示和相邻帧单调时间差。
 
 进程日志不直接进入 `CommunicationLogPanel`，高频报文也不会通过平台的普通日志通知刷新 UI。
 若后续提供运行日志页面，应单独消费 `LogManager::messageLogged`，不得把纯文本通知转换成伪造
@@ -69,9 +71,11 @@ $env:QT_LOGGING_RULES="*.debug=false;powercomm.comm.packet.*=false;powercomm.com
 
 ## 用户诊断入口
 
-设置页提供“打开日志目录”和“导出诊断包”。诊断包是标准 ZIP 文件，保留上述三个目录的层级，
-并附带应用版本、Qt 版本、操作系统和导出时间摘要；它不包含 QSettings、已打开文档或文件分析
-结果。由于平台写盘是异步的，导出期间仍在队列中的最新少量记录可能不会进入本次诊断包。
+设置页提供“打开日志目录”和“导出诊断包”。诊断包是标准 ZIP 文件，内部固定为
+`diagnostics.txt` + `logs/system|communication|performance/<按日期命名的日志>`，
+即保留上述三个目录的层级；`diagnostics.txt` 附带应用版本、Qt 版本、操作系统和导出时间摘要。
+它不包含 QSettings、已打开文档或文件分析结果。由于平台写盘是异步的，导出期间仍在队列中的
+最新少量记录可能不会进入本次诊断包。
 
 如果以后引入具有清单、根目录和明确打开/关闭生命周期的可保存诊断工作区，可再由产品显式把
 该根目录传给 `setContextDirectory()`；普通文件标签页和临时协议连接仍不能充当工程上下文。

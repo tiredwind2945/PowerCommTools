@@ -33,6 +33,7 @@ QString displayValue(const QString &value)
 CommunicationLogController::CommunicationLogController(QObject *parent)
     : QObject(parent)
 {
+    m_clock.start();
     m_flushTimer.setSingleShot(true);
     m_flushTimer.setInterval(100);
     connect(&m_flushTimer, &QTimer::timeout,
@@ -46,17 +47,21 @@ CommunicationLogController::CommunicationLogController(QObject *parent)
     connect(&m_frameModel, &ProtocolFrameModel::totalCountChanged,
             this, &CommunicationLogController::countsChanged);
     connect(&m_eventModel, &CommunicationEventModel::totalCountChanged, this, [this] {
-        if (m_selectedEventSequence != 0
-            && !m_eventModel.recordBySequence(m_selectedEventSequence)) {
-            m_selectedEventSequence = 0;
+        // 记录插入后内容不再变化：选中记录仍然存在时，每批刷新无需重新通知详情。
+        if (m_selectedEventSequence == 0
+            || m_eventModel.recordBySequence(m_selectedEventSequence)) {
+            return;
         }
+        m_selectedEventSequence = 0;
         emit selectedEventChanged();
     });
     connect(&m_frameModel, &ProtocolFrameModel::totalCountChanged, this, [this] {
         const auto *record = m_frameModel.recordBySequence(m_selectedFrameSequence);
-        if (!record)
-            m_selectedFrameSequence = 0;
-        m_fieldModel.setFields(record ? record->fields : QVector<ProtocolFieldRecord>{});
+        if (m_selectedFrameSequence == 0 || record)
+            return;
+        // 只有选中的报文被容量裁剪淘汰时才需要清空选择与字段模型。
+        m_selectedFrameSequence = 0;
+        m_fieldModel.setFields({});
         emit selectedFrameChanged();
     });
     connect(&m_eventModel, &CommunicationEventModel::selectionChanged,
@@ -73,6 +78,18 @@ CommunicationLogController::CommunicationLogController(QObject *parent)
             this, &CommunicationLogController::pendingStateChanged);
     connect(this, &CommunicationLogController::selectedEventChanged,
             this, &CommunicationLogController::updateRelatedFrameFilter);
+    connect(&m_exportCoordinator, &CommunicationLogExportCoordinator::exportingChanged,
+            this, &CommunicationLogController::exportingChanged);
+    connect(&m_exportCoordinator, &CommunicationLogExportCoordinator::finished, this,
+            [this](bool success, const QString &failure, const QString &path) {
+        if (success) {
+            setErrorMessage({});
+            setStatusMessage(tr("已导出当前筛选结果：%1")
+                                 .arg(QDir::toNativeSeparators(path)));
+        } else {
+            setErrorMessage(failure);
+        }
+    });
 }
 
 void CommunicationLogController::setFollowSelectedEvent(bool enabled)
@@ -345,21 +362,13 @@ QString CommunicationLogController::selectedFrameSummary() const
 QString CommunicationLogController::selectedFrameHex() const
 {
     const auto *record = m_frameModel.recordBySequence(m_selectedFrameSequence);
-    return record ? QString::fromLatin1(record->rawBytes.toHex(' ').toUpper()) : QString();
+    return record ? CommunicationLogText::frameHexText(record->rawBytes) : QString();
 }
 
 QString CommunicationLogController::selectedFrameAscii() const
 {
     const auto *record = m_frameModel.recordBySequence(m_selectedFrameSequence);
-    if (!record)
-        return {};
-    QString ascii;
-    ascii.reserve(record->rawBytes.size());
-    for (char byte : record->rawBytes) {
-        const uchar value = uchar(byte);
-        ascii += value >= 0x20 && value <= 0x7e ? QChar(value) : QLatin1Char('.');
-    }
-    return ascii;
+    return record ? CommunicationLogText::frameAsciiText(record->rawBytes) : QString();
 }
 
 QString CommunicationLogController::selectedFrameContext() const
@@ -399,6 +408,65 @@ int CommunicationLogController::selectedFrameByteCount() const
     return record ? record->originalByteCount : 0;
 }
 
+int CommunicationLogController::selectedFrameCapturedBytes() const
+{
+    const auto *record = m_frameModel.recordBySequence(m_selectedFrameSequence);
+    return record ? record->rawBytes.size() : 0;
+}
+
+bool CommunicationLogController::selectedFrameFullDataAvailable() const
+{
+    const auto *record = m_frameModel.recordBySequence(m_selectedFrameSequence);
+    return record ? record->fullDataAvailable : true;
+}
+
+qint64 CommunicationLogController::selectedFrameIntervalUs() const
+{
+    return m_frameModel.intervalToPreviousVisible(m_selectedFrameSequence);
+}
+
+bool CommunicationLogController::selectAdjacentAnomaly(bool forward)
+{
+    const int rows = m_eventModel.rowCount();
+    if (rows == 0) {
+        setErrorMessage(tr("当前筛选结果没有可定位的事件"));
+        return false;
+    }
+    int start = -1;
+    for (int row = 0; row < rows; ++row) {
+        const auto *record = m_eventModel.recordAt(row);
+        if (record && record->sequence == m_selectedEventSequence) {
+            start = row;
+            break;
+        }
+    }
+    const auto isAnomaly = [this](int row) {
+        const auto *record = m_eventModel.recordAt(row);
+        return record != nullptr
+            && (record->severity.compare(QStringLiteral("warning"), Qt::CaseInsensitive) == 0
+                || record->severity.compare(QStringLiteral("error"), Qt::CaseInsensitive) == 0);
+    };
+    for (int step = 1; step <= rows; ++step) {
+        // 无选中时：向后从头开始，向前从尾部开始。命中边界即停止，不回绕。
+        const int row = forward ? start + step : (start < 0 ? rows - step : start - step);
+        if (row < 0 || row >= rows) {
+            if (start >= 0)
+                break;
+            continue;
+        }
+        if (!isAnomaly(row))
+            continue;
+        selectEventRow(row);
+        emit eventRowRequested(row);
+        setErrorMessage({});
+        setStatusMessage(tr("已定位到异常：%1")
+                             .arg(m_eventModel.recordAt(row)->summary));
+        return true;
+    }
+    setStatusMessage(tr("当前筛选结果没有异常事件"));
+    return false;
+}
+
 bool CommunicationLogController::enqueueEvent(CommunicationEventRecord record)
 {
     QString error;
@@ -411,13 +479,16 @@ bool CommunicationLogController::enqueueEvent(CommunicationEventRecord record)
     else
         m_nextEventSequence = qMax(m_nextEventSequence, record.sequence + 1);
     record.observedAtUtc = normalizedUtc(record.observedAtUtc);
+    if (record.monotonicOffsetUs < 0)
+        record.monotonicOffsetUs = m_clock.nsecsElapsed() / 1000;
     if (m_pendingEvents.size() >= m_pendingLimit) {
         m_pendingEvents.dequeue();
         ++m_queueOmittedEvents;
     }
     m_pendingEvents.enqueue(std::move(record));
-    if (m_paused)
-        ++m_newEventCount;
+    // 新增数一直累加，直到面板自动跟随到最新记录或用户主动跳到最新后确认计数；
+    // 这样“暂停显示”和“向上滚动暂停跟随”都能提示有 N 条新消息。
+    ++m_newEventCount;
     emit pendingStateChanged();
     setErrorMessage({});
     scheduleFlush();
@@ -436,6 +507,8 @@ bool CommunicationLogController::enqueueFrame(ProtocolFrameRecord record)
     else
         m_nextFrameSequence = qMax(m_nextFrameSequence, record.sequence + 1);
     record.observedAtUtc = normalizedUtc(record.observedAtUtc);
+    if (record.monotonicOffsetUs < 0)
+        record.monotonicOffsetUs = m_clock.nsecsElapsed() / 1000;
     if (record.originalByteCount <= 0)
         record.originalByteCount = record.rawBytes.size();
     if (m_pendingFrames.size() >= m_pendingLimit) {
@@ -443,8 +516,7 @@ bool CommunicationLogController::enqueueFrame(ProtocolFrameRecord record)
         ++m_queueOmittedFrames;
     }
     m_pendingFrames.enqueue(std::move(record));
-    if (m_paused)
-        ++m_newFrameCount;
+    ++m_newFrameCount;
     emit pendingStateChanged();
     setErrorMessage({});
     scheduleFlush();
@@ -506,7 +578,8 @@ void CommunicationLogController::clearFrameSelection()
 
 bool CommunicationLogController::copySelectedEvents()
 {
-    const QString text = combinedCopyText(m_eventModel.selectedRecords());
+    const QString text = CommunicationLogText::combinedEventCopyText(
+        m_eventModel.selectedRecords());
     if (text.isEmpty()) {
         setErrorMessage(tr("请先选择要复制的通信事件"));
         return false;
@@ -519,7 +592,8 @@ bool CommunicationLogController::copySelectedEvents()
 
 bool CommunicationLogController::copySelectedFrames()
 {
-    const QString text = combinedCopyText(m_frameModel.selectedRecords());
+    const QString text = CommunicationLogText::combinedFrameCopyText(
+        m_frameModel.selectedRecords());
     if (text.isEmpty()) {
         setErrorMessage(tr("请先选择要复制的报文"));
         return false;
@@ -557,32 +631,26 @@ void CommunicationLogController::clearFrames()
 
 void CommunicationLogController::resetFilters()
 {
+    // 统一走各筛选的 setter，避免控制器缓存与模型状态出现两套真相。
     setFollowSelectedEvent(false);
-    m_channelFilter.clear();
-    m_sessionFilter.clear();
-    m_eventSearchText.clear();
-    m_eventSeverityFilter.clear();
-    m_eventCategoryFilter.clear();
-    m_frameSearchText.clear();
-    m_frameDirectionFilter.clear();
-    m_frameLayerFilter.clear();
-    m_frameFunctionFilter.clear();
+    setChannelFilter({});
+    setSessionFilter({});
+    setEventSearchText({});
+    setEventSeverityFilter({});
+    setEventCategoryFilter({});
+    setFrameSearchText({});
+    setFrameDirectionFilter({});
+    setFrameLayerFilter({});
+    setFrameFunctionFilter({});
     m_eventCorrelationFilter.clear();
     m_frameCorrelationFilter.clear();
-    updateScopeFilters();
-    m_eventModel.setSearchText({});
-    m_eventModel.setSeverityFilter({});
-    m_eventModel.setCategoryFilter({});
     m_eventModel.setCorrelationFilter({});
-    m_frameModel.setSearchText({});
-    m_frameModel.setDirectionFilter({});
-    m_frameModel.setLayerFilter({});
-    m_frameModel.setFunctionFilter({});
     m_frameModel.setCorrelationFilter({});
     m_frameModel.setSequenceFilter({});
-    emit scopeFilterChanged();
     emit eventFilterChanged();
     emit frameFilterChanged();
+    // 会话选项按当前通道生成，通道被重置后必须重新求值。
+    emit optionsChanged();
     setStatusMessage(tr("筛选条件已重置"));
 }
 
@@ -641,30 +709,43 @@ bool CommunicationLogController::exportCurrent(const QString &recordKind,
                                                 const QUrl &fileUrl,
                                                 const QString &formatName)
 {
+    if (m_exportCoordinator.exporting()) {
+        setErrorMessage(tr("已有导出任务正在进行"));
+        return false;
+    }
     CommunicationLogExporter::Format format;
     if (!CommunicationLogExporter::formatFromName(formatName, &format)) {
         setErrorMessage(tr("不支持的导出格式：%1").arg(formatName));
         return false;
     }
-    const QString path = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
-    QString error;
-    bool ok = false;
-    if (recordKind.compare(QStringLiteral("events"), Qt::CaseInsensitive) == 0) {
-        ok = CommunicationLogExporter::exportEvents(m_eventModel.visibleRecords(), path,
-                                                     format, &error);
-    } else if (recordKind.compare(QStringLiteral("frames"), Qt::CaseInsensitive) == 0) {
-        ok = CommunicationLogExporter::exportFrames(m_frameModel.visibleRecords(), path,
-                                                     format, &error);
-    } else {
+    const bool events = recordKind.compare(QStringLiteral("events"), Qt::CaseInsensitive) == 0;
+    const bool frames = recordKind.compare(QStringLiteral("frames"), Qt::CaseInsensitive) == 0;
+    if (!events && !frames) {
         setErrorMessage(tr("不支持的记录类型：%1").arg(recordKind));
         return false;
     }
-    if (!ok) {
-        setErrorMessage(error);
-        return false;
-    }
+    const QString path = fileUrl.isLocalFile() ? fileUrl.toLocalFile() : fileUrl.toString();
+
+    // 记录快照按值进入后台任务：导出期间的新记录、筛选变化和清空都不影响本次结果。
+    // 校验使用已本地化的用户文案，在 GUI 线程完成；编码与写盘交给导出协调器。
     setErrorMessage({});
-    setStatusMessage(tr("已导出当前筛选结果：%1").arg(QDir::toNativeSeparators(path)));
+    setStatusMessage(tr("正在导出当前筛选结果…"));
+    QString error;
+    if (events) {
+        QVector<CommunicationEventRecord> eventRecords = m_eventModel.visibleRecords();
+        if (!CommunicationLogExporter::validateEvents(eventRecords, path, format, &error)) {
+            setErrorMessage(error);
+            return false;
+        }
+        m_exportCoordinator.startEventExport(std::move(eventRecords), path, format);
+    } else {
+        QVector<ProtocolFrameRecord> frameRecords = m_frameModel.visibleRecords();
+        if (!CommunicationLogExporter::validateFrames(frameRecords, path, format, &error)) {
+            setErrorMessage(error);
+            return false;
+        }
+        m_exportCoordinator.startFrameExport(std::move(frameRecords), path, format);
+    }
     return true;
 }
 
@@ -753,31 +834,4 @@ bool CommunicationLogController::validateFrame(const ProtocolFrameRecord &record
     else
         return true;
     return false;
-}
-
-QString CommunicationLogController::combinedCopyText(
-    const QVector<CommunicationEventRecord> &records)
-{
-    QStringList lines;
-    for (const auto &record : records) {
-        lines.append(QStringLiteral("[%1] [%2] [%3/%4] %5")
-                         .arg(record.observedAtUtc.toLocalTime().toString(Qt::ISODateWithMs),
-                              record.severity, record.channelId, record.sessionId,
-                              record.summary));
-    }
-    return lines.join(QLatin1Char('\n'));
-}
-
-QString CommunicationLogController::combinedCopyText(
-    const QVector<ProtocolFrameRecord> &records)
-{
-    QStringList lines;
-    for (const auto &record : records) {
-        lines.append(QStringLiteral("[%1] [%2] [%3/%4] %5  %6")
-                         .arg(record.observedAtUtc.toLocalTime().toString(Qt::ISODateWithMs),
-                              record.direction, record.channelId, record.sessionId,
-                              record.functionLabel,
-                              QString::fromLatin1(record.rawBytes.toHex(' ').toUpper())));
-    }
-    return lines.join(QLatin1Char('\n'));
 }

@@ -22,6 +22,7 @@ target_link_libraries(powercommtools_applicationlogging PUBLIC
     PowerComm::Logging
     Qt6::Core
     Qt6::Gui
+    Qt6::Concurrent
 )
 
 add_library(powercommtools_applicationruntime STATIC

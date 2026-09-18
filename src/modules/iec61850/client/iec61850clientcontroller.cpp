@@ -73,6 +73,10 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
     m_pointFilter.setCategory(m_category);
     m_log.setProtocolDisplayName(QStringLiteral("IEC 61850 Client"));
     m_refreshTimer.setInterval(1000);
+    // 报告按窗口聚合，避免高频报告逐条挤占事件列表。
+    m_reportFlushTimer.setInterval(1000);
+    connect(&m_reportFlushTimer, &QTimer::timeout,
+            this, &Iec61850ClientController::flushReportWindows);
     m_localAddressOptions.append(QString::fromUtf8(QT_TR_NOOP("自动选择出口网卡")));
     for (const QNetworkInterface &networkInterface : QNetworkInterface::allInterfaces()) {
         if (!networkInterface.flags().testFlag(QNetworkInterface::IsUp)
@@ -103,12 +107,14 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         if (state == Iec61850Client::Associated) {
             m_errorText.clear();
             setStatus(tr("MMS 关联成功，正在浏览远端模型…"));
-            appendEvent(QStringLiteral("association"), tr("关联"), m_statusText);
+            appendEvent(QStringLiteral("association"), tr("关联"), m_statusText,
+                        QStringLiteral("info"), {}, m_associationCorrelationId);
             startOnlineDiscovery();
         } else if (state == Iec61850Client::Disconnected) {
             clearBusyFlag(BusyDiscovering);
             m_onlineDiscoveryComplete = false;
             clearBusyFlag(BusyCommandPending);
+            m_activeCorrelationId.clear();
             m_pendingDomains.clear();
             clearReadQueue();
             clearControlState();
@@ -122,21 +128,10 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
     });
     connect(&m_client, &Iec61850Client::eventOccurred, this,
              [this](const QString &event) {
-        const auto containsKeyword = [&event](const QString &source,
-                                               const QString &translated) {
-            return event.contains(source, Qt::CaseInsensitive)
-                || event.contains(translated, Qt::CaseInsensitive);
-        };
-        const bool error = containsKeyword(QStringLiteral("错误"), tr("错误"))
-            || containsKeyword(QStringLiteral("失败"), tr("失败"))
-            || containsKeyword(QStringLiteral("超时"), tr("超时"))
-            || containsKeyword(QStringLiteral("异常"), tr("异常"));
-        appendEvent(QStringLiteral("protocol"), tr("协议"), event,
-                    error ? QStringLiteral("error") : QStringLiteral("info"));
-        if (error) {
-            m_errorText = event;
-            emit messageChanged();
-        }
+        // Core 的协议文本事件不含级别：产品层不按文本反推级别
+        // （见 docs/internationalization.md）。真正的错误由各操作结果携带的
+        // PowerComm::Error 经 setError() 记为 error 级别。
+        appendEvent(QStringLiteral("protocol"), tr("协议"), event);
     });
     connect(&m_client, &Iec61850Client::nameListReceived, this,
             [this](const QString &domain, const QStringList &names,
@@ -164,16 +159,22 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             [this](const QString &domain, const QString &item, const QVariant &value,
                    const PowerComm::Error &error) {
         const QString reference = domain + QLatin1Char('/') + item;
+        const bool batching = m_readBatchTotal > 0;
         if (error) {
             m_points.setReadFailed(domain, reference);
+            if (batching)
+                ++m_readBatchFailed;
+            // 批量读取只累计失败数，但异常本身仍逐条记录，便于定位具体点。
             appendEvent(QStringLiteral("read"), tr("读取"),
                         tr("读取 %1 失败：%2").arg(reference, error.message),
-                        QStringLiteral("error"));
+                        QStringLiteral("error"), {}, m_activeCorrelationId);
         } else {
             m_points.setValue(domain, reference, value, QDateTime::currentDateTimeUtc());
-            appendEvent(QStringLiteral("read"), tr("读取"),
-                        tr("读取 %1 = %2").arg(reference,
-                            Iec61850PointModel::valueText(value)));
+            if (!batching)
+                appendEvent(QStringLiteral("read"), tr("读取"),
+                            tr("读取 %1 = %2").arg(reference,
+                                Iec61850PointModel::valueText(value)),
+                            QStringLiteral("info"), {}, m_activeCorrelationId);
             emit pointsChanged();
         }
         m_activeReadReference.clear();
@@ -202,7 +203,9 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                 m_selectedControls.remove(key);
             clearBusyFlag(BusyCommandPending);
             m_pendingControl = {};
-            setError(tr("控制 %1/%2 失败：%3").arg(domain, object, error.message));
+            setError(tr("控制 %1/%2 失败：%3").arg(domain, object, error.message),
+                     m_activeCorrelationId);
+            m_activeCorrelationId.clear();
         } else if (action == Iec61850Client::ControlAction::Select) {
             m_errorText.clear();
             m_selectedControls.insert(key, {m_pendingControl.command,
@@ -233,6 +236,9 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             clearBusyFlag(BusyCommandPending);
             m_pendingControl = {};
             setStatus(tr("控制 %1/%2 已由设备受理").arg(domain, object));
+            appendEvent(QStringLiteral("control"), tr("控制"), m_statusText,
+                        QStringLiteral("info"), {}, m_activeCorrelationId);
+            m_activeCorrelationId.clear();
         }
         emit stateChanged();
     });
@@ -242,7 +248,8 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                    const PowerComm::Error &error) {
         clearBusyFlag(BusyCommandPending);
         if (error) {
-            setError(tr("报告控制 %1/%2 失败：%3").arg(domain, reference, error.message));
+            setError(tr("报告控制 %1/%2 失败：%3").arg(domain, reference, error.message),
+                     m_activeCorrelationId);
         } else {
             m_errorText.clear();
             if (action == Iec61850Client::ReportControlAction::Enable
@@ -253,8 +260,13 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             setStatus(action == Iec61850Client::ReportControlAction::GeneralInterrogation
                 ? tr("已触发 %1 的完整性扫描").arg(reference)
                 : tr("报告订阅状态已更新：%1").arg(reference));
+            appendEvent(QStringLiteral("report"), tr("报告"), m_statusText,
+                        QStringLiteral("info"), {}, m_activeCorrelationId);
             emit reportsChanged();
         }
+        // 报告控制流程结束即释放编号：随后到达的报告由报告窗口自己的编号接管，
+        // 报告事件与报告报文因此能互相定位（编号不再长期挂在一个已结束的操作上）。
+        m_activeCorrelationId.clear();
         emit stateChanged();
     });
     connect(&m_client, &Iec61850Client::reportReceived, this,
@@ -270,9 +282,24 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                 m_points.setValue(item.ref.left(separator), item.ref, item.value, receivedAt);
         }
         m_reports.markUpdated(metadata.reportId, receivedAt);
-        appendEvent(QStringLiteral("report"), tr("报告"),
-                    tr("收到 %1 · %2 个数据项 · SqNum %3")
-                        .arg(dataset).arg(items.size()).arg(metadata.sequenceNumber));
+        // 报告按 reportId 聚合到刷新窗口：高频报告不应逐条挤占事件列表。
+        const QString windowKey = metadata.reportId.isEmpty() ? dataset : metadata.reportId;
+        ReportWindow &window = m_reportWindows[windowKey];
+        if (window.reports == 0) {
+            window.dataset = dataset;
+            window.correlationId = nextCorrelationId(QStringLiteral("REPORT"));
+            // 没有在途请求时，本窗口内到达的报文归入该报告批次，便于从事件定位报文。
+            if (m_activeCorrelationId.isEmpty())
+                m_activeCorrelationId = window.correlationId;
+        }
+        ++window.reports;
+        window.items += quint64(items.size());
+        if (metadata.hasSequenceNumber)
+            window.lastSequenceNumber = metadata.sequenceNumber;
+        window.bufferOverflow = window.bufferOverflow
+            || (metadata.hasBufferOverflow && metadata.bufferOverflow);
+        if (!m_reportFlushTimer.isActive())
+            m_reportFlushTimer.start();
         emit pointsChanged();
         emit reportsChanged();
     });
@@ -619,8 +646,13 @@ bool Iec61850ClientController::connectToIed(const QString &address, const QStrin
     m_connectedAddress = parsedAddress.toString();
     m_connectedPort = parsedPort;
     m_errorText.clear();
+    // 每次连接尝试构成一个通信日志会话；关联编号把建链事件与 AARQ/COTP 报文关联起来。
+    ++m_logSession;
+    m_associationCorrelationId = nextCorrelationId(QStringLiteral("ASSOC"));
+    m_activeCorrelationId = m_associationCorrelationId;
     setStatus(tr("正在连接 %1:%2…").arg(m_connectedAddress).arg(m_connectedPort));
-    appendEvent(QStringLiteral("association"), tr("关联"), m_statusText);
+    appendEvent(QStringLiteral("association"), tr("关联"), m_statusText,
+                QStringLiteral("info"), {}, m_associationCorrelationId);
     m_client.connectTo(m_connectedAddress, m_connectedPort);
     emit stateChanged();
     emit selectionChanged();
@@ -631,7 +663,8 @@ void Iec61850ClientController::disconnectFromIed()
 {
     m_client.disconnect();
     setStatus(tr("连接已断开，保留最后一次模型快照"));
-    appendEvent(QStringLiteral("association"), tr("关联"), m_statusText);
+    appendEvent(QStringLiteral("association"), tr("关联"), m_statusText,
+                QStringLiteral("info"), {}, m_associationCorrelationId);
     emit stateChanged();
 }
 
@@ -723,6 +756,7 @@ void Iec61850ClientController::rebuildReports()
 void Iec61850ClientController::startOnlineDiscovery()
 {
     setBusyFlag(BusyDiscovering);
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("MODEL"));
     m_onlineDiscoveryComplete = false;
     m_modelMatchesRemote = true;
     m_pendingDomains.clear();
@@ -827,8 +861,10 @@ void Iec61850ClientController::finishOnlineDiscovery()
     if (m_modelMatchesRemote) {
         m_errorText.clear();
         setStatus(tr("远端模型浏览完成 · %1 个四遥点").arg(pointCount()));
-        appendEvent(QStringLiteral("model"), tr("模型"), m_statusText);
+        appendEvent(QStringLiteral("model"), tr("模型"), m_statusText,
+                    QStringLiteral("info"), {}, m_activeCorrelationId);
     }
+    m_activeCorrelationId.clear();
     emit stateChanged();
     if (m_modelMatchesRemote) {
         readVisiblePoints();
@@ -936,6 +972,7 @@ bool Iec61850ClientController::readPoint(int visibleRow)
     const int separator = point->reference.indexOf(QLatin1Char('/'));
     if (separator <= 0)
         return false;
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("READ"));
     m_readQueue.enqueue({point->reference.left(separator), point->reference.mid(separator + 1)});
     if (!hasModel() || m_modelMatchesRemote)
         m_errorText.clear();
@@ -963,6 +1000,8 @@ bool Iec61850ClientController::readVisiblePoints()
     }
     if (!hasModel() || m_modelMatchesRemote)
         m_errorText.clear();
+    // 批量读取聚合成一条开始事件 + 一条结果摘要，避免逐点淹没事件列表。
+    beginReadBatch(m_readQueue.size());
     setStatus(tr("正在读取 %1 个%2点…")
               .arg(m_readQueue.size()).arg(categoryLabel(m_category)));
     startNextRead();
@@ -994,6 +1033,10 @@ void Iec61850ClientController::startNextRead()
 void Iec61850ClientController::finishReadQueue()
 {
     if (m_activeReadReference.isEmpty()) {
+        finishReadBatch();
+        // 写入回读等读取流程结束后，没有其他在途命令就释放关联编号。
+        if (!hasBusyFlag(BusyCommandPending))
+            m_activeCorrelationId.clear();
         setStatus(tr("%1数据读取完成").arg(categoryLabel(m_category)));
         emit stateChanged();
     }
@@ -1003,6 +1046,112 @@ void Iec61850ClientController::clearReadQueue()
 {
     m_readQueue.clear();
     m_activeReadReference.clear();
+    m_readBatchTotal = 0;
+    m_readBatchFailed = 0;
+}
+
+QString Iec61850ClientController::nextCorrelationId(const QString &kind)
+{
+    return QStringLiteral("IEC61850-%1-%2").arg(kind).arg(++m_correlationSequence);
+}
+
+void Iec61850ClientController::beginReadBatch(int requestCount)
+{
+    if (requestCount <= 1)
+        return;
+    m_readBatchTotal = requestCount;
+    m_readBatchFailed = 0;
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("READ"));
+    appendEvent(QStringLiteral("read"), tr("读取"),
+                tr("开始批量读取 %1 个%2点").arg(requestCount).arg(categoryLabel(m_category)),
+                QStringLiteral("info"), {}, m_activeCorrelationId);
+}
+
+void Iec61850ClientController::finishReadBatch()
+{
+    if (m_readBatchTotal <= 0)
+        return;
+    const int total = m_readBatchTotal;
+    const int failed = m_readBatchFailed;
+    m_readBatchTotal = 0;
+    m_readBatchFailed = 0;
+    appendEvent(QStringLiteral("read"), tr("读取"),
+                tr("批量读取完成：成功 %1，失败 %2").arg(total - failed).arg(failed),
+                failed > 0 ? QStringLiteral("warning") : QStringLiteral("info"),
+                {}, m_activeCorrelationId);
+    m_activeCorrelationId.clear();
+}
+
+void Iec61850ClientController::flushReportWindows()
+{
+    if (m_reportWindows.isEmpty()) {
+        m_reportFlushTimer.stop();
+        return;
+    }
+    const auto windows = m_reportWindows;
+    m_reportWindows.clear();
+    m_reportFlushTimer.stop();
+    for (auto it = windows.cbegin(); it != windows.cend(); ++it) {
+        const ReportWindow &window = it.value();
+        const QString summary = window.bufferOverflow
+            ? tr("窗口内收到 %1 份报告 · %2 个数据项 · 最新 SqNum %3 · 缓冲溢出")
+                  .arg(window.reports).arg(window.items).arg(window.lastSequenceNumber)
+            : tr("窗口内收到 %1 份报告 · %2 个数据项 · 最新 SqNum %3")
+                  .arg(window.reports).arg(window.items).arg(window.lastSequenceNumber);
+        appendEvent(QStringLiteral("report"), tr("报告"), summary,
+                    window.bufferOverflow ? QStringLiteral("warning") : QStringLiteral("info"),
+                    tr("数据集：%1").arg(window.dataset), window.correlationId);
+        if (m_activeCorrelationId == window.correlationId)
+            m_activeCorrelationId.clear();
+    }
+}
+
+void Iec61850ClientController::appendEvent(const QString &categoryKey,
+                                           const QString &categoryLabel,
+                                           const QString &summary,
+                                           const QString &severity,
+                                           const QString &detail,
+                                           const QString &correlationId)
+{
+    CommunicationEventRecord record;
+    record.observedAtUtc = QDateTime::currentDateTimeUtc();
+    record.protocol = QStringLiteral("IEC61850");
+    record.channelId = currentIedName().isEmpty() ? m_connectedAddress : currentIedName();
+    record.sessionId = m_logSession ? QString::number(m_logSession) : QString();
+    record.localEndpoint = m_client.localAddress();
+    record.remoteEndpoint = m_connectedAddress.isEmpty()
+        ? QString() : QStringLiteral("%1:%2").arg(m_connectedAddress).arg(m_connectedPort);
+    record.severity = severity;
+    record.categoryKey = categoryKey;
+    record.categoryLabel = categoryLabel;
+    record.summary = summary;
+    record.detail = detail;
+    record.correlationId = correlationId.isEmpty() ? m_activeCorrelationId : correlationId;
+    m_log.enqueueEvent(std::move(record));
+}
+
+void Iec61850ClientController::appendFrame(const QByteArray &raw, bool sent)
+{
+    ProtocolFrameRecord record;
+    record.observedAtUtc = QDateTime::currentDateTimeUtc();
+    record.protocol = QStringLiteral("IEC61850");
+    record.channelId = currentIedName().isEmpty() ? m_connectedAddress : currentIedName();
+    record.sessionId = m_logSession ? QString::number(m_logSession) : QString();
+    record.localEndpoint = m_client.localAddress();
+    record.remoteEndpoint = m_connectedAddress.isEmpty()
+        ? QString() : QStringLiteral("%1:%2").arg(m_connectedAddress).arg(m_connectedPort);
+    record.direction = sent ? QStringLiteral("TX") : QStringLiteral("RX");
+    record.layerKey = QStringLiteral("mms");
+    record.layerLabel = QStringLiteral("MMS");
+    record.functionKey = QStringLiteral("raw");
+    record.functionLabel = tr("原始报文");
+    record.summary = tr("%1 · %2 字节").arg(sent ? tr("发送") : tr("接收")).arg(raw.size());
+    record.rawBytes = raw;
+    record.originalByteCount = raw.size();
+    // 客户端同一时刻只有一个在途请求：把当前操作或报告窗口的编号挂到报文上，
+    // 让事件可以定位到对应报文（过程中到达的非请求报文可能被归入同一批次）。
+    record.correlationId = m_activeCorrelationId;
+    m_log.enqueueFrame(std::move(record));
 }
 
 QVariant Iec61850ClientController::parsedValue(const QString &text,
@@ -1101,7 +1250,10 @@ bool Iec61850ClientController::writePoint(int visibleRow, const QString &valueTe
     }
     m_errorText.clear();
     setBusyFlag(BusyCommandPending);
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("WRITE"));
     setStatus(tr("正在写入 %1…").arg(point->displayReference));
+    appendEvent(QStringLiteral("write"), tr("写入"), m_statusText,
+                QStringLiteral("info"), {}, m_activeCorrelationId);
     emit stateChanged();
     return true;
 }
@@ -1201,9 +1353,13 @@ bool Iec61850ClientController::submitControl(
     m_pendingControl = {domain, object, command, selectMode, operateAfterSelect};
     setBusyFlag(BusyCommandPending);
     m_errorText.clear();
+    // 一次控制流程（选择→执行）共用一个编号；执行阶段在 controlFinished 中直接提交。
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("CTRL"));
     setStatus(tr("正在%1 %2/%3…")
                   .arg(action == Iec61850Client::ControlAction::Select
                            ? tr("选择") : tr("执行"), domain, object));
+    appendEvent(QStringLiteral("control"), tr("控制"), m_statusText,
+                QStringLiteral("info"), {}, m_activeCorrelationId);
     emit stateChanged();
     return true;
 }
@@ -1266,8 +1422,11 @@ bool Iec61850ClientController::setReportEnabled(int row, bool enabled)
     }
     m_errorText.clear();
     setBusyFlag(BusyCommandPending);
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("RCB"));
     setStatus(tr("正在%1 %2…").arg(enabled ? tr("启用") : tr("停用"),
                                   report->displayReference));
+    appendEvent(QStringLiteral("report"), tr("报告"), m_statusText,
+                QStringLiteral("info"), {}, m_activeCorrelationId);
     emit stateChanged();
     return true;
 }
@@ -1293,7 +1452,10 @@ bool Iec61850ClientController::triggerGeneralInterrogation(int row)
     }
     m_errorText.clear();
     setBusyFlag(BusyCommandPending);
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("GI"));
     setStatus(tr("正在触发 %1 的完整性扫描…").arg(report->displayReference));
+    appendEvent(QStringLiteral("report"), tr("报告"), m_statusText,
+                QStringLiteral("info"), {}, m_activeCorrelationId);
     emit stateChanged();
     return true;
 }
@@ -1304,51 +1466,11 @@ bool Iec61850ClientController::requestClose()
     return true;
 }
 
-void Iec61850ClientController::appendEvent(const QString &categoryKey,
-                                           const QString &categoryLabel,
-                                           const QString &summary,
-                                           const QString &severity,
-                                           const QString &detail)
-{
-    CommunicationEventRecord record;
-    record.observedAtUtc = QDateTime::currentDateTimeUtc();
-    record.protocol = QStringLiteral("IEC61850");
-    record.channelId = currentIedName().isEmpty() ? m_connectedAddress : currentIedName();
-    record.localEndpoint = m_client.localAddress();
-    record.remoteEndpoint = m_connectedAddress.isEmpty()
-        ? QString() : QStringLiteral("%1:%2").arg(m_connectedAddress).arg(m_connectedPort);
-    record.severity = severity;
-    record.categoryKey = categoryKey;
-    record.categoryLabel = categoryLabel;
-    record.summary = summary;
-    record.detail = detail;
-    m_log.enqueueEvent(std::move(record));
-}
-
-void Iec61850ClientController::appendFrame(const QByteArray &raw, bool sent)
-{
-    ProtocolFrameRecord record;
-    record.observedAtUtc = QDateTime::currentDateTimeUtc();
-    record.protocol = QStringLiteral("IEC61850");
-    record.channelId = currentIedName().isEmpty() ? m_connectedAddress : currentIedName();
-    record.localEndpoint = m_client.localAddress();
-    record.remoteEndpoint = m_connectedAddress.isEmpty()
-        ? QString() : QStringLiteral("%1:%2").arg(m_connectedAddress).arg(m_connectedPort);
-    record.direction = sent ? QStringLiteral("tx") : QStringLiteral("rx");
-    record.layerKey = QStringLiteral("mms");
-    record.layerLabel = QStringLiteral("MMS");
-    record.functionKey = QStringLiteral("raw");
-    record.functionLabel = tr("原始报文");
-    record.summary = tr("%1 · %2 字节").arg(sent ? tr("发送") : tr("接收")).arg(raw.size());
-    record.rawBytes = raw;
-    record.originalByteCount = raw.size();
-    m_log.enqueueFrame(std::move(record));
-}
-
-void Iec61850ClientController::setError(const QString &message)
+void Iec61850ClientController::setError(const QString &message, const QString &correlationId)
 {
     m_errorText = message;
-    appendEvent(QStringLiteral("error"), tr("异常"), message, QStringLiteral("error"));
+    appendEvent(QStringLiteral("error"), tr("异常"), message, QStringLiteral("error"),
+                {}, correlationId);
     emit messageChanged();
 }
 

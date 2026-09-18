@@ -2,6 +2,7 @@
 #include "communicationlogexporter.h"
 
 #include <QFile>
+#include <QDir>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QJsonDocument>
@@ -69,6 +70,15 @@ class CommunicationLogTest : public QObject
 private slots:
     void eventModelFiltersSelectsAndTrims();
     void framePreviewAndHexSearchAreCallerConfigured();
+    void rangeSelectionStaysInsideVisibleRows();
+    void appendInsertsRowsWithoutResettingModel();
+    void captureExportAvailabilityFollowsVisibleFrames();
+    void countsNewRecordsUntilAcknowledged();
+    void resetFiltersRepublishesScopeOptions();
+    void reportsTruncatedFramesAndFrameInterval();
+    void navigatesBetweenAnomalies();
+    void rebuiltOptionKeysAfterTrim();
+    void exportsFilteredRecordsInBackground();
     void pauseBuffersWithoutStoppingCapture();
     void rejectsIncompleteRecords();
     void correlatesEventsAndFrames();
@@ -165,6 +175,270 @@ void CommunicationLogTest::rejectsIncompleteRecords()
     invalidFrame.direction = QStringLiteral("sideways");
     QVERIFY(!controller.enqueueFrame(invalidFrame));
     QVERIFY(controller.errorMessage().contains(QStringLiteral("方向")));
+}
+
+void CommunicationLogTest::rangeSelectionStaysInsideVisibleRows()
+{
+    CommunicationEventModel events;
+    QVector<CommunicationEventRecord> records;
+    for (int i = 0; i < 6; ++i) {
+        auto record = eventRecord(i);
+        record.sequence = quint64(i + 1);
+        records.append(record);
+    }
+    events.appendBatch(records);
+    events.selectRow(5);
+    QCOMPARE(events.selectedCount(), 1);
+
+    // 搜索把可见行收缩到 1 行后，旧锚点不得让范围选择访问越界行。
+    events.setSearchText(QStringLiteral("detail-1"));
+    QCOMPARE(events.rowCount(), 1);
+    events.selectRow(0, CommunicationEventModel::RangeSelection);
+    QCOMPARE(events.selectedCount(), 1);
+
+    ProtocolFrameModel frames;
+    auto first = frameRecord(1);
+    first.sequence = 1;
+    auto second = frameRecord(2);
+    second.sequence = 2;
+    frames.appendBatch({first, second});
+    frames.selectRow(1);
+    frames.setSearchText(QStringLiteral("frame-1"));
+    QCOMPARE(frames.rowCount(), 1);
+    frames.selectRow(0, ProtocolFrameModel::RangeSelection);
+    QCOMPARE(frames.selectedCount(), 1);
+}
+
+void CommunicationLogTest::appendInsertsRowsWithoutResettingModel()
+{
+    CommunicationEventModel events;
+    events.setCapacity(6, 4);
+    QVector<CommunicationEventRecord> records;
+    for (int i = 0; i < 3; ++i) {
+        auto record = eventRecord(i);
+        record.sequence = quint64(i + 1);
+        records.append(record);
+    }
+    events.appendBatch(records);
+    events.selectRow(0);
+
+    // 只追加不裁剪时必须是增量插入：整表 reset 会重建委托并打断滚动与键盘当前项。
+    QSignalSpy inserted(&events, &QAbstractItemModel::rowsInserted);
+    QSignalSpy reset(&events, &QAbstractItemModel::modelReset);
+    auto extra = eventRecord(3);
+    extra.sequence = 4;
+    events.appendBatch({extra});
+    QCOMPARE(inserted.count(), 1);
+    QCOMPARE(reset.count(), 0);
+    QCOMPARE(events.rowCount(), 4);
+    QCOMPARE(events.selectedCount(), 1);
+    QVERIFY(events.recordAt(3));
+    QCOMPARE(events.recordAt(3)->sequence, quint64(4));
+
+    // 容量裁剪会移动全部可见行下标，此时必须整体重建。
+    QVector<CommunicationEventRecord> overflow;
+    for (int i = 0; i < 5; ++i) {
+        auto record = eventRecord(i + 10);
+        record.sequence = quint64(i + 10);
+        overflow.append(record);
+    }
+    events.appendBatch(overflow);
+    QCOMPARE(events.totalCount(), 4);
+    QVERIFY(reset.count() >= 1);
+}
+
+void CommunicationLogTest::captureExportAvailabilityFollowsVisibleFrames()
+{
+    ProtocolFrameModel frames;
+    auto capable = frameRecord(1, 1);
+    capable.sequence = 1;
+    frames.appendBatch({capable});
+    QVERIFY(frames.captureExportAvailable());
+    QVERIFY(frames.pcapExportAvailable());
+
+    auto linkless = frameRecord(2, -1);
+    linkless.sequence = 2;
+    frames.appendBatch({linkless});
+    QVERIFY(!frames.captureExportAvailable());
+    QVERIFY(!frames.pcapExportAvailable());
+
+    frames.setSequenceFilter({1});
+    QVERIFY(frames.captureExportAvailable());
+    QVERIFY(frames.pcapExportAvailable());
+
+    auto mixed = frameRecord(3, 147);
+    mixed.sequence = 3;
+    frames.appendBatch({mixed});
+    frames.setSequenceFilter({1, 3});
+    QVERIFY(frames.captureExportAvailable());
+    QVERIFY(!frames.pcapExportAvailable());
+
+    frames.clear();
+    QVERIFY(!frames.captureExportAvailable());
+    QVERIFY(!frames.pcapExportAvailable());
+}
+
+void CommunicationLogTest::countsNewRecordsUntilAcknowledged()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(20, 20, 1);
+    QVERIFY(controller.enqueueEvent(eventRecord(1)));
+    QVERIFY(controller.enqueueFrame(frameRecord(1)));
+    // 新增数不只在暂停显示时累加：面板向上滚动暂停跟随时同样要提示有 N 条新消息。
+    QCOMPARE(controller.newEventCount(), quint64(1));
+    QCOMPARE(controller.newFrameCount(), quint64(1));
+    controller.acknowledgePendingCounts();
+    QCOMPARE(controller.newEventCount(), quint64(0));
+    QCOMPARE(controller.newFrameCount(), quint64(0));
+    QTRY_COMPARE_WITH_TIMEOUT(controller.eventTotalCount(), 1, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(controller.frameTotalCount(), 1, 1000);
+}
+
+void CommunicationLogTest::resetFiltersRepublishesScopeOptions()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(20, 20, 1);
+    QVERIFY(controller.enqueueEvent(eventRecord(1)));
+    QVERIFY(controller.enqueueFrame(frameRecord(1)));
+    QTRY_COMPARE_WITH_TIMEOUT(controller.eventTotalCount(), 1, 1000);
+    QTRY_COMPARE_WITH_TIMEOUT(controller.frameTotalCount(), 1, 1000);
+
+    controller.setChannelFilter(QStringLiteral("ch-a"));
+    controller.setSessionFilter(QStringLiteral("session-1"));
+    controller.setEventSearchText(QStringLiteral("event-1"));
+    QCOMPARE(controller.eventCount(), 1);
+
+    QSignalSpy optionsSpy(&controller, &CommunicationLogController::optionsChanged);
+    controller.resetFilters();
+    QVERIFY(controller.channelFilter().isEmpty());
+    QVERIFY(controller.sessionFilter().isEmpty());
+    QVERIFY(controller.eventSearchText().isEmpty());
+    // 会话选项按当前通道生成，重置通道后必须重新发布选项通知。
+    QVERIFY(optionsSpy.count() >= 1);
+    QCOMPARE(controller.eventCount(), 1);
+    QCOMPARE(controller.frameCount(), 1);
+}
+
+void CommunicationLogTest::reportsTruncatedFramesAndFrameInterval()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(20, 20, 1);
+    auto truncated = frameRecord(1, -1);
+    truncated.fullDataAvailable = false;
+    truncated.rawBytes = QByteArray(8, 'A');
+    truncated.originalByteCount = 4096;
+    QVERIFY(controller.enqueueFrame(truncated));
+    QVERIFY(controller.enqueueFrame(frameRecord(2, 1)));
+    QTRY_COMPARE_WITH_TIMEOUT(controller.frameTotalCount(), 2, 1000);
+
+    // 截断报文必须能被界面识别，避免把部分字节当作完整报文展示。
+    controller.selectFrameRow(0);
+    QVERIFY(!controller.selectedFrameFullDataAvailable());
+    QCOMPARE(controller.selectedFrameCapturedBytes(), 8);
+    QCOMPARE(controller.selectedFrameByteCount(), 4096);
+    // 首条可见报文没有可比对象。
+    QCOMPARE(controller.selectedFrameIntervalUs(), qint64(-1));
+
+    // 控制器的单调时钟会为未提供偏移的记录补齐，因此相邻帧间隔可用。
+    controller.selectFrameRow(1);
+    QVERIFY(controller.selectedFrameFullDataAvailable());
+    QVERIFY(controller.selectedFrameIntervalUs() >= 0);
+}
+
+void CommunicationLogTest::navigatesBetweenAnomalies()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(20, 20, 1);
+    for (int i = 0; i < 5; ++i)
+        QVERIFY(controller.enqueueEvent(eventRecord(i)));
+    QTRY_COMPARE_WITH_TIMEOUT(controller.eventTotalCount(), 5, 1000);
+
+    QSignalSpy rowSpy(&controller, &CommunicationLogController::eventRowRequested);
+    // eventRecord 的严重级别按下标奇偶交替：奇数为 warning。
+    QVERIFY(controller.selectAdjacentAnomaly(true));
+    QCOMPARE(rowSpy.count(), 1);
+    QCOMPARE(rowSpy.at(0).at(0).toInt(), 1);
+    QCOMPARE(controller.selectedEventSummary(), QStringLiteral("event-1"));
+
+    QVERIFY(controller.selectAdjacentAnomaly(true));
+    QCOMPARE(rowSpy.count(), 2);
+    QCOMPARE(rowSpy.at(1).at(0).toInt(), 3);
+
+    // 到边界后不回绕。
+    QVERIFY(!controller.selectAdjacentAnomaly(true));
+    QCOMPARE(rowSpy.count(), 2);
+
+    QVERIFY(controller.selectAdjacentAnomaly(false));
+    QCOMPARE(rowSpy.count(), 3);
+    QCOMPARE(rowSpy.at(2).at(0).toInt(), 1);
+}
+
+void CommunicationLogTest::rebuiltOptionKeysAfterTrim()
+{
+    CommunicationEventModel model;
+    model.setCapacity(4, 2);
+    QVector<CommunicationEventRecord> records;
+    for (int i = 0; i < 3; ++i) {
+        auto record = eventRecord(i, QStringLiteral("ch-a"));
+        record.sequence = quint64(i + 1);
+        records.append(record);
+    }
+    auto other = eventRecord(9, QStringLiteral("ch-b"));
+    other.sequence = 4;
+    records.append(other);
+    model.appendBatch(records);
+    QCOMPARE(model.channelOptions(),
+             QStringList({QStringLiteral("ch-a"), QStringLiteral("ch-b")}));
+
+    // 追加触发容量裁剪：只保留最近 2 条，ch-b 记录被裁掉，选项随之收缩。
+    QVector<CommunicationEventRecord> more;
+    for (int i = 0; i < 2; ++i) {
+        auto record = eventRecord(i + 20, QStringLiteral("ch-a"));
+        record.sequence = quint64(i + 5);
+        more.append(record);
+    }
+    model.appendBatch(more);
+    QCOMPARE(model.totalCount(), 2);
+    QCOMPARE(model.channelOptions(), QStringList({QStringLiteral("ch-a")}));
+
+    // ch-b 再次出现时必须重新发布选项通知，否则 QML 下拉会缺少该通道。
+    QSignalSpy optionsSpy(&model, &CommunicationEventModel::optionsChanged);
+    auto again = eventRecord(30, QStringLiteral("ch-b"));
+    again.sequence = 7;
+    model.appendBatch({again});
+    QCOMPARE(optionsSpy.count(), 1);
+    QCOMPARE(model.channelOptions(),
+             QStringList({QStringLiteral("ch-a"), QStringLiteral("ch-b")}));
+}
+
+void CommunicationLogTest::exportsFilteredRecordsInBackground()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    CommunicationLogController controller;
+    controller.setBufferingLimits(20, 20, 1);
+    QVERIFY(controller.enqueueFrame(frameRecord(1, 1)));
+    QTRY_COMPARE_WITH_TIMEOUT(controller.frameTotalCount(), 1, 1000);
+
+    const QString path = directory.filePath(QStringLiteral("frames.json"));
+    QVERIFY(controller.exportCurrent(QStringLiteral("frames"),
+                                     QUrl::fromLocalFile(path), QStringLiteral("json")));
+    QVERIFY(controller.exporting());
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.exporting(), 5000);
+    QVERIFY2(controller.errorMessage().isEmpty(), qPrintable(controller.errorMessage()));
+    // 成功消息按平台习惯显示原生分隔符路径，比较时做同样归一。
+    QVERIFY(controller.statusMessage()
+                .contains(QDir::toNativeSeparators(path)));
+    QFile exported(path);
+    QVERIFY(exported.open(QIODevice::ReadOnly));
+    QVERIFY(exported.readAll().contains("frame-1"));
+
+    // 校验失败仍立即返回，不进入后台任务。
+    controller.clearFrames();
+    QVERIFY(!controller.exportCurrent(QStringLiteral("frames"),
+                                      QUrl::fromLocalFile(path), QStringLiteral("json")));
+    QVERIFY(!controller.exporting());
+    QVERIFY(!controller.errorMessage().isEmpty());
 }
 
 void CommunicationLogTest::correlatesEventsAndFrames()
@@ -484,6 +758,26 @@ void CommunicationLogTest::loadsReusableQmlPanel()
     QCOMPARE(search->property("text").toString(), QString());
     QCOMPARE(controller->eventCount(), 8);
     QCOMPARE(controller->frameCount(), 3);
+    QCOMPARE(warnings.count(), 0);
+
+    // 报文导出格式随当前可见报文的抓包能力开关，不能提供必然失败的 PCAP/PCAPNG 入口。
+    panel->setProperty("exportTab", 1);
+    auto *exportDialog = panel->findChild<QObject *>(QStringLiteral("dlg_communicationlog_export"));
+    QVERIFY(exportDialog);
+    controller->clearFrames();
+    QVERIFY(controller->enqueueFrame(frameRecord(1, -1)));
+    QTRY_COMPARE(controller->frameTotalCount(), 1);
+    const QString linklessFilters =
+        exportDialog->property("nameFilters").toStringList().join(QLatin1Char(' '));
+    QVERIFY(!linklessFilters.contains(QStringLiteral("pcap")));
+
+    controller->clearFrames();
+    QVERIFY(controller->enqueueFrame(frameRecord(2, 1)));
+    QTRY_COMPARE(controller->frameTotalCount(), 1);
+    const QString captureFilters =
+        exportDialog->property("nameFilters").toStringList().join(QLatin1Char(' '));
+    QVERIFY(captureFilters.contains(QStringLiteral("PCAP")));
+    QVERIFY(captureFilters.contains(QStringLiteral("PCAPNG")));
     QCOMPARE(warnings.count(), 0);
     panel->setParentItem(nullptr);
 }

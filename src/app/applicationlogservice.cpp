@@ -11,6 +11,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSysInfo>
+#include <QtConcurrentRun>
 
 #include <array>
 #include <limits>
@@ -76,7 +77,7 @@ quint16 dosTime(const QDateTime &dateTime)
 bool writeZip(const QString &path, QVector<ZipEntry> entries, QString *error)
 {
     if (entries.size() > std::numeric_limits<quint16>::max()) {
-        *error = QStringLiteral("Too many files for the diagnostic bundle.");
+        *error = ApplicationLogService::tr("Too many files for the diagnostic bundle.");
         return false;
     }
     QSaveFile output(path);
@@ -92,7 +93,7 @@ bool writeZip(const QString &path, QVector<ZipEntry> entries, QString *error)
         if (!entry.sourcePath.isEmpty()) {
             source.setFileName(entry.sourcePath);
             if (!source.open(QIODevice::ReadOnly)) {
-                *error = QStringLiteral("Could not read %1: %2")
+                *error = ApplicationLogService::tr("Could not read %1: %2")
                     .arg(QFileInfo(entry.sourcePath).fileName(), source.errorString());
                 output.cancelWriting();
                 return false;
@@ -102,7 +103,7 @@ bool writeZip(const QString &path, QVector<ZipEntry> entries, QString *error)
         if (entry.name.size() > std::numeric_limits<quint16>::max()
             || sourceSize < 0 || sourceSize > std::numeric_limits<quint32>::max()
             || output.pos() > std::numeric_limits<quint32>::max()) {
-            *error = QStringLiteral("The diagnostic bundle exceeds the ZIP format limits.");
+            *error = ApplicationLogService::tr("The diagnostic bundle exceeds the ZIP format limits.");
             output.cancelWriting();
             return false;
         }
@@ -112,7 +113,7 @@ bool writeZip(const QString &path, QVector<ZipEntry> entries, QString *error)
             while (remaining > 0) {
                 const QByteArray chunk = source.read(qMin<qint64>(remaining, 1024 * 1024));
                 if (chunk.isEmpty()) {
-                    *error = QStringLiteral("Could not read %1: %2")
+                    *error = ApplicationLogService::tr("Could not read %1: %2")
                         .arg(QFileInfo(entry.sourcePath).fileName(), source.errorString());
                     output.cancelWriting();
                     return false;
@@ -163,7 +164,7 @@ bool writeZip(const QString &path, QVector<ZipEntry> entries, QString *error)
     }
 
     if (output.pos() > std::numeric_limits<quint32>::max()) {
-        *error = QStringLiteral("The diagnostic bundle exceeds the ZIP format limits.");
+        *error = ApplicationLogService::tr("The diagnostic bundle exceeds the ZIP format limits.");
         output.cancelWriting();
         return false;
     }
@@ -192,7 +193,8 @@ bool writeZip(const QString &path, QVector<ZipEntry> entries, QString *error)
         || !write32(&output, quint32(centralSize64))
         || !write32(&output, centralOffset) || !write16(&output, 0)) {
         *error = output.errorString().isEmpty()
-            ? QStringLiteral("Could not finish the diagnostic bundle.") : output.errorString();
+            ? ApplicationLogService::tr("Could not finish the diagnostic bundle.")
+            : output.errorString();
         output.cancelWriting();
         return false;
     }
@@ -247,6 +249,13 @@ ApplicationLogService::ApplicationLogService(QObject *parent)
 ApplicationLogService::ApplicationLogService(QString logDirectory, QObject *parent)
     : QObject(parent), m_logDirectory(QDir::cleanPath(std::move(logDirectory)))
 {
+    connect(&m_exportWatcher, &QFutureWatcher<QString>::finished, this, [this] {
+        m_busy = false;
+        emit busyChanged();
+        const QString error = m_exportWatcher.result();
+        setErrorString(error);
+        emit diagnosticBundleFinished(error.isEmpty(), error);
+    });
 }
 
 void ApplicationLogService::setErrorString(const QString &error)
@@ -261,11 +270,11 @@ bool ApplicationLogService::openLogDirectory()
 {
     QDir directory;
     if (!directory.mkpath(m_logDirectory)) {
-        setErrorString(QStringLiteral("Could not create the log directory."));
+        setErrorString(tr("Could not create the log directory."));
         return false;
     }
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(m_logDirectory))) {
-        setErrorString(QStringLiteral("The operating system could not open the log directory."));
+        setErrorString(tr("The operating system could not open the log directory."));
         return false;
     }
     setErrorString({});
@@ -274,8 +283,12 @@ bool ApplicationLogService::openLogDirectory()
 
 bool ApplicationLogService::exportDiagnosticBundle(const QUrl &target)
 {
+    if (m_busy) {
+        setErrorString(tr("A diagnostic bundle export is already running."));
+        return false;
+    }
     if (!target.isLocalFile() || target.toLocalFile().isEmpty()) {
-        setErrorString(QStringLiteral("Select a local ZIP file."));
+        setErrorString(tr("Select a local ZIP file."));
         return false;
     }
 
@@ -299,7 +312,7 @@ bool ApplicationLogService::exportDiagnosticBundle(const QUrl &target)
             if (info.isSymbolicLink() || !isManagedLogName(info.fileName()))
                 continue;
             if (info.size() > std::numeric_limits<quint32>::max()) {
-                setErrorString(QStringLiteral("Log file is too large to export: %1")
+                setErrorString(tr("Log file is too large to export: %1")
                                    .arg(info.fileName()));
                 return false;
             }
@@ -312,11 +325,15 @@ bool ApplicationLogService::exportDiagnosticBundle(const QUrl &target)
     QString path = target.toLocalFile();
     if (!path.endsWith(QStringLiteral(".zip"), Qt::CaseInsensitive))
         path += QStringLiteral(".zip");
-    QString error;
-    if (!writeZip(path, std::move(entries), &error)) {
-        setErrorString(error);
-        return false;
-    }
+    // 目录枚举在 GUI 线程完成（只读元数据）；打包与读盘可能有数百 MiB，
+    // 放到后台线程执行，界面在此期间保持可用（busy 属性用于禁用重复导出）。
+    m_busy = true;
+    emit busyChanged();
     setErrorString({});
+    m_exportWatcher.setFuture(QtConcurrent::run([path, entries] {
+        QString error;
+        writeZip(path, entries, &error);
+        return error;
+    }));
     return true;
 }

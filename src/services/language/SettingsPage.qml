@@ -119,9 +119,13 @@ Item {
                           ? qsTr("Log directory opened.")
                           : root.logOperationState === "exported"
                             ? qsTr("Diagnostic bundle exported.")
-                            : qsTr("Operation failed: %1").arg(root.logOperationDetail)
+                            : root.logOperationState === "exporting"
+                              ? qsTr("Exporting diagnostic bundle…")
+                              : qsTr("Operation failed: %1").arg(root.logOperationDetail)
                     wrapMode: Text.WordWrap
-                    color: root.logOperationState === "failed" ? Theme.danger : Theme.success
+                    color: root.logOperationState === "failed"
+                           ? Theme.danger
+                           : root.logOperationState === "exporting" ? Theme.secondaryText : Theme.success
                 }
             }
         }

@@ -167,10 +167,13 @@ private:
     void appendEvent(const QString &categoryKey, const QString &categoryLabel,
                      const QString &summary, const QString &severity = QStringLiteral("info"),
                      const QString &detail = {}, const QString &remoteEndpoint = {},
-                     const QString &sessionId = {}, const QString &channelId = {});
+                     const QString &sessionId = {}, const QString &channelId = {},
+                     const QString &correlationId = {});
     void appendFrame(const QByteArray &raw, bool sent);
     void appendFramePreview(
         const PowerComm::Iec61850::TrafficFramePreview &preview);
+    // 通信日志的操作关联编号：一次总召（GI）流程共用一个编号，便于从事件定位报文。
+    QString nextCorrelationId(const QString &kind);
     void setError(const QString &message);
     void setStatus(const QString &message);
 
@@ -216,4 +219,13 @@ private:
     QVector<PowerComm::Iec61850::IedNetworkBinding> m_pendingIedBindings;
     QStringList m_activeIedNames;
     QHash<QString, int> m_iedSessionCounts;
+    // 服务端报文只有在唯一 association 时才能确定会话归属：Core 的 TrafficFramePreview
+    // 不携带 association，多 association 同时活跃时保持为空而不是猜测。
+    int m_activeAssociationCount = 0;
+    quint64 m_lastAssociationId = 0;
+    quint64 m_correlationSequence = 0;
+    QString m_activeCorrelationId;
+    // Core 的报文预览按窗口限流，省略数必须让用户看见，不能在页面上静默丢帧。
+    quint64 m_omittedPreviews = 0;
+    qint64 m_omittedPreviewLoggedMs = 0;
 };

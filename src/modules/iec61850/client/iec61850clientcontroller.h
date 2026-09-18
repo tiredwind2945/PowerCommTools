@@ -148,9 +148,14 @@ private:
     void clearReadQueue();
     void appendEvent(const QString &categoryKey, const QString &categoryLabel,
                      const QString &summary, const QString &severity = QStringLiteral("info"),
-                     const QString &detail = {});
+                     const QString &detail = {}, const QString &correlationId = {});
     void appendFrame(const QByteArray &raw, bool sent);
-    void setError(const QString &message);
+    // 通信日志的会话与操作关联：会话按关联尝试计数，操作编号用于事件与报文互相定位。
+    QString nextCorrelationId(const QString &kind);
+    void beginReadBatch(int requestCount);
+    void finishReadBatch();
+    void flushReportWindows();
+    void setError(const QString &message, const QString &correlationId = {});
     void setStatus(const QString &message);
     void clearControlState();
     bool submitControl(const QString &domain, const QString &object,
@@ -198,6 +203,22 @@ private:
     QVector<Iec61850PointRow> m_discoveredPoints;
     QQueue<QPair<QString, QString>> m_readQueue;
     QString m_activeReadReference;
+    quint64 m_logSession = 0;
+    quint64 m_correlationSequence = 0;
+    QString m_associationCorrelationId;
+    QString m_activeCorrelationId;
+    int m_readBatchTotal = 0;
+    int m_readBatchFailed = 0;
+    struct ReportWindow {
+        QString dataset;
+        QString correlationId;
+        quint64 reports = 0;
+        quint64 items = 0;
+        quint32 lastSequenceNumber = 0;
+        bool bufferOverflow = false;
+    };
+    QHash<QString, ReportWindow> m_reportWindows;
+    QTimer m_reportFlushTimer;
     QString m_connectedAddress;
     QStringList m_localAddressOptions;
     int m_connectedPort = 102;

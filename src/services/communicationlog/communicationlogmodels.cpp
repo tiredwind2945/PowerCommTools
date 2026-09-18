@@ -60,6 +60,64 @@ QStringList distinctOptions(const QVector<Record> &records, Value value)
     options.sort(Qt::CaseInsensitive);
     return options;
 }
+
+bool isHexDigit(QChar character)
+{
+    const char digit = character.toLower().toLatin1();
+    return (digit >= '0' && digit <= '9') || (digit >= 'a' && digit <= 'f');
+}
+
+int hexDigitValue(QChar character)
+{
+    const char digit = character.toLower().toLatin1();
+    return digit >= '0' && digit <= '9' ? digit - '0' : digit - 'a' + 10;
+}
+
+// 只有纯十六进制搜索文本才可能命中原始字节，其他文本不必生成十六进制副本。
+bool isHexSearchText(const QString &text)
+{
+    for (const QChar &character : text) {
+        if (!isHexDigit(character))
+            return false;
+    }
+    return !text.isEmpty();
+}
+
+// 直接在字节上比对半字节，避免为每条报文生成完整十六进制字符串。
+bool hexContains(const QByteArray &bytes, const QString &hexText)
+{
+    const int digits = hexText.size();
+    if (digits == 0)
+        return true;
+    const int nibbleCount = bytes.size() * 2;
+    if (digits > nibbleCount)
+        return false;
+    const auto nibbleAt = [&bytes](int index) {
+        const uchar value = uchar(bytes.at(index / 2));
+        return index % 2 == 0 ? int(value >> 4) : int(value & 0x0f);
+    };
+    for (int start = 0; start + digits <= nibbleCount; ++start) {
+        int offset = 0;
+        while (offset < digits && nibbleAt(start + offset) == hexDigitValue(hexText.at(offset)))
+            ++offset;
+        if (offset == digits)
+            return true;
+    }
+    return false;
+}
+
+// 抓包导出要求完整原始帧与有效链路类型同时具备。
+bool captureCapable(const ProtocolFrameRecord &record)
+{
+    return record.fullDataAvailable && !record.rawBytes.isEmpty()
+        && record.captureLinkType >= 0 && record.captureLinkType <= 0xffff;
+}
+
+// 同一会话/分类/功能在补充展示字段后需要刷新标签，因此把两者组合成键值。
+QString composedOptionKey(const QString &id, const QString &detail)
+{
+    return id.isEmpty() || detail.isEmpty() ? QString() : id + QLatin1Char('\n') + detail;
+}
 }
 
 CommunicationEventModel::CommunicationEventModel(QObject *parent)
@@ -141,27 +199,70 @@ QHash<int, QByteArray> CommunicationEventModel::roleNames() const
             {HasRelatedFramesRole, "hasRelatedFrames"}, {SelectedRole, "selected"}};
 }
 
+bool CommunicationEventModel::noteOptionKeys(const CommunicationEventRecord &record)
+{
+    bool changed = false;
+    const QStringList keys = {record.channelId,
+                              record.sessionId,
+                              composedOptionKey(record.sessionId, record.remoteEndpoint),
+                              record.severity,
+                              record.categoryKey,
+                              composedOptionKey(record.categoryKey, record.categoryLabel)};
+    for (const QString &key : keys) {
+        if (!key.isEmpty() && !m_optionKeys.contains(key)) {
+            m_optionKeys.insert(key);
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 void CommunicationEventModel::appendBatch(QVector<CommunicationEventRecord> records)
 {
     if (records.isEmpty())
         return;
-    const int oldTotal = m_records.size();
+    const int firstNewRow = m_records.size();
+    bool optionsWereExtended = false;
+    for (const CommunicationEventRecord &record : records)
+        optionsWereExtended |= noteOptionKeys(record);
     m_records += std::move(records);
+
     bool selectionWasDiscarded = false;
     if (m_records.size() > m_maximumRows) {
+        // 头部裁剪会移动全部可见行下标，只能整体重建。
         const int discard = m_records.size() - m_trimmedRows;
         for (int i = 0; i < discard; ++i)
             selectionWasDiscarded |= m_selectedSequences.remove(m_records.at(i).sequence);
         m_records.erase(m_records.begin(), m_records.begin() + discard);
         m_discardedCount += quint64(discard);
+        // 裁剪可能移除某个键值的最后一条记录：重建键值集合，避免选项陈旧或集合无限增长。
+        m_optionKeys.clear();
+        for (const CommunicationEventRecord &record : m_records)
+            noteOptionKeys(record);
+        optionsWereExtended = true;
         emit discardedCountChanged();
+        rebuildVisible();
+    } else {
+        // 只追加不裁剪时逐行增量插入，避免整表 reset 打断委托、滚动锚点和键盘当前项。
+        QVector<int> addedRows;
+        addedRows.reserve(m_records.size() - firstNewRow);
+        for (int row = firstNewRow; row < m_records.size(); ++row) {
+            if (matches(m_records.at(row)))
+                addedRows.append(row);
+        }
+        if (!addedRows.isEmpty()) {
+            const int firstVisibleRow = m_visibleRows.size();
+            beginInsertRows(QModelIndex(), firstVisibleRow, firstVisibleRow + addedRows.size() - 1);
+            m_visibleRows += addedRows;
+            endInsertRows();
+            emit countChanged();
+        }
     }
-    rebuildVisible();
-    if (m_records.size() != oldTotal)
-        emit totalCountChanged();
+    emit totalCountChanged();
     if (selectionWasDiscarded)
         emit selectionChanged();
-    emit optionsChanged();
+    if (optionsWereExtended)
+        emit optionsChanged();
 }
 
 void CommunicationEventModel::clear()
@@ -174,6 +275,7 @@ void CommunicationEventModel::clear()
     m_selectedSequences.clear();
     m_selectionAnchor = -1;
     m_discardedCount = 0;
+    m_optionKeys.clear();
     endResetModel();
     emit countChanged();
     emit totalCountChanged();
@@ -195,11 +297,15 @@ void CommunicationEventModel::setCapacity(int maximumRows, int trimmedRows)
             selectionWasDiscarded |= m_selectedSequences.remove(m_records.at(i).sequence);
         m_records.erase(m_records.begin(), m_records.begin() + discard);
         m_discardedCount += quint64(discard);
+        m_optionKeys.clear();
+        for (const CommunicationEventRecord &record : m_records)
+            noteOptionKeys(record);
         emit discardedCountChanged();
         emit totalCountChanged();
         rebuildVisible();
         if (selectionWasDiscarded)
             emit selectionChanged();
+        emit optionsChanged();
     }
 }
 
@@ -261,10 +367,14 @@ void CommunicationEventModel::selectRow(int visibleRow, SelectionMode mode)
             m_selectedSequences.insert(record->sequence);
         m_selectionAnchor = visibleRow;
     } else {
-        const int anchor = m_selectionAnchor < 0 ? visibleRow : m_selectionAnchor;
+        // 锚点可能来自筛选或裁剪之前的可见行，必须夹到当前可见范围内再取值。
+        const int anchor = qBound(0, m_selectionAnchor < 0 ? visibleRow : m_selectionAnchor,
+                                  m_visibleRows.size() - 1);
         m_selectedSequences.clear();
-        for (int row = qMin(anchor, visibleRow); row <= qMax(anchor, visibleRow); ++row)
-            m_selectedSequences.insert(recordAt(row)->sequence);
+        for (int row = qMin(anchor, visibleRow); row <= qMax(anchor, visibleRow); ++row) {
+            if (const CommunicationEventRecord *selected = recordAt(row))
+                m_selectedSequences.insert(selected->sequence);
+        }
     }
     notifySelectionChanged();
 }
@@ -370,6 +480,8 @@ bool CommunicationEventModel::matches(const CommunicationEventRecord &record) co
 void CommunicationEventModel::rebuildVisible()
 {
     beginResetModel();
+    // 可见行整体重排后，旧的键盘/范围选择锚点不再对应同一行。
+    m_selectionAnchor = -1;
     m_visibleRows.clear();
     for (int row = 0; row < m_records.size(); ++row) {
         if (matches(m_records.at(row)))
@@ -447,27 +559,74 @@ QHash<int, QByteArray> ProtocolFrameModel::roleNames() const
             {ParseErrorRole, "parseError"}, {SelectedRole, "selected"}};
 }
 
+bool ProtocolFrameModel::noteOptionKeys(const ProtocolFrameRecord &record)
+{
+    bool changed = false;
+    const QStringList keys = {record.channelId,
+                              record.sessionId,
+                              composedOptionKey(record.sessionId, record.remoteEndpoint),
+                              record.direction,
+                              record.layerKey,
+                              composedOptionKey(record.layerKey, record.layerLabel),
+                              record.functionKey,
+                              composedOptionKey(record.functionKey, record.functionLabel)};
+    for (const QString &key : keys) {
+        if (!key.isEmpty() && !m_optionKeys.contains(key)) {
+            m_optionKeys.insert(key);
+            changed = true;
+        }
+    }
+    return changed;
+}
+
 void ProtocolFrameModel::appendBatch(QVector<ProtocolFrameRecord> records)
 {
     if (records.isEmpty())
         return;
-    const int oldTotal = m_records.size();
+    const int firstNewRow = m_records.size();
+    bool optionsWereExtended = false;
+    for (const ProtocolFrameRecord &record : records)
+        optionsWereExtended |= noteOptionKeys(record);
     m_records += std::move(records);
+
     bool selectionWasDiscarded = false;
     if (m_records.size() > m_maximumRows) {
+        // 头部裁剪会移动全部可见行下标，只能整体重建。
         const int discard = m_records.size() - m_trimmedRows;
         for (int i = 0; i < discard; ++i)
             selectionWasDiscarded |= m_selectedSequences.remove(m_records.at(i).sequence);
         m_records.erase(m_records.begin(), m_records.begin() + discard);
         m_discardedCount += quint64(discard);
+        // 裁剪可能移除某个键值的最后一条记录：重建键值集合，避免选项陈旧或集合无限增长。
+        m_optionKeys.clear();
+        for (const ProtocolFrameRecord &record : m_records)
+            noteOptionKeys(record);
+        optionsWereExtended = true;
         emit discardedCountChanged();
+        rebuildVisible();
+    } else {
+        // 只追加不裁剪时逐行增量插入，避免整表 reset 打断委托、滚动锚点和键盘当前项。
+        QVector<int> addedRows;
+        addedRows.reserve(m_records.size() - firstNewRow);
+        for (int row = firstNewRow; row < m_records.size(); ++row) {
+            if (matches(m_records.at(row)))
+                addedRows.append(row);
+        }
+        if (!addedRows.isEmpty()) {
+            const int firstVisibleRow = m_visibleRows.size();
+            beginInsertRows(QModelIndex(), firstVisibleRow, firstVisibleRow + addedRows.size() - 1);
+            m_visibleRows += addedRows;
+            for (int row : addedRows)
+                noteVisibleCapture(m_records.at(row));
+            endInsertRows();
+            emit countChanged();
+        }
     }
-    rebuildVisible();
-    if (m_records.size() != oldTotal)
-        emit totalCountChanged();
+    emit totalCountChanged();
     if (selectionWasDiscarded)
         emit selectionChanged();
-    emit optionsChanged();
+    if (optionsWereExtended)
+        emit optionsChanged();
 }
 
 void ProtocolFrameModel::clear()
@@ -480,12 +639,36 @@ void ProtocolFrameModel::clear()
     m_selectedSequences.clear();
     m_selectionAnchor = -1;
     m_discardedCount = 0;
+    m_optionKeys.clear();
+    m_visibleCaptureCapable = 0;
+    m_visibleLinkType = NoLinkType;
     endResetModel();
     emit countChanged();
     emit totalCountChanged();
     emit selectionChanged();
     emit discardedCountChanged();
     emit optionsChanged();
+}
+
+void ProtocolFrameModel::noteVisibleCapture(const ProtocolFrameRecord &record)
+{
+    if (!captureCapable(record))
+        return;
+    ++m_visibleCaptureCapable;
+    if (m_visibleLinkType == NoLinkType)
+        m_visibleLinkType = record.captureLinkType;
+    else if (m_visibleLinkType != record.captureLinkType)
+        m_visibleLinkType = MixedLinkType;
+}
+
+bool ProtocolFrameModel::captureExportAvailable() const
+{
+    return !m_visibleRows.isEmpty() && m_visibleCaptureCapable == m_visibleRows.size();
+}
+
+bool ProtocolFrameModel::pcapExportAvailable() const
+{
+    return captureExportAvailable() && m_visibleLinkType >= 0;
 }
 
 void ProtocolFrameModel::setCapacity(int maximumRows, int trimmedRows)
@@ -501,11 +684,15 @@ void ProtocolFrameModel::setCapacity(int maximumRows, int trimmedRows)
             selectionWasDiscarded |= m_selectedSequences.remove(m_records.at(i).sequence);
         m_records.erase(m_records.begin(), m_records.begin() + discard);
         m_discardedCount += quint64(discard);
+        m_optionKeys.clear();
+        for (const ProtocolFrameRecord &record : m_records)
+            noteOptionKeys(record);
         emit discardedCountChanged();
         emit totalCountChanged();
         rebuildVisible();
         if (selectionWasDiscarded)
             emit selectionChanged();
+        emit optionsChanged();
     }
 }
 
@@ -609,10 +796,14 @@ void ProtocolFrameModel::selectRow(int visibleRow, SelectionMode mode)
             m_selectedSequences.insert(record->sequence);
         m_selectionAnchor = visibleRow;
     } else {
-        const int anchor = m_selectionAnchor < 0 ? visibleRow : m_selectionAnchor;
+        // 锚点可能来自筛选或裁剪之前的可见行，必须夹到当前可见范围内再取值。
+        const int anchor = qBound(0, m_selectionAnchor < 0 ? visibleRow : m_selectionAnchor,
+                                  m_visibleRows.size() - 1);
         m_selectedSequences.clear();
-        for (int row = qMin(anchor, visibleRow); row <= qMax(anchor, visibleRow); ++row)
-            m_selectedSequences.insert(recordAt(row)->sequence);
+        for (int row = qMin(anchor, visibleRow); row <= qMax(anchor, visibleRow); ++row) {
+            if (const ProtocolFrameRecord *selected = recordAt(row))
+                m_selectedSequences.insert(selected->sequence);
+        }
     }
     notifySelectionChanged();
 }
@@ -640,6 +831,22 @@ const ProtocolFrameRecord *ProtocolFrameModel::recordBySequence(quint64 sequence
         return record.sequence == sequence;
     });
     return found == m_records.cend() ? nullptr : &*found;
+}
+
+qint64 ProtocolFrameModel::intervalToPreviousVisible(quint64 sequence) const
+{
+    int visibleRow = -1;
+    for (int row = 0; row < m_visibleRows.size(); ++row) {
+        if (m_records.at(m_visibleRows.at(row)).sequence == sequence) {
+            visibleRow = row;
+            break;
+        }
+    }
+    if (visibleRow <= 0)
+        return -1;
+    const qint64 current = m_records.at(m_visibleRows.at(visibleRow)).monotonicOffsetUs;
+    const qint64 previous = m_records.at(m_visibleRows.at(visibleRow - 1)).monotonicOffsetUs;
+    return current >= previous && previous >= 0 ? current - previous : -1;
 }
 
 QVector<ProtocolFrameRecord> ProtocolFrameModel::visibleRecords() const
@@ -716,7 +923,9 @@ bool ProtocolFrameModel::matches(const ProtocolFrameRecord &record) const
         return false;
     if (m_searchText.isEmpty())
         return true;
-    QString normalizedHex = QString::fromLatin1(record.rawBytes.toHex());
+    // 非十六进制搜索文本不可能命中原始字节，无需为此生成十六进制副本。
+    const bool hexMatch = isHexSearchText(m_searchText)
+        && hexContains(record.rawBytes, m_searchText);
     return contains(timestampText(record.observedAtUtc), m_searchText)
         || contains(record.protocol, m_searchText)
         || contains(record.channelId, m_searchText)
@@ -730,16 +939,22 @@ bool ProtocolFrameModel::matches(const ProtocolFrameRecord &record) const
         || contains(record.functionLabel, m_searchText)
         || contains(record.summary, m_searchText)
         || contains(record.correlationId, m_searchText)
-        || contains(normalizedHex, m_searchText);
+        || hexMatch;
 }
 
 void ProtocolFrameModel::rebuildVisible()
 {
     beginResetModel();
+    // 可见行整体重排后，旧的键盘/范围选择锚点不再对应同一行。
+    m_selectionAnchor = -1;
     m_visibleRows.clear();
+    m_visibleCaptureCapable = 0;
+    m_visibleLinkType = NoLinkType;
     for (int row = 0; row < m_records.size(); ++row) {
-        if (matches(m_records.at(row)))
-            m_visibleRows.append(row);
+        if (!matches(m_records.at(row)))
+            continue;
+        m_visibleRows.append(row);
+        noteVisibleCapture(m_records.at(row));
     }
     endResetModel();
     emit countChanged();
