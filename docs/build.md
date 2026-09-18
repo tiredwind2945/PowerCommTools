@@ -103,6 +103,10 @@ cmake --install .build/linux-debug
 - `publish_to_nextcloud`：拉取 `build_linux` 的 artifacts，将四个
   `<应用>-<版本>-x86_64.AppImage` 通过 WebDAV 上传到 `NEXTCLOUD_DAV_URL` 目录。
 
+四个 AppImage 合计约 180MB，GitLab 实例的 artifacts 大小上限需不小于 512MB
+（本环境已在 `gitlab.rb` 设置 `gitlab_rails['artifacts_max_size'] = 512`，并在管理设置中
+将 `max_artifacts_size` 更新为 512）。
+
 `NEXTCLOUD_PASSWORD`（上传密码）、`GITLAB_DEPENDENCY_USER` 与
 `GITLAB_DEPENDENCY_PASSWORD`（框架依赖克隆凭据）由 GitLab Runner 的
 `config.toml` `environment` 注入，无需在项目 Settings → CI/CD → Variables 中重复配置。
