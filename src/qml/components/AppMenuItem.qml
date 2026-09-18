@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import PowerComm.Controls
 
 MenuItem {
@@ -15,9 +16,9 @@ MenuItem {
     font.pixelSize: Theme.fontBody
     palette.text: enabled ? (destructive ? Theme.danger : Theme.primaryText) : Theme.mutedText
     palette.highlightedText: enabled ? (destructive ? Theme.danger : Theme.accentDark) : Theme.mutedText
-    palette.buttonText: enabled ? (destructive ? Theme.danger : Theme.primaryText) : Theme.mutedText
+    palette.buttonText: enabled ? (destructive ? Theme.danger : Theme.accentDark) : Theme.mutedText
 
-    contentItem: Row {
+    contentItem: RowLayout {
         spacing: 10
 
         ModernIcon {
@@ -28,7 +29,7 @@ MenuItem {
                        : control.destructive ? Theme.danger
                        : control.highlighted || control.hovered ? Theme.accentDark
                        : Theme.secondaryText
-            anchors.verticalCenter: parent.verticalCenter
+            Layout.alignment: Qt.AlignVCenter
         }
 
         Text {
@@ -40,7 +41,15 @@ MenuItem {
             font: control.font
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
-            anchors.verticalCenter: parent.verticalCenter
+            Layout.fillWidth: true
+        }
+
+        ModernIcon {
+            visible: control.checkable && control.checked
+            name: "check"
+            iconSize: Theme.iconControl
+            iconColor: !control.enabled ? Theme.mutedText : Theme.accentDark
+            Layout.alignment: Qt.AlignVCenter
         }
     }
 

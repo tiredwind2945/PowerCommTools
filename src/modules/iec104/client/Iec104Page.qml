@@ -84,6 +84,22 @@ Item {
                 : qsTr("未知标志位")
         }
 
+        // 全部字段按"字段名: 值"逐行拼接，供底部"复制全部内容"使用。
+        function allDetailsText() {
+            return [
+                qsTr("序号") + ": " + detailSequence,
+                qsTr("信息对象地址") + ": " + detailIoa,
+                qsTr("类型") + ": " + detailType,
+                qsTr("名称") + ": " + detailName,
+                qsTr("当前值") + ": " + detailValue,
+                qsTr("质量描述") + ": " + detailQuality,
+                qsTr("质量码") + ": 0x"
+                    + ("0" + detailQualityRaw.toString(16).toUpperCase()).slice(-2),
+                qsTr("质量位明细") + ": " + qualityFlagText(detailQualityRaw),
+                qsTr("最后更新") + ": " + detailTimestamp
+            ].join("\n")
+        }
+
         ColumnLayout {
             spacing: 8
             DetailRow { fieldLabel: qsTr("序号"); fieldValue: String(pointDetailDialog.detailSequence) }
@@ -95,6 +111,16 @@ Item {
             DetailRow { fieldLabel: qsTr("质量码"); fieldValue: "0x" + ("0" + pointDetailDialog.detailQualityRaw.toString(16).toUpperCase()).slice(-2) }
             DetailRow { fieldLabel: qsTr("质量位明细"); fieldValue: pointDetailDialog.qualityFlagText(pointDetailDialog.detailQualityRaw) }
             DetailRow { fieldLabel: qsTr("最后更新"); fieldValue: pointDetailDialog.detailTimestamp }
+        }
+
+        // Dialog 会把直接子级按钮自动归入 footer 的 DialogButtonBox，
+        // 因此该按钮显示在弹窗底部、"关闭"按钮左侧。
+        AppButton {
+            objectName: "btn_104_point_detail_copy"
+            text: qsTr("复制全部内容")
+            iconName: "copy"
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+            onClicked: controller.copyToClipboard(pointDetailDialog.allDetailsText())
         }
     }
     Connections {
@@ -552,14 +578,6 @@ Item {
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.margins: 10
-                            AppButton {
-                                text: qsTr("总召刷新")
-                                iconName: "refresh"
-                                subtle: true
-                                compact: true
-                                enabled: root.connected
-                                onClicked: controller.requestGeneralInterrogation()
-                            }
                             AppSwitch {
                                 id: autoSwitch
                                 checked: root.autoScroll

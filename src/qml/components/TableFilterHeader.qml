@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import PowerComm.Controls
 
 Item {
@@ -12,6 +13,11 @@ Item {
     property var minimumColumnWidths: []
     property var filterEnabledColumns: []
     property var currentFractions: []
+    // 被右键菜单隐藏的列索引。隐藏列宽度归零后把其份额按比例
+    // 分给其余可见列，columnWidth/columnAt 因此无需感知隐藏状态。
+    property var hiddenColumns: []
+    // Repeater 委托创建时登记各列过滤输入框引用，供 clearColumnFilter 使用。
+    property var filterFields: []
     property bool filtersVisible: true
     property string headerObjectNamePrefix
     property string filterObjectNamePrefix
@@ -66,6 +72,75 @@ Item {
             ? Number(root.minimumColumnWidths[column]) : 48
     }
 
+    function isColumnHidden(column) {
+        return root.hiddenColumns.includes(column)
+    }
+
+    // 清空一列的过滤框并同步通知外部（Controller）清除该列过滤条件，
+    // 避免列被隐藏后残留一个不可见的过滤条件。
+    function clearColumnFilter(column) {
+        const field = root.filterFields[column]
+        if (!field || field.text.length === 0)
+            return
+        field.text = ""
+        root.filterTextEdited(column, "")
+    }
+
+    function visibleColumnCount() {
+        return root.labels.length - root.hiddenColumns.length
+    }
+
+    // 隐藏一列：该列份额清零后按比例摊给剩余可见列，保持总份额为 1。
+    // 至少保留一个可见列。
+    function hideColumn(column) {
+        if (column < 0 || column >= root.labels.length || isColumnHidden(column))
+            return
+        if (visibleColumnCount() <= 1)
+            return
+        clearColumnFilter(column)
+        const fractions = root.effectiveFractions().slice()
+        fractions[column] = 0
+        let total = 0
+        for (const value of fractions)
+            total += value
+        if (total <= 0)
+            return
+        for (let index = 0; index < fractions.length; ++index)
+            fractions[index] /= total
+        root.currentFractions = fractions
+        root.hiddenColumns = root.hiddenColumns.concat([column])
+    }
+
+    // 恢复单个隐藏列：该列回到默认份额，可见列保持相对比例让出空间，
+    // 整体仍归一化到 1。
+    function showColumn(column) {
+        if (!isColumnHidden(column))
+            return
+        const defaults = root.normalizedFractions(root.defaultFractions)
+        const fractions = root.effectiveFractions().slice()
+        const share = defaults[column]
+        const visibleScale = Math.max(0, 1 - share)
+        let total = 0
+        for (let index = 0; index < fractions.length; ++index) {
+            fractions[index] = index === column
+                ? share : fractions[index] * visibleScale
+            total += fractions[index]
+        }
+        if (total > 0)
+            for (let index = 0; index < fractions.length; ++index)
+                fractions[index] /= total
+        root.currentFractions = fractions
+        root.hiddenColumns = root.hiddenColumns.filter(
+            hiddenColumn => hiddenColumn !== column)
+    }
+
+    // 恢复全部隐藏列。
+    function showAllColumns() {
+        const hidden = root.hiddenColumns.slice()
+        for (const column of hidden)
+            showColumn(column)
+    }
+
     function filterEnabled(column) {
         return root.filterEnabledColumns.length === 0
             || column >= root.filterEnabledColumns.length
@@ -74,6 +149,8 @@ Item {
 
     function resizeBoundary(column, requestedWidth) {
         if (column < 0 || column >= root.labels.length - 1 || root.width <= 0)
+            return
+        if (isColumnHidden(column) || isColumnHidden(column + 1))
             return
         const currentWidth = root.columnWidth(column, root.width)
         const nextWidth = root.columnWidth(column + 1, root.width)
@@ -103,6 +180,7 @@ Item {
                 required property int index
                 required property var modelData
                 objectName: root.headerObjectNamePrefix + index
+                visible: !root.isColumnHidden(headerCell.index)
                 width: root.columnWidth(index, root.width)
                 height: root.height
                 color: root.filtersVisible ? Theme.surface : Theme.surfaceBlue
@@ -126,10 +204,24 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
                     }
+
+                    // 右键表头标签区弹出列可见性菜单；列宽拖拽把手
+                    // 只接受左键，右键在把手区域内仍会落到这里。
+                    MouseArea {
+                        acceptedButtons: Qt.RightButton
+                        anchors.fill: parent
+                        cursorShape: Qt.ArrowCursor
+                        onClicked: mouse => {
+                            const position = mapToItem(root, mouse.x, mouse.y)
+                            columnMenu.popup(position.x, position.y)
+                        }
+                    }
                 }
 
                 AppTextField {
+                    id: filterField
                     objectName: root.filterObjectNamePrefix + headerCell.index
+                    Component.onCompleted: root.filterFields[headerCell.index] = filterField
                     visible: root.filtersVisible && root.filterEnabled(headerCell.index)
                     anchors.left: parent.left
                     anchors.right: parent.right
@@ -154,6 +246,7 @@ Item {
                     id: resizeHandle
                     property real pressPosition: 0
                     property real pressWidth: 0
+                    acceptedButtons: Qt.LeftButton
                     visible: headerCell.index < root.labels.length - 1
                     anchors.top: parent.top
                     anchors.right: parent.right
@@ -185,6 +278,47 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    // 右键表头弹出的列可见性菜单：逐列勾选显示/隐藏，
+    // 末项一键恢复全部列。采用 Qt 文档的 Instantiator + insertItem
+    // 模式把动态条目注入菜单（条目自身即菜单项，不会被 AppMenu 的
+    // delegate 二次实例化，避免重影或空白）。
+    AppMenu {
+        id: columnMenu
+
+        Instantiator {
+            model: root.labels
+
+            delegate: AppMenuItem {
+                required property int index
+                required property var modelData
+                text: modelData
+                checkable: true
+                checked: !root.isColumnHidden(index)
+                enabled: root.isColumnHidden(index) || root.visibleColumnCount() > 1
+                onToggled: {
+                    if (checked)
+                        root.showColumn(index)
+                    else
+                        root.hideColumn(index)
+                    // 勾选动作会破坏 checked 的声明式绑定，按最终状态回写。
+                    checked = !root.isColumnHidden(index)
+                }
+            }
+
+            onObjectAdded: (index, object) => columnMenu.insertItem(index, object)
+            onObjectRemoved: (index, object) => columnMenu.removeItem(object)
+        }
+
+        MenuSeparator {}
+
+        AppMenuItem {
+            text: qsTr("显示全部列")
+            iconName: "eye"
+            enabled: root.hiddenColumns.length > 0
+            onTriggered: root.showAllColumns()
         }
     }
 }
