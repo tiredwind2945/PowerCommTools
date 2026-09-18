@@ -87,7 +87,8 @@ while [ "$one_more_round" = "yes" ]; do
     done
 done
 
-# Qt 插件（优先使用 install 中部署的，否则回退到 Qt 安装目录）
+# Qt 插件：install 部署的优先，再从 Qt 安装目录补齐缺失的平台插件
+# （offscreen/minimal/vnc 等便于无头或远程环境运行，且 libqoffscreen 等只在 Qt 安装目录）
 plugin_src_dirs=("$install_dir/plugins")
 if [ -n "$qt_plugin_dir" ] && [ -d "$qt_plugin_dir" ]; then
     plugin_src_dirs+=("$qt_plugin_dir")
@@ -95,8 +96,8 @@ fi
 for plugin_sub in platforms imageformats iconengines generic styles tls xcbglintegrations wayland-shell-integration; do
     for src_dir in "${plugin_src_dirs[@]}"; do
         if [ -d "$src_dir/$plugin_sub" ]; then
-            cp -r "$src_dir/$plugin_sub" "$package_root/plugins/" 2>/dev/null
-            break
+            mkdir -p "$package_root/plugins/$plugin_sub"
+            cp -rn "$src_dir/$plugin_sub"/. "$package_root/plugins/$plugin_sub/" 2>/dev/null || true
         fi
     done
 done
