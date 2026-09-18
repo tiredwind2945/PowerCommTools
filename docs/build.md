@@ -94,21 +94,29 @@ cmake --install .build/linux-debug
 - `build_linux`：在带 `qt6-ubuntu22` 标签的 Runner 上执行 Release 构建，
   使用 `local/qt-builder:6.10.2-cpp17-ubuntu22.04` 构建镜像；
   先通过 `GITLAB_DEPENDENCY_USER` / `GITLAB_DEPENDENCY_PASSWORD` 克隆同级
-  PowerCommFramework，再以 Ninja 生成器配置并构建，产物安装到 `install/`，
-  将 `install/bin/` 下的四个可执行文件作为 artifacts 保留。
-- `publish_to_nextcloud`：拉取 `build_linux` 的 artifacts，将 `install/bin/` 下的
-  四个可执行程序（`PowerCommTools`、`PowerComm104`、`PowerComm61850`、
-  `PowerCommModbus`）通过 WebDAV 上传到 `NEXTCLOUD_DAV_URL` 目录。
+  PowerCommFramework，再以 Ninja 生成器配置并构建，产物安装到 `install/`；
+  随后用 `packaging/package_linux.sh`（`PACKAGE_NO_TARBALL=1`，不生成 tar.gz）
+  收集 Qt/PowerCommCore 共享库、Qt 插件、QML 模块与 LibreDWG 运行时，再经
+  `packaging/appimage_linux.sh` 生成四个自包含单文件 AppImage
+  （`PowerCommTools`、`PowerComm104`、`PowerComm61850`、`PowerCommModbus`），
+  作为 artifacts 保留。
+- `publish_to_nextcloud`：拉取 `build_linux` 的 artifacts，将四个
+  `<应用>-<版本>-x86_64.AppImage` 通过 WebDAV 上传到 `NEXTCLOUD_DAV_URL` 目录。
 
 `NEXTCLOUD_PASSWORD`（上传密码）、`GITLAB_DEPENDENCY_USER` 与
 `GITLAB_DEPENDENCY_PASSWORD`（框架依赖克隆凭据）由 GitLab Runner 的
 `config.toml` `environment` 注入，无需在项目 Settings → CI/CD → Variables 中重复配置。
 认证方式与公开的 WebDAV 地址与 pointmatchguide 保持一致。
 
-`packaging/package_linux.sh` 用于本地发布：消费 `install/` 目录中已安装的四个 Release
+AppImage 是 CI 的正式交付形态：单文件、内含 Qt 库/插件/QML 与 `dwg2dxf`，目标机无需安装
+Qt，直接 `chmod +x` 双击或命令行执行即可；LibreDWG 因架构约定以独立进程运行，随 AppImage
+内置于 `usr/libexec/libredwg`。构建镜像内置了 AppImageKit 的 `appimagetool`
+（x86_64，封装的包装脚本固定 `ARCH=x86_64`）。
+
+`packaging/package_linux.sh` 同时用于本地发布：消费 `install/` 目录中已安装的四个 Release
 可执行文件，将其与通过 `ldd` 收集的 Qt/PowerCommCore 共享库、Qt 插件与 QML 模块打包为
 自包含的 tar.gz，并生成带 `LD_LIBRARY_PATH` / `QT_PLUGIN_PATH` / `QML2_IMPORT_PATH` 的
-启动脚本（CI 当前不再调用）。本地验证时可显式执行：
+启动脚本。本地验证时可显式执行：
 
 ```bash
 bash packaging/package_linux.sh install/linux-release dist

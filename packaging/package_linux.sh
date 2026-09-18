@@ -153,7 +153,11 @@ EOF
     chmod +x "$launcher"
 done
 
-# 打包为 tar.gz
-tar -czf "$output_dir/$package_name.tar.gz" -C "$output_dir" "$package_name"
-rm -rf "$package_root"
-echo "发布包已生成：$output_dir/$package_name.tar.gz"
+# 打包为 tar.gz（设置 PACKAGE_NO_TARBALL=1 时保留散件目录，供 AppImage 等后续处理）
+if [ "${PACKAGE_NO_TARBALL:-0}" != "1" ]; then
+    tar -czf "$output_dir/$package_name.tar.gz" -C "$output_dir" "$package_name"
+    rm -rf "$package_root"
+    echo "发布包已生成：$output_dir/$package_name.tar.gz"
+else
+    echo "散件包目录已生成（未打包 tar.gz）：$package_root"
+fi
