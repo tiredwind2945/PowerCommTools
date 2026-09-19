@@ -1,20 +1,20 @@
 #pragma once
 
-#include "modbustcpprototypecontroller.h"
-#include "modbusrtuprototypecontroller.h"
+#include "modbustcpcontroller.h"
+#include "modbusrtucontroller.h"
 
 #include <QtQml/qqmlregistration.h>
 
-struct ModbusRtuPrototypeControllerQmlType
+struct ModbusRtuControllerQmlType
 {
     Q_GADGET
-    QML_FOREIGN(ModbusRtuPrototypeController)
-    QML_NAMED_ELEMENT(ModbusRtuPrototypeController)
+    QML_FOREIGN(ModbusRtuController)
+    QML_NAMED_ELEMENT(ModbusRtuController)
 };
 
-struct ModbusTcpPrototypeControllerQmlType
+struct ModbusTcpControllerQmlType
 {
     Q_GADGET
-    QML_FOREIGN(ModbusTcpPrototypeController)
-    QML_NAMED_ELEMENT(ModbusTcpPrototypeController)
+    QML_FOREIGN(ModbusTcpController)
+    QML_NAMED_ELEMENT(ModbusTcpController)
 };

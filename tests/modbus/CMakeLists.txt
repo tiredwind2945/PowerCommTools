@@ -1,24 +1,22 @@
-include(../../src/modules/modbus/sources.cmake)
-
-qt_add_executable(modbusrtuprototypecontrollertest
-    tstmodbusrtuprototypecontroller.cpp
+qt_add_executable(modbusrtucontrollertest
+    tstmodbusrtucontroller.cpp
 )
-target_include_directories(modbusrtuprototypecontrollertest PRIVATE
+target_include_directories(modbusrtucontrollertest PRIVATE
     ../../src/modules/modbus
     ../../src/services/communicationlog
 )
-target_link_libraries(modbusrtuprototypecontrollertest PRIVATE
+target_link_libraries(modbusrtucontrollertest PRIVATE
     powercommtools_modbus
     powercommtools_communicationlog
     PowerComm::Modbus
     Qt6::Core
     Qt6::Test
 )
-add_test(NAME modbusrtuprototypecontroller COMMAND modbusrtuprototypecontrollertest
-    -o ${CMAKE_CURRENT_BINARY_DIR}/modbus-rtu-prototype-controller-test.txt,txt)
-set_tests_properties(modbusrtuprototypecontroller PROPERTIES TIMEOUT 20)
+add_test(NAME modbusrtucontroller COMMAND modbusrtucontrollertest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/modbus-rtu-controller-test.txt,txt)
+set_tests_properties(modbusrtucontroller PROPERTIES TIMEOUT 20)
 if(WIN32)
-    set_tests_properties(modbusrtuprototypecontroller PROPERTIES
+    set_tests_properties(modbusrtucontroller PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
@@ -55,24 +53,25 @@ if(WIN32)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
-qt_add_executable(modbustcpprototypecontrollertest
-    tstmodbustcpprototypecontroller.cpp
+qt_add_executable(modbustcpcontrollertest
+    tstmodbustcpcontroller.cpp
 )
-target_include_directories(modbustcpprototypecontrollertest PRIVATE
+target_include_directories(modbustcpcontrollertest PRIVATE
     ../../src/modules/modbus
     ../../src/services/communicationlog
 )
-target_link_libraries(modbustcpprototypecontrollertest PRIVATE
+target_link_libraries(modbustcpcontrollertest PRIVATE
     powercommtools_modbus
     powercommtools_communicationlog
     Qt6::Core
+    Qt6::Network
     Qt6::Test
 )
-add_test(NAME modbustcpprototypecontroller COMMAND modbustcpprototypecontrollertest
-    -o ${CMAKE_CURRENT_BINARY_DIR}/modbus-tcp-prototype-controller-test.txt,txt)
-set_tests_properties(modbustcpprototypecontroller PROPERTIES TIMEOUT 20)
+add_test(NAME modbustcpcontroller COMMAND modbustcpcontrollertest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/modbus-tcp-controller-test.txt,txt)
+set_tests_properties(modbustcpcontroller PROPERTIES TIMEOUT 20)
 if(WIN32)
-    set_tests_properties(modbustcpprototypecontroller PROPERTIES
+    set_tests_properties(modbustcpcontroller PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 

@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <type_traits>
 
@@ -33,6 +34,8 @@
 #endif
 
 #ifdef Q_OS_LINUX
+#include <cerrno>
+#include <csignal>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -63,20 +66,13 @@ QJsonObject encode(const Iec61850NetworkOperation &operation)
             {QStringLiteral("addresses"), QJsonArray::fromStringList(operation.addresses)}};
 }
 
-QString validate(const Iec61850NetworkOperation &operation)
+/// 地址集合与标志校验：请求与恢复记录共用。
+QString validateAddresses(const Iec61850NetworkOperation &operation)
 {
     if (operation.interfaceIndex <= 0 || operation.systemName.trimmed().isEmpty())
         return QObject::tr("所选网卡标识无效，请重新扫描网卡。");
     if (operation.remove && operation.retainAddresses)
         return QObject::tr("网络助手请求不能同时保留和移除辅助 IP。");
-    const QNetworkInterface networkInterface = QNetworkInterface::interfaceFromIndex(operation.interfaceIndex);
-    if (!networkInterface.isValid() || networkInterface.name() != operation.systemName)
-        return QObject::tr("所选网卡已变化，请重新扫描后再试。");
-    if (networkInterface.type() != QNetworkInterface::Ethernet
-        && networkInterface.type() != QNetworkInterface::Wifi)
-        return QObject::tr("所选接口不是以太网或无线网卡。");
-    if (isVirtualNetworkInterface(networkInterface))
-        return QObject::tr("所选接口是虚拟网卡，已拒绝修改。");
     if (operation.addresses.isEmpty())
         return QObject::tr("没有需要配置的 IED 服务地址。");
     if (operation.addresses.size() > 2048)
@@ -91,6 +87,28 @@ QString validate(const Iec61850NetworkOperation &operation)
         unique.append(address);
     }
     return {};
+}
+
+/// 网卡可用性校验，只用于请求：恢复记录由 iec61850ResolveRecoveryInterface 单独判定，
+/// 因为承载网卡可能已被拔除或重新枚举，记录本身仍必须可解析以便清理。
+QString validateInterface(const Iec61850NetworkOperation &operation)
+{
+    const QNetworkInterface networkInterface =
+        QNetworkInterface::interfaceFromIndex(operation.interfaceIndex);
+    if (!networkInterface.isValid() || networkInterface.name() != operation.systemName)
+        return QObject::tr("所选网卡已变化，请重新扫描后再试。");
+    if (networkInterface.type() != QNetworkInterface::Ethernet
+        && networkInterface.type() != QNetworkInterface::Wifi)
+        return QObject::tr("所选接口不是以太网或无线网卡。");
+    if (isVirtualNetworkInterface(networkInterface))
+        return QObject::tr("所选接口是虚拟网卡，已拒绝修改。");
+    return {};
+}
+
+QString validate(const Iec61850NetworkOperation &operation)
+{
+    const QString addressError = validateAddresses(operation);
+    return addressError.isEmpty() ? validateInterface(operation) : addressError;
 }
 
 bool decode(const QByteArray &payload, Iec61850NetworkOperation *operation, QString *error)
@@ -200,6 +218,27 @@ SOCKADDR_INET socketAddress(const QString &text)
 QString addressText(const SOCKADDR_INET &address)
 {
     return QHostAddress(ntohl(address.Ipv4.sin_addr.s_addr)).toString();
+}
+
+/// 记录中的所有者进程是否仍在运行：PID 存在且可执行程序名一致才算存活，
+/// 借此排除 PID 重用；无法确认身份（权限不足）时按存活处理，避免误删在用地址。
+bool ownerProcessAlive(qint64 pid, const QString &executableFileName)
+{
+    // windows.h 把 max 定义为宏，numeric_limits::max 必须加括号。
+    if (pid <= 0 || pid > qint64((std::numeric_limits<DWORD>::max)())
+        || executableFileName.isEmpty()) {
+        return false;
+    }
+    const WindowsHandle process(OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, DWORD(pid)));
+    if (!process)
+        return GetLastError() != ERROR_INVALID_PARAMETER;
+    wchar_t buffer[4096] = {};
+    DWORD size = DWORD(std::size(buffer));
+    if (!QueryFullProcessImageNameW(process.get(), 0, buffer, &size))
+        return true;
+    return QFileInfo(QString::fromWCharArray(buffer, int(size)))
+               .fileName()
+               .compare(executableFileName, Qt::CaseInsensitive) == 0;
 }
 
 QString applyWindows(const Iec61850NetworkOperation &operation, QStringList *changed)
@@ -376,30 +415,6 @@ QStringList missingWindowsAddresses(const Iec61850NetworkOperation &operation,
     return result;
 }
 
-QJsonObject recoveryState(const Iec61850NetworkOperation &operation,
-                          const QStringList &addresses)
-{
-    return {{QStringLiteral("version"), 1},
-            {QStringLiteral("interfaceIndex"), operation.interfaceIndex},
-            {QStringLiteral("systemName"), operation.systemName},
-            {QStringLiteral("displayName"), operation.displayName},
-            {QStringLiteral("addresses"), QJsonArray::fromStringList(addresses)}};
-}
-
-bool decodeRecoveryState(const QJsonObject &object,
-                         Iec61850NetworkOperation *operation)
-{
-    if (object.value(QStringLiteral("version")).toInt() != 1)
-        return false;
-    operation->interfaceIndex = object.value(QStringLiteral("interfaceIndex")).toInt();
-    operation->systemName = object.value(QStringLiteral("systemName")).toString();
-    operation->displayName = object.value(QStringLiteral("displayName")).toString();
-    operation->remove = true;
-    for (const QJsonValue &value : object.value(QStringLiteral("addresses")).toArray())
-        operation->addresses.append(value.toString());
-    return operation->addresses.isEmpty() || validate(*operation).isEmpty();
-}
-
 Iec61850NetworkOperationResult applyManagedWindows(
     const Iec61850NetworkOperation &operation)
 {
@@ -441,21 +456,26 @@ Iec61850NetworkOperationResult applyManagedWindows(
         result.error = QObject::tr("网络恢复记录权限不安全，拒绝修改网络。");
         return result;
     }
-    const auto persist = [handle = key.get()](const QJsonObject &state) {
-        if (state.isEmpty()) {
+    const auto persist = [handle = key.get()](const QByteArray &bytes) {
+        if (bytes.isEmpty()) {
             const LONG status = RegDeleteValueW(handle, L"State");
             return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND
                 ? QString() : QObject::tr("无法清除网络恢复记录（%1）。").arg(status);
         }
-        const QByteArray bytes = QJsonDocument(state).toJson(QJsonDocument::Compact);
         const LONG status = RegSetValueExW(
             handle, L"State", 0, REG_BINARY,
             reinterpret_cast<const BYTE *>(bytes.constData()), DWORD(bytes.size()));
         return status == ERROR_SUCCESS
             ? QString() : QObject::tr("无法写入网络恢复记录（%1）。").arg(status);
     };
+    const auto encodeRecord = [](const Iec61850NetworkOperation &source,
+                                 const QStringList &addresses) {
+        return encodeIec61850RecoveryRecord(source, addresses,
+                                            QCoreApplication::applicationFilePath(),
+                                            QCoreApplication::applicationPid());
+    };
 
-    QJsonObject stored;
+    QByteArray stored;
     DWORD type = 0;
     DWORD size = 0;
     LONG status = RegQueryValueExW(key.get(), L"State", nullptr, &type, nullptr, &size);
@@ -464,38 +484,60 @@ Iec61850NetworkOperationResult applyManagedWindows(
             result.error = QObject::tr("管理员网络恢复记录无效，未修改网络。");
             return result;
         }
-        QByteArray bytes(int(size), Qt::Uninitialized);
+        stored.resize(int(size));
         status = RegQueryValueExW(
             key.get(), L"State", nullptr, &type,
-            reinterpret_cast<BYTE *>(bytes.data()), &size);
-        const QJsonDocument document = QJsonDocument::fromJson(bytes);
-        if (status != ERROR_SUCCESS || !document.isObject()) {
-            result.error = QObject::tr("管理员网络恢复记录损坏，禁止覆盖。");
-            return result;
-        }
-        stored = document.object();
+            reinterpret_cast<BYTE *>(stored.data()), &size);
+        if (status != ERROR_SUCCESS)
+            stored.clear();
+        else
+            stored.resize(int(size));
     }
 
     if (!stored.isEmpty()) {
-        Iec61850NetworkOperation recovery;
-        if (!decodeRecoveryState(stored, &recovery)) {
-            result.error = QObject::tr("管理员网络恢复记录内容无效，禁止修改网络。");
+        Iec61850RecoveryRecord record;
+        if (!decodeIec61850RecoveryRecord(stored, &record)) {
+            result.error = record.damaged
+                ? QObject::tr("管理员网络恢复记录损坏，禁止覆盖。")
+                : QObject::tr("管理员网络恢复记录内容无效，禁止修改网络。");
             return result;
         }
-        if (!recovery.addresses.isEmpty()) {
-            QStringList removed;
-            const QString recoveryError = applyWindows(recovery, &removed);
-            if (!recoveryError.isEmpty()) {
-                result.error = QObject::tr("上次 IEC 61850 网络改动未能恢复：%1")
-                                   .arg(recoveryError);
+        const int recoveredIndex = iec61850ResolveRecoveryInterface(record.operation);
+        if (recoveredIndex <= 0) {
+            // 承载网卡已不存在：遗留地址随网卡一起消失，必须清除记录，
+            // 否则后续的配置与清理都会被这条记录挡住。
+            const QString persistenceError = persist(QByteArray{});
+            if (!persistenceError.isEmpty()) {
+                result.error = persistenceError;
                 return result;
             }
-            result.changedAddresses.append(removed);
-        }
-        const QString persistenceError = persist({});
-        if (!persistenceError.isEmpty()) {
-            result.error = persistenceError;
-            return result;
+        } else {
+            record.operation.interfaceIndex = recoveredIndex;
+            if (!iec61850MayTakeOverRecovery(record.ownerExecutable, record.ownerPid,
+                                             QCoreApplication::applicationPid(),
+                                             ownerProcessAlive(record.ownerPid,
+                                                 QFileInfo(record.ownerExecutable).fileName()))) {
+                result.error = QObject::tr("另一 IEC 61850 实例（%1，PID %2）正在使用本机辅助 IP；"
+                                           "请先在该实例中停止服务或清理网络后再试。")
+                                   .arg(record.ownerExecutable).arg(record.ownerPid);
+                return result;
+            }
+            if (!record.operation.addresses.isEmpty()) {
+                // 恢复阶段删除的是上次遗留的地址，不属于本次请求的变更集合；
+                // 上报它们会让调用方把成功的清理误判为“返回了请求之外的地址”。
+                QStringList removed;
+                const QString recoveryError = applyWindows(record.operation, &removed);
+                if (!recoveryError.isEmpty()) {
+                    result.error = QObject::tr("上次 IEC 61850 网络改动未能恢复：%1")
+                                       .arg(recoveryError);
+                    return result;
+                }
+            }
+            const QString persistenceError = persist(QByteArray{});
+            if (!persistenceError.isEmpty()) {
+                result.error = persistenceError;
+                return result;
+            }
         }
     }
 
@@ -516,7 +558,7 @@ Iec61850NetworkOperationResult applyManagedWindows(
         return result;
     }
     if (!planned.isEmpty()) {
-        const QString persistenceError = persist(recoveryState(operation, planned));
+        const QString persistenceError = persist(encodeRecord(operation, planned));
         if (!persistenceError.isEmpty()) {
             result.error = QObject::tr("无法保存恢复记录，网络尚未修改：%1")
                                .arg(persistenceError);
@@ -528,8 +570,7 @@ Iec61850NetworkOperationResult applyManagedWindows(
     const bool keepRecovery = !result.changedAddresses.isEmpty()
         && (!operation.retainAddresses || !result.error.isEmpty());
     const QString persistenceError = persist(
-        keepRecovery ? recoveryState(operation, result.changedAddresses)
-                     : QJsonObject{});
+        keepRecovery ? encodeRecord(operation, result.changedAddresses) : QByteArray{});
     if (result.error.isEmpty() && !persistenceError.isEmpty())
         result.error = persistenceError;
     else if (!persistenceError.isEmpty())
@@ -583,6 +624,22 @@ QString transferPipe(HANDLE pipe, QByteArray *bytes, bool write,
 #endif
 
 #ifdef Q_OS_LINUX
+
+/// 记录中的所有者进程是否仍在运行：PID 存在且可执行程序名一致才算存活，
+/// 借此排除 PID 重用；无法确认身份时按存活处理，避免误删在用地址。
+bool ownerProcessAlive(qint64 pid, const QString &executableFileName)
+{
+    if (pid <= 0 || pid > qint64(std::numeric_limits<pid_t>::max())
+        || executableFileName.isEmpty()) {
+        return false;
+    }
+    if (::kill(pid_t(pid), 0) != 0 && errno == ESRCH)
+        return false;
+    const QString link = QFileInfo(QStringLiteral("/proc/%1/exe").arg(pid)).symLinkTarget();
+    if (link.isEmpty())
+        return true;
+    return QFileInfo(link).fileName() == executableFileName;
+}
 
 QString runIp(const QStringList &arguments)
 {
@@ -680,8 +737,8 @@ Iec61850NetworkOperationResult applyManagedLinux(
             return result;
         }
     }
-    const auto persist = [&statePath](const QJsonObject &state) {
-        if (state.isEmpty()) {
+    const auto persist = [&statePath](const QByteArray &bytes) {
+        if (bytes.isEmpty()) {
             return !QFileInfo::exists(statePath) || QFile::remove(statePath)
                 ? QString() : QObject::tr("无法清除管理员网络恢复记录。");
         }
@@ -691,70 +748,73 @@ Iec61850NetworkOperationResult applyManagedLinux(
             return QObject::tr("无法写入管理员网络恢复记录。");
         if (!file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner))
             return QObject::tr("无法保护管理员网络恢复记录权限。");
-        const QByteArray bytes = QJsonDocument(state).toJson(QJsonDocument::Compact);
         if (file.write(bytes) != bytes.size() || !file.commit())
             return QObject::tr("无法提交管理员网络恢复记录。");
         const QByteArray nativePath = QFile::encodeName(statePath);
         return chmod(nativePath.constData(), 0600) == 0
             ? QString() : QObject::tr("无法保护管理员网络恢复记录权限。");
     };
-    const auto encodeState = [](const Iec61850NetworkOperation &source,
-                                const QStringList &addresses) {
-        return QJsonObject{{QStringLiteral("version"), 1},
-                           {QStringLiteral("interfaceIndex"), source.interfaceIndex},
-                           {QStringLiteral("systemName"), source.systemName},
-                           {QStringLiteral("displayName"), source.displayName},
-                           {QStringLiteral("addresses"),
-                            QJsonArray::fromStringList(addresses)}};
-    };
-    const auto decodeState = [](const QJsonObject &state,
-                                Iec61850NetworkOperation *target) {
-        if (state.value(QStringLiteral("version")).toInt() != 1)
-            return false;
-        target->interfaceIndex = state.value(QStringLiteral("interfaceIndex")).toInt();
-        target->systemName = state.value(QStringLiteral("systemName")).toString();
-        target->displayName = state.value(QStringLiteral("displayName")).toString();
-        target->remove = true;
-        for (const QJsonValue &value : state.value(QStringLiteral("addresses")).toArray())
-            target->addresses.append(value.toString());
-        return target->addresses.isEmpty() || validate(*target).isEmpty();
+    const auto encodeRecord = [](const Iec61850NetworkOperation &source,
+                                 const QStringList &addresses) {
+        return encodeIec61850RecoveryRecord(source, addresses,
+                                            QCoreApplication::applicationFilePath(),
+                                            QCoreApplication::applicationPid());
     };
 
-    QJsonObject stored;
+    QByteArray stored;
     if (QFileInfo::exists(statePath)) {
         QFile file(statePath);
         if (!file.open(QIODevice::ReadOnly) || file.size() > 1024 * 1024) {
             result.error = QObject::tr("无法安全读取管理员网络恢复记录。");
             return result;
         }
-        const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-        if (!document.isObject()) {
-            result.error = QObject::tr("管理员网络恢复记录损坏，禁止覆盖。");
-            return result;
-        }
-        stored = document.object();
+        stored = file.readAll();
     }
 
     if (!stored.isEmpty()) {
-        Iec61850NetworkOperation recovery;
-        if (!decodeState(stored, &recovery)) {
-            result.error = QObject::tr("管理员网络恢复记录内容无效，禁止修改网络。");
+        Iec61850RecoveryRecord record;
+        if (!decodeIec61850RecoveryRecord(stored, &record)) {
+            result.error = record.damaged
+                ? QObject::tr("管理员网络恢复记录损坏，禁止覆盖。")
+                : QObject::tr("管理员网络恢复记录内容无效，禁止修改网络。");
             return result;
         }
-        if (!recovery.addresses.isEmpty()) {
-            QStringList removed;
-            const QString recoveryError = applyLinux(recovery, &removed);
-            if (!recoveryError.isEmpty()) {
-                result.error = QObject::tr("上次 IEC 61850 网络改动未能恢复：%1")
-                                   .arg(recoveryError);
+        const int recoveredIndex = iec61850ResolveRecoveryInterface(record.operation);
+        if (recoveredIndex <= 0) {
+            // 承载网卡已不存在：遗留地址随网卡一起消失，必须清除记录，
+            // 否则后续的配置与清理都会被这条记录挡住。
+            const QString persistenceError = persist(QByteArray{});
+            if (!persistenceError.isEmpty()) {
+                result.error = persistenceError;
                 return result;
             }
-            result.changedAddresses.append(removed);
-        }
-        const QString persistenceError = persist({});
-        if (!persistenceError.isEmpty()) {
-            result.error = persistenceError;
-            return result;
+        } else {
+            record.operation.interfaceIndex = recoveredIndex;
+            if (!iec61850MayTakeOverRecovery(record.ownerExecutable, record.ownerPid,
+                                             QCoreApplication::applicationPid(),
+                                             ownerProcessAlive(record.ownerPid,
+                                                 QFileInfo(record.ownerExecutable).fileName()))) {
+                result.error = QObject::tr("另一 IEC 61850 实例（%1，PID %2）正在使用本机辅助 IP；"
+                                           "请先在该实例中停止服务或清理网络后再试。")
+                                   .arg(record.ownerExecutable).arg(record.ownerPid);
+                return result;
+            }
+            if (!record.operation.addresses.isEmpty()) {
+                // 恢复阶段删除的是上次遗留的地址，不属于本次请求的变更集合；
+                // 上报它们会让调用方把成功的清理误判为“返回了请求之外的地址”。
+                QStringList removed;
+                const QString recoveryError = applyLinux(record.operation, &removed);
+                if (!recoveryError.isEmpty()) {
+                    result.error = QObject::tr("上次 IEC 61850 网络改动未能恢复：%1")
+                                       .arg(recoveryError);
+                    return result;
+                }
+            }
+            const QString persistenceError = persist(QByteArray{});
+            if (!persistenceError.isEmpty()) {
+                result.error = persistenceError;
+                return result;
+            }
         }
     }
     if (operation.remove) {
@@ -777,7 +837,7 @@ Iec61850NetworkOperationResult applyManagedLinux(
             planned.append(address);
     }
     if (!planned.isEmpty()) {
-        const QString persistenceError = persist(encodeState(operation, planned));
+        const QString persistenceError = persist(encodeRecord(operation, planned));
         if (!persistenceError.isEmpty()) {
             result.error = QObject::tr("无法保存恢复记录，网络尚未修改：%1")
                                .arg(persistenceError);
@@ -789,8 +849,7 @@ Iec61850NetworkOperationResult applyManagedLinux(
     const bool keepRecovery = !result.changedAddresses.isEmpty()
         && (!operation.retainAddresses || !result.error.isEmpty());
     const QString persistenceError = persist(
-        keepRecovery ? encodeState(operation, result.changedAddresses)
-                     : QJsonObject{});
+        keepRecovery ? encodeRecord(operation, result.changedAddresses) : QByteArray{});
     if (result.error.isEmpty() && !persistenceError.isEmpty())
         result.error = persistenceError;
     else if (!persistenceError.isEmpty())
@@ -840,6 +899,83 @@ bool isVirtualNetworkInterface(const QNetworkInterface &networkInterface)
                        [&normalized](const QString &marker) {
                            return normalized.contains(marker);
                        });
+}
+
+QByteArray encodeIec61850RecoveryRecord(const Iec61850NetworkOperation &operation,
+                                        const QStringList &addresses,
+                                        const QString &ownerExecutable, qint64 ownerPid)
+{
+    // ownerExecutable/ownerPid 用于判定记录归属：其它实例仍在运行时不得接管该记录。
+    return QJsonDocument(QJsonObject{
+                             {QStringLiteral("version"), 1},
+                             {QStringLiteral("interfaceIndex"), operation.interfaceIndex},
+                             {QStringLiteral("systemName"), operation.systemName},
+                             {QStringLiteral("displayName"), operation.displayName},
+                             {QStringLiteral("ownerExecutable"), ownerExecutable},
+                             {QStringLiteral("ownerPid"), double(ownerPid)},
+                             {QStringLiteral("addresses"),
+                              QJsonArray::fromStringList(addresses)}})
+        .toJson(QJsonDocument::Compact);
+}
+
+bool decodeIec61850RecoveryRecord(const QByteArray &bytes, Iec61850RecoveryRecord *record)
+{
+    if (!record)
+        return false;
+    *record = Iec61850RecoveryRecord{};
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(bytes, &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        record->damaged = true;
+        return false;
+    }
+    const QJsonObject object = document.object();
+    if (object.value(QStringLiteral("version")).toInt() != 1)
+        return false;
+    record->operation.interfaceIndex = object.value(QStringLiteral("interfaceIndex")).toInt();
+    record->operation.systemName = object.value(QStringLiteral("systemName")).toString();
+    record->operation.displayName = object.value(QStringLiteral("displayName")).toString();
+    // 恢复记录只描述“需要移除的遗留地址”。
+    record->operation.remove = true;
+    record->ownerExecutable = object.value(QStringLiteral("ownerExecutable")).toString();
+    record->ownerPid = qint64(object.value(QStringLiteral("ownerPid")).toDouble());
+    for (const QJsonValue &value : object.value(QStringLiteral("addresses")).toArray())
+        record->operation.addresses.append(value.toString());
+    // 只校验记录内容；承载网卡是否还在由调用方判定，拔除网卡不应留下不可清理的记录。
+    return record->operation.addresses.isEmpty()
+        || validateAddresses(record->operation).isEmpty();
+}
+
+int iec61850ResolveRecoveryInterface(const Iec61850NetworkOperation &operation)
+{
+    if (operation.interfaceIndex <= 0 || operation.systemName.trimmed().isEmpty())
+        return 0;
+    const QNetworkInterface byIndex =
+        QNetworkInterface::interfaceFromIndex(operation.interfaceIndex);
+    if (byIndex.isValid() && byIndex.name() == operation.systemName)
+        return operation.interfaceIndex;
+    // 网卡可能被重新枚举（序号变化）：按系统名重新定位，否则记录会一直无法校验通过。
+    const QNetworkInterface byName = QNetworkInterface::interfaceFromName(operation.systemName);
+    return byName.isValid() ? byName.index() : 0;
+}
+
+bool iec61850ChangedAddressesWithinRequest(const QStringList &requested,
+                                           const QStringList &changed)
+{
+    return std::all_of(changed.cbegin(), changed.cend(), [&requested](const QString &address) {
+        return requested.contains(address);
+    });
+}
+
+bool iec61850MayTakeOverRecovery(const QString &ownerExecutable, qint64 ownerPid,
+                                 qint64 selfPid, bool ownerAlive)
+{
+    // 旧版本记录没有归属信息，或归属信息不完整时按可接管处理，避免永久阻塞用户操作。
+    if (ownerExecutable.isEmpty() || ownerPid <= 0)
+        return true;
+    if (ownerPid == selfPid)
+        return true;
+    return !ownerAlive;
 }
 
 bool isIec61850NetworkHelperInvocation(int argc, char *argv[])
@@ -1044,15 +1180,11 @@ Iec61850NetworkOperationResult executeIec61850NetworkOperation(
     return result;
 #endif
 
-    if (result.success) {
-        for (const QString &address : result.changedAddresses) {
-            if (!operation.addresses.contains(address)) {
-                result.success = false;
-                result.error = QObject::tr("管理员网络助手返回了请求之外的地址。");
-                result.changedAddresses.clear();
-                break;
-            }
-        }
+    if (result.success && !iec61850ChangedAddressesWithinRequest(operation.addresses,
+                                                                 result.changedAddresses)) {
+        result.success = false;
+        result.error = QObject::tr("管理员网络助手返回了请求之外的地址。");
+        result.changedAddresses.clear();
     }
     return result;
 }

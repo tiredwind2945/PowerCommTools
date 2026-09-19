@@ -29,6 +29,8 @@ Item {
     property string filterObjectNamePrefix
     property string filterPlaceholder
     property string filterAccessibleName
+    /// 列可见性菜单：页面用于主动收起，回归用例用于检查弹出位置。
+    readonly property alias columnVisibilityMenu: columnMenu
 
     implicitHeight: Theme.tableHeaderHeight + (filtersVisible ? 31 : 0)
 

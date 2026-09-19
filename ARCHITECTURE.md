@@ -123,7 +123,12 @@ Core 解析出的 FC、CDC 和数据属性形成遥信、遥测、遥控、遥�
 主地址、DHCP、网关或 DNS，并在回读成功后才把模型文件和所选 IED 过滤条件交给 Core。
 管理员操作在独立的非 GUI 助手进程执行：Windows 使用校验双方进程身份的受限命名管道，
 Linux 使用 `pkexec` 的标准管道；管理员侧在修改前保存仅管理员可写的易失恢复记录，崩溃后
-的下一次网络操作先恢复遗留地址。选择保留辅助 IP 且配置成功后清除恢复记录，避免后续操作
+的下一次网络操作先恢复遗留地址。恢复记录同时保存所有者进程身份：记录属于其它仍在运行的
+实例时拒绝接管并提示用户先在该实例中清理，避免删除对方正在使用的服务地址；接管结果只上报
+本次请求实际变更的地址，不把恢复阶段删除的历史地址计入本次变更。恢复记录按接口序号定位
+承载网卡，序号变化但系统名仍在时按系统名重新定位；网卡已不存在时清除记录后继续操作，
+避免遗留记录同时挡住配置与清理。选择保留辅助 IP 且配置
+成功后清除恢复记录，避免后续操作
 删除用户明确保留的地址；配置失败或启用停止清理时继续保留恢复信息。Controller 通过后台
 任务串联应用、失败回滚、服务启动、可选停止清理及应用退出等待，QML 不执行系统命令。
 服务运行期间持续回读承载网卡和服务
@@ -136,17 +141,26 @@ Controller 接入 Core 的 Qt 6 `IEC61850Client`，负责关联、在线模型�
 全部四遥和报告信息；LD/LN/DO/DA 协议层级只在辅助的完整模型对话框中展开，不占用日常
 调试主流程。SCD/ICD/CID 提供可靠的 IED 名称、点描述、CDC 和基本类型，MMS 在线枚举负责
 确认远端模型并更新运行值；没有工程模型时允许直接连接并在线浏览，但协议未提供的描述和
-CDC 显示为 `—`，不得根据对象引用伪造业务描述。
+CDC 显示为 `—`，不得根据对象引用伪造业务描述。点表与报告控制块的 MMS 域名统一按
+`LDevice@ldName`（缺省回退 IED 名 + inst）推导；同一 IED 的多个 AccessPoint 复用同一逻辑
+设备时只保留一条点。模型一致性判定只比较本次关联到的逻辑设备域，AccessPoint 子集不作为
+“连接到了其它设备”的依据。遥控确认对话框展示的控制值编码、控制模式和控制来源由 Controller
+按同一套判定给出，页面不得另行推导实际下发的命令参数。Client 的远端地址、端口、出口网卡和
+自动刷新开关经统一设置服务持久化，页面不写死默认值；出口网卡列表按需重新枚举。点表只展开
+当前选择的 SCL AccessPoint（A/B 网只是同一访问点的不同服务地址），可选地址来自 SCL
+`Communication` 节，避免把其它访问点的逻辑设备当成同一台装置；批量读取单次上限 512 点，
+超出部分由分类与列过滤缩小范围后再次读取。
 IEC61850 模块内部按 `common/`、`client/`、`server/` 分目录维护，共享 IED/点表模型、
 SCL 到四遥分类规则和复用 QML 组件位于 `common/`；Client 与 Server 的 Controller、页面和
 专属适配器分别位于对应目录，模块根目录只保留工作区入口与构建清单。
 Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` 组合 TCP 与 RTU
-两个子工具。TCP 使用独立的原型 Controller 提供确定性 MBAP/PDU、地址映射、响应值和通信
-日志，并始终显式标记为模拟数据，不建立网络连接；RTU 已接入串口传输适配器，负责端口枚举、
-参数配置、异步原始字节收发和通信日志适配。页面只负责连接配置、请求编辑、显式轮询设置与
-数据展示。RTU 的功能码 03/04/06/10 请求编解码、CRC 校验、响应解码和串口字节流分帧由
-`PowerComm::Modbus` 提供；Controller 负责编排单请求超时、响应展示和只允许读请求进入轮询的
-产品安全策略。真实响应到达前不展示模拟成功数据，TCP 原型数据保持隔离。
+两个子工具，两者都接入真实传输：TCP 使用 `PowerComm::Modbus::TcpClient` 建立连接、分配事务
+标识并处理请求超时、断开与自动重连；RTU 使用模块内串口传输适配器，负责端口枚举、参数配置、
+异步原始字节收发和通信日志适配。页面只负责连接配置、请求编辑、显式轮询设置与数据展示。
+功能码 03/04/06/10 的 MBAP/PDU 与 RTU 帧编解码、CRC 校验、响应解码和分帧全部由
+`PowerComm::Modbus` 提供，模块内不自行拼装协议字节；逻辑地址到协议地址的映射也只保留
+Controller 一处实现。Controller 负责请求编排、响应展示、只允许读请求进入自动轮询的产品安全
+策略，以及连接参数经统一设置服务的持久化。未收到真实响应时响应区保持空态，不使用样例数据。
 
 ## 4. QML 与 C++ 边界
 
@@ -194,7 +208,7 @@ Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` �
 
 开发与验证以 Qt 6.10 为基线，CMake 最低要求 Qt 6.10。
 
-应用日志策略、设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析和 Modbus RTU 传输适配的 C++ 实现分别编入
+应用日志策略、设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析和 Modbus TCP/RTU 调试的 C++ 实现分别编入
 `powercommtools_applicationlogging`、`powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
 `powercommtools_iec104server`、`powercommtools_iec61850client`、`powercommtools_iec61850server`、`powercommtools_network` 和
 `powercommtools_fileanalysis`、`powercommtools_modbus` 静态库。IEC61850 两端共享的

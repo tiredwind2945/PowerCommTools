@@ -9,7 +9,7 @@
 #include <QTimer>
 #include <QVariantList>
 
-class ModbusRtuPrototypeController : public QObject
+class ModbusRtuController : public QObject
 {
     Q_OBJECT
 
@@ -24,6 +24,7 @@ class ModbusRtuPrototypeController : public QObject
     Q_PROPERTY(QString portName READ portName WRITE setPortName NOTIFY configurationChanged)
     Q_PROPERTY(int baudRate READ baudRate WRITE setBaudRate NOTIFY configurationChanged)
     Q_PROPERTY(QString frameFormat READ frameFormat WRITE setFrameFormat NOTIFY configurationChanged)
+    Q_PROPERTY(bool rs485Mode READ rs485Mode WRITE setRs485Mode NOTIFY configurationChanged)
     Q_PROPERTY(QString lastReceivedHex READ lastReceivedHex NOTIFY transportDataChanged)
     Q_PROPERTY(int sentFrameCount READ sentFrameCount NOTIFY transportDataChanged)
     Q_PROPERTY(int receivedFrameCount READ receivedFrameCount NOTIFY transportDataChanged)
@@ -32,7 +33,7 @@ class ModbusRtuPrototypeController : public QObject
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
 
 public:
-    explicit ModbusRtuPrototypeController(QObject *parent = nullptr);
+    explicit ModbusRtuController(QObject *parent = nullptr);
 
     bool connected() const { return m_connected; }
     bool sending() const { return m_sending; }
@@ -45,6 +46,7 @@ public:
     QString portName() const { return m_serial.portName(); }
     int baudRate() const { return m_serial.baudRate(); }
     QString frameFormat() const { return m_serial.frameFormat(); }
+    bool rs485Mode() const { return m_serial.rs485Mode(); }
     QString lastReceivedHex() const { return m_lastReceivedHex; }
     int sentFrameCount() const { return m_sentFrameCount; }
     int receivedFrameCount() const { return m_receivedFrameCount; }
@@ -68,6 +70,8 @@ public:
     Q_INVOKABLE void setPortName(const QString &name);
     Q_INVOKABLE void setBaudRate(int rate);
     Q_INVOKABLE void setFrameFormat(const QString &format);
+    /// 半双工 RS-485 收发方向控制：发送前拉高 RTS，发完释放。
+    Q_INVOKABLE void setRs485Mode(bool enabled);
     Q_INVOKABLE void addRequest();
     Q_INVOKABLE void deleteSelectedRequest();
 
@@ -82,9 +86,11 @@ signals:
     void pollingChanged();
 
 private:
-    friend class ModbusRtuPrototypeControllerTest;
+    friend class ModbusRtuControllerTest;
 
     void createDefaultRequests();
+    // 串口参数变化或连接成功后刷新日志用的通道/端点快照，避免首次连接日志缺字段。
+    void syncEndpoints();
     bool buildRequest(const QVariantMap &requestData,
                       PowerComm::Modbus::RtuRequest *request,
                       QByteArray *encoded, QString *errorText) const;

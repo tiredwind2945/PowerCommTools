@@ -14,7 +14,10 @@ Token 不得作为普通设置保存。
 | 界面设置 | `interface` | 无 |
 | IEC104 客户端 | `protocols/iec104/client` | `iec104Client` |
 | IEC104 服务端 | `protocols/iec104/server` | `iec104server` |
+| IEC61850 客户端 | `protocols/iec61850/client` | 无 |
 | IEC61850 服务端 | `protocols/iec61850/server` | `iec61850server` |
+| Modbus RTU | `protocols/modbus/rtu` | 无 |
+| Modbus TCP | `protocols/modbus/tcp` | 无 |
 | 网络诊断 | `tools/network/diagnostics` | `networkDiagnostics` |
 
 协议和工具配置使用正整数 `schemaVersion`。当前版本为 `1`。首次读取新版分组时，如果新版

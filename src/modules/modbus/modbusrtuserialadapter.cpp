@@ -1,6 +1,5 @@
 #include "modbusrtuserialadapter.h"
 
-#include <QSerialPort>
 #include <QSerialPortInfo>
 
 namespace {
@@ -23,22 +22,22 @@ QSerialPort::StopBits stopBitsFor(const QString &format)
 } // namespace
 
 ModbusRtuSerialAdapter::ModbusRtuSerialAdapter(QObject *parent)
-    : QObject(parent), m_port(std::make_unique<QSerialPort>(this))
+    : QObject(parent)
 {
-    connect(m_port.get(), &QSerialPort::readyRead, this, [this] {
-        const QByteArray bytes = m_port->readAll();
+    connect(&m_port, &QSerialPort::readyRead, this, [this] {
+        const QByteArray bytes = m_port.readAll();
         if (!bytes.isEmpty())
             emit bytesReceived(bytes);
     });
-    connect(m_port.get(), &QSerialPort::errorOccurred, this,
+    connect(&m_port, &QSerialPort::errorOccurred, this,
             [this](QSerialPort::SerialPortError error) {
         if (error == QSerialPort::NoError)
             return;
-        const QString message = m_port->errorString();
+        const QString message = m_port.errorString();
         if (error == QSerialPort::ResourceError
             || error == QSerialPort::DeviceNotFoundError) {
-            if (m_port->isOpen())
-                m_port->close();
+            if (m_port.isOpen())
+                m_port.close();
             emit stateChanged();
         }
         emit errorOccurred(message);
@@ -53,7 +52,7 @@ ModbusRtuSerialAdapter::~ModbusRtuSerialAdapter()
 
 bool ModbusRtuSerialAdapter::isOpen() const
 {
-    return m_port && m_port->isOpen();
+    return m_port.isOpen();
 }
 
 void ModbusRtuSerialAdapter::setPortName(const QString &name)
@@ -89,6 +88,16 @@ void ModbusRtuSerialAdapter::setFrameFormat(const QString &format)
     emit configurationChanged();
 }
 
+void ModbusRtuSerialAdapter::setRs485Mode(bool enabled)
+{
+    if (m_rs485Mode == enabled)
+        return;
+    if (isOpen())
+        closePort();
+    m_rs485Mode = enabled;
+    emit configurationChanged();
+}
+
 void ModbusRtuSerialAdapter::refreshPorts()
 {
     QStringList ports;
@@ -107,12 +116,12 @@ void ModbusRtuSerialAdapter::refreshPorts()
 
 void ModbusRtuSerialAdapter::configurePort()
 {
-    m_port->setPortName(m_portName);
-    m_port->setBaudRate(m_baudRate);
-    m_port->setDataBits(QSerialPort::Data8);
-    m_port->setParity(parityFor(m_frameFormat));
-    m_port->setStopBits(stopBitsFor(m_frameFormat));
-    m_port->setFlowControl(QSerialPort::NoFlowControl);
+    m_port.setPortName(m_portName);
+    m_port.setBaudRate(m_baudRate);
+    m_port.setDataBits(QSerialPort::Data8);
+    m_port.setParity(parityFor(m_frameFormat));
+    m_port.setStopBits(stopBitsFor(m_frameFormat));
+    m_port.setFlowControl(QSerialPort::NoFlowControl);
 }
 
 bool ModbusRtuSerialAdapter::openPort()
@@ -124,8 +133,8 @@ bool ModbusRtuSerialAdapter::openPort()
         return false;
     }
     configurePort();
-    if (!m_port->open(QIODevice::ReadWrite)) {
-        emit errorOccurred(m_port->errorString());
+    if (!m_port.open(QIODevice::ReadWrite)) {
+        emit errorOccurred(m_port.errorString());
         return false;
     }
     emit stateChanged();
@@ -134,9 +143,9 @@ bool ModbusRtuSerialAdapter::openPort()
 
 void ModbusRtuSerialAdapter::closePort()
 {
-    if (!m_port || !m_port->isOpen())
+    if (!m_port.isOpen())
         return;
-    m_port->close();
+    m_port.close();
     emit stateChanged();
 }
 
@@ -144,14 +153,26 @@ bool ModbusRtuSerialAdapter::writeBytes(const QByteArray &bytes)
 {
     if (!isOpen() || bytes.isEmpty())
         return false;
-    const qint64 written = m_port->write(bytes);
-    if (written != bytes.size()) {
-        emit errorOccurred(m_port->errorString().isEmpty()
-                               ? tr("串口写入未完成")
-                               : m_port->errorString());
+    if (m_rs485Mode && !m_port.setRequestToSend(true)) {
+        emit errorOccurred(tr("无法置位 RTS，RS-485 发送方向不可用"));
         return false;
     }
-    m_port->flush();
+    const qint64 written = m_port.write(bytes);
+    if (written != bytes.size()) {
+        if (m_rs485Mode)
+            m_port.setRequestToSend(false);
+        emit errorOccurred(m_port.errorString().isEmpty()
+                               ? tr("串口写入未完成")
+                               : m_port.errorString());
+        return false;
+    }
+    if (m_rs485Mode) {
+        // 必须等字节真正发完再释放 RTS，否则半双工总线会丢掉帧尾。
+        m_port.waitForBytesWritten(1000);
+        m_port.setRequestToSend(false);
+    } else {
+        m_port.flush();
+    }
     emit bytesSent(bytes);
     return true;
 }

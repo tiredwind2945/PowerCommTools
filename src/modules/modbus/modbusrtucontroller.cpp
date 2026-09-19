@@ -1,4 +1,6 @@
-#include "modbusrtuprototypecontroller.h"
+#include "modbusrtucontroller.h"
+
+#include "modbussettings.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -35,15 +37,15 @@ bool isReadFunction(const QString &functionCode)
 QString functionLabel(const QString &functionCode)
 {
     if (functionCode == QStringLiteral("03"))
-        return QCoreApplication::translate("ModbusRtuPrototypeController",
+        return QCoreApplication::translate("ModbusRtuController",
                                            "03 读保持寄存器");
     if (functionCode == QStringLiteral("04"))
-        return QCoreApplication::translate("ModbusRtuPrototypeController",
+        return QCoreApplication::translate("ModbusRtuController",
                                            "04 读输入寄存器");
     if (functionCode == QStringLiteral("06"))
-        return QCoreApplication::translate("ModbusRtuPrototypeController",
+        return QCoreApplication::translate("ModbusRtuController",
                                            "06 写单个寄存器");
-    return QCoreApplication::translate("ModbusRtuPrototypeController",
+    return QCoreApplication::translate("ModbusRtuController",
                                        "10 写多个寄存器");
 }
 
@@ -105,13 +107,44 @@ QString engineeringValue(quint16 rawValue, double scale)
     return QString::number(rawValue * scale, 'f', decimals);
 }
 
-QVariantMap responseRow(const QString &address, const QVariantMap &schema,
-                        quint16 rawValue, const QByteArray &rawBytes,
-                        const QString &status)
+QByteArray bigEndianBytes(quint16 value)
+{
+    QByteArray bytes;
+    bytes.append(static_cast<char>((value >> 8) & 0xff));
+    bytes.append(static_cast<char>(value & 0xff));
+    return bytes;
+}
+
+// 协议地址的显示口径与 wireAddress() 的映射保持一致，换算规则只在这里维护一份。
+QString protocolAddressLabel(const QString &functionCode, uint logicalAddress,
+                             bool hasLogicalAddress, quint16 protocolAddress)
+{
+    if (!hasLogicalAddress) {
+        return QCoreApplication::translate("ModbusRtuController",
+                                           "协议地址 %1").arg(protocolAddress);
+    }
+    if (functionCode == QStringLiteral("04") && logicalAddress >= 30001) {
+        return QCoreApplication::translate("ModbusRtuController",
+                                           "%1（从 30001 起）").arg(protocolAddress);
+    }
+    if (logicalAddress >= 40001) {
+        return QCoreApplication::translate("ModbusRtuController",
+                                           "%1（从 40001 起）").arg(protocolAddress);
+    }
+    return QCoreApplication::translate("ModbusRtuController",
+                                       "%1（协议地址）").arg(protocolAddress);
+}
+
+QVariantMap responseRow(const QString &address, int protocolAddress,
+                        const QString &protocolAddressText,
+                        const QVariantMap &schema, quint16 rawValue,
+                        const QByteArray &rawBytes, const QString &status)
 {
     const double scale = schema.value(QStringLiteral("scale"), 1.0).toDouble();
     return {
         {QStringLiteral("address"), address},
+        {QStringLiteral("protocolAddress"), protocolAddress},
+        {QStringLiteral("protocolAddressText"), protocolAddressText},
         {QStringLiteral("name"), schema.value(QStringLiteral("name")).toString()},
         {QStringLiteral("rawValue"), QString::number(rawValue)},
         {QStringLiteral("parsedValue"), engineeringValue(rawValue, scale)},
@@ -152,7 +185,7 @@ QVariantMap requestTemplate(const QString &name, const QString &functionCode,
         {QStringLiteral("writeValues"), writeValues},
         {QStringLiteral("requestBytes"), encoded ? encoded.value() : QByteArray()},
         {QStringLiteral("subtitle"), QCoreApplication::translate(
-             "ModbusRtuPrototypeController", "FC%1 · %2 · %3 个")
+             "ModbusRtuController", "FC%1 · %2 · %3 个")
              .arg(functionCode, startAddress).arg(quantity)},
         {QStringLiteral("schemas"), schemas}
     };
@@ -160,7 +193,7 @@ QVariantMap requestTemplate(const QString &name, const QString &functionCode,
 
 } // namespace
 
-ModbusRtuPrototypeController::ModbusRtuPrototypeController(QObject *parent)
+ModbusRtuController::ModbusRtuController(QObject *parent)
     : QObject(parent), m_serial(this)
 {
     m_log.setProtocolDisplayName(QStringLiteral("Modbus RTU"));
@@ -186,14 +219,11 @@ ModbusRtuPrototypeController::ModbusRtuPrototypeController(QObject *parent)
         emit configurationChanged();
     });
     connect(&m_serial, &ModbusRtuSerialAdapter::configurationChanged, this, [this] {
-        m_channelId = m_serial.portName();
-        m_localEndpoint = QStringLiteral("%1 / %2 / %3")
-            .arg(m_serial.portName(), QString::number(m_serial.baudRate()),
-                 m_serial.frameFormat());
+        syncEndpoints();
         emit configurationChanged();
     });
     connect(&m_serial, &ModbusRtuSerialAdapter::bytesReceived,
-            this, &ModbusRtuPrototypeController::handleSerialBytes);
+            this, &ModbusRtuController::handleSerialBytes);
     connect(&m_serial, &ModbusRtuSerialAdapter::bytesSent, this,
             [this](const QByteArray &) {
         ++m_sentFrameCount;
@@ -212,18 +242,45 @@ ModbusRtuPrototypeController::ModbusRtuPrototypeController(QObject *parent)
         m_pendingRequest.clear();
         m_pendingCorrelationId.clear();
         m_streamParser.clear();
+        // 本轮没有响应，清掉上一次的解析结果，避免旧数据被误读为本次响应。
+        m_responseRows.clear();
+        m_lastReceivedHex.clear();
         m_statusText = tr("等待从站响应超时");
         appendConnectionEvent(m_statusText, QStringLiteral("warning"));
+        emit responseChanged();
+        emit transportDataChanged();
         emit stateChanged();
     });
 
+    // 恢复上次成功的串口配置；端口已不存在时保留适配器的自动选择结果。
+    const ModbusShared::RtuConnectionSettings settings =
+        ModbusShared::loadRtuConnectionSettings();
+    if (!settings.portName.isEmpty()
+        && m_serial.availablePorts().contains(settings.portName)) {
+        m_serial.setPortName(settings.portName);
+    }
+    m_serial.setBaudRate(settings.baudRate);
+    m_serial.setFrameFormat(settings.frameFormat);
+    m_serial.setRs485Mode(settings.rs485Mode);
+
     createDefaultRequests();
+    syncEndpoints();
     m_statusText = m_serial.availablePorts().isEmpty()
         ? tr("未发现串口，请连接设备后刷新")
         : tr("串口未连接");
 }
 
-void ModbusRtuPrototypeController::createDefaultRequests()
+void ModbusRtuController::syncEndpoints()
+{
+    // 通道标识必须非空：通信日志会拒绝缺少通道的记录，未选串口时也要有稳定键值。
+    const QString portName = m_serial.portName();
+    m_channelId = portName.isEmpty() ? QStringLiteral("modbus-rtu") : portName;
+    m_localEndpoint = QStringLiteral("%1 / %2 / %3")
+        .arg(portName.isEmpty() ? tr("未选择串口") : portName,
+             QString::number(m_serial.baudRate()), m_serial.frameFormat());
+}
+
+void ModbusRtuController::createDefaultRequests()
 {
     const QVariantList voltageSchemas = {
         schemaRow(tr("线电压 A"), QStringLiteral("V"), 0.1),
@@ -264,18 +321,18 @@ void ModbusRtuPrototypeController::createDefaultRequests()
     };
 }
 
-QVariantMap ModbusRtuPrototypeController::selectedRequest() const
+QVariantMap ModbusRtuController::selectedRequest() const
 {
     return m_selectedRequestIndex >= 0 && m_selectedRequestIndex < m_requests.size()
         ? m_requests.at(m_selectedRequestIndex).toMap() : QVariantMap{};
 }
 
-QString ModbusRtuPrototypeController::pollingRequestName() const
+QString ModbusRtuController::pollingRequestName() const
 {
     return m_pollingRequest.value(QStringLiteral("name")).toString();
 }
 
-void ModbusRtuPrototypeController::selectRequestByName(const QString &name)
+void ModbusRtuController::selectRequestByName(const QString &name)
 {
     if (m_sending) {
         m_statusText = tr("等待响应期间不能切换请求");
@@ -300,7 +357,7 @@ void ModbusRtuPrototypeController::selectRequestByName(const QString &name)
     }
 }
 
-void ModbusRtuPrototypeController::toggleConnection()
+void ModbusRtuController::toggleConnection()
 {
     if (m_serial.isOpen()) {
         const QString port = m_serial.portName();
@@ -322,6 +379,14 @@ void ModbusRtuPrototypeController::toggleConnection()
     if (m_serial.openPort()) {
         m_connected = true;
         m_streamParser.clear();
+        syncEndpoints();
+        // 只有真正打开成功的串口参数才值得记住，避免把打不开的配置持久化。
+        ModbusShared::RtuConnectionSettings settings;
+        settings.portName = m_serial.portName();
+        settings.baudRate = m_serial.baudRate();
+        settings.frameFormat = m_serial.frameFormat();
+        settings.rs485Mode = m_serial.rs485Mode();
+        ModbusShared::saveRtuConnectionSettings(settings);
         m_statusText = tr("串口已连接，可发送请求");
         appendConnectionEvent(tr("串口 %1 已连接").arg(m_serial.portName()));
     } else {
@@ -330,7 +395,7 @@ void ModbusRtuPrototypeController::toggleConnection()
     emit stateChanged();
 }
 
-bool ModbusRtuPrototypeController::buildRequest(
+bool ModbusRtuController::buildRequest(
     const QVariantMap &requestData, RtuRequest *request,
     QByteArray *encoded, QString *errorText) const
 {
@@ -360,7 +425,13 @@ bool ModbusRtuPrototypeController::buildRequest(
     request->slaveAddress = static_cast<quint8>(slave);
     request->function = function;
     request->startAddress = startAddress;
-    request->quantity = quantity > 0 ? static_cast<quint16>(quantity) : 0;
+    // 写单个寄存器只编码 1 个值，数量必须与线上报文一致，否则界面和日志会与实发帧不符。
+    if (function == FunctionCode::WriteSingleRegister
+        || function == FunctionCode::WriteSingleCoil) {
+        request->quantity = 1;
+    } else {
+        request->quantity = quantity > 0 ? static_cast<quint16>(quantity) : 0;
+    }
 
     if (!isReadFunction(functionCode)) {
         const QStringList values = requestData.value(QStringLiteral("writeValues"))
@@ -385,7 +456,7 @@ bool ModbusRtuPrototypeController::buildRequest(
     return true;
 }
 
-QString ModbusRtuPrototypeController::requestPreviewHex(
+QString ModbusRtuController::requestPreviewHex(
     int slave, const QString &functionCode, const QString &startAddress,
     int quantity, const QString &valuesText) const
 {
@@ -403,7 +474,7 @@ QString ModbusRtuPrototypeController::requestPreviewHex(
         ? bytes.toHex().toUpper() : QString();
 }
 
-bool ModbusRtuPrototypeController::updateSelectedRequest(
+bool ModbusRtuController::updateSelectedRequest(
     int slave, const QString &functionCode, const QString &startAddress,
     int quantity, const QString &valuesText)
 {
@@ -437,9 +508,11 @@ bool ModbusRtuPrototypeController::updateSelectedRequest(
         emit stateChanged();
         return false;
     }
+    // 写单个寄存器固定 1 个，把编解码采用的归一化数量回写，界面与日志才能和线上报文一致。
+    data.insert(QStringLiteral("quantity"), int(request.quantity));
     data.insert(QStringLiteral("requestBytes"), bytes);
     data.insert(QStringLiteral("subtitle"), tr("FC%1 · %2 · %3 个")
-                .arg(functionCode, startAddress.trimmed()).arg(quantity));
+                .arg(functionCode, startAddress.trimmed()).arg(request.quantity));
     m_requests[m_selectedRequestIndex] = data;
 
     if (m_pollingRequest.value(QStringLiteral("name")).toString()
@@ -458,12 +531,12 @@ bool ModbusRtuPrototypeController::updateSelectedRequest(
     return true;
 }
 
-void ModbusRtuPrototypeController::sendRequest()
+void ModbusRtuController::sendRequest()
 {
     sendRequestData(selectedRequest());
 }
 
-void ModbusRtuPrototypeController::sendPollingRequest()
+void ModbusRtuController::sendPollingRequest()
 {
     if (m_pollingRequest.isEmpty() || m_sending || !m_connected)
         return;
@@ -477,7 +550,7 @@ void ModbusRtuPrototypeController::sendPollingRequest()
     sendRequestData(m_pollingRequest);
 }
 
-bool ModbusRtuPrototypeController::addSelectedRequestToPolling()
+bool ModbusRtuController::addSelectedRequestToPolling()
 {
     const QVariantMap data = selectedRequest();
     if (!isReadFunction(data.value(QStringLiteral("functionCode")).toString())) {
@@ -494,7 +567,7 @@ bool ModbusRtuPrototypeController::addSelectedRequestToPolling()
     return true;
 }
 
-void ModbusRtuPrototypeController::sendRequestData(const QVariantMap &requestData)
+void ModbusRtuController::sendRequestData(const QVariantMap &requestData)
 {
     if (!m_connected) {
         m_statusText = tr("请先连接串口");
@@ -532,7 +605,7 @@ void ModbusRtuPrototypeController::sendRequestData(const QVariantMap &requestDat
     emit stateChanged();
 }
 
-void ModbusRtuPrototypeController::handleSerialBytes(const QByteArray &bytes)
+void ModbusRtuController::handleSerialBytes(const QByteArray &bytes)
 {
     if (bytes.isEmpty())
         return;
@@ -551,7 +624,7 @@ void ModbusRtuPrototypeController::handleSerialBytes(const QByteArray &bytes)
     }
 }
 
-void ModbusRtuPrototypeController::handleResponseFrame(const QByteArray &frameBytes)
+void ModbusRtuController::handleResponseFrame(const QByteArray &frameBytes)
 {
     ++m_receivedFrameCount;
     m_lastReceivedHex = frameBytes.toHex(' ').toUpper();
@@ -587,8 +660,10 @@ void ModbusRtuPrototypeController::handleResponseFrame(const QByteArray &frameBy
         emit responseChanged();
     } else if (decoded.value().exception) {
         m_responseRows.clear();
+        // 只把十六进制数字转大写，避免连字面量前缀 "0x" 一起被改成 "0X"。
         m_statusText = tr("从站返回异常码 0x%1")
-            .arg(decoded.value().exceptionCode, 2, 16, QLatin1Char('0')).toUpper();
+            .arg(QString::number(decoded.value().exceptionCode, 16).toUpper()
+                     .rightJustified(2, QLatin1Char('0')));
         appendResponseLog(frameBytes, m_statusText, QStringLiteral("parsed"),
                           QStringLiteral("warning"), m_pendingCorrelationId);
         emit responseChanged();
@@ -604,41 +679,50 @@ void ModbusRtuPrototypeController::handleResponseFrame(const QByteArray &frameBy
     emit stateChanged();
 }
 
-void ModbusRtuPrototypeController::applyDecodedResponse(
+void ModbusRtuController::applyDecodedResponse(
     const PowerComm::Modbus::RtuResponse &response)
 {
     const QVariantList schemas =
         m_pendingRequest.value(QStringLiteral("schemas")).toList();
+    const QString functionCode =
+        m_pendingRequest.value(QStringLiteral("functionCode")).toString();
     const QString startText =
         m_pendingRequest.value(QStringLiteral("startAddress")).toString();
     bool displayOk = false;
     const uint displayStart = startText.toUInt(&displayOk);
+    // 读响应不带起始地址，协议地址必须从请求参数换算；写响应则由 Core 校验过一致性。
+    quint16 requestProtocolStart = 0;
+    const quint16 baseProtocol =
+        wireAddress(startText, functionCode, &requestProtocolStart)
+            ? requestProtocolStart : response.startAddress;
+    const QString status = response.function == FunctionCode::WriteSingleRegister
+        ? tr("写入确认") : tr("正常");
     QVariantList rows;
 
     for (int index = 0; index < response.values.size(); ++index) {
         const QVariantMap schema = index < schemas.size()
             ? schemas.at(index).toMap()
             : schemaRow(tr("寄存器 %1").arg(index + 1), QStringLiteral("—"), 1.0);
-        const quint16 value = response.values.at(index);
-        QByteArray rawBytes;
-        rawBytes.append(static_cast<char>(value >> 8));
-        rawBytes.append(static_cast<char>(value & 0xff));
-        rows.append(responseRow(displayOk ? QString::number(displayStart + index)
-                                          : QString::number(response.startAddress + index),
-                                schema, value, rawBytes,
-                                response.function == FunctionCode::WriteSingleRegister
-                                    ? tr("写入确认") : tr("正常")));
+        const quint16 protocolAddress = quint16(baseProtocol + quint16(index));
+        const uint logicalAddress = displayOk
+            ? displayStart + uint(index) : uint(protocolAddress);
+        rows.append(responseRow(QString::number(logicalAddress),
+                                int(protocolAddress),
+                                protocolAddressLabel(functionCode, logicalAddress,
+                                                     displayOk, protocolAddress),
+                                schema, response.values.at(index),
+                                bigEndianBytes(response.values.at(index)), status));
     }
 
     if (response.function == FunctionCode::WriteMultipleRegisters) {
         const QVariantMap schema = schemaRow(tr("写入寄存器数量"), tr("个"), 1.0);
-        QByteArray rawBytes;
-        rawBytes.append(static_cast<char>(response.quantity >> 8));
-        rawBytes.append(static_cast<char>(response.quantity & 0xff));
-        rows.append(responseRow(displayOk ? QString::number(displayStart)
-                                          : QString::number(response.startAddress),
-                                schema, response.quantity, rawBytes,
-                                tr("写入确认")));
+        const uint logicalAddress = displayOk ? displayStart : uint(baseProtocol);
+        rows.append(responseRow(QString::number(logicalAddress),
+                                int(baseProtocol),
+                                protocolAddressLabel(functionCode, logicalAddress,
+                                                     displayOk, baseProtocol),
+                                schema, response.quantity,
+                                bigEndianBytes(response.quantity), tr("写入确认")));
     }
 
     m_responseRows = rows;
@@ -646,33 +730,48 @@ void ModbusRtuPrototypeController::applyDecodedResponse(
     emit responseChanged();
 }
 
-void ModbusRtuPrototypeController::refreshPorts()
+void ModbusRtuController::refreshPorts()
 {
+    const QString previousPort = m_serial.portName();
     m_serial.refreshPorts();
+    const QString currentPort = m_serial.portName();
+    // 端口列表变化后适配器会把失效选择回落到第一个可用端口，这里明确告知，避免"静默换口"。
+    const bool selectionSwitched = !previousPort.isEmpty() && !currentPort.isEmpty()
+        && previousPort != currentPort;
     if (!m_connected) {
         m_statusText = m_serial.availablePorts().isEmpty()
             ? tr("未发现串口，请连接设备后刷新")
-            : tr("已发现 %1 个串口，请选择后连接").arg(m_serial.availablePorts().size());
+            : selectionSwitched
+                ? tr("串口 %1 已消失，已切换到 %2").arg(previousPort, currentPort)
+                : tr("已发现 %1 个串口，请选择后连接").arg(m_serial.availablePorts().size());
+        emit stateChanged();
+    } else if (selectionSwitched) {
+        m_statusText = tr("串口 %1 已消失，已切换到 %2").arg(previousPort, currentPort);
         emit stateChanged();
     }
 }
 
-void ModbusRtuPrototypeController::setPortName(const QString &name)
+void ModbusRtuController::setPortName(const QString &name)
 {
     m_serial.setPortName(name);
 }
 
-void ModbusRtuPrototypeController::setBaudRate(int rate)
+void ModbusRtuController::setBaudRate(int rate)
 {
     m_serial.setBaudRate(rate);
 }
 
-void ModbusRtuPrototypeController::setFrameFormat(const QString &format)
+void ModbusRtuController::setFrameFormat(const QString &format)
 {
     m_serial.setFrameFormat(format);
 }
 
-void ModbusRtuPrototypeController::loadBuiltInTemplates()
+void ModbusRtuController::setRs485Mode(bool enabled)
+{
+    m_serial.setRs485Mode(enabled);
+}
+
+void ModbusRtuController::loadBuiltInTemplates()
 {
     if (m_sending) {
         m_statusText = tr("等待响应期间不能载入模板");
@@ -693,7 +792,7 @@ void ModbusRtuPrototypeController::loadBuiltInTemplates()
     emit stateChanged();
 }
 
-void ModbusRtuPrototypeController::addRequest()
+void ModbusRtuController::addRequest()
 {
     if (m_sending) {
         m_statusText = tr("等待响应期间不能新建请求");
@@ -715,7 +814,7 @@ void ModbusRtuPrototypeController::addRequest()
     emit stateChanged();
 }
 
-void ModbusRtuPrototypeController::deleteSelectedRequest()
+void ModbusRtuController::deleteSelectedRequest()
 {
     if (m_sending) {
         m_statusText = tr("等待响应期间不能删除请求");
@@ -741,7 +840,7 @@ void ModbusRtuPrototypeController::deleteSelectedRequest()
     emit stateChanged();
 }
 
-void ModbusRtuPrototypeController::appendConnectionEvent(
+void ModbusRtuController::appendConnectionEvent(
     const QString &summary, const QString &severity)
 {
     CommunicationEventRecord event;
@@ -758,7 +857,7 @@ void ModbusRtuPrototypeController::appendConnectionEvent(
     m_log.enqueueEvent(std::move(event));
 }
 
-void ModbusRtuPrototypeController::appendRequestLog(
+void ModbusRtuController::appendRequestLog(
     const QVariantMap &requestData, const QByteArray &bytes,
     const QString &correlationId)
 {
@@ -808,7 +907,7 @@ void ModbusRtuPrototypeController::appendRequestLog(
     m_log.enqueueFrame(std::move(frame));
 }
 
-void ModbusRtuPrototypeController::appendResponseLog(
+void ModbusRtuController::appendResponseLog(
     const QByteArray &bytes, const QString &summary, const QString &parseState,
     const QString &severity, const QString &correlationId)
 {

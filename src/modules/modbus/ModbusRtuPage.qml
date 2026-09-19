@@ -50,22 +50,11 @@ Item {
                     addressField.text, Number(quantityField.text), writeValuesField.text)
     }
 
-    function registerOffsetText(address) {
-        const value = Number(address)
-        if (!Number.isFinite(value))
-            return "—"
-        if (controller.selectedRequest.functionCode === "04" && value >= 30001)
-            return String(value - 30001) + qsTr("（从 30001 起）")
-        if (value >= 40001)
-            return String(value - 40001) + qsTr("（从 40001 起）")
-        return String(value) + qsTr("（协议地址）")
-    }
-
     Component.onCompleted: loadSelectedRequest()
 
-    ModbusRtuPrototypeController {
+    ModbusRtuController {
         id: controller
-        objectName: "controller_modbus_rtu_prototype"
+        objectName: "controller_modbus_rtu"
         onSelectionChanged: {
             root.selectedResponseIndex = 0
             Qt.callLater(root.loadSelectedRequest)
@@ -132,11 +121,19 @@ Item {
                 AppComboBox {
                     objectName: "cmb_modbus_rtu_frame_format"
                     Layout.preferredWidth: 112
-                    model: ["8-N-1", "8-E-1", "8-O-1"]
+                    model: ["8-N-1", "8-E-1", "8-O-1", "8-N-2"]
                     enabled: !controller.connected
                     currentIndex: Math.max(0, model.indexOf(controller.frameFormat))
                     onActivated: controller.setFrameFormat(currentText)
                     Accessible.name: qsTr("帧格式")
+                }
+                AppCheckBox {
+                    objectName: "chk_modbus_rtu_rs485"
+                    text: qsTr("RS-485 方向控制")
+                    checked: controller.rs485Mode
+                    enabled: !controller.connected
+                    Accessible.name: qsTr("RS-485 半双工收发方向控制")
+                    onToggled: controller.setRs485Mode(checked)
                 }
                 AppButton {
                     objectName: "btn_modbus_rtu_refresh_ports"
@@ -664,7 +661,7 @@ Item {
                         Repeater {
                             model: [
                                 { label: qsTr("地址"), value: root.selectedResponse.address ?? "—" },
-                                { label: qsTr("寄存器偏移"), value: root.selectedResponse.address ? root.registerOffsetText(root.selectedResponse.address) : "—" },
+                                { label: qsTr("寄存器偏移"), value: root.selectedResponse.protocolAddressText ?? "—" },
                                 { label: qsTr("数据类型"), value: root.selectedResponse.dataType ?? "—" },
                                 { label: qsTr("字节序"), value: qsTr("AB（高字节在前）") },
                                 { label: qsTr("原始字节"), value: root.selectedResponse.rawBytes ?? "—" },

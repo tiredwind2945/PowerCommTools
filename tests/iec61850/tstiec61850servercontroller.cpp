@@ -4,6 +4,10 @@
 
 #include <QCoreApplication>
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QNetworkInterface>
 #include <QSettings>
 #include <QSet>
 #include <QSignalSpy>
@@ -26,6 +30,10 @@ private slots:
     void loadsDualNetworkAddressesSelectedByDefault();
     void alignsSelectionWhenNetworkLegHasNoAddress();
     void recognizesNetworkHelperInvocationExactly();
+    void restrictsRecoveryRecordTakeover();
+    void serializesRecoveryRecordFields();
+    void decodesRecoveryRecordForPhysicalInterface();
+    void resolvesRecoveryInterface();
 
 private:
     QTemporaryDir m_settingsDirectory;
@@ -444,6 +452,152 @@ void Iec61850ServerControllerTest::recognizesNetworkHelperInvocationExactly()
     QVERIFY(isIec61850NetworkHelperInvocation(4, valid));
     QVERIFY(!isIec61850NetworkHelperInvocation(3, valid));
     QVERIFY(!isIec61850NetworkHelperInvocation(4, wrongCommand));
+}
+
+void Iec61850ServerControllerTest::restrictsRecoveryRecordTakeover()
+{
+    const QString other = QStringLiteral("powercomm61850");
+    const QString self = QStringLiteral("powercommtools");
+    constexpr qint64 selfPid = 4242;
+    constexpr qint64 otherPid = 1717;
+
+    // 旧版本记录或归属信息不完整：按可接管处理，避免升级后永久阻塞用户。
+    QVERIFY(iec61850MayTakeOverRecovery(QString(), 0, selfPid, false));
+    QVERIFY(iec61850MayTakeOverRecovery(QString(), otherPid, selfPid, true));
+    QVERIFY(iec61850MayTakeOverRecovery(other, 0, selfPid, true));
+    // 本进程自己的记录必须可接管，停止清理依赖它。
+    QVERIFY(iec61850MayTakeOverRecovery(self, selfPid, selfPid, true));
+    // 其它仍在运行的实例持有记录时不得接管，否则会删除其正在使用的服务地址。
+    QVERIFY(!iec61850MayTakeOverRecovery(other, otherPid, selfPid, true));
+    QVERIFY(!iec61850MayTakeOverRecovery(self, otherPid, selfPid, true));
+    // 持有记录的实例已结束：遗留记录按崩溃恢复处理。
+    QVERIFY(iec61850MayTakeOverRecovery(other, otherPid, selfPid, false));
+}
+
+void Iec61850ServerControllerTest::serializesRecoveryRecordFields()
+{
+    Iec61850NetworkOperation operation;
+    operation.interfaceIndex = 7;
+    operation.systemName = QStringLiteral("eth0");
+    operation.displayName = QStringLiteral("以太网");
+    const QStringList addresses{QStringLiteral("192.168.10.11"),
+                                QStringLiteral("192.168.10.12")};
+
+    // 记录格式与所有者身份是恢复流程的对外契约，字段名不允许随手更改。
+    const QByteArray bytes = encodeIec61850RecoveryRecord(
+        operation, addresses, QStringLiteral("powercomm61850"), 4242);
+    const QJsonObject object = QJsonDocument::fromJson(bytes).object();
+    QCOMPARE(object.value(QStringLiteral("version")).toInt(), 1);
+    QCOMPARE(object.value(QStringLiteral("interfaceIndex")).toInt(), 7);
+    QCOMPARE(object.value(QStringLiteral("systemName")).toString(), QStringLiteral("eth0"));
+    QCOMPARE(object.value(QStringLiteral("displayName")).toString(), QStringLiteral("以太网"));
+    QCOMPARE(object.value(QStringLiteral("ownerExecutable")).toString(),
+             QStringLiteral("powercomm61850"));
+    QCOMPARE(qint64(object.value(QStringLiteral("ownerPid")).toDouble()), qint64(4242));
+    QCOMPARE(object.value(QStringLiteral("addresses")).toArray().size(), 2);
+
+    // 字节损坏（无法解析）与内容无效（版本或地址不合法）必须区分处理。
+    Iec61850RecoveryRecord damaged;
+    QVERIFY(!decodeIec61850RecoveryRecord(QByteArrayLiteral("not-json"), &damaged));
+    QVERIFY(damaged.damaged);
+
+    Iec61850RecoveryRecord unsupported;
+    QVERIFY(!decodeIec61850RecoveryRecord(QByteArrayLiteral("{\"version\":2}"), &unsupported));
+    QVERIFY(!unsupported.damaged);
+
+    Iec61850RecoveryRecord invalidAddress;
+    const QByteArray invalidBytes = encodeIec61850RecoveryRecord(
+        operation, {QStringLiteral("127.0.0.1")}, QStringLiteral("powercomm61850"), 42);
+    QVERIFY(!decodeIec61850RecoveryRecord(invalidBytes, &invalidAddress));
+    QVERIFY(!invalidAddress.damaged);
+
+    // 变更地址必须全部来自本次请求。
+    QVERIFY(iec61850ChangedAddressesWithinRequest(addresses, {addresses.first()}));
+    QVERIFY(iec61850ChangedAddressesWithinRequest(addresses, {}));
+    QVERIFY(!iec61850ChangedAddressesWithinRequest(addresses, {QStringLiteral("10.0.0.1")}));
+    QVERIFY(!iec61850ChangedAddressesWithinRequest(
+        addresses, {addresses.first(), QStringLiteral("10.0.0.1")}));
+}
+
+void Iec61850ServerControllerTest::decodesRecoveryRecordForPhysicalInterface()
+{
+    // 恢复记录只在物理网卡上生效：本机没有可用于校验的网卡时跳过该项。
+    int interfaceIndex = 0;
+    QString systemName;
+    for (const QNetworkInterface &candidate : QNetworkInterface::allInterfaces()) {
+        if (candidate.type() != QNetworkInterface::Ethernet
+            && candidate.type() != QNetworkInterface::Wifi) {
+            continue;
+        }
+        if (isVirtualNetworkInterface(candidate))
+            continue;
+        interfaceIndex = candidate.index();
+        systemName = candidate.name();
+        break;
+    }
+    if (interfaceIndex <= 0)
+        QSKIP("本机没有可用于恢复记录校验的物理网卡");
+
+    Iec61850NetworkOperation operation;
+    operation.interfaceIndex = interfaceIndex;
+    operation.systemName = systemName;
+    const QStringList addresses{QStringLiteral("192.168.10.11")};
+    const QByteArray bytes = encodeIec61850RecoveryRecord(
+        operation, addresses, QStringLiteral("powercomm61850"), 4242);
+
+    Iec61850RecoveryRecord record;
+    QVERIFY(decodeIec61850RecoveryRecord(bytes, &record));
+    QVERIFY(!record.damaged);
+    // 恢复记录只描述“移除遗留地址”，不带保留语义。
+    QVERIFY(record.operation.remove);
+    QVERIFY(!record.operation.retainAddresses);
+    QCOMPARE(record.operation.interfaceIndex, interfaceIndex);
+    QCOMPARE(record.operation.systemName, systemName);
+    QCOMPARE(record.operation.addresses, addresses);
+    QCOMPARE(record.ownerExecutable, QStringLiteral("powercomm61850"));
+    QCOMPARE(record.ownerPid, qint64(4242));
+    // 记录属于其它仍在运行的实例时不得接管。
+    QVERIFY(!iec61850MayTakeOverRecovery(record.ownerExecutable, record.ownerPid, 1234, true));
+}
+
+void Iec61850ServerControllerTest::resolvesRecoveryInterface()
+{
+    int interfaceIndex = 0;
+    QString systemName;
+    for (const QNetworkInterface &candidate : QNetworkInterface::allInterfaces()) {
+        if (candidate.type() != QNetworkInterface::Ethernet
+            && candidate.type() != QNetworkInterface::Wifi) {
+            continue;
+        }
+        if (isVirtualNetworkInterface(candidate))
+            continue;
+        interfaceIndex = candidate.index();
+        systemName = candidate.name();
+        break;
+    }
+    if (interfaceIndex <= 0)
+        QSKIP("本机没有可用于恢复记录校验的物理网卡");
+
+    Iec61850NetworkOperation operation;
+    operation.interfaceIndex = interfaceIndex;
+    operation.systemName = systemName;
+    operation.addresses = {QStringLiteral("192.168.10.11")};
+
+    // 序号与系统名都命中。
+    QCOMPARE(iec61850ResolveRecoveryInterface(operation), interfaceIndex);
+
+    // 网卡被重新枚举（序号变化）但系统名仍在：仍能定位，否则记录会一直无法清理。
+    Iec61850NetworkOperation renamed = operation;
+    renamed.interfaceIndex = 999999;
+    QCOMPARE(iec61850ResolveRecoveryInterface(renamed), interfaceIndex);
+
+    // 网卡已拔除：按缺失处理，调用方清除记录后继续，不应挡住配置与清理。
+    Iec61850NetworkOperation removed = operation;
+    removed.interfaceIndex = 999999;
+    removed.systemName = QStringLiteral("no-such-interface");
+    QCOMPARE(iec61850ResolveRecoveryInterface(removed), 0);
+
+    QCOMPARE(iec61850ResolveRecoveryInterface(Iec61850NetworkOperation{}), 0);
 }
 
 QTEST_GUILESS_MAIN(Iec61850ServerControllerTest)

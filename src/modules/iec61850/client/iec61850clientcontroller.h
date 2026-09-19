@@ -9,6 +9,7 @@
 #include <QQueue>
 #include <QTimer>
 #include <QUrl>
+#include <QVariantMap>
 
 #include <powercomm/data/model/scdmodel.h>
 #include <powercomm/iec61850/iec61850client.h>
@@ -27,6 +28,9 @@ class Iec61850ClientController : public QObject
     Q_PROPERTY(QString fileName READ fileName NOTIFY modelChanged)
     Q_PROPERTY(QString currentIedName READ currentIedName NOTIFY selectionChanged)
     Q_PROPERTY(QString currentIedAddress READ currentIedAddress NOTIFY selectionChanged)
+    Q_PROPERTY(QStringList accessPointOptions READ accessPointOptions NOTIFY selectionChanged)
+    Q_PROPERTY(int accessPointIndex READ accessPointIndex WRITE setAccessPointIndex
+               NOTIFY selectionChanged)
     Q_PROPERTY(int iedCount READ iedCount NOTIFY modelChanged)
     Q_PROPERTY(int category READ category WRITE setCategory NOTIFY filterChanged)
     Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged)
@@ -35,7 +39,9 @@ class Iec61850ClientController : public QObject
     Q_PROPERTY(QVariantList iedTreeRows READ iedTreeRows NOTIFY modelChanged)
     Q_PROPERTY(QVariantList modelTreeRows READ modelTreeRows NOTIFY pointsChanged)
     Q_PROPERTY(QVariantList categoryCounts READ categoryCounts NOTIFY pointsChanged)
-    Q_PROPERTY(QStringList localAddressOptions READ localAddressOptions CONSTANT)
+    Q_PROPERTY(QString portText READ portText NOTIFY configurationChanged)
+    Q_PROPERTY(int localAddressIndex READ localAddressIndex NOTIFY localAddressOptionsChanged)
+    Q_PROPERTY(QStringList localAddressOptions READ localAddressOptions NOTIFY localAddressOptionsChanged)
     Q_PROPERTY(QStringList visiblePointOptions READ visiblePointOptions NOTIFY filterChanged)
     Q_PROPERTY(QAbstractItemModel *iedModel READ iedModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *pointModel READ pointModel CONSTANT)
@@ -58,6 +64,10 @@ public:
     QString fileName() const;
     QString currentIedName() const;
     QString currentIedAddress() const;
+    /// 当前 IED 可选的访问点/网络腿地址（默认第一项为主用地址）。
+    QStringList accessPointOptions() const;
+    int accessPointIndex() const { return m_accessPointIndex; }
+    void setAccessPointIndex(int index);
     int iedCount() const { return m_ieds.rowCount(); }
     int category() const { return m_category; }
     int pointCount() const { return m_points.rowCount(); }
@@ -66,6 +76,9 @@ public:
     QVariantList iedTreeRows() const;
     QVariantList modelTreeRows() const;
     QVariantList categoryCounts() const;
+    QString portText() const { return m_portText; }
+    /// 本地绑定网卡在 localAddressOptions 中的下标；0 表示自动选择出口网卡。
+    int localAddressIndex() const;
     QStringList localAddressOptions() const { return m_localAddressOptions; }
     QStringList visiblePointOptions() const;
     QAbstractItemModel *iedModel() { return &m_iedFilter; }
@@ -76,6 +89,8 @@ public:
 
     void setCategory(int category);
     void setAutoRefresh(bool enabled);
+    /// 重新枚举可用出口网卡；网卡热插拔后由页面显式触发。
+    Q_INVOKABLE void refreshLocalAddressOptions();
 
     Q_INVOKABLE void openModel(const QUrl &fileUrl);
     Q_INVOKABLE bool selectIed(int visibleRow);
@@ -91,6 +106,10 @@ public:
     Q_INVOKABLE bool writePoint(int visibleRow, const QString &valueText);
     Q_INVOKABLE bool operatePoint(int visibleRow, bool value, bool selectOnly = false,
                                   int valueKindOverride = -1);
+    /// 遥控提交前的预览：确认框据此展示实际下发的控制值、控制模式和来源，
+    /// 与 operatePoint 共用同一套判定，避免展示与命令不一致。
+    Q_INVOKABLE QVariantMap controlPreview(int visibleRow, bool value,
+                                           int valueKindOverride = -1) const;
     Q_INVOKABLE QVariantMap pointDetails(int visibleRow) const;
     Q_INVOKABLE bool setReportEnabled(int row, bool enabled);
     Q_INVOKABLE bool triggerGeneralInterrogation(int row);
@@ -109,6 +128,8 @@ signals:
     void reportsChanged();
     void messageChanged();
     void autoRefreshChanged();
+    void configurationChanged();
+    void localAddressOptionsChanged();
 
 private:
     struct LoadResult {
@@ -125,8 +146,19 @@ private:
         QDateTime expiresAt;
     };
 
-    struct PendingControl {
+    /// 一次遥控请求的完整决议：域名、控制对象、命令、选择模式与是否要求 Select。
+    struct ControlPlan {
+        bool valid = false;
+        QString error;
         QString domain;
+        QString object;
+        PowerComm::Iec61850::Iec61850Client::ControlCommand command;
+        PowerComm::Iec61850::Iec61850Client::SelectMode selectMode =
+            PowerComm::Iec61850::Iec61850Client::SelectMode::SelectWithValue;
+        bool selectionRequired = false;
+    };
+
+    struct PendingControl {        QString domain;
         QString object;
         PowerComm::Iec61850::Iec61850Client::ControlCommand command;
         PowerComm::Iec61850::Iec61850Client::SelectMode selectMode =
@@ -155,6 +187,7 @@ private:
     void beginReadBatch(int requestCount);
     void finishReadBatch();
     void flushReportWindows();
+    void persistConfiguration();
     void setError(const QString &message, const QString &correlationId = {});
     void setStatus(const QString &message);
     void clearControlState();
@@ -163,6 +196,7 @@ private:
                        const PowerComm::Iec61850::Iec61850Client::ControlCommand &command,
                        PowerComm::Iec61850::Iec61850Client::SelectMode selectMode,
                        bool operateAfterSelect);
+    ControlPlan planControl(int visibleRow, bool value, int valueKindOverride) const;
     bool controlRequiresSelection(const QString &domain, const QString &object) const;
     PowerComm::Iec61850::Iec61850Client::SelectMode controlSelectMode(
         const QString &domain, const QString &object) const;
@@ -181,6 +215,7 @@ private:
 
     QFutureWatcher<LoadResult> m_loadWatcher;
     quint8 m_busyFlags = 0;
+    bool m_wasAssociated = false;
     QString m_filePath;
     PowerComm::Data::SclModel m_document;
     QHash<QString, QString> m_iedAddresses;
@@ -203,6 +238,18 @@ private:
     QVector<Iec61850PointRow> m_discoveredPoints;
     QQueue<QPair<QString, QString>> m_readQueue;
     QString m_activeReadReference;
+    // 一个 IED 的 SCL AccessPoint 与服务地址；一次 MMS 关联只对应其中一个访问点。
+    struct IedAccessPoint {
+        QString accessPoint;
+        QString address;
+        QString networkLeg;
+    };
+    QHash<QString, QVector<IedAccessPoint>> m_iedAccessPoints;
+    int m_accessPointIndex = 0;
+    // 点表只展开当前选择的 AccessPoint，避免把其它访问点的逻辑设备当成同一台装置。
+    QString m_accessPointFilter;
+    void updateAccessPointSelection(int index);
+    QString accessPointAddress(const QString &iedName, int index) const;
     quint64 m_logSession = 0;
     quint64 m_correlationSequence = 0;
     QString m_associationCorrelationId;
@@ -220,6 +267,10 @@ private:
     QHash<QString, ReportWindow> m_reportWindows;
     QTimer m_reportFlushTimer;
     QString m_connectedAddress;
+    // 用户配置经统一 Settings Service 持久化：最后一次使用的地址、端口和出口网卡。
+    QString m_lastAddress;
+    QString m_localAddress;
+    QString m_portText = QStringLiteral("102");
     QStringList m_localAddressOptions;
     int m_connectedPort = 102;
     quint8 m_controlNumber = 0;

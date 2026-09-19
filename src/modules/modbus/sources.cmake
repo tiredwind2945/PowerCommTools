@@ -9,12 +9,14 @@ foreach(_qml_file IN LISTS powercommtools_modbus_qml_files)
 endforeach()
 
 set(powercommtools_modbus_sources
-    ${CMAKE_CURRENT_LIST_DIR}/modbustcpprototypecontroller.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/modbustcpprototypecontroller.h
+    ${CMAKE_CURRENT_LIST_DIR}/modbussettings.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/modbussettings.h
+    ${CMAKE_CURRENT_LIST_DIR}/modbustcpcontroller.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/modbustcpcontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/modbusrtuserialadapter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/modbusrtuserialadapter.h
-    ${CMAKE_CURRENT_LIST_DIR}/modbusrtuprototypecontroller.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/modbusrtuprototypecontroller.h
+    ${CMAKE_CURRENT_LIST_DIR}/modbusrtucontroller.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/modbusrtucontroller.h
 )
 
 set(powercommtools_modbus_qml_types

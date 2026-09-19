@@ -113,7 +113,10 @@ public:
     Q_INVOKABLE bool setNetworkIedSelected(int row, bool selected);
     Q_INVOKABLE void selectAllNetworkIeds(bool selected);
     Q_INVOKABLE bool applyNetworkAndStart(const QString &port);
-    Q_INVOKABLE bool start(const QString &address, const QString &port);
+    /// 无网络配置的简单监听入口，仅供自动化测试与脚本使用：直接按给定地址端口启动 Core
+    /// 服务，不做承载网卡选择、辅助 IP 申请与清理。页面启动必须走
+    /// prepareNetworkConfiguration() + applyNetworkAndStart()，不得暴露给 QML。
+    bool start(const QString &address, const QString &port);
     Q_INVOKABLE void stop();
     Q_INVOKABLE bool updatePoint(int visibleRow, const QString &valueText);
     Q_INVOKABLE bool requestClose();

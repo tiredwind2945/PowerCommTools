@@ -103,6 +103,7 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
             || item->category == Iec61850PointRow::Telemetry;
     case EditorKindRole: return editorKind(item->basicType);
     case PendingRole: return item->pending;
+    case QualityStateRole: return int(item->quality);
     case AttributeRole:
         return (item->category == Iec61850PointRow::TeleSignal
                 || item->category == Iec61850PointRow::Telemetry)
@@ -121,6 +122,7 @@ QHash<int, QByteArray> Iec61850PointModel::roleNames() const
             {QualityRole, "qualityText"}, {TimeRole, "updatedTime"},
             {CategoryRole, "pointCategory"}, {EditableRole, "editable"},
             {EditorKindRole, "editorKind"}, {PendingRole, "pending"},
+            {QualityStateRole, "qualityState"},
             {AttributeRole, "attributeText"}};
 }
 

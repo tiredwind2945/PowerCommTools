@@ -91,7 +91,9 @@ public:
         EditableRole,
         EditorKindRole,
         PendingRole,
-        AttributeRole
+        AttributeRole,
+        /// Iec61850PointRow::QualityState 数值：页面按状态着色，不用本地化文本判断。
+        QualityStateRole
     };
 
     explicit Iec61850PointModel(QObject *parent = nullptr);

@@ -15,6 +15,25 @@ QString pathWithSeparator(QString value, QChar separator)
     return value;
 }
 
+QString logicalDeviceDomain(const PowerComm::Data::SclIedModel &ied,
+                            const PowerComm::Data::SclLogicalDeviceInfo &logicalDevice)
+{
+    return logicalDevice.name.isEmpty() ? ied.name + logicalDevice.inst
+                                        : logicalDevice.name;
+}
+
+QString logicalDeviceDomainForInst(const PowerComm::Data::SclIedModel &ied,
+                                   const QString &ldInst)
+{
+    for (const auto &accessPoint : ied.accessPoints) {
+        for (const auto &logicalDevice : accessPoint.logicalDevices) {
+            if (logicalDevice.inst == ldInst)
+                return logicalDeviceDomain(ied, logicalDevice);
+        }
+    }
+    return ied.name + ldInst;
+}
+
 int categoryOf(const QString &fc, const QString &cdc)
 {
     const QString upperFc = fc.toUpper();

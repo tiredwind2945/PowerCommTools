@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>主题按钮原型 · PowerCommTools</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: #e9f1fc;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    padding: 40px 16px;
+  }
+
+  /* ---------- 主题色板（对应 Theme.qml，深色为提案值） ---------- */
+  /* 标准模式：科技风蓝色，整体比浅色更深 */
+  body[data-theme="standard"] {
+    --window-bg: #dfeaf9;
+    --nav-bg: #eaf2fc;
+    --surface: #f6faff;
+    --surface-muted: #e8f0fb;
+    --surface-blue: #dae9fa;
+    --border: #c2d6ef;
+    --divider: #d2e1f4;
+    --primary-text: #07265c;
+    --secondary-text: #48618d;
+    --title-text: #063a8f;
+    --accent: #0f62d6;
+    --accent-dark: #0a4bb3;
+    --shadow: 0 8px 24px rgba(7, 38, 92, 0.16);
+  }
+  /* 浅色模式：当前默认 */
+  body[data-theme="light"] {
+    --window-bg: #f3f8ff;
+    --nav-bg: #fbfdff;
+    --surface: #ffffff;
+    --surface-muted: #f7faff;
+    --surface-blue: #edf6ff;
+    --border: #dce8f7;
+    --divider: #e8f0fa;
+    --primary-text: #0b2d67;
+    --secondary-text: #5a739d;
+    --title-text: #0845a2;
+    --accent: #1677ff;
+    --accent-dark: #0e56c8;
+    --shadow: 0 8px 24px rgba(11, 45, 103, 0.12);
+  }
+  body[data-theme="dark"] {
+    --window-bg: #10161f;
+    --nav-bg: #151d29;
+    --surface: #1b2433;
+    --surface-muted: #212c3d;
+    --surface-blue: #243449;
+    --border: #2c3a4f;
+    --divider: #27354a;
+    --primary-text: #dbe7f8;
+    --secondary-text: #8ea3c4;
+    --title-text: #a8c6f0;
+    --accent: #1677ff;
+    --accent-dark: #4d94ff;
+    --shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  }
+
+  /* ---------- 模拟窗口 ---------- */
+  .window {
+    width: 980px;
+    max-width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    background: var(--window-bg);
+  }
+
+  /* 标题栏：46px，与 ProtocolApplicationWindow 一致 */
+  .titlebar {
+    height: 46px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--divider);
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    gap: 9px;
+  }
+  .titlebar .title {
+    color: var(--title-text);
+    font-size: 15px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .titlebar .spacer { flex: 1; }
+
+  /* ---------- 窗口控制按钮（现有样式） ---------- */
+  .win-btn {
+    width: 40px; height: 32px;
+    border: none; border-radius: 7px;
+    background: transparent;
+    color: var(--secondary-text);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .win-btn:hover { background: var(--surface-blue); color: var(--accent); }
+  .win-btn.close:hover { background: #fdeef0; color: #e13b52; }
+
+  /* ---------- 主题按钮（本次新增） ---------- */
+  .theme-btn {
+    width: 40px; height: 32px;
+    border: none; border-radius: 7px;
+    background: transparent;
+    color: var(--secondary-text);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    position: relative;
+  }
+  .theme-btn:hover, .theme-btn.open {
+    background: var(--surface-blue);
+    color: var(--accent);
+  }
+  .theme-btn svg { transition: none; }
+
+  /* ---------- 主题下拉列表 ---------- */
+  .theme-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 216px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    padding: 6px;
+    display: none;
+    z-index: 100;
+  }
+  .theme-btn.open .theme-menu { display: block; }
+  .theme-menu .menu-title {
+    font-size: 11px;
+    color: var(--secondary-text);
+    padding: 6px 10px 8px;
+    letter-spacing: 0.5px;
+  }
+  .theme-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 36px;
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    color: var(--primary-text);
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    width: 100%;
+    text-align: left;
+  }
+  .theme-item:hover { background: var(--surface-blue); }
+  .theme-item svg:first-child { color: var(--secondary-text); flex-shrink: 0; }
+  .theme-item .name { flex: 1; }
+  .theme-item .hint {
+    font-size: 11px;
+    color: var(--secondary-text);
+  }
+  .theme-item.current .name { color: var(--accent-dark); font-weight: 600; }
+  .theme-item .check { color: var(--accent); visibility: hidden; flex-shrink: 0; }
+  .theme-item.current .check { visibility: visible; }
+
+  /* ---------- 模拟页面内容（用于预览主题效果） ---------- */
+  .content { display: flex; height: 420px; }
+  .sidebar {
+    width: 190px;
+    background: var(--nav-bg);
+    border-right: 1px solid var(--divider);
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .nav-item {
+    height: 34px;
+    border-radius: 8px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--secondary-text);
+  }
+  .nav-item.active { background: var(--surface-blue); color: var(--accent-dark); font-weight: 600; }
+  .main { flex: 1; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+  }
+  .card h3 { font-size: 14px; color: var(--primary-text); margin-bottom: 10px; }
+  .card p { font-size: 13px; color: var(--secondary-text); line-height: 1.7; }
+  .segmented {
+    display: inline-flex;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 3px;
+    width: fit-content;
+  }
+  .segmented button {
+    border: none; background: transparent;
+    border-radius: 8px;
+    height: 32px; padding: 0 22px;
+    font-size: 13px;
+    color: var(--secondary-text);
+    cursor: pointer;
+  }
+  .segmented button.on { background: var(--surface); border: 1px solid var(--border); color: var(--accent-dark); font-weight: 600; }
+
+  .note {
+    width: 980px; max-width: 100%;
+    font-size: 12.5px;
+    color: #5a739d;
+    line-height: 1.9;
+    background: #ffffffcc;
+    border: 1px solid #dce8f7;
+    border-radius: 10px;
+    padding: 12px 16px;
+  }
+  .note b { color: #0b2d67; }
+</style>
+</head>
+<body data-theme="standard">
+
+<div class="window">
+  <div class="titlebar">
+    <span class="title">PowerComm · 电力通信调试工具</span>
+    <span class="spacer"></span>
+
+    <!-- 主题按钮：位于最小化按钮左侧，固定调色板图标 -->
+    <div class="theme-btn" id="themeBtn" title="切换主题">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
+           stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21a9 9 0 1 1 0 -18c4.97 0 9 3.58 9 8c0 2.21 -1.79 4 -4 4h-1.5c-1.38 0 -2.5 1.12 -2.5 2.5c0 .55 -.45 1 -1 1z"/>
+        <path d="M7.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"/>
+        <path d="M12 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"/>
+        <path d="M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 0 0 -2 0"/>
+      </svg>
+      <div class="theme-menu" id="themeMenu">
+        <div class="menu-title">主题模式</div>
+        <button class="theme-item" data-theme="standard">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/>
+            <path d="M12 3v18"/>
+          </svg>
+          <span class="name">标准模式</span>
+          <span class="hint">科技蓝</span>
+          <svg class="check" width="16" height="16" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12l5 5l10 -10"/>
+          </svg>
+        </button>
+        <button class="theme-item" data-theme="light">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0"/>
+            <path d="M12 3l0 1.5 M12 19.5l0 1.5 M5.6 5.6l1 1 M17.4 17.4l1 1 M3 12l1.5 0 M19.5 12l1.5 0 M5.6 18.4l1 -1 M17.4 6.6l1 -1"/>
+          </svg>
+          <span class="name">浅色模式</span>
+          <span class="hint">当前默认</span>
+          <svg class="check" width="16" height="16" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12l5 5l10 -10"/>
+          </svg>
+        </button>
+        <button class="theme-item" data-theme="dark">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3.172a6 6 0 0 0 9 9a9 9 0 1 1 -9 -9"/>
+          </svg>
+          <span class="name">深色模式</span>
+          <svg class="check" width="16" height="16" viewBox="0 0 24 24" fill="none"
+               stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 12l5 5l10 -10"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <button class="win-btn" title="最小化">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.6" stroke-linecap="round"><path d="M5 12.5h14"/></svg>
+    </button>
+    <button class="win-btn" title="最大化">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.5" stroke-linejoin="round">
+        <path d="M6.8 6H17.2A0.8 0.8 0 0 1 18 6.8V17.2A0.8 0.8 0 0 1 17.2 18H6.8A0.8 0.8 0 0 1 6 17.2V6.8A0.8 0.8 0 0 1 6.8 6z"/>
+      </svg>
+    </button>
+    <button class="win-btn close" title="关闭">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.6" stroke-linecap="round"><path d="M7 7l10 10 M17 7L7 17"/></svg>
+    </button>
+  </div>
+
+  <div class="content">
+    <div class="sidebar">
+      <div class="nav-item active">🔌 IEC 104 客户端</div>
+      <div class="nav-item">🖥 IEC 104 服务端</div>
+      <div class="nav-item">📊 IEC 61850 客户端</div>
+      <div class="nav-item">🌐 网络诊断</div>
+      <div class="nav-item">🏠 首页</div>
+    </div>
+    <div class="main">
+      <div class="segmented">
+        <button class="on">遥信</button>
+        <button>遥测</button>
+        <button>遥控</button>
+        <button>遥调</button>
+      </div>
+      <div class="card">
+        <h3>实时数据</h3>
+        <p>此区域为页面内容占位，用于预览三种主题模式下的配色效果。点击标题栏的主题按钮可切换主题，验证深色模式下的边框、文字与悬浮色对比度。</p>
+      </div>
+      <div class="card">
+        <h3>报文日志</h3>
+        <p>I 15:42:01.220 &nbsp;发送&nbsp; STARTDT act<br>U 15:42:01.222 &nbsp;发送&nbsp; TESTFR act<br>I 15:42:02.101 &nbsp;接收&nbsp; 遥信帧 ASDU=1</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <b>原型说明（第二轮评审）</b><br>
+  1. 主题按钮使用<b>固定调色板图标</b>，位于最小化按钮左侧，尺寸 40×32；悬浮淡蓝背景。<br>
+  2. 「标准模式」为<b>科技风蓝色</b>：窗口底 #dfeaf9、表面 #f6faff、边框 #c2d6ef、强调 #0f62d6，整体比浅色模式更深更蓝；「浅色模式」为当前默认配色；「深色模式」保持上轮确认的深蓝灰色板。<br>
+  3. 下拉列表：右对齐、宽 216px、圆角 10px、投影；当前项加粗着色 + 对勾，悬浮高亮与全局一致。<br>
+  4. 正式实现时：Theme 单例扩展为三套色板，设置通过 Settings 服务持久化，调色板图标以 Tabler Icons 路径加入 ModernIcon。<br>
+  5. 点击页面空白处或再次点击按钮可关闭下拉列表（可尝试）。
+</div>
+
+<script>
+  const themeBtn = document.getElementById('themeBtn');
+  const items = document.querySelectorAll('.theme-item');
+
+  function applyTheme(theme) {
+    document.body.dataset.theme = theme;
+    items.forEach(it => it.classList.toggle('current', it.dataset.theme === theme));
+  }
+
+  themeBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    themeBtn.classList.toggle('open');
+  });
+  document.addEventListener('click', () => themeBtn.classList.remove('open'));
+  items.forEach(it => it.addEventListener('click', e => {
+    e.stopPropagation();
+    applyTheme(it.dataset.theme);
+    themeBtn.classList.remove('open');
+  }));
+
+  applyTheme('light');
+</script>
+</body>
+</html>

@@ -27,6 +27,7 @@ target_link_libraries(powercommtools_iec61850client
         powercommtools_communicationlog
         Qt6::Core
     PRIVATE
+        powercommtools_settings
         Qt6::Concurrent
         Qt6::Network
 )

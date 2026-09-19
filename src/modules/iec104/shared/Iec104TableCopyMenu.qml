@@ -23,6 +23,8 @@ Item {
 
     readonly property alias rightClickedItem: internal.rightClickedItem
     readonly property alias rightClickedColumn: internal.rightClickedColumn
+    /// 菜单对象：页面可用来主动收起，回归用例用来检查弹出位置。
+    readonly property alias menu: contextMenu
 
     anchors.fill: parent
 
@@ -43,18 +45,24 @@ Item {
     TapHandler {
         acceptedButtons: Qt.RightButton
         onTapped: (eventPoint, button) => {
-            const rowIndex = root.target.indexAt(eventPoint.position.x,
-                                                 eventPoint.position.y)
+            // 本项可能被声明在与列表同级处（本项坐标即视口坐标），也可能被声明在
+            // 列表内部而落在内容层；统一换算到列表视口坐标再往下算。
+            const viewport = root.mapToItem(root.target, eventPoint.position.x,
+                                            eventPoint.position.y)
+            // indexAt()/itemAt() 按文档使用内容坐标，需要补上当前滚动量；
+            // 只传视口坐标会让列表在滚动后一律返回 -1，菜单项全部失效。
+            const rowIndex = root.target.indexAt(viewport.x,
+                                                 viewport.y + root.target.contentY)
             internal.rightClickedItem = rowIndex >= 0
                 ? root.target.itemAtIndex(rowIndex) : null
-            internal.rightClickedColumn = root.header.columnAt(
-                eventPoint.position.x, root.target.width)
-            // 菜单以列表为父项，popup() 坐标即列表本地坐标，
+            internal.rightClickedColumn = root.header.columnAt(viewport.x,
+                                                               root.target.width)
+            // 菜单以列表为父项，popup() 坐标即列表视口坐标，
             // 跟随滚动与尺寸变化保持正确。
             contextMenu.parent = root.target
-            const y = Math.min(eventPoint.position.y,
+            const y = Math.min(viewport.y,
                                root.target.height - contextMenu.implicitHeight)
-            const x = Math.min(eventPoint.position.x,
+            const x = Math.min(viewport.x,
                                root.target.width - contextMenu.implicitWidth)
             contextMenu.popup(Math.max(0, x), Math.max(0, y))
         }

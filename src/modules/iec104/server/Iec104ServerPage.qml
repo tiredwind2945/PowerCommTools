@@ -329,6 +329,7 @@ Item {
                                             // 复制与右键弹出位置由共享组件承担，
                                             // 这里只追加本页专有的菜单项。
                                             Iec104TableCopyMenu {
+                                                objectName: "menu_104_server_table"
                                                 id: pointMenu
                                                 target: pointView
                                                 header: pointHeader

@@ -1,7 +1,9 @@
 #include "iec61850clientcontroller.h"
 
+#include <QCoreApplication>
 #include <QHostAddress>
 #include <QFile>
+#include <QSettings>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
@@ -82,6 +84,103 @@ QByteArray controllerScd()
         "</DataTypeTemplates></SCL>");
 }
 
+QByteArray ldNameScd()
+{
+    return QByteArray("<SCL xmlns=\"http://www.iec.ch/61850/2003/SCL\">"
+        "<Header id=\"client-ldname-test\"/>"
+        "<IED name=\"IED1\"><AccessPoint name=\"S1\"><Server>"
+        "<LDevice inst=\"LD0\" ldName=\"STATION_LD0\">"
+        "<LN lnClass=\"CSWI\" inst=\"1\" lnType=\"CSWI-T\">"
+        "<DataSet name=\"events\"><FCDA ldInst=\"LD0\" lnClass=\"CSWI\" lnInst=\"1\" "
+        "doName=\"Pos\" daName=\"stVal\" fc=\"ST\"/></DataSet>"
+        "<ReportControl name=\"brcb01\" datSet=\"events\" buffered=\"true\" "
+        "rptID=\"IED1/Events\"><TrgOps dchg=\"true\" gi=\"true\"/></ReportControl>"
+        "</LN></LDevice></Server></AccessPoint></IED><DataTypeTemplates>"
+        "<LNodeType id=\"CSWI-T\" lnClass=\"CSWI\"><DO name=\"Pos\" type=\"DPC-T\"/></LNodeType>"
+        "<DOType id=\"DPC-T\" cdc=\"DPC\"><DA name=\"Oper\" bType=\"Struct\" "
+        "type=\"DpcOperate\" fc=\"CO\"/></DOType>"
+        "<DAType id=\"DpcOperate\"><BDA name=\"ctlVal\" bType=\"Dbpos\"/></DAType>"
+        "</DataTypeTemplates></SCL>");
+}
+
+// 两个 AccessPoint 复用同一 LDevice 名（无 ldName），MMS 域与点引用完全相同。
+QByteArray sharedLogicalDeviceScd()
+{
+    return QByteArray("<SCL xmlns=\"http://www.iec.ch/61850/2003/SCL\">"
+        "<Header id=\"client-shared-ld\"/>"
+        "<IED name=\"IED1\">"
+        "<AccessPoint name=\"S1\"><Server><LDevice inst=\"LD0\">"
+        "<LN lnClass=\"GGIO\" inst=\"1\" lnType=\"GGIO-T\"/></LDevice></Server></AccessPoint>"
+        "<AccessPoint name=\"S2\"><Server><LDevice inst=\"LD0\">"
+        "<LN lnClass=\"GGIO\" inst=\"1\" lnType=\"GGIO-T\"/></LDevice></Server></AccessPoint>"
+        "</IED><DataTypeTemplates>"
+        "<LNodeType id=\"GGIO-T\" lnClass=\"GGIO\"><DO name=\"Ind1\" type=\"SPS-T\"/></LNodeType>"
+        "<DOType id=\"SPS-T\" cdc=\"SPS\"><DA name=\"stVal\" bType=\"BOOLEAN\" fc=\"ST\"/></DOType>"
+        "</DataTypeTemplates></SCL>");
+}
+
+// S1/S2 各自带服务地址，S1 另有 B 网地址：用于验证访问点选择与点表收敛。
+QByteArray multiAccessPointAddressScd()
+{
+    return QByteArray("<SCL xmlns=\"http://www.iec.ch/61850/2003/SCL\">"
+        "<Header id=\"client-ap-addresses\"/>"
+        "<Communication>"
+        "<SubNetwork name=\"StationBus-A\" type=\"8-MMS\">"
+        "<ConnectedAP iedName=\"IED1\" apName=\"S1\"><Address><P type=\"IP\">192.168.10.11</P></Address></ConnectedAP>"
+        "<ConnectedAP iedName=\"IED1\" apName=\"S2\"><Address><P type=\"IP\">192.168.30.11</P></Address></ConnectedAP>"
+        "</SubNetwork>"
+        "<SubNetwork name=\"StationBus-B\" type=\"8-MMS\">"
+        "<ConnectedAP iedName=\"IED1\" apName=\"S1\"><Address><P type=\"IP\">192.168.20.11</P></Address></ConnectedAP>"
+        "</SubNetwork>"
+        "</Communication>"
+        "<IED name=\"IED1\">"
+        "<AccessPoint name=\"S1\"><Server><LDevice inst=\"LD0\">"
+        "<LN lnClass=\"GGIO\" inst=\"1\" lnType=\"GGIO-T\"/></LDevice></Server></AccessPoint>"
+        "<AccessPoint name=\"S2\"><Server><LDevice inst=\"LD1\">"
+        "<LN lnClass=\"GGIO\" inst=\"2\" lnType=\"GGIO-T\"/></LDevice></Server></AccessPoint>"
+        "</IED><DataTypeTemplates>"
+        "<LNodeType id=\"GGIO-T\" lnClass=\"GGIO\"><DO name=\"Ind1\" type=\"SPS-T\"/></LNodeType>"
+        "<DOType id=\"SPS-T\" cdc=\"SPS\"><DA name=\"stVal\" bType=\"BOOLEAN\" fc=\"ST\"/></DOType>"
+        "</DataTypeTemplates></SCL>");
+}
+
+// 600 个遥信点：用于验证批量读取上限。
+QByteArray largeCategoryScd()
+{
+    QByteArray objects;
+    for (int index = 1; index <= 600; ++index)
+        objects += QByteArray("<DO name=\"Ind") + QByteArray::number(index) + "\" type=\"SPS-T\"/>";
+    return QByteArray("<SCL xmlns=\"http://www.iec.ch/61850/2003/SCL\">"
+        "<Header id=\"client-large-category\"/>"
+        "<IED name=\"IED1\"><AccessPoint name=\"S1\"><Server><LDevice inst=\"LD0\">"
+        "<LN lnClass=\"GGIO\" inst=\"1\" lnType=\"GGIO-T\"/></LDevice></Server></AccessPoint></IED>"
+        "<DataTypeTemplates><LNodeType id=\"GGIO-T\" lnClass=\"GGIO\">") + objects
+        + QByteArray("</LNodeType>"
+        "<DOType id=\"SPS-T\" cdc=\"SPS\"><DA name=\"stVal\" bType=\"BOOLEAN\" fc=\"ST\"/></DOType>"
+        "</DataTypeTemplates></SCL>");
+}
+
+// S1/LD0 与 S2/LD1 发布不同逻辑设备：单次关联只能看到其中一个 AccessPoint。
+QByteArray multiAccessPointScd()
+{
+    return QByteArray("<SCL xmlns=\"http://www.iec.ch/61850/2003/SCL\">"
+        "<Header id=\"client-multi-access-point\"/>"
+        "<IED name=\"IED1\">"
+        "<AccessPoint name=\"S1\"><Server><LDevice inst=\"LD0\">"
+        "<LN lnClass=\"CSWI\" inst=\"1\" lnType=\"CSWI-T\"/></LDevice></Server></AccessPoint>"
+        "<AccessPoint name=\"S2\"><Server><LDevice inst=\"LD1\">"
+        "<LN lnClass=\"GGIO\" inst=\"2\" lnType=\"GGIO-T\"/></LDevice></Server></AccessPoint>"
+        "</IED><DataTypeTemplates>"
+        "<LNodeType id=\"CSWI-T\" lnClass=\"CSWI\"><DO name=\"Pos\" type=\"DPC-T\"/></LNodeType>"
+        "<DOType id=\"DPC-T\" cdc=\"DPC\">"
+        "<DA name=\"Oper\" bType=\"Struct\" type=\"DpcOperate\" fc=\"CO\"/>"
+        "<DA name=\"stVal\" bType=\"Dbpos\" fc=\"ST\"/></DOType>"
+        "<DAType id=\"DpcOperate\"><BDA name=\"ctlVal\" bType=\"Dbpos\"/></DAType>"
+        "<LNodeType id=\"GGIO-T\" lnClass=\"GGIO\"><DO name=\"Ind2\" type=\"SPS-T\"/></LNodeType>"
+        "<DOType id=\"SPS-T\" cdc=\"SPS\"><DA name=\"stVal\" bType=\"BOOLEAN\" fc=\"ST\"/></DOType>"
+        "</DataTypeTemplates></SCL>");
+}
+
 } // namespace
 
 class Iec61850ClientControllerTest : public QObject
@@ -89,6 +188,7 @@ class Iec61850ClientControllerTest : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase();
     void rejectsInvalidEndpoint();
     void rejectsInvalidModelFiles();
     void discoversAndReadsOnlinePoint();
@@ -100,7 +200,27 @@ private slots:
     void rejectsCommandsForMismatchedEngineeringModel();
     void rejectsIedSwitchWhileConnected();
     void autoRefreshTriggersPeriodicReads();
+    void reportsUseLogicalDeviceDomainFromLdName();
+    void deduplicatesPointsSharedByAccessPoints();
+    void keepsModelMatchedWhenConnectedAccessPointPublishesSubset();
+    void controlPreviewMatchesSubmittedCommand();
+    void persistsConnectionConfiguration();
+    void selectsAccessPointAndScopesPointModel();
+    void capsBatchReadOfLargeCategories();
+
+private:
+    QTemporaryDir m_settingsDirectory;
 };
+
+void Iec61850ClientControllerTest::initTestCase()
+{
+    QVERIFY(m_settingsDirectory.isValid());
+    QCoreApplication::setOrganizationName(QStringLiteral("PowerCommToolsTests"));
+    QCoreApplication::setApplicationName(QStringLiteral("Iec61850ClientController"));
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                       m_settingsDirectory.path());
+}
 
 void Iec61850ClientControllerTest::rejectsInvalidEndpoint()
 {
@@ -178,6 +298,9 @@ void Iec61850ClientControllerTest::discoversAndReadsOnlinePoint()
                  QStringLiteral("true"));
     QCOMPARE(model->data(point, roles.key("qualityText")).toString(),
              QStringLiteral("良好"));
+    // 页面按状态数值着色，不依赖本地化文本。
+    QCOMPARE(model->data(point, roles.key("qualityState")).toInt(),
+             int(Iec61850PointRow::Good));
     const QString updatedTime = model->data(point, roles.key("updatedTime")).toString();
     QVERIFY(updatedTime.size() >= 2);
 
@@ -330,6 +453,8 @@ void Iec61850ClientControllerTest::filtersAuxiliaryTelemetryAndMarksReadFailure(
     const auto roles = model->roleNames();
     QTRY_COMPARE(model->data(point, roles.key("qualityText")).toString(),
                  QStringLiteral("读取失败"));
+    QCOMPARE(model->data(point, roles.key("qualityState")).toInt(),
+             int(Iec61850PointRow::ReadFailed));
 }
 
 void Iec61850ClientControllerTest::sequencesControlsTypesWritesAndResetsReports()
@@ -559,6 +684,326 @@ void Iec61850ClientControllerTest::autoRefreshTriggersPeriodicReads()
 
     controller.setAutoRefresh(false);
     QVERIFY(!controller.autoRefresh());
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::reportsUseLogicalDeviceDomainFromLdName()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("ldname.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    QCOMPARE(modelFile.write(ldNameScd()), ldNameScd().size());
+    modelFile.close();
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY(controller.hasModel());
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    // 该工程的 MMS 域名来自 LDevice@ldName，与 IED 名 + inst 不同。
+    peer->write(nameListResponse(1, {QStringLiteral("STATION_LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("CSWI1$CO$Pos$Oper$ctlVal"),
+                                     QStringLiteral("CSWI1$CO$Pos$SBOw"),
+                                     QStringLiteral("CSWI1$BR$brcb01$RptEna")}));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(controller.errorText().isEmpty());
+
+    controller.setCategory(Iec61850PointRow::TeleControl);
+    QCOMPARE(controller.pointCount(), 1);
+    QCOMPARE(controller.visiblePointCount(), 1);
+    auto *pointModel = controller.pointModel();
+    const auto pointRoles = pointModel->roleNames();
+    QCOMPARE(pointModel->data(pointModel->index(0, 0),
+                              pointRoles.key("pointReference")).toString(),
+             QStringLiteral("STATION_LD0/CSWI1.Pos.Oper.ctlVal"));
+
+    // RCB 的域名必须与点表同源，否则在线枚举后报告列表会被整体过滤掉。
+    QCOMPARE(controller.reportCount(), 1);
+    QVERIFY(controller.setReportEnabled(0, true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    const QByteArray request = peer->readAll();
+    QVERIFY(request.contains("STATION_LD0"));
+    QVERIFY(request.contains("CSWI1$BR$brcb01$RptEna"));
+    peer->write(response(3, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    auto *reportModel = controller.reportModel();
+    QTRY_VERIFY(reportModel->data(reportModel->index(0, 0),
+                                  reportModel->roleNames().key("subscribed")).toBool());
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::deduplicatesPointsSharedByAccessPoints()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("shared-ld.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    QCOMPARE(modelFile.write(sharedLogicalDeviceScd()), sharedLogicalDeviceScd().size());
+    modelFile.close();
+
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    // 两个 AccessPoint 复用同一 LDevice：点引用完全相同，只保留一条。
+    QCOMPARE(controller.pointCount(), 1);
+    QCOMPARE(controller.categoryCount(Iec61850PointRow::TeleSignal), 1);
+    QCOMPARE(controller.visiblePointCount(), 1);
+    auto *pointModel = controller.pointModel();
+    QCOMPARE(pointModel->data(pointModel->index(0, 0),
+                              pointModel->roleNames().key("qualityState")).toInt(),
+             int(Iec61850PointRow::NotRead));
+}
+
+void Iec61850ClientControllerTest::keepsModelMatchedWhenConnectedAccessPointPublishesSubset()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("multi-ap.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    QCOMPARE(modelFile.write(multiAccessPointScd()), multiAccessPointScd().size());
+    modelFile.close();
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("CSWI1$CO$Pos$Oper$ctlVal"),
+                                     QStringLiteral("CSWI1$CO$Pos$SBOw"),
+                                     QStringLiteral("CSWI1$ST$Pos$stVal")}));
+    // 本次只关联到 S1：S2/LD1 的点不在线，不构成“远端模型与所选 IED 不匹配”。
+    QVERIFY(controller.errorText().isEmpty());
+
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(3, 0xA4, tlv(0xA1, QByteArray::fromHex("830101"))));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(controller.errorText().isEmpty());
+    QCOMPARE(controller.pointCount(), 2);
+
+    controller.setCategory(Iec61850PointRow::TeleControl);
+    QCOMPARE(controller.visiblePointCount(), 1);
+
+    // 预览必须与随后提交的命令一致。
+    const QVariantMap preview = controller.controlPreview(0, true, -1);
+    QVERIFY(preview.value(QStringLiteral("valid")).toBool());
+    QCOMPARE(preview.value(QStringLiteral("encoding")).toString(), QStringLiteral("doublePoint"));
+    QVERIFY(preview.value(QStringLiteral("selectionRequired")).toBool());
+    QCOMPARE(preview.value(QStringLiteral("selectMode")).toString(),
+             QStringLiteral("selectWithValue"));
+
+    QVERIFY(controller.operatePoint(0, true, false));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    QByteArray request = peer->readAll();
+    QVERIFY(request.contains("CSWI1$CO$Pos$SBOw"));
+    peer->write(response(4, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY(request.contains("CSWI1$CO$Pos$Oper"));
+    peer->write(response(5, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(controller.errorText().isEmpty());
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::controlPreviewMatchesSubmittedCommand()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("client.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    QCOMPARE(modelFile.write(controllerScd()), controllerScd().size());
+    modelFile.close();
+
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    controller.setCategory(Iec61850PointRow::TeleControl);
+    QCOMPARE(controller.visiblePointCount(), 1);
+
+    // 自动（按 SCL）：DPC 双点，合闸 ctlVal = 2；来源与命令编码同源。
+    QVariantMap preview = controller.controlPreview(0, true, -1);
+    QVERIFY(preview.value(QStringLiteral("valid")).toBool());
+    QCOMPARE(preview.value(QStringLiteral("object")).toString(), QStringLiteral("CSWI1$CO$Pos"));
+    QCOMPARE(preview.value(QStringLiteral("encoding")).toString(), QStringLiteral("doublePoint"));
+    QCOMPARE(preview.value(QStringLiteral("value")).toInt(), 2);
+    QCOMPARE(preview.value(QStringLiteral("originCategory")).toInt(), 3);
+    QCOMPARE(preview.value(QStringLiteral("originIdentifier")).toString(),
+             QStringLiteral("PowerCommTools"));
+    // 尚未关联时没有在线变量：按直接控制呈现，而不是声称已选择 SBO。
+    QVERIFY(!preview.value(QStringLiteral("selectionRequired")).toBool());
+
+    // 显式编码覆盖：SPC Boolean 分闸 false，DPC 双点分闸 ctlVal = 1。
+    preview = controller.controlPreview(0, false, 0);
+    QCOMPARE(preview.value(QStringLiteral("encoding")).toString(), QStringLiteral("boolean"));
+    QCOMPARE(preview.value(QStringLiteral("value")).toBool(), false);
+    preview = controller.controlPreview(0, false, 1);
+    QCOMPARE(preview.value(QStringLiteral("encoding")).toString(), QStringLiteral("doublePoint"));
+    QCOMPARE(preview.value(QStringLiteral("value")).toInt(), 1);
+
+    // 非遥控点：预览给出原因，确认框据此禁止确认。
+    controller.setCategory(Iec61850PointRow::TeleAdjust);
+    QCOMPARE(controller.visiblePointCount(), 1);
+    preview = controller.controlPreview(0, true, -1);
+    QVERIFY(!preview.value(QStringLiteral("valid")).toBool());
+    QVERIFY(!preview.value(QStringLiteral("error")).toString().isEmpty());
+}
+
+void Iec61850ClientControllerTest::persistsConnectionConfiguration()
+{
+    QSettings settings;
+    settings.clear();
+    settings.sync();
+
+    // 出厂默认端口不应被常量硬编码在页面里。
+    Iec61850ClientController controller;
+    QCOMPARE(controller.portText(), QStringLiteral("102"));
+    QCOMPARE(controller.localAddressIndex(), 0);
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    const QString port = QString::number(server.serverPort());
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"), port, {}));
+    controller.setAutoRefresh(true);
+    controller.disconnectFromIed();
+
+    // 新建实例必须恢复上次使用的地址、端口和自动刷新开关。
+    Iec61850ClientController restored;
+    QCOMPARE(restored.portText(), port);
+    QVERIFY(restored.autoRefresh());
+    QCOMPARE(restored.currentIedAddress(), QStringLiteral("127.0.0.1"));
+    QCOMPARE(restored.localAddressIndex(), 0);
+
+    settings.clear();
+    settings.sync();
+}
+
+void Iec61850ClientControllerTest::selectsAccessPointAndScopesPointModel()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("ap-addresses.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    QCOMPARE(modelFile.write(multiAccessPointAddressScd()), multiAccessPointAddressScd().size());
+    modelFile.close();
+
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+
+    // S1(A)、S1(B)、S2(A) 三个可选项；默认使用主用地址。
+    QCOMPARE(controller.accessPointOptions().size(), 3);
+    QCOMPARE(controller.accessPointIndex(), 0);
+    QCOMPARE(controller.currentIedAddress(), QStringLiteral("192.168.10.11"));
+    // 默认只展开 S1 的逻辑设备，不把 S2 的点混进点表。
+    QCOMPARE(controller.pointCount(), 1);
+
+    // 切到 B 网：仍是 S1，地址与点表来源不变。
+    controller.setAccessPointIndex(1);
+    QCOMPARE(controller.currentIedAddress(), QStringLiteral("192.168.20.11"));
+    QCOMPARE(controller.pointCount(), 1);
+
+    // 切到 S2：地址与逻辑设备都随之切换。
+    controller.setAccessPointIndex(2);
+    QCOMPARE(controller.currentIedAddress(), QStringLiteral("192.168.30.11"));
+    QCOMPARE(controller.pointCount(), 1);
+    auto *pointModel = controller.pointModel();
+    QVERIFY(pointModel->data(pointModel->index(0, 0),
+                             pointModel->roleNames().key("pointReference")).toString()
+                .contains(QStringLiteral("LD1")));
+
+    // 越界下标收敛到合法范围。
+    controller.setAccessPointIndex(99);
+    QCOMPARE(controller.accessPointIndex(), 2);
+    controller.setAccessPointIndex(-5);
+    QCOMPARE(controller.accessPointIndex(), 0);
+}
+
+void Iec61850ClientControllerTest::capsBatchReadOfLargeCategories()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("large.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    QCOMPARE(modelFile.write(largeCategoryScd()), largeCategoryScd().size());
+    modelFile.close();
+
+    QStringList names;
+    names.reserve(600);
+    for (int index = 1; index <= 600; ++index)
+        names.append(QStringLiteral("GGIO1$ST$Ind%1$stVal").arg(index));
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, names));
+
+    // 发现完成后自动批量读取：600 个点必须被截断，并明确告知用户。
+    QTRY_VERIFY(controller.statusText().contains(QStringLiteral("600")));
+    QVERIFY(controller.statusText().contains(QStringLiteral("512")));
+    QCOMPARE(controller.visiblePointCount(), 600);
+    QVERIFY(controller.busy());
     controller.disconnectFromIed();
     QTRY_VERIFY(!controller.connected());
 }

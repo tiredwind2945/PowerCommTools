@@ -4,6 +4,7 @@
 #include "settingsservice.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QEvent>
 #include <QFileInfo>
 #include <QHostAddress>
@@ -26,6 +27,7 @@ using PowerComm::Iec61850::TrafficFrameFunction;
 using PowerComm::Iec61850::TrafficFramePreview;
 using PowerCommTools::Iec61850::categoryOf;
 using PowerCommTools::Iec61850::isPrimaryPointAttribute;
+using PowerCommTools::Iec61850::logicalDeviceDomain;
 using PowerCommTools::Iec61850::logicalNodeName;
 using PowerCommTools::Iec61850::pathWithSeparator;
 
@@ -123,7 +125,9 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
     m_iedFilter.setSourceModel(&m_ieds);
     m_pointFilter.setSourceModel(&m_points);
     m_log.setProtocolDisplayName(tr("IEC 61850 服务端通信"));
-    m_refreshTimer.setInterval(1);
+    // 0 间隔只在事件循环空闲时续跑，配合 refreshValueBatch 的时间预算，
+    // 避免依赖 1 ms 定时器在 Windows 上并不存在的精度。
+    m_refreshTimer.setInterval(0);
     connect(&m_refreshTimer, &QTimer::timeout,
             this, &Iec61850ServerController::refreshValueBatch);
     m_networkMonitorTimer.setInterval(2000);
@@ -810,8 +814,7 @@ void Iec61850ServerController::rebuildPoints()
         const SclIedModel &ied = m_document.ieds.at(m_selectedIed);
         for (const auto &accessPoint : ied.accessPoints) {
             for (const auto &logicalDevice : accessPoint.logicalDevices) {
-                const QString domain = logicalDevice.name.isEmpty()
-                    ? ied.name + logicalDevice.inst : logicalDevice.name;
+                const QString domain = logicalDeviceDomain(ied, logicalDevice);
                 for (const auto &logicalNode : logicalDevice.logicalNodes) {
                     const QString lnName = logicalNodeName(logicalNode);
                     for (const auto &object : logicalNode.dataObjects) {
@@ -1232,9 +1235,14 @@ void Iec61850ServerController::startValueRefresh()
 
 void Iec61850ServerController::refreshValueBatch()
 {
+    // 单次切片同时受条数和时间约束：大点表下每个事件循环回合的阻塞时间有上界。
     constexpr int BatchSize = 48;
+    constexpr qint64 BudgetMs = 8;
+    QElapsedTimer elapsed;
+    elapsed.start();
     int processed = 0;
-    while (m_refreshRow < m_points.rowCount() && processed < BatchSize) {
+    while (m_refreshRow < m_points.rowCount() && processed < BatchSize
+           && elapsed.elapsed() < BudgetMs) {
         const auto *point = m_points.row(m_refreshRow++);
         ++processed;
         if (!point)

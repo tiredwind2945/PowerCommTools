@@ -1626,253 +1626,288 @@ Correlation ID: %8</translation>
 <context>
     <name>Iec104ClientController</name>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="46"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="43"/>
         <source> 已跳过 %1 行无效或零号数据。</source>
         <translation> Skipped %1 invalid or zero-numbered rows.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="48"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="45"/>
         <source> %1 个重复地址采用文件中最后一条。</source>
         <translation> %1 duplicate addresses used the last row in the file.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="56"/>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="161"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="53"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="172"/>
         <source>IEC104 客户端通信</source>
         <translation>IEC104 client communication</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="69"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="66"/>
         <source>连接状态</source>
         <translation>Connection state</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="92"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="103"/>
         <source>协议事件</source>
         <translation>Protocol events</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="176"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="187"/>
         <source>已连接</source>
         <translation>Connected</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="178"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="189"/>
         <source>连接中</source>
         <translation>Connecting</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="180"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="191"/>
         <source>等待自动重连</source>
         <translation>Waiting to reconnect</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="181"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="192"/>
         <source>未连接</source>
         <translation>Disconnected</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="213"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="224"/>
         <source>%1 bit/s</source>
         <translation>%1 bit/s</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="214"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="225"/>
         <source>%1 Kbit/s</source>
         <translation>%1 Kbit/s</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="536"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="539"/>
         <source>连接中不能修改配置。</source>
         <translation>Connection settings cannot be changed while connecting or connected.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="563"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="565"/>
         <source>连接配置已保存</source>
         <translation>Connection settings saved</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="598"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="572"/>
+        <source>请先连接服务端，再发送总召。</source>
+        <translation>Connect to the server before starting a general interrogation.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="578"/>
+        <source>总召未发出：已有总召正在执行或发送失败。</source>
+        <translation>General interrogation not sent: one is already running or sending failed.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="582"/>
+        <source>已发送总召，等待装置上送。</source>
+        <translation>General interrogation sent; waiting for device data.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="589"/>
+        <source>请先连接服务端，再测试链路。</source>
+        <translation>Connect to the server before testing the link.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="594"/>
+        <source>已发送链路测试帧，等待 TESTFR_CON。</source>
+        <translation>Link test frame sent; waiting for TESTFR_CON.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="620"/>
         <source>请输入有效的服务器 IP 地址。</source>
         <translation>Enter a valid server IP address.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="602"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="624"/>
         <source>端口必须在 1–65535 之间。</source>
         <translation>Port must be between 1 and 65535.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="610"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="628"/>
         <source>本地 IP 无效；留空时由系统自动选择。</source>
         <translation>Invalid local IP; leave it empty for automatic selection.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="614"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="632"/>
         <source>公共地址必须在 0–65535 之间。</source>
         <translation>Common address must be between 0 and 65535.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="632"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="650"/>
         <source>错误</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="713"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="714"/>
         <source>原始报文</source>
         <translation>Raw frame</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="714"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="715"/>
         <source>%1 · %2 字节</source>
         <translation>%1 · %2 bytes</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="725"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="722"/>
         <source>正在解析点表…</source>
         <translation>Parsing point table…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="559"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="561"/>
         <source>配置保存失败，请检查当前用户的配置写入权限。</source>
         <translation>Failed to save the configuration. Check the current user&apos;s configuration write permissions.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="43"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="40"/>
         <source>已导入 %1 个遥信/遥测点、%2 个遥控/遥调点；未回读点显示为待接收。</source>
         <translation>Imported %1 indication/measurement points and %2 control/setpoint points; points without feedback are shown as awaiting data.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="527"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="530"/>
         <source>连接已断开，原预置状态已失效。</source>
         <translation>Connection lost; the previous select state is no longer valid.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="301"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="303"/>
         <source>正在等待预置确认</source>
         <translation>Waiting for select confirmation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="302"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="94"/>
+        <source>总召失败：%1</source>
+        <translation>General interrogation failed: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="98"/>
+        <source>总召完成，实时数据共 %1 点。</source>
+        <translation>General interrogation completed; %1 real-time data points.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="304"/>
         <source>预置已确认，可以发送执行</source>
         <translation>Select confirmed; ready to execute</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="303"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="305"/>
         <source>正在等待执行确认</source>
         <translation>Waiting for execute confirmation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="304"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="306"/>
         <source>正在等待撤销确认</source>
         <translation>Waiting for cancel confirmation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="305"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="307"/>
         <source>激活确认：已接收</source>
         <translation>Activation confirmed: accepted</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="306"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="308"/>
         <source>命令未完成</source>
         <translation>Command incomplete</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="307"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="309"/>
         <source>等待操作</source>
         <translation>Awaiting operation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="314"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="316"/>
         <source>请先连接服务端，再执行遥控或遥调。</source>
         <translation>Connect to the server before sending a control or setpoint command.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="318"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="321"/>
         <source>只能操作有效的遥控或遥调点。</source>
         <translation>Only valid control or setpoint points can be operated.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="322"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="325"/>
         <source>请先完成或撤销当前命令。</source>
         <translation>Complete or cancel the current command first.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="344"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="347"/>
         <source>连接已断开，无法发送命令。</source>
         <translation>Connection lost; unable to send the command.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="353"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="356"/>
         <source>命令通道繁忙，未发送。</source>
         <translation>The command channel is busy; the command was not sent.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="357"/>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="454"/>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="464"/>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="474"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="360"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="457"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="467"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="477"/>
         <source>控制命令</source>
         <translation>Control command</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="372"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="375"/>
         <source>发送遥控预置：IOA %1，命令值 %2</source>
         <translation>Sending control select: IOA %1, command value %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="373"/>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="384"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="376"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="387"/>
         <source>合</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="373"/>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="384"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="376"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="387"/>
         <source>分</source>
         <translation>Open</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="383"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="386"/>
         <source>发送遥控执行：IOA %1，命令值 %2</source>
         <translation>Sending control execute: IOA %1, command value %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="396"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="399"/>
         <source>发送遥调预置：IOA %1，设定值 %2</source>
         <translation>Sending setpoint select: IOA %1, setpoint %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="409"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="412"/>
         <source>发送遥调执行：IOA %1，设定值 %2</source>
         <translation>Sending setpoint execute: IOA %1, setpoint %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="423"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="426"/>
         <source>发送命令撤销：IOA %1</source>
         <translation>Sending command cancel: IOA %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="446"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="449"/>
         <source>设备返回否定确认或命令超时。</source>
         <translation>The device returned a negative confirmation or the command timed out.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="452"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="455"/>
         <source>激活确认：已接收。请核对命令值后发送执行。</source>
         <translation>Activation confirmed: accepted. Verify the command value before sending execute.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="461"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="464"/>
         <source>撤销确认：已接收。</source>
         <translation>Cancel confirmed: accepted.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="462"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="465"/>
         <source>激活确认：已接收；设备状态：等待遥信或遥测回读。</source>
         <translation>Activation confirmed: accepted; device state: awaiting indication or measurement feedback.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="493"/>
+        <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="496"/>
         <source>请先选择点表，再连接服务端。</source>
         <translation>Select a point table before connecting to the server.</translation>
     </message>
@@ -1880,82 +1915,27 @@ Correlation ID: %8</translation>
 <context>
     <name>Iec104DataModel</name>
     <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="42"/>
-        <source>遥信</source>
-        <translation>Indications</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="43"/>
-        <source>遥测</source>
-        <translation>Measurements</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="58"/>
+        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="62"/>
         <source>未命名点</source>
         <translation>Unnamed point</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="68"/>
+        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="73"/>
         <source>待接收</source>
         <translation>Awaiting data</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="218"/>
-        <source>有效</source>
-        <translation>Valid</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="222"/>
-        <source>无效</source>
-        <translation>Invalid</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="224"/>
-        <source>非当前值</source>
-        <translation>Not topical</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="226"/>
-        <source>被替代</source>
-        <translation>Substituted</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="228"/>
-        <source>被封锁</source>
-        <translation>Blocked</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="230"/>
-        <source>溢出</source>
-        <translation>Overflow</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="232"/>
-        <source>质量码 0x%1</source>
-        <translation>Quality code 0x%1</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="246"/>
+        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="229"/>
         <source>CP24 · %1:%2.%3（无日期/小时）</source>
         <translation>CP24 · %1:%2.%3 (no date or hour)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="44"/>
-        <source>遥控</source>
-        <translation>Controls</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="45"/>
-        <source>遥调</source>
-        <translation>Setpoints</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="65"/>
+        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="69"/>
         <source>合</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="65"/>
+        <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="69"/>
         <source>分</source>
         <translation>Open</translation>
     </message>
@@ -1992,288 +1972,273 @@ Correlation ID: %8</translation>
 <context>
     <name>Iec104Page</name>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="179"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="212"/>
         <source>连接参数</source>
         <translation>Connection</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="188"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="221"/>
         <source>保存配置</source>
         <translation>Save settings</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="202"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="235"/>
         <source>服务器 IP</source>
         <translation>Server IP</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="210"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="243"/>
         <source>端口</source>
         <translation>Port</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="218"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="251"/>
         <source>公共地址 (CA)</source>
         <translation>Common address (CA)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="226"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="259"/>
         <source>本地 IP</source>
         <translation>Local IP</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="246"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="274"/>
         <source>断开连接</source>
         <translation>Disconnect</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="247"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="275"/>
         <source>取消连接</source>
         <translation>Cancel connection</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="248"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="276"/>
         <source>连接</source>
         <translation>Connect</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="248"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="276"/>
         <source>取消重连</source>
         <translation>Cancel reconnect</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="275"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="307"/>
         <source>常用操作</source>
         <translation>Actions</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="284"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="316"/>
         <source>发送总召</source>
         <translation>Interrogate</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="292"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="324"/>
         <source>测试链路</source>
         <translation>Test link</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="321"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="353"/>
         <source>实时数据（共 %1 点）</source>
         <translation>Live data (%1 points)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="322"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="354"/>
         <source>实时数据（显示 %1 / %2 点）</source>
         <translation>Live data (%1 / %2 points)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="357"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="369"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="371"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="386"/>
         <source>遥信</source>
         <translation>Indications</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="371"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="386"/>
         <source>遥测</source>
         <translation>Measurements</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="92"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="107"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="387"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="85"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="102"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="403"/>
         <source>类型</source>
         <translation>Type</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="93"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="108"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="387"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="86"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="103"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="403"/>
         <source>名称</source>
         <translation>Name</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="387"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="132"/>
+        <source>断开连接？</source>
+        <translation>Disconnect?</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="136"/>
+        <source>将断开与 %1:%2 的连接，当前实时数据保留在表格中；重新连接后会再次总召。</source>
+        <translation>This disconnects from %1:%2; current real-time data stays in the table and a general interrogation runs again after reconnecting.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="148"/>
+        <source>清空实时数据？</source>
+        <translation>Clear real-time data?</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="152"/>
+        <source>将清空表格中的 %1 个实时数据点；已导入的点表定义不受影响。</source>
+        <translation>This clears %1 real-time data points from the table; imported point definitions are unaffected.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="403"/>
         <source>值</source>
         <translation>Value</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="387"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="403"/>
         <source>质量</source>
         <translation>Quality</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="387"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="403"/>
         <source>时间</source>
         <translation>Time</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="572"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="550"/>
         <source>没有符合筛选条件的数据</source>
         <translation>No data matches the filters</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="587"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="565"/>
         <source>自动滚动</source>
         <translation>Auto-scroll</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="595"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="573"/>
         <source>接收：%1    发送：%2    速率：%3</source>
         <translation>RX: %1    TX: %2    Rate: %3</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="392"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="408"/>
         <source>过滤</source>
         <translation>Filter</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="393"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="409"/>
         <source>按%1过滤</source>
         <translation>Filter by %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="329"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="361"/>
         <source>双击遥控/遥调点进行操作</source>
         <translation>Double-click a control or setpoint point to operate</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="372"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="387"/>
         <source>遥控</source>
         <translation>Controls</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="372"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="387"/>
         <source>遥调</source>
         <translation>Setpoints</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="640"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="618"/>
         <source>命令已被设备接收 · 查看通信日志</source>
         <translation>Command accepted by device · View communication log</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="44"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="47"/>
         <source>点详情</source>
         <translation>Point details</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="70"/>
-        <source>无效</source>
-        <translation>Invalid</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="71"/>
-        <source>非当前值</source>
-        <translation>Not topical</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="72"/>
-        <source>被替代</source>
-        <translation>Substituted</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="73"/>
-        <source>被封锁</source>
-        <translation>Blocked</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="74"/>
-        <source>溢出</source>
-        <translation>Overflow</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="78"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="75"/>
         <source>无（数据正常）</source>
         <translation>None (data OK)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="84"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="77"/>
         <source>未知标志位</source>
         <translation>Unknown flags</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="90"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="105"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="83"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="100"/>
         <source>序号</source>
         <translation>No.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="91"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="106"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="84"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="101"/>
         <source>信息对象地址</source>
         <translation>Information object address</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="94"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="109"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="87"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="104"/>
         <source>当前值</source>
         <translation>Current value</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="95"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="110"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="88"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="105"/>
         <source>质量描述</source>
         <translation>Quality</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="96"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="111"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="89"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="106"/>
         <source>质量码</source>
         <translation>Quality code</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="98"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="112"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="91"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="107"/>
         <source>质量位明细</source>
         <translation>Quality flags</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="99"/>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="113"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="92"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="108"/>
         <source>最后更新</source>
         <translation>Last update</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="120"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="116"/>
         <source>复制全部内容</source>
         <translation>Copy all</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="457"/>
-        <source>复制内容</source>
-        <translation>Copy cell</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="465"/>
-        <source>复制整行</source>
-        <translation>Copy row</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="475"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="453"/>
         <source>对此点遥调…</source>
         <translation>Apply a setpoint to this point…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="475"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="453"/>
         <source>对此点遥控…</source>
         <translation>Control this point…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="491"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="469"/>
         <source>查看点详情</source>
         <translation>View point details</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="503"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="481"/>
         <source>清空实时数据</source>
         <translation>Clear live data</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/client/Iec104Page.qml" line="571"/>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="549"/>
         <source>点击&quot;连接&quot;后自动总召接收数据</source>
         <translation>Data arrives through automatic general interrogation after clicking &quot;Connect&quot;</translation>
     </message>
@@ -2369,124 +2334,86 @@ Correlation ID: %8</translation>
 <context>
     <name>Iec104PointImporter</name>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="17"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="27"/>
         <source>点表解析异常，原表未修改。</source>
         <translation>Point table parsing failed; the original table is unchanged.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="55"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="65"/>
         <source>导入参数无效。</source>
         <translation>Invalid import parameters.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="60"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="70"/>
         <source>文件不存在或超过 32 MiB：%1</source>
         <translation>File does not exist or exceeds 32 MiB: %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="70"/>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="146"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="80"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="158"/>
         <source>%1：%2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="85"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="97"/>
         <source>IOA %1</source>
         <translation>IOA %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="88"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="100"/>
         <source>RCD 点号 %1</source>
         <translation>RCD point number %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="137"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="149"/>
         <source>未从 RCD 中找到可导入的遥信或遥测点。</source>
         <translation>No importable indication or analog points were found in the RCD file.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="148"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="160"/>
         <source>（位置 / CSV 记录行 %1）</source>
         <translation> (position / CSV record %1)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="233"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="248"/>
         <source>未找到可导入的遥信、遥测或遥控点。</source>
         <translation>No importable indication, analog, or control points were found.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="133"/>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="229"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="145"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="244"/>
         <source>导入点数超过上限 %1，原表未修改。</source>
         <translation>Import exceeds the limit of %1 points; the original table is unchanged.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="38"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="48"/>
         <source>请选择本地 XLS、XLSX、CSV 或 RCD 点表。</source>
         <translation>Select a local XLS, XLSX, CSV, or RCD point table.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="159"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="171"/>
         <source>%1，第 %2 行，点号 %3</source>
         <translation>%1, row %2, point %3</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="175"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="190"/>
         <source>%1：IOA 必须为 1–16777215，名称为 1–80 字，单位不超过 16 字。</source>
         <translation>%1: IOA must be 1–16777215, name 1–80 characters, and unit at most 16 characters.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="183"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="198"/>
         <source>%1：IOA %2 重复，与 %3 冲突。整批未导入。</source>
         <translation>%1: duplicate IOA %2 conflicts with %3. Nothing was imported.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="234"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="249"/>
         <source>未找到可导入的遥信或遥测点；遥控点当前不接入。</source>
         <translation>No indication or measurement points found; control points are not supported yet.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="136"/>
+        <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="148"/>
         <source>未从 RCD 中找到可导入的遥信、遥测、遥控或遥调点。</source>
         <translation>No importable indication, measurement, control, or setpoint points were found in the RCD file.</translation>
-    </message>
-</context>
-<context>
-    <name>Iec104QualityFlags</name>
-    <message>
-        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="19"/>
-        <source>无效</source>
-        <translation>Invalid</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="20"/>
-        <source>非当前值</source>
-        <translation>Not topical</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="21"/>
-        <source>被替代</source>
-        <translation>Substituted</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="22"/>
-        <source>被封锁</source>
-        <translation>Blocked</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="23"/>
-        <source>溢出</source>
-        <translation>Overflow</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="35"/>
-        <source>有效</source>
-        <translation>Valid</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="41"/>
-        <source>质量码 0x%1</source>
-        <translation>Quality code 0x%1</translation>
     </message>
 </context>
 <context>
@@ -2535,256 +2462,196 @@ Correlation ID: %8</translation>
 <context>
     <name>Iec104ServerController</name>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="59"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="56"/>
         <source>导入后超过 10000 点，原表未修改。</source>
         <translation>Import would exceed 10000 points; the original table is unchanged.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="85"/>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="266"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="82"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="242"/>
         <source>IEC104 服务端通信</source>
         <translation>IEC104 server communication</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="142"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="132"/>
         <source>原始报文</source>
         <translation>Raw frame</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="143"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="133"/>
         <source>%1 · %2 字节</source>
         <translation>%1 · %2 bytes</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="201"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="182"/>
         <source>IOA %1：%2</source>
         <translation>IOA %1: %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="204"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="185"/>
         <source>IOA %1 已提交协议发送队列（不代表对端确认）</source>
         <translation>IOA %1 queued for transmission (not an acknowledgment from the peer)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="226"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="207"/>
         <source>未命名点</source>
         <translation>Unnamed point</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="374"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="332"/>
         <source>请先导入点表，再启动监听</source>
         <translation>Import a point table before starting the listener</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="449"/>
-        <source>点表已达到 10000 点上限</source>
-        <translation>Point table has reached the 10000-point limit</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="256"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="232"/>
         <source>启动中</source>
         <translation>Starting</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="229"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="210"/>
         <source>点表已达到 10000 点上限，已拒绝接收该点</source>
         <translation>The point table has reached the 10,000-point limit; this point was rejected</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="257"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="233"/>
         <source>监听中</source>
         <translation>Listening</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="258"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="234"/>
         <source>停止中</source>
         <translation>Stopping</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="259"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="235"/>
         <source>已停止</source>
         <translation>Stopped</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="346"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="306"/>
         <source>服务端</source>
         <translation>Server</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="354"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="312"/>
         <source>请先停止监听再修改参数</source>
         <translation>Stop listening before changing settings</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="359"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="317"/>
         <source>请输入有效的监听 IPv4 地址</source>
         <translation>Enter a valid listening IPv4 address</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="360"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="318"/>
         <source>端口必须为 1–65535</source>
         <translation>Port must be 1–65535</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="361"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="319"/>
         <source>公共地址必须为 0–65535</source>
         <translation>Common address must be 0–65535</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="362"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="320"/>
         <source>客户端数必须为 1–10</source>
         <translation>Client limit must be 1–10</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="400"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="356"/>
         <source>监听配置已保存</source>
         <translation>Listener settings saved</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="425"/>
-        <source>请等待点表导入完成</source>
-        <translation>Wait for the point table import to finish</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="426"/>
-        <source>请等待当前上送请求完成</source>
-        <translation>Wait for the current transmission request to finish</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="430"/>
-        <source>IOA 必须为 1–16777215</source>
-        <translation>IOA must be 1–16777215</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="431"/>
-        <source>仅支持单点遥信和浮点遥测</source>
-        <translation>Only single-point indications and floating-point measurements are supported</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="433"/>
-        <source>名称不能为空且不超过 80 字，单位不超过 16 字</source>
-        <translation>Name must be 1–80 characters and unit at most 16 characters</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="436"/>
-        <source>遥信值必须为 0 或 1，遥测值必须为有限浮点数</source>
-        <translation>Indication value must be 0 or 1; measurement value must be a finite floating-point number</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="438"/>
-        <source>请选择有效的质量码</source>
-        <translation>Select a valid quality code</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="440"/>
-        <source>IOA 已存在</source>
-        <translation>IOA already exists</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="441"/>
-        <source>原点不存在或地址已改变</source>
-        <translation>The original point no longer exists or its address has changed</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="453"/>
-        <source>IOA %1 已保存，后续总召使用新值；主动上送需手动触发</source>
-        <translation>IOA %1 saved for subsequent interrogations; spontaneous transmission must be triggered manually</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="500"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="416"/>
         <source>没有可传输的目标客户端</source>
         <translation>No target client is ready for data transfer</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="502"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="418"/>
         <source>每次请选择 1–100 点上送</source>
         <translation>Select 1–100 points per transmission</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="514"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="430"/>
         <source>请先停止监听，再导入模拟点表。</source>
         <translation>Stop listening before importing simulated points.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="518"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="434"/>
         <source>正在解析点表…</source>
         <translation>Parsing point table…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="578"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="494"/>
         <source> 已跳过 %1 行无效或零号数据。</source>
         <translation> Skipped %1 invalid or zero-numbered rows.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="580"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="496"/>
         <source> %1 个重复地址采用文件中最后一条。</source>
         <translation> %1 duplicate addresses used the last row in the file.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="398"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="354"/>
         <source>配置保存失败，请检查当前用户的配置写入权限。</source>
         <translation>Failed to save the configuration. Check the current user&apos;s configuration write permissions.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="160"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="146"/>
         <source>遥调</source>
         <translation>Setpoints</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="160"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="146"/>
         <source>遥控</source>
         <translation>Controls</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="162"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="148"/>
         <source>未配置点位</source>
         <translation>Unconfigured point</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="167"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="153"/>
         <source>地址未配置，服务端将返回否定确认</source>
         <translation>Address is not configured; the server will return a negative confirmation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="171"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="157"/>
         <source>已收到执行，等待反馈值更新</source>
         <translation>Execute received; awaiting feedback update</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="174"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="160"/>
         <source>已收到撤销，正在返回确认</source>
         <translation>Cancel received; returning confirmation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="177"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="163"/>
         <source>已收到预置，正在返回确认</source>
         <translation>Select received; returning confirmation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="192"/>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="240"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="175"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="218"/>
         <source>控制命令</source>
         <translation>Control command</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="234"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="215"/>
         <source>命令已应用，反馈值已更新</source>
         <translation>Command applied; feedback value updated</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="575"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="491"/>
         <source>已替换点表：%1 个遥信/遥测，%2 个遥控/遥调；初值 0、质量 IV。</source>
         <translation>Point table replaced: %1 indication/measurement points and %2 control/setpoint points; initial value 0, quality IV.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="180"/>
+        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="166"/>
         <source>已收到命令，正在返回确认</source>
         <translation>Command received; sending the confirmation</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servercontroller.cpp" line="320"/>
-        <source>已清空点表</source>
-        <translation>Point table cleared</translation>
     </message>
 </context>
 <context>
@@ -2810,7 +2677,7 @@ Correlation ID: %8</translation>
         <translation>Disconnect %1 and keep the server listening.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="283"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="258"/>
         <source>%1 · %2 个连接</source>
         <translation>%1 · %2 connections</translation>
     </message>
@@ -2855,196 +2722,178 @@ Correlation ID: %8</translation>
         <translation>Start listening</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="173"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="168"/>
         <source>响应设置</source>
         <translation>Response settings</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="175"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="170"/>
         <source>自动响应总召</source>
         <translation>Respond to interrogation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="180"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="175"/>
         <source>应答时钟同步</source>
         <translation>Respond to clock sync</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="186"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="181"/>
         <source>关闭时返回否定确认；对时应答不修改本机时间。</source>
         <translation>When disabled, replies use negative confirmation. Clock sync replies do not change the local clock.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="193"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="188"/>
         <source>客户端会话</source>
         <translation>Client sessions</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="214"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="209"/>
         <source>断开</source>
         <translation>Disconnect</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="225"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="220"/>
         <source>传输中 · STARTDT</source>
         <translation>Transferring · STARTDT</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="225"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="220"/>
         <source>已连接 · 等待 STARTDT</source>
         <translation>Connected · Awaiting STARTDT</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="235"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="230"/>
         <source>等待主站连接…</source>
         <translation>Waiting for master connections…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="235"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="230"/>
         <source>启动监听后，在此显示接入的主站。</source>
         <translation>Connected masters appear here after listening starts.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="256"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="251"/>
         <source>数据点 %1</source>
         <translation>Data points %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="459"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="403"/>
         <source>请先导入点表</source>
         <translation>Import a point table first</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="295"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="342"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="436"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="273"/>
         <source>遥信</source>
         <translation>Indications</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="295"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="343"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="436"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="273"/>
         <source>遥测</source>
         <translation>Measurements</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="314"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="292"/>
         <source>选择</source>
         <translation>Select</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="314"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="292"/>
         <source>类型</source>
         <translation>Type</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="314"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="292"/>
         <source>名称</source>
         <translation>Name</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="314"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="292"/>
         <source>当前值</source>
         <translation>Current value</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="314"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="292"/>
         <source>质量</source>
         <translation>Quality</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="314"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="292"/>
         <source>提交时间</source>
         <translation>Queued at</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="433"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="377"/>
         <source>选择 IOA %1</source>
         <translation>Select IOA %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="459"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="403"/>
         <source>没有符合筛选条件的数据</source>
         <translation>No data matches the filters</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="397"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="467"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="341"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="411"/>
         <source>全选</source>
         <translation>Select all</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="468"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="412"/>
         <source>取消选择</source>
         <translation>Deselect</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="469"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="413"/>
         <source>已选 %1</source>
         <translation>Selected %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="485"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="429"/>
         <source>提交中…</source>
         <translation>Queuing…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="485"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="429"/>
         <source>上送选中</source>
         <translation>Send selected</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="471"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="415"/>
         <source>接收：%1 APDU    发送：%2 APDU</source>
         <translation>RX: %1 APDU    TX: %2 APDU</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="320"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="298"/>
         <source>过滤</source>
         <translation>Filter</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="321"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="299"/>
         <source>按%1过滤</source>
         <translation>Filter by %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="296"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="344"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="436"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="274"/>
         <source>遥控</source>
         <translation>Controls</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="296"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="345"/>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="436"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="274"/>
         <source>遥调</source>
         <translation>Setpoints</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="420"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="364"/>
         <source>合</source>
         <translation>Close</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="420"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="364"/>
         <source>分</source>
         <translation>Open</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="380"/>
-        <source>复制内容</source>
-        <translation>Copy cell</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="389"/>
-        <source>复制整行</source>
-        <translation>Copy row</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="401"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="345"/>
         <source>全不选</source>
         <translation>Deselect all</translation>
     </message>
@@ -3052,70 +2901,15 @@ Correlation ID: %8</translation>
 <context>
     <name>Iec104ServerPointModel</name>
     <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="10"/>
-        <source>遥信</source>
-        <translation>Indications</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="11"/>
-        <source>遥测</source>
-        <translation>Measurements</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="12"/>
-        <source>遥控</source>
-        <translation>Controls</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="13"/>
-        <source>遥调</source>
-        <translation>Setpoints</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="14"/>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="27"/>
         <source>未知类型</source>
         <translation>Unknown type</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="36"/>
-        <source>有效</source>
-        <translation>Valid</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="40"/>
-        <source>无效</source>
-        <translation>Invalid</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="42"/>
-        <source>非当前值</source>
-        <translation>Not current</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="44"/>
-        <source>被替代</source>
-        <translation>Substituted</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="46"/>
-        <source>被封锁</source>
-        <translation>Blocked</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="48"/>
-        <source>溢出</source>
-        <translation>Overflow</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="50"/>
-        <source>未知品质（0x%1）</source>
-        <translation>Unknown quality (0x%1)</translation>
     </message>
 </context>
 <context>
     <name>Iec104ServerSessionModel</name>
     <message>
-        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="271"/>
+        <location filename="../../modules/iec104/server/iec104servermodels.cpp" line="225"/>
         <source>全部传输中客户端</source>
         <translation>All active clients</translation>
     </message>
@@ -3141,6 +2935,19 @@ Correlation ID: %8</translation>
         <location filename="../../modules/iec104/shared/iec104corecontract.cpp" line="16"/>
         <source>遥调</source>
         <translation>Setpoints</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104TableCopyMenu</name>
+    <message>
+        <location filename="../../modules/iec104/shared/Iec104TableCopyMenu.qml" line="75"/>
+        <source>复制内容</source>
+        <translation>Copy content</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/Iec104TableCopyMenu.qml" line="85"/>
+        <source>复制整行</source>
+        <translation>Copy whole row</translation>
     </message>
 </context>
 <context>
@@ -3314,437 +3121,473 @@ Correlation ID: %8</translation>
 <context>
     <name>Iec61850ClientController</name>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="80"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="398"/>
         <source>自动选择出口网卡</source>
         <translation>Automatically select the outbound network adapter</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="109"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="120"/>
         <source>MMS 关联成功，正在浏览远端模型…</source>
         <translation>MMS association established. Browsing the remote model...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="110"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="654"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="666"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="121"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="720"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="732"/>
         <source>关联</source>
         <translation>Associate</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="124"/>
-        <source>正在</source>
-        <translation>In progress</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="125"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="665"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="136"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="731"/>
         <source>连接已断开，保留最后一次模型快照</source>
         <translation>Disconnected. The last model snapshot is preserved.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1472"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1600"/>
         <source>异常</source>
         <translation>Issue</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="134"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="147"/>
         <source>协议</source>
         <translation>Protocol</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="149"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="84"/>
+        <source>IEC 61850 客户端通信</source>
+        <translation>IEC 61850 client communication</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="137"/>
+        <source>连接未建立，请检查地址、端口和网络</source>
+        <translation>Connection not established; check the address, port and network</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="164"/>
         <source>远端没有返回可浏览的逻辑设备</source>
         <translation>The remote device returned no browsable logical devices</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="168"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="174"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1065"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1078"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="183"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="189"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1149"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1162"/>
         <source>读取</source>
         <translation>Read</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="169"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="184"/>
         <source>读取 %1 失败：%2</source>
         <translation>Failed to read %1: %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="175"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="190"/>
         <source>读取 %1 = %2</source>
         <translation>Read %1 = %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="188"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="203"/>
         <source>写入 %1/%2 失败：%3</source>
         <translation>Failed to write %1/%2: %3</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="191"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="206"/>
         <source>写入 %1/%2 成功，正在回读确认</source>
         <translation>Wrote %1/%2. Reading it back for verification...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="206"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="221"/>
         <source>控制 %1/%2 失败：%3</source>
         <translation>Failed to control %1/%2: %3</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="223"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="238"/>
         <source>Select 成功，但无法提交 Operate 请求</source>
         <translation>Select succeeded, but the Operate request could not be submitted</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="225"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="240"/>
         <source>Select 成功，正在执行 %1/%2…</source>
         <translation>Select succeeded. Operating %1/%2...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="230"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="245"/>
         <source>已选择 %1/%2，请在 10 秒内执行</source>
         <translation>Selected %1/%2. Execute it within 10 seconds.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="238"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="253"/>
         <source>控制 %1/%2 已由设备受理</source>
         <translation>The device accepted the control for %1/%2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="251"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="254"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1489"/>
+        <source>控制</source>
+        <translation>Control</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="266"/>
         <source>报告控制 %1/%2 失败：%3</source>
         <translation>Failed to control report %1/%2: %3</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="261"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="276"/>
         <source>已触发 %1 的完整性扫描</source>
         <translation>Triggered an integrity scan for %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="262"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="277"/>
         <source>报告订阅状态已更新：%1</source>
         <translation>Report subscription updated: %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="263"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1101"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1428"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1457"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="278"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1185"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1556"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1585"/>
         <source>报告</source>
         <translation>Report</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="348"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="363"/>
         <source>已连接</source>
         <translation>Connected</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="350"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="365"/>
         <source>正在连接</source>
         <translation>Connecting</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="351"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="366"/>
         <source>未连接</source>
         <translation>Disconnected</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="389"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="426"/>
+        <source>配置保存失败，请检查当前用户的配置写入权限。</source>
+        <translation>Failed to save configuration; check the write permission of the current user.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="450"/>
         <source>MMS 远端设备</source>
         <translation>Remote MMS device</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="497"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="559"/>
         <source>请先断开连接再加载工程模型</source>
         <translation>Disconnect before loading an engineering model</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="501"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="563"/>
         <source>请选择本地 SCD、ICD 或 CID 文件</source>
         <translation>Please select a local SCD, ICD or CID file</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="507"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="569"/>
         <source>仅支持 SCD、ICD 和 CID 文件</source>
         <translation>Only SCD, ICD, and CID files are supported</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="512"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="574"/>
         <source>正在解析 %1…</source>
         <translation>Parsing %1...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="564"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="626"/>
         <source>已加载 %1 · %2 个 IED</source>
         <translation>Loaded %1 · %2 IEDs</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="565"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="864"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="627"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="938"/>
         <source>模型</source>
         <translation>Model</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="574"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="636"/>
         <source>请先断开当前 IED 再切换</source>
         <translation>Disconnect the current IED before switching</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="587"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="649"/>
         <source>已选择 %1，四遥数据已切换</source>
         <translation>Selected %1. Telecontrol data has been switched.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="635"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="697"/>
         <source>请输入有效的 IED IP 地址</source>
         <translation>Please enter a valid IED IP address</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="639"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="701"/>
         <source>端口必须在 1 到 65535 之间</source>
         <translation>Port must be between 1 and 65535</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="643"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="705"/>
         <source>本地绑定地址无效或不属于本机网卡</source>
         <translation>The local bind address is invalid or does not belong to a local adapter</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="653"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="719"/>
         <source>正在连接 %1:%2…</source>
         <translation>Connecting %1: %2...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="768"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="840"/>
         <source>无法启动远端模型浏览</source>
         <translation>Could not start remote model browsing</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="782"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="855"/>
         <source>无法浏览逻辑设备 %1</source>
         <translation>Could not browse logical device %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="839"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="913"/>
         <source>IED @ %1</source>
         <translation>IED @ %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="840"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="914"/>
         <source>在线浏览模型</source>
         <translation>Browse remote model</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="863"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="937"/>
         <source>远端模型浏览完成 · %1 个四遥点</source>
         <translation>Remote model browsing complete · %1 telecontrol points</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="947"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1030"/>
         <source>远端模型与所选 IED 不匹配；已禁止写入、遥控和报告控制</source>
         <translation>The remote model does not match the selected IED. Writes, controls, and report operations are disabled.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="979"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1062"/>
         <source>正在读取 %1…</source>
         <translation>Reading %1...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="998"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1081"/>
         <source>当前分类没有可读取的点</source>
         <translation>The current category has no readable points</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1005"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1088"/>
         <source>正在读取 %1 个%2点…</source>
         <translation>Reading %1 %2 points...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1027"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1110"/>
         <source>无法提交读取请求 %1/%2</source>
         <translation>Failed to submit read request %1/%2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1040"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1124"/>
         <source>%1数据读取完成</source>
         <translation>%1 data read complete</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1179"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1263"/>
         <source>BOOLEAN 仅接受 true、false、on、off、1 或 0</source>
         <translation>BOOLEAN accepts only true, false, on, off, 1, or 0</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1190"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1274"/>
         <source>%1 需要有限数值</source>
         <translation>%1 requires a finite numeric value</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1201"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1285"/>
         <source>%1 需要 0 到 4294967295 之间的整数</source>
         <translation>%1 requires an integer between 0 and 4294967295</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1214"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1298"/>
         <source>%1 需要 32 位整数</source>
         <translation>%1 requires a 32-bit integer</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1218"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1302"/>
         <source>暂不支持写入基本类型 %1</source>
         <translation>Writing basic type %1 is not supported</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1219"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1303"/>
         <source>未知</source>
         <translation>Unknown</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1230"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1314"/>
         <source>当前点不支持写入</source>
         <translation>This point does not support writing</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1234"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1318"/>
         <source>远端模型与所选 IED 不匹配，已拒绝写入</source>
         <translation>Write rejected because the remote model does not match the selected IED</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1242"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1326"/>
         <source>写入值格式无效</source>
         <translation>Invalid value format</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1248"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1332"/>
         <source>无法提交写入请求</source>
         <translation>Could not submit write request</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1254"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1338"/>
         <source>正在写入 %1…</source>
         <translation>Writing %1...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1268"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1339"/>
+        <source>写入</source>
+        <translation>Write</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1351"/>
         <source>请选择遥控点</source>
         <translation>Select a control point</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1272"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1356"/>
+        <source>控制对象引用缺少域名：%1</source>
+        <translation>Control object reference is missing the domain name: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1364"/>
+        <source>控制对象引用缺少 LN/FC/DO 结构：%1</source>
+        <translation>Control object reference is missing the LN/FC/DO structure: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1429"/>
         <source>远端模型与所选 IED 不匹配，已拒绝遥控</source>
         <translation>Control rejected because the remote model does not match the selected IED</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1294"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1377"/>
         <source>在线模型没有提供控制值类型，请选择 SPC Boolean 或 DPC 双点</source>
         <translation>The online model does not provide a control value type; select SPC Boolean or DPC double-point</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1316"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1444"/>
         <source>当前对象是直接控制模型，不需要 Select</source>
         <translation>This object uses direct control and does not require Select</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1350"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1478"/>
         <source>无法提交遥控请求</source>
         <translation>Could not submit the control request</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1358"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1486"/>
         <source>正在%1 %2/%3…</source>
         <translation>%1 in progress for %2/%3...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1360"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1488"/>
         <source>选择</source>
         <translation>Select</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1360"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1488"/>
         <source>执行</source>
         <translation>Operate</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1414"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1542"/>
         <source>远端模型与所选 IED 不匹配，已拒绝报告控制</source>
         <translation>Report operation rejected because the remote model does not match the selected IED</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1420"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1548"/>
         <source>无法提交报告订阅请求</source>
         <translation>Could not submit the report subscription request</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1426"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1554"/>
         <source>正在%1 %2…</source>
         <translation>%1 in progress for %2...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1426"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1554"/>
         <source>启用</source>
         <translation>Enable</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1426"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1554"/>
         <source>停用</source>
         <translation>Disable</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1442"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1570"/>
         <source>请先启用所选报告控制块再触发 GI</source>
         <translation>Enable the selected report control block before triggering GI</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1450"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1574"/>
+        <source>远端模型与所选 IED 不匹配，已拒绝完整性扫描</source>
+        <translation>The remote model does not match the selected IED; the integrity scan was rejected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1578"/>
         <source>无法提交完整性扫描请求</source>
         <translation>Could not submit the integrity scan request</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1456"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1584"/>
         <source>正在触发 %1 的完整性扫描…</source>
         <translation>Triggering an integrity scan for %1...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1147"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1231"/>
         <source>原始报文</source>
         <translation>Raw messages</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1148"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1232"/>
         <source>%1 · %2 字节</source>
         <translation>%1 · %2 bytes</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1148"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1232"/>
         <source>发送</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1148"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1232"/>
         <source>接收</source>
         <translation>Receive</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1066"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1150"/>
         <source>开始批量读取 %1 个%2点</source>
         <translation>Starting batch read of %1 %2 points</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1079"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1163"/>
         <source>批量读取完成：成功 %1，失败 %2</source>
         <translation>Batch read finished: %1 succeeded, %2 failed</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1099"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1183"/>
         <source>窗口内收到 %1 份报告 · %2 个数据项 · 最新 SqNum %3</source>
         <translation>%1 reports in this window · %2 data items · latest SqNum %3</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1097"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1181"/>
         <source>窗口内收到 %1 份报告 · %2 个数据项 · 最新 SqNum %3 · 缓冲溢出</source>
         <translation>%1 reports in this window · %2 data items · latest SqNum %3 · buffer overflow</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1103"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1187"/>
         <source>数据集：%1</source>
         <translation>Data set: %1</translation>
     </message>
@@ -3757,597 +3600,626 @@ Correlation ID: %8</translation>
         <translation>No IED selected</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="29"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="38"/>
+        <source>无法执行</source>
+        <translation>Cannot execute</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="38"/>
+        <source>当前对象不支持遥控</source>
+        <translation>The selected object does not support control</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="42"/>
+        <source>合闸（双点 ctlVal = 2）</source>
+        <translation>Close (double point ctlVal = 2)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="43"/>
+        <source>分闸（双点 ctlVal = 1）</source>
+        <translation>Open (double point ctlVal = 1)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="44"/>
+        <source>合闸（BOOLEAN true）</source>
+        <translation>Close (BOOLEAN true)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="45"/>
+        <source>分闸（BOOLEAN false）</source>
+        <translation>Open (BOOLEAN false)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="47"/>
+        <source>直接控制（Direct Operate）</source>
+        <translation>Direct control (Direct Operate)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="49"/>
+        <source>普通安全控制（SBO + Operate）</source>
+        <translation>Normal security control (SBO + Operate)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="50"/>
+        <source>增强安全控制（SBOw + Operate）</source>
+        <translation>Enhanced security control (SBOw + Operate)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="53"/>
+        <source>MMS 控制对象</source>
+        <translation>MMS control object</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="56"/>
+        <source>控制来源</source>
+        <translation>Control source</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="56"/>
+        <source>orCat = %1 · 标识 %2</source>
+        <translation>orCat = %1 · ID %2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="60"/>
         <source>遥信</source>
         <translation>Indications</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="29"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="60"/>
         <source>遥测</source>
         <translation>Measurements</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="29"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="60"/>
         <source>遥控</source>
         <translation>Controls</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="29"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="60"/>
         <source>遥调</source>
         <translation>Setpoints</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="57"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="93"/>
         <source>选择 IEC 61850 工程模型</source>
         <translation>Select IEC 61850 engineering model</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="58"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="94"/>
         <source>SCL 模型 (*.scd *.icd *.cid)</source>
         <translation>SCL models (*.scd *.icd *.cid)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="58"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="94"/>
         <source>所有文件 (*)</source>
         <translation>All files (*)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="88"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="124"/>
         <source>报告订阅  %1</source>
         <translation>Report subscription  %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="111"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="147"/>
         <source>%1 完整模型</source>
         <translation>Complete model for %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="118"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="154"/>
         <source>按 LD / LN / DO / DA 查看协议层级；主工作区仍以 IED 的四遥信息为中心。</source>
         <translation>Browse the protocol hierarchy by LD / LN / DO / DA. The main workspace remains centered on the IED&apos;s telecontrol data.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="128"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="164"/>
         <source>搜索 LD / LN / DO / DA…</source>
         <translation>Search LD / LN / DO / DA...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="142"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="178"/>
         <source>确认执行遥控</source>
         <translation>Confirm control operation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="149"/>
-        <source>将通过 IEC 61850 Control 服务执行所选遥控。</source>
-        <translation>The selected control will be executed through the IEC 61850 Control service.</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="156"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="192"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="201"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="231"/>
         <source>参数</source>
         <translation>Parameters</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="157"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="193"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="907"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="202"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="232"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="962"/>
         <source>值</source>
         <translation>Value</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="159"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="734"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="36"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="52"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="791"/>
         <source>控制对象</source>
         <translation>Control object</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="160"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="196"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="426"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="774"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="912"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="37"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="235"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="479"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="832"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="967"/>
         <source>描述</source>
         <translation>Description</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="161"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="54"/>
         <source>控制值</source>
         <translation>Control value</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="161"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="763"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="192"/>
+        <source>将通过 IEC 61850 Control 服务按下列参数执行遥控。</source>
+        <translation>The control command will be executed through the IEC 61850 Control service with the parameters below.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="193"/>
+        <source>当前选择无法生成遥控命令，请返回修改控制对象或控制值类型。</source>
+        <translation>The current selection cannot produce a control command; go back and change the control object or value type.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="623"/>
+        <source>自动刷新在上方工具条中开关，周期固定 1 秒</source>
+        <translation>Automatic refresh is toggled in the toolbar above; the period is fixed at 1 second</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="821"/>
         <source>分闸 off</source>
         <translation>Open (off)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="162"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="55"/>
         <source>控制模式</source>
         <translation>Control mode</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="162"/>
-        <source>按在线模型自动选择 Direct / SBO / SBOw</source>
-        <translation>Automatically select Direct, SBO, or SBOw from the online model</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="163"/>
-        <source>操作员</source>
-        <translation>Operator</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="178"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="217"/>
         <source>确认执行遥调</source>
         <translation>Confirm setpoint change</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="185"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="224"/>
         <source>将向所选遥调点写入新设定值，并在成功后回读确认。</source>
         <translation>The new value will be written to the selected setpoint and read back for verification.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="195"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="868"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="234"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="927"/>
         <source>遥调对象</source>
         <translation>Setpoint object</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="197"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="236"/>
         <source>设点值</source>
         <translation>Setpoint value</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="198"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="237"/>
         <source>写入约束</source>
         <translation>Write constraints</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="218"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="257"/>
         <source>远端 IED</source>
         <translation>Remote IED</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="226"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="265"/>
         <source>端口</source>
         <translation>Port</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="234"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="275"/>
         <source>本地网卡</source>
         <translation>Local adapter</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="244"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="298"/>
         <source>加载工程模型…</source>
         <translation>Load engineering model...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="269"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="323"/>
         <source>%1 · 已关联</source>
         <translation>%1 · Associated</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="277"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="331"/>
         <source>模型对象</source>
         <translation>Model objects</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="278"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="332"/>
         <source>IED</source>
         <translation>IED</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="281"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="335"/>
         <source>断开连接</source>
         <translation>Disconnect</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="282"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="336"/>
         <source>取消连接</source>
         <translation>Cancel connection</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="282"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="336"/>
         <source>连接 IED</source>
         <translation>Connect IED</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="355"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="409"/>
         <source>IED 列表</source>
         <translation>IED list</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="356"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="410"/>
         <source>%1 个</source>
         <translation>%1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="357"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="411"/>
         <source>尚未加载 SCD / ICD / CID</source>
         <translation>No SCD / ICD / CID model loaded</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="369"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="423"/>
         <source>搜索 IED 名称或描述…</source>
         <translation>Search for IED name or description...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="370"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="424"/>
         <source>加载模型后在这里选择要连接的 IED</source>
         <translation>Load a model, then select the IED to connect here</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="371"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="425"/>
         <source>没有匹配的 IED</source>
         <translation>No matching IEDs</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="372"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="426"/>
         <source>已选择 %1</source>
         <translation>Selected %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="373"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="427"/>
         <source>查看完整模型</source>
         <translation>View complete model</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="410"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="463"/>
         <source>%1 · 遥信数据  ·  %2 项</source>
         <translation>%1 · Indications · %2 items</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="411"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="464"/>
         <source>%1 · 遥测数据  ·  %2 项</source>
         <translation>%1 · Measurements · %2 items</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="426"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="479"/>
         <source>对象引用</source>
         <translation>Object reference</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="426"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="773"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="884"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="479"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="831"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="944"/>
         <source>当前值</source>
         <translation>Current value</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="426"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="479"/>
         <source>质量</source>
         <translation>Quality</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="426"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="479"/>
         <source>更新时间</source>
         <translation>Updated</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="431"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="484"/>
         <source>过滤</source>
         <translation>Filter</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="432"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="485"/>
         <source>按%1过滤</source>
         <translation>Filter by %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="478"/>
-        <source>良好</source>
-        <translation>Good</translation>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="870"/>
+        <source>命令顺序（静态说明）</source>
+        <translation>Command sequence (static description)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="499"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="873"/>
+        <source>由设备控制模型决定是否需要</source>
+        <translation>Determined by the device control model</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="874"/>
+        <source>互锁检查随命令发送</source>
+        <translation>Interlock check is sent with the command</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="875"/>
+        <source>结果确认</source>
+        <translation>Result confirmation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="875"/>
+        <source>按状态点值或报告人工确认</source>
+        <translation>Confirm manually by status value or report</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="1001"/>
+        <source>写入顺序（静态说明）</source>
+        <translation>Write sequence (static description)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="1004"/>
+        <source>值类型校验</source>
+        <translation>Value type check</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="1004"/>
+        <source>必须与 SCL 基本类型一致</source>
+        <translation>Must match the SCL basic type</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="1006"/>
+        <source>写入成功后自动回读该点</source>
+        <translation>The point is read back automatically after a successful write</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="555"/>
         <source>读取所选</source>
         <translation>Read selected</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="507"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="563"/>
         <source>批量读取</source>
         <translation>Read all</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="519"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="575"/>
         <source>自动刷新 · 1 s</source>
         <translation>Auto-refresh · 1 s</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="521"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="577"/>
         <source>共 %1 项</source>
         <translation>%1 items</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="537"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="593"/>
         <source>对象详情</source>
         <translation>Object details</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="564"/>
-        <source>读取策略</source>
-        <translation>Read policy</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="571"/>
-        <source>每 1 秒</source>
-        <translation>Every second</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="571"/>
-        <source>每 5 秒</source>
-        <translation>Every 5 seconds</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="571"/>
-        <source>仅手动读取</source>
-        <translation>Manual only</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="573"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="629"/>
         <source>立即读取</source>
         <translation>Read now</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="590"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="646"/>
         <source>遥信与遥测保持只读；遥控、遥调操作在对应分类内完成并二次确认。</source>
         <translation>Indications and measurements are read-only. Controls and setpoint changes require confirmation in their respective categories.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="612"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="668"/>
         <source>%1 · 报告控制块  ·  %2 项</source>
         <translation>%1 · Report control blocks · %2 items</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="619"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="675"/>
         <source>启用所选</source>
         <translation>Enable selected</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="633"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="689"/>
         <source>RCB 对象引用</source>
         <translation>RCB object reference</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="633"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="689"/>
         <source>类型</source>
         <translation>Type</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="633"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="689"/>
         <source>数据集</source>
         <translation>Dataset</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="633"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="689"/>
         <source>触发选项</source>
         <translation>Trigger options</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="633"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="689"/>
         <source>状态</source>
         <translation>Status</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="633"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="689"/>
         <source>最后报告</source>
         <translation>Last report</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="674"/>
-        <source>已订阅</source>
-        <translation>Subscribed</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="694"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="751"/>
         <source>选中 %1 · %2</source>
         <translation>Selected: %1 · %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="695"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="752"/>
         <source>当前 IED 没有报告控制块</source>
         <translation>The current IED has no report control blocks</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="702"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="759"/>
         <source>取消订阅</source>
         <translation>Disable subscription</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="702"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="759"/>
         <source>启用订阅</source>
         <translation>Enable subscription</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="710"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="767"/>
         <source>完整性扫描 GI</source>
         <translation>Integrity scan (GI)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="750"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="808"/>
         <source>控制值类型</source>
         <translation>Control value type</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="754"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="812"/>
         <source>自动（按 SCL）</source>
         <translation>Auto (from SCL)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="754"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="812"/>
         <source>DPC 双点</source>
         <translation>DPC double-point</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="759"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="817"/>
         <source>期望终态</source>
         <translation>Expected final state</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="763"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="821"/>
         <source>合闸 on</source>
         <translation>Close (on)</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="770"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="828"/>
         <source>互锁与状态检查</source>
         <translation>Interlock and state checks</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="771"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="829"/>
         <source>结果</source>
         <translation>Result</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="775"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="910"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="833"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="965"/>
         <source>公共数据类</source>
         <translation>Common data class</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="776"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="834"/>
         <source>互锁检查</source>
         <translation>Interlock check</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="776"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="834"/>
         <source>随命令请求</source>
         <translation>Include in command</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="777"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="913"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="835"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="968"/>
         <source>连接状态</source>
         <translation>Connection status</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="785"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="843"/>
         <source>仅选择 Select</source>
         <translation>Select only</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="795"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="853"/>
         <source>选择并执行</source>
         <translation>Select and operate</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="812"/>
-        <source>执行时序</source>
-        <translation>Operation sequence</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="815"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="873"/>
         <source>Select 选择</source>
         <translation>Select</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="815"/>
-        <source>设备返回 success</source>
-        <translation>Device returns success</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="816"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="874"/>
         <source>Operate 执行</source>
         <translation>Operate</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="816"/>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="950"/>
-        <source>等待用户确认</source>
-        <translation>Wait for user confirmation</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="817"/>
-        <source>终态验证</source>
-        <translation>Final-state verification</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="817"/>
-        <source>监听 Pos.stVal 报告</source>
-        <translation>Monitor Pos.stVal reports</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="840"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="899"/>
         <source>安全提示</source>
         <translation>Safety notice</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="843"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="902"/>
         <source>默认启用二次确认，不提供连续控制；互锁检查随 Control 命令发送，最终动作结果仍应通过状态点或报告确认。</source>
         <translation>Confirmation is enabled by default and continuous control is unavailable. Interlock checks are sent with the Control command. Verify the final result through a status point or report.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="889"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="949"/>
         <source>目标设点</source>
         <translation>Target setpoint</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="899"/>
-        <source>步长</source>
-        <translation>Step</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="906"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="961"/>
         <source>约束与属性</source>
         <translation>Constraints and attributes</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="909"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="964"/>
         <source>功能约束</source>
         <translation>Functional constraint</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="911"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="966"/>
         <source>基本类型</source>
         <translation>Basic type</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="921"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="976"/>
         <source>写入前将校验范围、权限和设备控制模型</source>
         <translation>Range, permissions, and the device control model are checked before writing</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="927"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="982"/>
         <source>写入设点</source>
         <translation>Write setpoint</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="946"/>
-        <source>遥调执行时序</source>
-        <translation>Setpoint operation sequence</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="949"/>
-        <source>约束检查</source>
-        <translation>Constraint check</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="949"/>
-        <source>范围与权限均通过</source>
-        <translation>Range and permission checks passed</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="950"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="1005"/>
         <source>SetPoint 写入</source>
         <translation>Write SetPoint</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="951"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="1005"/>
+        <source>由设备控制模型决定是否接受</source>
+        <translation>Determined by the device control model</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="1006"/>
         <source>回读验证</source>
         <translation>Read-back verification</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="951"/>
-        <source>确认最终设点值</source>
-        <translation>Confirm final setpoint value</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="974"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="1030"/>
         <source>操作原则</source>
         <translation>Operation guidelines</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="977"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="1033"/>
         <source>遥调与遥控分开呈现，避免把连续量设点误认为开关量操作；每次写入都保留确认和回读。</source>
         <translation>Setpoints and controls are presented separately so continuous values are not mistaken for switch operations. Every write requires confirmation and read-back verification.</translation>
     </message>
@@ -4394,6 +4266,11 @@ Correlation ID: %8</translation>
         <location filename="../../modules/iec61850/common/Iec61850NavigationTree.qml" line="10"/>
         <source>搜索节点…</source>
         <translation>Search nodes...</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/common/Iec61850NavigationTree.qml" line="76"/>
+        <source>没有匹配的节点</source>
+        <translation>No matching node</translation>
     </message>
 </context>
 <context>
@@ -4556,44 +4433,44 @@ Correlation ID: %8</translation>
 <context>
     <name>Iec61850PointModel</name>
     <message>
-        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="242"/>
+        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="244"/>
         <source>良好</source>
         <translation>Good</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="243"/>
+        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="245"/>
         <source>已失效</source>
         <translation>Stale</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="244"/>
-        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="254"/>
+        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="246"/>
+        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="256"/>
         <source>读取失败</source>
         <translation>Read failed</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="245"/>
-        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="255"/>
+        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="247"/>
+        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="257"/>
         <source>未读取</source>
         <translation>Not read</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="252"/>
+        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="254"/>
         <source>已读取</source>
         <translation>Read</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="253"/>
+        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="255"/>
         <source>数据陈旧</source>
         <translation>Stale data</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="109"/>
+        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="110"/>
         <source>模拟可改</source>
         <translation>Editable simulation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="109"/>
+        <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="110"/>
         <source>客户端请求</source>
         <translation>Client request</translation>
     </message>
@@ -4614,381 +4491,386 @@ Correlation ID: %8</translation>
 <context>
     <name>Iec61850ServerController</name>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="125"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="127"/>
         <source>IEC 61850 服务端通信</source>
         <translation>IEC 61850 server communication</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="158"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="162"/>
         <source>%1 个 IED 服务已启动 · 端口 %2</source>
         <translation>%1 IED services started · Port %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="160"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="164"/>
         <source>%1 已在 %2:%3 启动</source>
         <translation>%1 started at %2:%3</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="181"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="185"/>
         <source>服务已停止，辅助 IP 按设置保留</source>
         <translation>Service stopped; secondary IP addresses retained as configured</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="187"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="191"/>
         <source>服务已停止</source>
         <translation>Service stopped</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="201"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="215"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="205"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="219"/>
         <source>连接</source>
         <translation>Connect</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="202"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="206"/>
         <source>MMS 会话已建立 · %1</source>
         <translation>MMS session established · %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="216"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="220"/>
         <source>MMS 会话已断开 · %1</source>
         <translation>MMS session disconnected · %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="242"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="271"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="281"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="291"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="297"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="238"/>
+        <source>传输</source>
+        <translation>Transport</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="246"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="275"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="285"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="295"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="301"/>
         <source>报告</source>
         <translation>Reports</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="243"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="247"/>
         <source>本批已提交 %1 份报告</source>
         <translation>%1 reports submitted in this batch</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="251"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="255"/>
         <source>服务</source>
         <translation>Service</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="258"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="262"/>
         <source>写入</source>
         <translation>Write</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="259"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="263"/>
         <source>客户端写入 %1/%2 · %3 = %4</source>
         <translation>Client write %1/%2 · %3 = %4</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="272"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="276"/>
         <source>报告已提交 · %1</source>
         <translation>Report submitted · %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="274"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="278"/>
         <source>已交给协议发送路径，不代表对端业务已处理。</source>
         <translation>Passed to the protocol send path; this does not mean the peer application has processed it.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="282"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="323"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="286"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="327"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="283"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="287"/>
         <source>已启用</source>
         <translation>Enabled</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="283"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="287"/>
         <source>已停用</source>
         <translation>Disabled</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="298"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="302"/>
         <source>GI 完成 · %1 · %2 项/%3 段 · %4 ms</source>
         <translation>GI completed · %1 · %2 items/%3 segments · %4 ms</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="322"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="326"/>
         <source>模拟</source>
         <translation>Simulation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="328"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="332"/>
         <source>%1：%2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="367"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="371"/>
         <source>清理网络中</source>
         <translation>Cleaning network</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="367"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="371"/>
         <source>配置网络中</source>
         <translation>Configuring network</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="369"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="373"/>
         <source>启动中</source>
         <translation>Starting</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="371"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="375"/>
         <source>运行中</source>
         <translation>Running</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="371"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="375"/>
         <source>网络中断</source>
         <translation>Network interrupted</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="372"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="376"/>
         <source>停止中</source>
         <translation>Stopping</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="373"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="375"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="377"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="379"/>
         <source>已停止</source>
         <translation>Stopped</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="552"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="556"/>
         <source>请先停止服务再加载模型</source>
         <translation>Stop the service before loading a model</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="553"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="557"/>
         <source>正在加载模型，请稍候</source>
         <translation>A model is being loaded; please wait</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="557"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="561"/>
         <source>请选择本地 SCD、ICD 或 CID 文件</source>
         <translation>Select a local SCD, ICD, or CID file</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="564"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="568"/>
         <source>仅支持 SCD、ICD 和 CID 文件</source>
         <translation>Only SCD, ICD, and CID files are supported</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="569"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="573"/>
         <source>正在解析 %1…</source>
         <translation>Parsing %1…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="630"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="634"/>
         <source>已加载 %1 · %2 个 IED</source>
         <translation>Loaded %1 · %2 IEDs</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="631"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="635"/>
         <source>模型</source>
         <translation>Model</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="641"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="645"/>
         <source>当前操作完成后再切换 IED</source>
         <translation>Wait for the current operation to finish before switching IEDs</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="651"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="655"/>
         <source>该 IED 未在本次服务中启动</source>
         <translation>This IED was not started in the current service run</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="658"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="662"/>
         <source>已选择 IED：%1</source>
         <translation>Selected IED: %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="666"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="670"/>
         <source>请先加载 SCD、ICD 或 CID 模型</source>
         <translation>Load an SCD, ICD, or CID model first</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="667"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="671"/>
         <source>当前状态不能配置网络</source>
         <translation>The network cannot be configured in the current state</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="671"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="675"/>
         <source>模型的 Communication 节中没有可用的 MMS IED 地址</source>
         <translation>The model&apos;s Communication section contains no usable MMS IED address</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="676"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="680"/>
         <source>未发现可用的物理网卡</source>
         <translation>No usable physical network adapter found</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="680"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="684"/>
         <source>请选择承载网卡和要模拟的 IED 地址</source>
         <translation>Select the network adapter and IED addresses to simulate</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="883"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="886"/>
         <source>请输入有效的监听 IP 地址</source>
         <translation>Enter a valid listen IP address</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="887"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="890"/>
         <source>端口必须为 1–65535</source>
         <translation>Port must be 1–65535</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="906"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="909"/>
         <source>请先加载模型并选择 IED</source>
         <translation>Load a model and select an IED first</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="926"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="973"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="929"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="976"/>
         <source>请至少选择一个有服务地址的 IED</source>
         <translation>Select at least one IED with a service address</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="955"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="958"/>
         <source>当前状态不能启动服务</source>
         <translation>The service cannot be started in the current state</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="959"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="962"/>
         <source>检测到上次未完成清理的辅助 IP，正在先尝试安全清理；完成后请再次启动。</source>
         <translation>Secondary IP addresses from an incomplete cleanup were detected. A safe cleanup is being attempted first; start the service again when it finishes.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="967"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="970"/>
         <source>请选择一张已连接且配置了 IPv4 的物理网卡</source>
         <translation>Select a connected physical network adapter with IPv4 configured</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="980"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="983"/>
         <source>所选 IED 存在重复服务地址：%1</source>
         <translation>The selected IEDs contain a duplicate service address: %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="990"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="993"/>
         <source>Linux 上监听 %1 端口需要 CAP_NET_BIND_SERVICE 或以 root 运行；网络尚未修改。</source>
         <translation>Listening on port %1 on Linux requires CAP_NET_BIND_SERVICE or root; the network has not been modified.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="992"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="995"/>
         <source>端口 %1 当前不可用：%2；网络尚未修改。</source>
         <translation>Port %1 is currently unavailable: %2. The network has not been modified.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1012"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1015"/>
         <source>正在申请管理员权限并配置 %1 个 IED 服务地址…</source>
         <translation>Requesting administrator permission and configuring %1 IED service addresses…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1038"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1041"/>
         <source>服务已停止，但辅助 IP 清理失败：%1</source>
         <translation>The service stopped, but secondary IP cleanup failed: %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1064"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1067"/>
         <source>服务已停止，已移除本次添加的辅助 IP</source>
         <translation>Service stopped; secondary IP addresses added by this run were removed</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1111"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1114"/>
         <source>正在清理本次添加的辅助 IP…</source>
         <translation>Removing secondary IP addresses added by this run…</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1192"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1195"/>
         <source>请先启动服务再修改模拟值</source>
         <translation>Start the service before editing simulated values</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1202"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1205"/>
         <source>遥控和遥调值由客户端请求更新</source>
         <translation>Control and setpoint values are updated by client requests</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1208"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1211"/>
         <source>%1 的输入值与 %2 类型不匹配</source>
         <translation>The input value for %1 does not match type %2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1215"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1218"/>
         <source>无法提交模拟值更新</source>
         <translation>Unable to submit the simulated value update</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1285"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1293"/>
         <source>承载网卡断开或服务 IP 已丢失，IEC 61850 网络中断</source>
         <translation>The network adapter disconnected or a service IP was lost; IEC 61850 networking is interrupted</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1286"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1295"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1294"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1303"/>
         <source>网络</source>
         <translation>Network</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1294"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1302"/>
         <source>承载网卡和服务 IP 已恢复</source>
         <translation>The network adapter and service IP addresses have recovered</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1340"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1348"/>
         <source>原始报文</source>
         <translation>Raw frame</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1341"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1349"/>
         <source>%1 · %2 字节</source>
         <translation>%1 · %2 bytes</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1341"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1368"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1349"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1376"/>
         <source>发送</source>
         <translation>TX</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1341"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1368"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1349"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1376"/>
         <source>接收</source>
         <translation>RX</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1367"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1375"/>
         <source>%1 · %2 · %3 字节</source>
         <translation>%1 · %2 · %3 bytes</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1377"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="1385"/>
         <source>异常</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="531"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="544"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="760"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="896"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="535"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="548"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="764"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="899"/>
         <source>配置保存失败，请检查当前用户的配置写入权限。</source>
         <translation>Failed to save the configuration. Check the current user&apos;s configuration write permissions.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="292"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="296"/>
         <source>GI 开始 · %1 · %2 项</source>
         <translation>GI started · %1 · %2 items</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="235"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="239"/>
         <source>流量高于监控上限，已省略 %1 条报文预览</source>
         <translation>Traffic exceeded the monitoring limit; %1 frame previews were omitted</translation>
     </message>
@@ -5076,11 +4958,6 @@ Correlation ID: %8</translation>
         <translation>Filter by %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="452"/>
-        <source>已读取</source>
-        <translation>Read</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="179"/>
         <source>%1 · %2 个连接</source>
         <translation>%1 · %2 connections</translation>
@@ -5156,6 +5033,21 @@ Correlation ID: %8</translation>
         <translation>Load a model, then select the IED to simulate here</translation>
     </message>
     <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="69"/>
+        <source>%1 完整模型</source>
+        <translation>%1 full model</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="76"/>
+        <source>按 LD / LN / DO / DA 查看协议层级；主工作区仍以 IED 的四遥信息为中心。</source>
+        <translation>Browse the protocol hierarchy by LD / LN / DO / DA; the main workspace still centers on the IED telemetry.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="86"/>
+        <source>搜索 LD / LN / DO / DA…</source>
+        <translation>Search LD / LN / DO / DA…</translation>
+    </message>
+    <message>
         <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="267"/>
         <source>已选择 %1</source>
         <translation>Selected %1</translation>
@@ -5165,6 +5057,11 @@ Correlation ID: %8</translation>
         <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="295"/>
         <source>未选择 IED</source>
         <translation>No IED selected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="268"/>
+        <source>查看完整模型</source>
+        <translation>View full model</translation>
     </message>
     <message>
         <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="294"/>
@@ -5207,42 +5104,42 @@ Correlation ID: %8</translation>
         <translation>Behavior</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="368"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="369"/>
         <source>%1，%2，当前值 %3</source>
         <translation>%1, %2, current value %3</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="472"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="474"/>
         <source>请先加载 SCD、ICD 或 CID 模型</source>
         <translation>Load an SCD, ICD, or CID model first</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="473"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="475"/>
         <source>当前 IED 中没有可归类的四遥数据</source>
         <translation>The current IED has no classifiable telemetry data</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="473"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="475"/>
         <source>当前分类或搜索条件下没有数据</source>
         <translation>No data matches the current category or search</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="486"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="488"/>
         <source>显示 %1 / %2 项 · %3</source>
         <translation>Showing %1 of %2 · %3</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="487"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="489"/>
         <source>本地修改为模拟值</source>
         <translation>Edit locally as simulated values</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="487"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="489"/>
         <source>由 MMS 客户端请求更新</source>
         <translation>Updated by MMS client requests</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="492"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="494"/>
         <source>Enter 确认 · Esc 取消</source>
         <translation>Enter to confirm · Esc to cancel</translation>
     </message>
@@ -5312,476 +5209,1282 @@ Correlation ID: %8</translation>
     </message>
 </context>
 <context>
-    <name>ModbusRtuPage</name>
+    <name>ModbusRtuController</name>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="109"/>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="118"/>
-        <source>串口</source>
-        <translation>Serial port</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="121"/>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="129"/>
-        <source>波特率</source>
-        <translation>Baud rate</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="131"/>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="139"/>
-        <source>帧格式</source>
-        <translation>Frame format</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="145"/>
-        <source>刷新</source>
-        <translation>Refresh</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="153"/>
-        <source>载入模板</source>
-        <translation>Load template</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="175"/>
-        <source>串口未连接</source>
-        <translation>Serial disconnected</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="186"/>
-        <source>断开串口</source>
-        <translation>Disconnect</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="186"/>
-        <source>连接串口</source>
-        <translation>Connect</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="235"/>
-        <source>请求列表</source>
-        <translation>Requests</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="242"/>
-        <source>%1 个</source>
-        <translation>%1</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="255"/>
-        <source>搜索请求名称或地址…</source>
-        <translation>Search request name or address...</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="354"/>
-        <source>新建请求</source>
-        <translation>New request</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="363"/>
-        <source>删除</source>
-        <translation>Delete</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="390"/>
-        <source>未选择请求</source>
-        <translation>No request selected</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="411"/>
-        <source>从站</source>
-        <translation>Slave</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="423"/>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="429"/>
-        <source>功能码</source>
-        <translation>Function code</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="428"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="40"/>
         <source>03 读保持寄存器</source>
         <translation>03 Read holding registers</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="428"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="43"/>
         <source>04 读输入寄存器</source>
         <translation>04 Read input registers</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="428"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="46"/>
         <source>06 写单个寄存器</source>
         <translation>06 Write single register</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="428"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="48"/>
         <source>10 写多个寄存器</source>
         <translation>10 Write multiple registers</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="435"/>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="440"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="123"/>
+        <source>协议地址 %1</source>
+        <translation>Protocol address %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="127"/>
+        <source>%1（从 30001 起）</source>
+        <translation>%1 (from 30001)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="131"/>
+        <source>%1（从 40001 起）</source>
+        <translation>%1 (from 40001)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="134"/>
+        <source>%1（协议地址）</source>
+        <translation>%1 (protocol address)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="187"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="514"/>
+        <source>FC%1 · %2 · %3 个</source>
+        <translation>FC%1 · %2 · %3</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="234"/>
+        <source>串口错误：%1</source>
+        <translation>Serial port error: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="248"/>
+        <source>等待从站响应超时</source>
+        <translation>Timed out waiting for the slave response</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="269"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="743"/>
+        <source>未发现串口，请连接设备后刷新</source>
+        <translation>No serial port found; connect the device and refresh</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="270"/>
+        <source>串口未连接</source>
+        <translation>Serial port not connected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="279"/>
+        <source>未选择串口</source>
+        <translation>No serial port selected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="286"/>
+        <source>线电压 A</source>
+        <translation>Line voltage A</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="287"/>
+        <source>线电压 B</source>
+        <translation>Line voltage B</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="288"/>
+        <source>线电压 C</source>
+        <translation>Line voltage C</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="289"/>
+        <source>相电压 A</source>
+        <translation>Phase voltage A</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="290"/>
+        <source>相电压 B</source>
+        <translation>Phase voltage B</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="291"/>
+        <source>相电压 C</source>
+        <translation>Phase voltage C</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="292"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="296"/>
+        <source>频率</source>
+        <translation>Frequency</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="293"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="297"/>
+        <source>功率因数</source>
+        <translation>Power factor</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="298"/>
+        <source>有功功率</source>
+        <translation>Active power</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="299"/>
+        <source>无功功率</source>
+        <translation>Reactive power</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="302"/>
+        <source>控制输出</source>
+        <translation>Control output</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="305"/>
+        <source>运行状态字</source>
+        <translation>Run status word</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="309"/>
+        <source>读取三相电压</source>
+        <translation>Read three-phase voltage</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="312"/>
+        <source>读取频率与功率因数</source>
+        <translation>Read frequency and power factor</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="315"/>
+        <source>写入控制字</source>
+        <translation>Write control word</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="318"/>
+        <source>自定义请求</source>
+        <translation>Custom request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="338"/>
+        <source>等待响应期间不能切换请求</source>
+        <translation>Cannot switch request while waiting for a response</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="350"/>
+        <source>请求已切换，尚未读取</source>
+        <translation>Request switched; not read yet</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="351"/>
+        <source>串口未连接，尚未读取</source>
+        <translation>Serial port not connected; not read yet</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="366"/>
+        <source>串口已断开</source>
+        <translation>Serial port disconnected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="367"/>
+        <source>串口 %1 已断开</source>
+        <translation>Serial port %1 disconnected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="374"/>
+        <source>未发现可用串口，请连接设备后刷新</source>
+        <translation>No available serial port found; connect the device and refresh</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="390"/>
+        <source>串口已连接，可发送请求</source>
+        <translation>Serial port connected; ready to send requests</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="391"/>
+        <source>串口 %1 已连接</source>
+        <translation>Serial port %1 connected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="405"/>
+        <source>从站地址必须为 1..247</source>
+        <translation>Slave address must be 1..247</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="413"/>
+        <source>仅支持功能码 03、04、06 和 10</source>
+        <translation>Only function codes 03, 04, 06 and 10 are supported</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="420"/>
+        <source>起始地址无效，可输入 0..65535 或 40001 起的寄存器地址</source>
+        <translation>Invalid start address; enter 0..65535 or a register address from 40001</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="443"/>
+        <source>写入值“%1”无效，允许 0..65535 或 0x 十六进制</source>
+        <translation>Invalid write value “%1”; use 0..65535 or 0x hex</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="482"/>
+        <source>等待响应期间不能修改请求</source>
+        <translation>Cannot modify request while waiting for a response</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="499"/>
+        <source>寄存器</source>
+        <translation>Register</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="525"/>
+        <source>请求参数已更新，帧长 %1 字节</source>
+        <translation>Request parameters updated; frame length %1 bytes</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="545"/>
+        <source>写操作不能自动轮询，轮询已停止</source>
+        <translation>Write operations cannot be polled; polling stopped</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="557"/>
+        <source>为防止重复写入，仅 03/04 读取请求可加入轮询</source>
+        <translation>To avoid repeated writes, only 03/04 read requests can be polled</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="563"/>
+        <source>已将“%1”加入轮询，需手动开启自动轮询</source>
+        <translation>Added “%1” to polling; enable automatic polling manually</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="573"/>
+        <source>请先连接串口</source>
+        <translation>Connect the serial port first</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="593"/>
+        <source>串口写入失败</source>
+        <translation>Failed to write to the serial port</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="598"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="878"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="895"/>
+        <source>从站 %1</source>
+        <translation>Slave %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="602"/>
+        <source>正在等待从站响应…</source>
+        <translation>Waiting for the slave response…</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="634"/>
+        <source>收到无对应请求的完整 RTU 帧</source>
+        <translation>Received a complete RTU frame with no matching request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="664"/>
+        <source>从站返回异常码 0x%1</source>
+        <translation>Slave returned exception code 0x%1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="673"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="729"/>
+        <source>响应 %1 项 · CRC 正确</source>
+        <translation>Response with %1 item(s) · CRC OK</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="699"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="725"/>
+        <source>写入确认</source>
+        <translation>Write confirmed</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="699"/>
+        <source>正常</source>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="705"/>
+        <source>寄存器 %1</source>
+        <translation>Register %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="718"/>
+        <source>写入寄存器数量</source>
+        <translation>Registers written</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="718"/>
+        <source>个</source>
+        <translation>registers</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="745"/>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="749"/>
+        <source>串口 %1 已消失，已切换到 %2</source>
+        <translation>Serial port %1 disappeared; switched to %2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="746"/>
+        <source>已发现 %1 个串口，请选择后连接</source>
+        <translation>Found %1 serial port(s); select one and connect</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="777"/>
+        <source>等待响应期间不能载入模板</source>
+        <translation>Cannot load templates while waiting for a response</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="786"/>
+        <source>已载入 4 个内置请求模板</source>
+        <translation>Loaded 4 built-in request templates</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="798"/>
+        <source>等待响应期间不能新建请求</source>
+        <translation>Cannot create a request while waiting for a response</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="802"/>
+        <source>新建请求 %1</source>
+        <translation>New request %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="809"/>
+        <source>已创建请求，可编辑参数后发送</source>
+        <translation>Request created; edit parameters before sending</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="820"/>
+        <source>等待响应期间不能删除请求</source>
+        <translation>Cannot delete a request while waiting for a response</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="835"/>
+        <source>已删除请求</source>
+        <translation>Request deleted</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="855"/>
+        <source>串口</source>
+        <translation>Serial port</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="882"/>
+        <source>请求</source>
+        <translation>Request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="883"/>
+        <source>发送请求：从站 %1，功能码 %2，地址 %3，数量 %4</source>
+        <translation>Request sent: slave %1, function code %2, address %3, quantity %4</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="902"/>
+        <source>%1（%2，%3 个）</source>
+        <translation>%1 (%2, %3)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtucontroller.cpp" line="947"/>
+        <source>响应</source>
+        <translation>Response</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusRtuPage</name>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="98"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="107"/>
+        <source>串口</source>
+        <translation>Serial port</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="106"/>
+        <source>未发现串口</source>
+        <translation>No serial port found</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="110"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="118"/>
+        <source>波特率</source>
+        <translation>Baud rate</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="120"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="128"/>
+        <source>帧格式</source>
+        <translation>Frame format</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="132"/>
+        <source>RS-485 方向控制</source>
+        <translation>RS-485 direction control</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="135"/>
+        <source>RS-485 半双工收发方向控制</source>
+        <translation>RS-485 half-duplex direction control</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="142"/>
+        <source>刷新</source>
+        <translation>Refresh</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="150"/>
+        <source>载入模板</source>
+        <translation>Load template</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="172"/>
+        <source>串口未连接</source>
+        <translation>Serial disconnected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="183"/>
+        <source>断开串口</source>
+        <translation>Disconnect</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="183"/>
+        <source>连接串口</source>
+        <translation>Connect</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="232"/>
+        <source>请求列表</source>
+        <translation>Requests</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="239"/>
+        <source>%1 个</source>
+        <translation>%1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="252"/>
+        <source>搜索请求名称或地址…</source>
+        <translation>Search request name or address...</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="253"/>
+        <source>搜索请求</source>
+        <translation>Search requests</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="351"/>
+        <source>新建请求</source>
+        <translation>New request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="360"/>
+        <source>删除</source>
+        <translation>Delete</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="387"/>
+        <source>未选择请求</source>
+        <translation>No request selected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="408"/>
+        <source>从站</source>
+        <translation>Slave</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="413"/>
+        <source>从站地址</source>
+        <translation>Slave address</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="420"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="426"/>
+        <source>功能码</source>
+        <translation>Function code</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="425"/>
+        <source>03 读保持寄存器</source>
+        <translation>03 Read holding registers</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="425"/>
+        <source>04 读输入寄存器</source>
+        <translation>04 Read input registers</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="425"/>
+        <source>06 写单个寄存器</source>
+        <translation>06 Write single register</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="425"/>
+        <source>10 写多个寄存器</source>
+        <translation>10 Write multiple registers</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="432"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="437"/>
         <source>起始地址</source>
         <translation>Start address</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="446"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="443"/>
         <source>数量</source>
         <translation>Quantity</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="476"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="448"/>
+        <source>寄存器数量</source>
+        <translation>Register count</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="456"/>
+        <source>写入值</source>
+        <translation>Write values</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="462"/>
+        <source>例：1</source>
+        <translation>e.g. 1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="462"/>
+        <source>逗号分隔</source>
+        <translation>Comma separated</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="463"/>
+        <source>写入寄存器值</source>
+        <translation>Register values to write</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="473"/>
         <source>发送中…</source>
         <translation>Sending...</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="476"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="473"/>
         <source>发送</source>
         <translation>Send</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="487"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="484"/>
         <source>添加到轮询</source>
         <translation>Add to polling</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="505"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="502"/>
         <source>响应数据（%1 项）</source>
         <translation>Response data (%1)</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="525"/>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="666"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="509"/>
+        <source>选择行可查看原始字节</source>
+        <translation>Select a row to see the raw bytes</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="522"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="663"/>
         <source>地址</source>
         <translation>Address</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="525"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="522"/>
         <source>名称</source>
         <translation>Name</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="525"/>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="671"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="522"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="668"/>
         <source>原始值</source>
         <translation>Raw value</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="525"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="522"/>
         <source>解析值</source>
         <translation>Parsed value</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="525"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="522"/>
         <source>单位</source>
         <translation>Unit</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="525"/>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="674"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="522"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="671"/>
         <source>状态</source>
         <translation>Status</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="657"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="557"/>
+        <source>发送请求后在此显示解析结果</source>
+        <translation>Parsed results appear here after sending a request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="558"/>
+        <source>连接串口并发送请求后显示数据</source>
+        <translation>Data appears here after connecting the serial port and sending a request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="654"/>
         <source>响应详情</source>
         <translation>Response details</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="667"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="664"/>
         <source>寄存器偏移</source>
         <translation>Register offset</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="60"/>
-        <source>（从 40001 起）</source>
-        <translation> (from 40001)</translation>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="760"/>
+        <source>仅功能码 03/04 可加入轮询。轮询默认关闭，写寄存器请求不会被重复发送。</source>
+        <translation>Only function codes 03/04 can be polled. Polling is off by default; write-register requests are never repeated.</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="668"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="665"/>
         <source>数据类型</source>
         <translation>Data type</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="669"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="666"/>
         <source>字节序</source>
         <translation>Byte order</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="669"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="666"/>
         <source>AB（高字节在前）</source>
         <translation>AB (high byte first)</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="670"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="667"/>
         <source>原始字节</source>
         <translation>Raw bytes</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="672"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="669"/>
         <source>缩放系数</source>
         <translation>Scale factor</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="673"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="670"/>
         <source>工程值</source>
         <translation>Engineering value</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="674"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="671"/>
         <source>未读取</source>
         <translation>Not read</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="706"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="672"/>
+        <source>完整报文</source>
+        <translation>Full frame</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="703"/>
         <source>轮询策略</source>
         <translation>Polling</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="719"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="716"/>
         <source>自动轮询</source>
         <translation>Auto polling</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="738"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="720"/>
+        <source>自动轮询：%1</source>
+        <translation>Automatic polling: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="721"/>
+        <source>自动轮询（先添加读取请求）</source>
+        <translation>Automatic polling (add a read request first)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="735"/>
         <source>每 1 秒</source>
         <translation>Every second</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="738"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="735"/>
         <source>每 2 秒</source>
         <translation>Every 2 seconds</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="738"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="735"/>
         <source>每 5 秒</source>
         <translation>Every 5 seconds</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="744"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="741"/>
         <source>立即读取</source>
         <translation>Read now</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="175"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="172"/>
         <source>串口 · 已连接</source>
         <translation>Serial port · Connected</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="635"/>
+        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="632"/>
         <source>接收：%1   发送：%2</source>
         <translation>Received: %1   Sent: %2</translation>
     </message>
 </context>
 <context>
-    <name>ModbusRtuPrototypeController</name>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="630"/>
-        <source>正常</source>
-        <translation>Normal</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="154"/>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="441"/>
-        <source>FC%1 · %2 · %3 个</source>
-        <translation>FC%1 · %2 · %3</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="229"/>
-        <source>线电压 A</source>
-        <translation>Line voltage A</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="230"/>
-        <source>线电压 B</source>
-        <translation>Line voltage B</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="231"/>
-        <source>线电压 C</source>
-        <translation>Line voltage C</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="232"/>
-        <source>相电压 A</source>
-        <translation>Phase voltage A</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="233"/>
-        <source>相电压 B</source>
-        <translation>Phase voltage B</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="234"/>
-        <source>相电压 C</source>
-        <translation>Phase voltage C</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="235"/>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="239"/>
-        <source>频率</source>
-        <translation>Frequency</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="236"/>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="240"/>
-        <source>功率因数</source>
-        <translation>Power factor</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="241"/>
-        <source>有功功率</source>
-        <translation>Active power</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="242"/>
-        <source>无功功率</source>
-        <translation>Reactive power</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="248"/>
-        <source>运行状态字</source>
-        <translation>Status word</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="245"/>
-        <source>控制输出</source>
-        <translation>Control output</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="252"/>
-        <source>读取三相电压</source>
-        <translation>Read three-phase voltages</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="38"/>
-        <source>03 读保持寄存器</source>
-        <translation>03 Read holding registers</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="255"/>
-        <source>读取频率与功率因数</source>
-        <translation>Read frequency and power factor</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="258"/>
-        <source>写入控制字</source>
-        <translation>Write control word</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="44"/>
-        <source>06 写单个寄存器</source>
-        <translation>06 Write single register</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="261"/>
-        <source>自定义请求</source>
-        <translation>Custom request</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="46"/>
-        <source>10 写多个寄存器</source>
-        <translation>10 Write multiple registers</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="325"/>
-        <source>串口已连接，可发送请求</source>
-        <translation>Serial port connected; ready to send</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="309"/>
-        <source>串口已断开</source>
-        <translation>Serial port disconnected</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="500"/>
-        <source>请先连接串口</source>
-        <translation>Connect the serial port first</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="529"/>
-        <source>正在等待从站响应…</source>
-        <translation>Waiting for the slave response...</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="703"/>
-        <source>新建请求 %1</source>
-        <translation>New request %1</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="710"/>
-        <source>已创建请求，可编辑参数后发送</source>
-        <translation>Request created; edit the parameters and send</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="736"/>
-        <source>已删除请求</source>
-        <translation>Request deleted</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="756"/>
-        <source>串口</source>
-        <translation>Serial port</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="783"/>
-        <source>请求</source>
-        <translation>Request</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="803"/>
-        <source>%1（%2，%3 个）</source>
-        <translation>%1 (%2, %3)</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="848"/>
-        <source>响应</source>
-        <translation>Response</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="598"/>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="645"/>
-        <source>响应 %1 项 · CRC 正确</source>
-        <translation>%1 values · CRC valid</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="223"/>
-        <source>串口未连接</source>
-        <translation>Serial port disconnected</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="204"/>
-        <source>串口错误：%1</source>
-        <translation>Serial port error: %1</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="215"/>
-        <source>等待从站响应超时</source>
-        <translation>Slave response timed out</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="520"/>
-        <source>串口写入失败</source>
-        <translation>Serial port write failed</translation>
-    </message>
-</context>
-<context>
     <name>ModbusRtuSerialAdapter</name>
     <message>
-        <location filename="../../modules/modbus/modbusrtuserialadapter.cpp" line="123"/>
+        <location filename="../../modules/modbus/modbusrtuserialadapter.cpp" line="132"/>
         <source>未发现可用串口，请先刷新串口列表</source>
         <translation>No serial ports found; refresh the port list first</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/modbusrtuserialadapter.cpp" line="150"/>
+        <location filename="../../modules/modbus/modbusrtuserialadapter.cpp" line="157"/>
+        <source>无法置位 RTS，RS-485 发送方向不可用</source>
+        <translation>Cannot set RTS; RS-485 transmit direction unavailable</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbusrtuserialadapter.cpp" line="165"/>
         <source>串口写入未完成</source>
         <translation>Serial port write was incomplete</translation>
     </message>
 </context>
 <context>
-    <name>ModbusTcpPage</name>
+    <name>ModbusTcpController</name>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="190"/>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="354"/>
+        <source>正在连接 %1:%2…</source>
+        <translation>Connecting to %1:%2…</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="194"/>
+        <source>已连接，可发送请求</source>
+        <translation>Connected; ready to send requests</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="195"/>
+        <source>已连接 %1:%2</source>
+        <translation>Connected to %1:%2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="207"/>
+        <source>连接超时</source>
+        <translation>Connection timed out</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="207"/>
+        <source>连接已断开</source>
+        <translation>Connection closed</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="210"/>
+        <source>已断开连接</source>
+        <translation>Disconnected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="217"/>
+        <source>Modbus TCP 通信错误</source>
+        <translation>Modbus TCP communication error</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="232"/>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="311"/>
+        <source>未连接</source>
+        <translation>Not connected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="239"/>
+        <source>读取保持寄存器</source>
+        <translation>Read holding registers</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="240"/>
+        <source>读取输入寄存器</source>
+        <translation>Read input registers</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="241"/>
+        <source>写入单个寄存器</source>
+        <translation>Write single register</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="242"/>
+        <source>写入多个寄存器</source>
+        <translation>Write multiple registers</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="300"/>
+        <source>等待响应期间不能切换请求</source>
+        <translation>Cannot switch request while waiting for a response</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="311"/>
+        <source>请求已切换，尚未发送</source>
+        <translation>Request switched; not sent yet</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="349"/>
+        <source>连接参数无效：%1</source>
+        <translation>Invalid connection parameters: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="366"/>
+        <source>连接配置已保存：%1:%2，单元 %3</source>
+        <translation>Connection settings saved: %1:%2, unit %3</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="367"/>
+        <source>连接配置保存失败：%1:%2</source>
+        <translation>Failed to save connection settings: %1:%2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="395"/>
+        <source>仅支持功能码 03、04、06 和 10</source>
+        <translation>Only function codes 03, 04, 06 and 10 are supported</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="405"/>
+        <source>起始地址无效，可输入 0..65535 或 40001 起的寄存器地址</source>
+        <translation>Invalid start address; enter 0..65535 or a register address from 40001</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="470"/>
+        <source>FC%1 · 逻辑地址 %2 · %3 个</source>
+        <translation>FC%1 · logical address %2 · %3</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="475"/>
+        <source>请求参数已保存</source>
+        <translation>Request parameters saved</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="485"/>
+        <source>正在连接，请稍候</source>
+        <translation>Connecting, please wait</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="486"/>
+        <source>请先连接 Modbus TCP 从站</source>
+        <translation>Connect to the Modbus TCP slave first</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="522"/>
+        <source>请求下发失败：%1</source>
+        <translation>Failed to submit request: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="530"/>
+        <source>正在等待从站响应…</source>
+        <translation>Waiting for the slave response…</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="543"/>
+        <source>为防止重复写入，仅 03/04 读取请求可自动轮询</source>
+        <translation>To avoid repeated writes, only 03/04 read requests can be polled automatically</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="554"/>
+        <source>等待响应期间不能新建请求</source>
+        <translation>Cannot create a request while waiting for a response</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="558"/>
+        <source>新建请求 %1</source>
+        <translation>New request %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="562"/>
+        <source>已创建请求，可编辑参数后保存或发送</source>
+        <translation>Request created; edit parameters before saving or sending</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="571"/>
+        <source>等待响应期间不能删除请求</source>
+        <translation>Cannot delete a request while waiting for a response</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="580"/>
+        <source>已删除请求</source>
+        <translation>Request deleted</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="642"/>
+        <source>TX 0x%1</source>
+        <translation>TX 0x%1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="645"/>
+        <source> · RX 0x%1</source>
+        <translation> · RX 0x%1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="656"/>
+        <source>—（未发送）</source>
+        <translation>— (not sent)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="666"/>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="705"/>
+        <source>请求失败：%1</source>
+        <translation>Request failed: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="727"/>
+        <source>从站异常响应：功能码 0x%1，异常码 0x%2</source>
+        <translation>Slave exception response: function 0x%1, exception code 0x%2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="729"/>
+        <source>从站异常：异常码 0x%1</source>
+        <translation>Slave exception: exception code 0x%1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="731"/>
+        <source>写入确认：%1 个寄存器 · %2 ms</source>
+        <translation>Write confirmed: %1 registers · %2 ms</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="734"/>
+        <source>响应 %1 项 · %2 ms</source>
+        <translation>Response with %1 item(s) · %2 ms</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="755"/>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="782"/>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="796"/>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="823"/>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="845"/>
+        <source>本机 / TCP 客户端</source>
+        <translation>Local / TCP client</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="759"/>
+        <source>连接</source>
+        <translation>Connection</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="786"/>
+        <source>请求</source>
+        <translation>Request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="787"/>
+        <source>发送请求：单元 %1，功能码 %2，逻辑地址 %3，数量 %4</source>
+        <translation>Request sent: unit %1, function code %2, logical address %3, quantity %4</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="803"/>
+        <source>%1（逻辑地址 %2，数量 %3）</source>
+        <translation>%1 (logical address %2, quantity %3)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/modbustcpcontroller.cpp" line="849"/>
+        <source>响应</source>
+        <translation>Response</translation>
+    </message>
 </context>
 <context>
-    <name>ModbusTcpPrototypeController</name>
+    <name>ModbusTcpPage</name>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="90"/>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="97"/>
+        <source>服务器 IP</source>
+        <translation>Server IP</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="99"/>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="106"/>
+        <source>端口</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="108"/>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="115"/>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="410"/>
+        <source>单元标识</source>
+        <translation>Unit ID</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="121"/>
+        <source>保存配置</source>
+        <translation>Save settings</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="148"/>
+        <source>已连接</source>
+        <translation>Connected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="149"/>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="162"/>
+        <source>连接中…</source>
+        <translation>Connecting…</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="149"/>
+        <source>未连接</source>
+        <translation>Not connected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="161"/>
+        <source>断开连接</source>
+        <translation>Disconnect</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="162"/>
+        <source>连接</source>
+        <translation>Connection</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="203"/>
+        <source>请求列表</source>
+        <translation>Requests</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="205"/>
+        <source>%1 个</source>
+        <translation>%1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="211"/>
+        <source>搜索请求名称或地址…</source>
+        <translation>Search by request name or address…</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="212"/>
+        <source>搜索请求</source>
+        <translation>Search requests</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="254"/>
+        <source>新建请求</source>
+        <translation>New request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="255"/>
+        <source>删除</source>
+        <translation>Delete</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="268"/>
+        <source>未选择请求</source>
+        <translation>No request selected</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="269"/>
+        <source>Modbus TCP</source>
+        <translation>Modbus TCP</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="276"/>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="284"/>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="411"/>
+        <source>功能码</source>
+        <translation>Function code</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="282"/>
+        <source>03（读取保持寄存器）</source>
+        <translation>03 (Read holding registers)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="282"/>
+        <source>04（读取输入寄存器）</source>
+        <translation>04 (Read input registers)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="282"/>
+        <source>06（写单个寄存器）</source>
+        <translation>06 (Write single register)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="282"/>
+        <source>16（写多个寄存器）</source>
+        <translation>16 (Write multiple registers)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="289"/>
+        <source>起始地址</source>
+        <translation>Start address</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="290"/>
+        <source>逻辑起始地址</source>
+        <translation>Logical start address</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="294"/>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="295"/>
+        <source>数量</source>
+        <translation>Quantity</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="302"/>
+        <source>写入值</source>
+        <translation>Write values</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="308"/>
+        <source>例：1</source>
+        <translation>e.g. 1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="308"/>
+        <source>逗号分隔</source>
+        <translation>Comma separated</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="309"/>
+        <source>写入寄存器值</source>
+        <translation>Register values to write</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="312"/>
+        <source>PDU 偏移：%1</source>
+        <translation>PDU offset: %1</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="318"/>
+        <source>保存</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="321"/>
+        <source>发送中…</source>
+        <translation>Sending…</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="321"/>
+        <source>发送请求</source>
+        <translation>Send request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="326"/>
+        <source>响应数据（%1 个寄存器）</source>
+        <translation>Response data (%1 registers)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="328"/>
+        <source>选择行可查看原始字节</source>
+        <translation>Select a row to see the raw bytes</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="335"/>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="412"/>
+        <source>逻辑地址</source>
+        <translation>Logical address</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="335"/>
+        <source>十六进制</source>
+        <translation>Hex</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="335"/>
+        <source>UInt16</source>
+        <translation>UInt16</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="335"/>
+        <source>Int16</source>
+        <translation>Int16</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="335"/>
+        <source>Float32（双寄存器）</source>
+        <translation>Float32 (two registers)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="354"/>
+        <source>发送请求后在此显示解析结果</source>
+        <translation>Parsed results appear here after sending a request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="355"/>
+        <source>连接从站并发送请求后显示数据</source>
+        <translation>Data appears here after connecting the slave and sending a request</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="365"/>
+        <source>地址 %1，无符号 %2，有符号 %3，浮点 %4</source>
+        <translation>Address %1, unsigned %2, signed %3, float %4</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="392"/>
+        <source>已发送：%1   异常：%2</source>
+        <translation>Sent: %1   Exceptions: %2</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="403"/>
+        <source>事务详情</source>
+        <translation>Transaction detail</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="407"/>
+        <source>事务 ID</source>
+        <translation>Transaction ID</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="408"/>
+        <source>协议 ID</source>
+        <translation>Protocol ID</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="409"/>
+        <source>长度</source>
+        <translation>Length</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="413"/>
+        <source>PDU 偏移</source>
+        <translation>PDU offset</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="414"/>
+        <source>耗时</source>
+        <translation>Elapsed</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="431"/>
+        <source>TX · %1 字节（未发送预览）</source>
+        <translation>TX · %1 bytes (not sent, preview)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="432"/>
+        <source>TX · %1 字节</source>
+        <translation>TX · %1 bytes</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="436"/>
+        <source>RX · %1 字节</source>
+        <translation>RX · %1 bytes</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="437"/>
+        <source>尚无响应</source>
+        <translation>No response yet</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="450"/>
+        <source>自动轮询只下发 03/04 读取请求，写寄存器不会被重复发送。</source>
+        <translation>Automatic polling only sends 03/04 read requests; write requests are never repeated.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="460"/>
+        <source>再次发送</source>
+        <translation>Send again</translation>
+    </message>
+    <message>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="461"/>
+        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="462"/>
+        <source>自动轮询</source>
+        <translation>Automatic polling</translation>
+    </message>
 </context>
 <context>
     <name>NetworkAdapterCard</name>
@@ -6696,335 +7399,341 @@ Export: %4 Source IP: %5 Metric: %6</translation>
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="69"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="73"/>
         <source>所选网卡标识无效，请重新扫描网卡。</source>
         <translation>The selected network adapter identifier is invalid. Rescan the adapters.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="71"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="75"/>
         <source>网络助手请求不能同时保留和移除辅助 IP。</source>
         <translation>The network helper request cannot retain and remove auxiliary IP addresses at the same time.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="74"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="99"/>
         <source>所选网卡已变化，请重新扫描后再试。</source>
         <translation>The selected network adapter changed. Rescan and try again.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="77"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="102"/>
         <source>所选接口不是以太网或无线网卡。</source>
         <translation>The selected interface is not an Ethernet or Wi-Fi adapter.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="79"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="104"/>
         <source>所选接口是虚拟网卡，已拒绝修改。</source>
         <translation>The selected interface is virtual; the change was rejected.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="81"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="77"/>
         <source>没有需要配置的 IED 服务地址。</source>
         <translation>There are no IED service addresses to configure.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="83"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="79"/>
         <source>一次最多配置 2048 个 IED 服务地址。</source>
         <translation>At most 2048 IED service addresses can be configured at once.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="88"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="84"/>
         <source>IED 服务地址无效：%1</source>
         <translation>Invalid IED service address: %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="90"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="86"/>
         <source>IED 服务地址重复：%1</source>
         <translation>Duplicate IED service address: %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="102"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="120"/>
         <source>网络助手请求格式无效。</source>
         <translation>The network helper request format is invalid.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="107"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="125"/>
         <source>网络助手请求版本不受支持。</source>
         <translation>The network helper request version is not supported.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="136"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="154"/>
         <source>管理员网络助手返回了无效结果。</source>
         <translation>The administrator network helper returned an invalid result.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="143"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="161"/>
         <source>管理员网络助手返回字段不完整。</source>
         <translation>The administrator network helper returned incomplete fields.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="151"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="169"/>
         <source>管理员网络助手返回了无效地址列表。</source>
         <translation>The administrator network helper returned an invalid address list.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="189"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="207"/>
         <source>%1失败（Windows 错误 %2）。</source>
         <translation>%1 failed (Windows error %2).</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="209"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="248"/>
         <source>所选网卡在提权期间已变化，请重新扫描。</source>
         <translation>The selected network adapter changed during elevation. Rescan it.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="214"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="253"/>
         <source>定位网卡</source>
         <translation>Locate network adapter</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="221"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="365"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="260"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="404"/>
         <source>枚举 IPv4 地址</source>
         <translation>Enumerate IPv4 addresses</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="254"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="618"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="293"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="675"/>
         <source>地址 %1 已被外部修改，未删除该地址。</source>
         <translation>Address %1 was modified externally and was not removed.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="258"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="297"/>
         <source>移除辅助 IP %1</source>
         <translation>Remove secondary IP %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="265"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="610"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="304"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="667"/>
         <source>地址 %1 已存在于其他网卡或存在重复绑定。</source>
         <translation>Address %1 already exists on another adapter or has duplicate bindings.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="282"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="321"/>
         <source>添加辅助 IP %1</source>
         <translation>Add secondary IP %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="284"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="302"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="311"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="321"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="323"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="341"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="350"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="360"/>
         <source>
 回滚失败：%1</source>
         <translation>
 Rollback failed: %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="299"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="338"/>
         <source>回读服务地址 %1</source>
         <translation>Verify service address %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="307"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="346"/>
         <source>地址 %1 未就绪或检测到冲突（DAD=%2）。</source>
         <translation>Address %1 is not ready or a conflict was detected (DAD=%2).</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="319"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="358"/>
         <source>等待地址重复检测超时，请检查网线及 IP 冲突。</source>
         <translation>Timed out waiting for duplicate address detection. Check the network cable and IP conflicts.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="411"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="426"/>
         <source>无法创建网络恢复记录访问控制。</source>
         <translation>Unable to create access control for the network recovery record.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="420"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="668"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="435"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="725"/>
         <source>其他 IEC 61850 网络操作正在执行。</source>
         <translation>Another IEC 61850 network operation is in progress.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="436"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="451"/>
         <source>无法打开管理员网络恢复记录（%1）。</source>
         <translation>Unable to open the administrator network recovery record (%1).</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="441"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="456"/>
         <source>网络恢复记录权限不安全，拒绝修改网络。</source>
         <translation>The network recovery record has unsafe permissions; the network change was rejected.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="448"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="463"/>
         <source>无法清除网络恢复记录（%1）。</source>
         <translation>Unable to clear the network recovery record (%1).</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="455"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="469"/>
         <source>无法写入网络恢复记录（%1）。</source>
         <translation>Unable to write the network recovery record (%1).</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="464"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="484"/>
         <source>管理员网络恢复记录无效，未修改网络。</source>
         <translation>The administrator network recovery record is invalid; the network was not modified.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="473"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="732"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="501"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="778"/>
         <source>管理员网络恢复记录损坏，禁止覆盖。</source>
         <translation>The administrator network recovery record is corrupt and will not be overwritten.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="482"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="741"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="502"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="779"/>
         <source>管理员网络恢复记录内容无效，禁止修改网络。</source>
         <translation>The administrator network recovery record contains invalid data; network changes are blocked.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="489"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="748"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="520"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="797"/>
+        <source>另一 IEC 61850 实例（%1，PID %2）正在使用本机辅助 IP；请先在该实例中停止服务或清理网络后再试。</source>
+        <translation>Another IEC 61850 instance (%1, PID %2) is using the local helper IP; stop the service or clean up the network in that instance first.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="531"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="808"/>
         <source>上次 IEC 61850 网络改动未能恢复：%1</source>
         <translation>Unable to recover the previous IEC 61850 network change: %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="521"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="782"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="563"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="842"/>
         <source>无法保存恢复记录，网络尚未修改：%1</source>
         <translation>Unable to save the recovery record; the network has not been modified: %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="547"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="588"/>
         <source>管理员网络助手通信超时；恢复记录将在下次操作时处理。</source>
         <translation>Communication with the administrator network helper timed out; the recovery record will be handled by the next operation.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="550"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="571"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="591"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="612"/>
         <source>管理员网络助手通信</source>
         <translation>Administrator network helper communication</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="558"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="599"/>
         <source>无法创建管理员网络助手通信事件。</source>
         <translation>Unable to create the administrator network helper communication event.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="577"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="618"/>
         <source>管理员网络助手请求未完整写入。</source>
         <translation>The administrator network helper request was not written completely.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="592"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="649"/>
         <source>无法执行系统 ip 命令。</source>
         <translation>Unable to run the system ip command.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="657"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="714"/>
         <source>网络助手没有取得 root 权限。</source>
         <translation>The network helper did not obtain root privileges.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="663"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="720"/>
         <source>无法创建 IEC 61850 网络操作锁。</source>
         <translation>Unable to create the IEC 61850 network operation lock.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="679"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="736"/>
         <source>管理员网络恢复记录权限不安全，拒绝修改网络。</source>
         <translation>The administrator network recovery record has unsafe permissions; the network change was rejected.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="686"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="743"/>
         <source>无法清除管理员网络恢复记录。</source>
         <translation>Unable to clear the administrator network recovery record.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="691"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="748"/>
         <source>无法写入管理员网络恢复记录。</source>
         <translation>Unable to write the administrator network recovery record.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="696"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="752"/>
         <source>无法提交管理员网络恢复记录。</source>
         <translation>Unable to commit the administrator network recovery record.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="693"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="699"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="750"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="755"/>
         <source>无法保护管理员网络恢复记录权限。</source>
         <translation>Unable to secure the administrator network recovery record permissions.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="727"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="768"/>
         <source>无法安全读取管理员网络恢复记录。</source>
         <translation>Unable to read the administrator network recovery record safely.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="815"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1043"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="874"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1179"/>
         <source>当前平台尚不支持自动配置 IEC 61850 服务地址。</source>
         <translation>Automatic IEC 61850 service-address configuration is not supported on this platform.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="922"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1058"/>
         <source>选中的 IED 地址过多，超出网络助手单次请求上限。</source>
         <translation>Too many IED addresses were selected for one network helper request.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="931"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1067"/>
         <source>无法创建管理员网络助手访问控制。</source>
         <translation>Unable to create administrator network helper access control.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="944"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1080"/>
         <source>无法创建管理员网络助手安全管道。</source>
         <translation>Unable to create the secure administrator network helper pipe.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="949"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1085"/>
         <source>无法创建管理员网络助手连接事件。</source>
         <translation>Unable to create the administrator network helper connection event.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="956"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1092"/>
         <source>无法等待管理员网络助手连接。</source>
         <translation>Unable to wait for the administrator network helper connection.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="975"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1033"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1111"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1169"/>
         <source>已取消管理员授权，网络未修改。</source>
         <translation>Administrator authorization was canceled; the network was not modified.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="976"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1112"/>
         <source>启动管理员网络助手</source>
         <translation>Start administrator network helper</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="987"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1123"/>
         <source>管理员网络助手身份校验失败。</source>
         <translation>Administrator network helper identity verification failed.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1004"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1140"/>
         <source>管理员网络助手未正常退出；恢复记录将在下次操作时处理。</source>
         <translation>The administrator network helper did not exit normally; the recovery record will be handled by the next operation.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1010"/>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1040"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1146"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1176"/>
         <source>管理员网络助手退出状态与返回结果不一致。</source>
         <translation>The administrator network helper exit status does not match its result.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1025"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1161"/>
         <source>管理员网络助手未能完成。</source>
         <translation>The administrator network helper did not complete.</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1051"/>
+        <location filename="../../modules/iec61850/server/iec61850networkhelper.cpp" line="1186"/>
         <source>管理员网络助手返回了请求之外的地址。</source>
         <translation>The administrator network helper returned an address outside the request.</translation>
     </message>
@@ -7045,8 +7754,8 @@ Rollback failed: %1</translation>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="402"/>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="486"/>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="516"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="48"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="61"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="58"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="63"/>
         <source>遥测</source>
         <translation>Measurements</translation>
     </message>
@@ -7055,9 +7764,9 @@ Rollback failed: %1</translation>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="228"/>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="279"/>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="404"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="49"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="62"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="93"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="59"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="64"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="95"/>
         <source>遥控</source>
         <translation>Controls</translation>
     </message>
@@ -7065,8 +7774,8 @@ Rollback failed: %1</translation>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="65"/>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="240"/>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="281"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="50"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="63"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="60"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="65"/>
         <source>遥调</source>
         <translation>Setpoints</translation>
     </message>
@@ -7831,81 +8540,81 @@ Rollback failed: %1</translation>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="275"/>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="400"/>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="521"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="51"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="64"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="61"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="66"/>
         <source>遥信</source>
         <translation>Indications</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="71"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="73"/>
         <source>已更新</source>
         <translation>Updated</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="72"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="74"/>
         <source>已取消</source>
         <translation>Canceled</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="73"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="75"/>
         <source>已超时</source>
         <translation>Timed out</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="74"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="76"/>
         <source>已拒绝</source>
         <translation>Rejected</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="76"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="78"/>
         <source>未知结果</source>
         <translation>Unknown result</translation>
     </message>
     <message>
         <location filename="../../modules/fileanalysis/filebrowseradapter.cpp" line="626"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="83"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="85"/>
         <source>关联</source>
         <translation>Association</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="85"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="87"/>
         <source>模型查询</source>
         <translation>Model query</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="87"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="89"/>
         <source>读取</source>
         <translation>Read</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="89"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="91"/>
         <source>写入</source>
         <translation>Write</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="91"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="93"/>
         <source>报告控制</source>
         <translation>Report control</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="95"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="97"/>
         <source>数据变化</source>
         <translation>Data change</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="97"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="99"/>
         <source>总召</source>
         <translation>General interrogation</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="99"/>
         <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="101"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="103"/>
         <source>原始报文</source>
         <translation>Raw frame</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="527"/>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="583"/>
+        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="589"/>
+        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="587"/>
         <source>文件中没有可用的 IED</source>
         <translation>The file contains no usable IED</translation>
     </message>
@@ -8781,7 +9490,7 @@ Rollback failed: %1</translation>
 <context>
     <name>TableFilterHeader</name>
     <message>
-        <location filename="../../qml/components/TableFilterHeader.qml" line="305"/>
+        <location filename="../../qml/components/TableFilterHeader.qml" line="404"/>
         <source>显示全部列</source>
         <translation>Show all columns</translation>
     </message>

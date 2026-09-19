@@ -25,6 +25,38 @@ struct Iec61850NetworkOperationResult
 /// 判断网卡是否为虚拟接口（VMware、Docker、蓝牙等）。
 bool isVirtualNetworkInterface(const QNetworkInterface &networkInterface);
 
+/// 管理员恢复记录：需要移除的遗留地址及其所有者进程身份。
+/// Windows 注册表值与 Linux 状态文件使用同一份字节格式，便于脚本与测试复核。
+struct Iec61850RecoveryRecord
+{
+    Iec61850NetworkOperation operation;
+    QString ownerExecutable;
+    qint64 ownerPid = 0;
+    /// 字节无法解析为记录（损坏）；与“可解析但内容无效”区分。
+    bool damaged = false;
+};
+
+QByteArray encodeIec61850RecoveryRecord(const Iec61850NetworkOperation &operation,
+                                        const QStringList &addresses,
+                                        const QString &ownerExecutable, qint64 ownerPid);
+/// 解析并校验恢复记录。返回 false 时 damaged 表示字节损坏，否则表示内容无效。
+bool decodeIec61850RecoveryRecord(const QByteArray &bytes, Iec61850RecoveryRecord *record);
+
+/// 管理员网络助手返回的变更地址必须全部来自本次请求。
+bool iec61850ChangedAddressesWithinRequest(const QStringList &requested,
+                                           const QStringList &changed);
+
+/// 定位恢复记录引用的承载网卡：按序号命中返回原值，序号变化但系统名仍存在时返回新序号，
+/// 网卡已不存在时返回 0（调用方应清除记录后继续，否则网络配置与清理都会被挡住）。
+int iec61850ResolveRecoveryInterface(const Iec61850NetworkOperation &operation);
+
+/// 恢复记录归属判定：判断本进程能否接管一条已有的管理员恢复记录。
+/// 记录没有归属信息（旧版本记录）或属于本进程时可以接管；属于其它仍在运行的实例时
+/// 不得接管，否则会删除对方正在使用的服务地址。ownerAlive 由平台层按
+/// “该 PID 存在且可执行程序名与记录一致”判断。
+bool iec61850MayTakeOverRecovery(const QString &ownerExecutable, qint64 ownerPid,
+                                 qint64 selfPid, bool ownerAlive);
+
 /// 在后台线程中启动提权助手；请求和结果走受控管道，管理员侧保存崩溃恢复记录。
 Iec61850NetworkOperationResult executeIec61850NetworkOperation(
     const Iec61850NetworkOperation &operation);

@@ -22,7 +22,13 @@ Dialog {
         color: Theme.primaryText
         elide: Text.ElideRight
     }
+    // 追加到 footer 按钮盒的自定义按钮：声明处需带
+    // DialogButtonBox.buttonRole，位置由按钮盒按平台规范排序。
+    //    footerActions: [ AppButton { ... } ]
+    // 只写 DialogButtonBox.buttonRole 却不放进这里，按钮会落进内容层并压住正文。
+    property alias footerActions: buttonBox.data
     footer: DialogButtonBox {
+        id: buttonBox
         visible: count > 0
         padding: 12
         spacing: 8

@@ -14,11 +14,29 @@ Item {
     property int rowHeight: 30
     signal rowActivated(int rowIndex, var rowData)
 
+    // 搜索按节点标签过滤，层级缩进保持不变，便于定位 LD / LN / DO / DA。
+    readonly property var visibleRows: {
+        const text = searchField.text.trim().toLowerCase()
+        if (text.length === 0)
+            return root.rows
+        const source = root.rows || []
+        const result = []
+        for (let index = 0; index < source.length; ++index) {
+            const row = source[index]
+            const label = row && row.label !== undefined ? String(row.label) : ""
+            if (label.toLowerCase().indexOf(text) >= 0)
+                result.push(row)
+        }
+        return result
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 7
 
         AppTextField {
+            id: searchField
+            objectName: "le_61850_fullmodel_search"
             Layout.fillWidth: true
             implicitHeight: 30
             placeholderText: root.searchPlaceholder
@@ -41,13 +59,25 @@ Item {
 
         ListView {
             id: treeView
+            objectName: "lsv_61850_fullmodel"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            model: root.rows
+            model: root.visibleRows
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: AppScrollBar {
                 policy: ScrollBar.AsNeeded
+            }
+
+            Label {
+                anchors.centerIn: parent
+                width: parent.width - 24
+                visible: treeView.count === 0
+                text: qsTr("没有匹配的节点")
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSmall
             }
 
             delegate: Rectangle {

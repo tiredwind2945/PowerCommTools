@@ -26,15 +26,51 @@ Item {
         const visibleCount = controller.visiblePointCount
         return visibleCount > 0 ? controller.pointDetails(selectedDataIndex) : ({})
     }
+    // 遥控确认框只展示 controller 的决议结果，不另行推导控制值与来源。
+    readonly property var controlPreview: controller.controlPreview(selectedDataIndex,
+        controlValueBox.currentIndex === 1, controlEncodingBox.currentIndex - 1)
+    readonly property var controlConfirmRows: {
+        const preview = root.controlPreview
+        if (!preview.valid) {
+            return [
+                [qsTr("控制对象"), root.selectedPointDetails.reference || "—"],
+                [qsTr("描述"), root.selectedPointDetails.description || "—"],
+                [qsTr("无法执行"), preview.error || qsTr("当前对象不支持遥控")]
+            ]
+        }
+        const valueText = preview.encoding === "doublePoint"
+            ? (preview.value === 2 ? qsTr("合闸（双点 ctlVal = 2）")
+                                   : qsTr("分闸（双点 ctlVal = 1）"))
+            : (preview.value === true ? qsTr("合闸（BOOLEAN true）")
+                                      : qsTr("分闸（BOOLEAN false）"))
+        const modeText = !preview.selectionRequired
+            ? qsTr("直接控制（Direct Operate）")
+            : preview.selectMode === "normalSelect"
+                ? qsTr("普通安全控制（SBO + Operate）")
+                : qsTr("增强安全控制（SBOw + Operate）")
+        return [
+            [qsTr("控制对象"), root.selectedPointDetails.reference || "—"],
+            [qsTr("MMS 控制对象"), preview.domain + " / " + preview.object],
+            [qsTr("控制值"), valueText],
+            [qsTr("控制模式"), modeText],
+            [qsTr("控制来源"), qsTr("orCat = %1 · 标识 %2")
+                .arg(preview.originCategory).arg(preview.originIdentifier)]
+        ]
+    }
     readonly property var categoryLabels: [qsTr("遥信"), qsTr("遥测"), qsTr("遥控"), qsTr("遥调")]
     readonly property var fullModelRows: controller.modelTreeRows
     property bool reportsVisible: false
+    // 当前工作区页索引：0 遥信/遥测、1 报告、2 遥控、3 遥调。
+    // 只有遥控/遥调页需要可见点选项，其余页面不应触发该列表的全量重建。
+    readonly property int stackedIndex: root.reportsVisible ? 1
+        : [0, 0, 2, 3][controller.category]
 
     function selectIed(index) {
         if (!controller.selectIed(index))
             return
+        // 地址字段保持与 controller.currentIedAddress 的绑定，不做命令式赋值。
         selectedDataIndex = 0
-        addressField.text = controller.currentIedAddress
+        selectedReportIndex = 0
     }
 
     function selectCategory(category) {
@@ -142,26 +178,29 @@ Item {
         title: qsTr("确认执行遥控")
         modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
+        // 预览无效时不允许确认；展示内容与提交命令同源。
+        onAboutToShow: {
+            const ok = standardButton(Dialog.Ok)
+            if (ok)
+                ok.enabled = root.controlPreview.valid
+        }
         contentItem: ColumnLayout {
             spacing: 10
             Label {
                 Layout.fillWidth: true
-                text: qsTr("将通过 IEC 61850 Control 服务执行所选遥控。")
-                color: Theme.primaryText
+                text: root.controlPreview.valid
+                    ? qsTr("将通过 IEC 61850 Control 服务按下列参数执行遥控。")
+                    : qsTr("当前选择无法生成遥控命令，请返回修改控制对象或控制值类型。")
+                color: root.controlPreview.valid ? Theme.primaryText : Theme.danger
                 font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
             }
             Iec61850PropertyTable {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 150
+                Layout.preferredHeight: 174
                 firstHeader: qsTr("参数")
                 secondHeader: qsTr("值")
-                rows: [
-                    [qsTr("控制对象"), root.selectedPointDetails.reference || "—"],
-                    [qsTr("描述"), root.selectedPointDetails.description || "—"],
-                    [qsTr("控制值"), qsTr("分闸 off")],
-                    [qsTr("控制模式"), qsTr("按在线模型自动选择 Direct / SBO / SBOw")],
-                    [qsTr("操作员"), "Engineer / Local"]
-                ]
+                rows: root.controlConfirmRows
             }
         }
         onAccepted: controller.operatePoint(root.selectedDataIndex,
@@ -223,11 +262,24 @@ Item {
                     text: root.currentIedAddress
                     enabled: !root.connected && !controller.connecting && !controller.loading
                 }
+                AppComboBox {
+                    id: accessPointBox
+                    objectName: "cmb_61850_client_accesspoint"
+                    Layout.preferredWidth: 168
+                    // 单个访问点的工程不需要选择；多个访问点或 A/B 网时才出现。
+                    visible: controller.accessPointOptions.length > 1
+                    model: controller.accessPointOptions
+                    currentIndex: controller.accessPointIndex
+                    enabled: !root.connected && !controller.connecting && !controller.loading
+                    onActivated: index => controller.accessPointIndex = index
+                }
                 Label { text: qsTr("端口"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                 AppTextField {
                     id: portField
+                    objectName: "le_61850_client_port"
                     Layout.preferredWidth: 72
-                    text: "102"
+                    // 默认值与上次使用的端口来自统一配置，不在页面写死。
+                    text: controller.portText
                     enabled: !root.connected && !controller.connecting && !controller.loading
                     validator: IntValidator { bottom: 1; top: 65535 }
                 }
@@ -237,8 +289,21 @@ Item {
                     objectName: "cmb_61850_client_localaddress"
                     Layout.preferredWidth: 202
                     model: controller.localAddressOptions
+                    currentIndex: controller.localAddressIndex
                     translationContext: "Iec61850ClientController"
                     enabled: !root.connected && !controller.connecting && !controller.loading
+                }
+                AppToolButton {
+                    objectName: "btn_61850_client_rescanlocal"
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    enabled: !root.connected && !controller.connecting && !controller.loading
+                    onClicked: controller.refreshLocalAddressOptions()
+                    contentItem: AppIcon {
+                        name: "refresh"
+                        iconSize: Theme.iconSmall
+                        iconColor: Theme.secondaryText
+                    }
                 }
                 AppButton {
                     text: controller.hasModel ? controller.fileName : qsTr("加载工程模型…")
@@ -386,8 +451,7 @@ Item {
                     StackLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        currentIndex: root.reportsVisible ? 1
-                            : [0, 0, 2, 3][controller.category]
+                        currentIndex: root.stackedIndex
 
                         RowLayout {
                             spacing: 10
@@ -445,6 +509,7 @@ Item {
                                         boundsBehavior: Flickable.StopAtBounds
                                         ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
                                         delegate: Rectangle {
+                                            id: dataRow
                                             required property int index
                                             required property string pointName
                                             required property string pointReference
@@ -453,6 +518,7 @@ Item {
                                             required property string basicType
                                             required property string pointValue
                                             required property string qualityText
+                                            required property int qualityState
                                             required property string updatedTime
                                             readonly property var cells: [pointName, pointReference,
                                                 functionalConstraint, commonDataClass, pointValue,
@@ -474,8 +540,9 @@ Item {
                                                         leftPadding: 10
                                                         rightPadding: 6
                                                         text: index === 5 ? "●  " + modelData : modelData
+                                                        // 1 = Iec61850PointRow::QualityState::Good，按状态着色而非译文。
                                                         color: index === 5
-                                                            ? (modelData === qsTr("良好") ? Theme.success : Theme.mutedText)
+                                                            ? (dataRow.qualityState === 1 ? Theme.success : Theme.mutedText)
                                                             : index === 4 ? Theme.primaryText : Theme.secondaryText
                                                         font.pixelSize: Theme.fontSmall
                                                         font.family: index === 1 ? "Cascadia Mono" : "Segoe UI"
@@ -486,7 +553,7 @@ Item {
                                             }
                                             MouseArea {
                                                 anchors.fill: parent
-                                                onClicked: root.selectedDataIndex = index
+                                                onClicked: root.selectedDataIndex = dataRow.index
                                             }
                                         }
                                     }
@@ -560,15 +627,15 @@ Item {
                                         ] : []
                                     }
                                     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
-                                    Label {
-                                        text: qsTr("读取策略")
-                                        color: Theme.primaryText
-                                        font.pixelSize: Theme.fontBody
-                                        font.weight: Font.DemiBold
-                                    }
                                     RowLayout {
                                         Layout.fillWidth: true
-                                        AppComboBox { Layout.fillWidth: true; model: [qsTr("每 1 秒"), qsTr("每 5 秒"), qsTr("仅手动读取")] }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: qsTr("自动刷新在上方工具条中开关，周期固定 1 秒")
+                                            color: Theme.secondaryText
+                                            font.pixelSize: Theme.fontSmall
+                                            wrapMode: Text.WordWrap
+                                        }
                                         AppButton {
                                             text: qsTr("立即读取")
                                             primary: true
@@ -644,6 +711,7 @@ Item {
                                     currentIndex: root.selectedReportIndex
                                     clip: true
                                     delegate: Rectangle {
+                                        id: reportRow
                                         required property int index
                                         required property string rcb
                                         required property string kind
@@ -671,7 +739,7 @@ Item {
                                                     rightPadding: 5
                                                     text: index === 4 ? "●  " + modelData : modelData
                                                     color: index === 4
-                                                        ? (modelData === qsTr("已订阅") ? Theme.success : Theme.mutedText)
+                                                        ? (reportRow.subscribed ? Theme.success : Theme.mutedText)
                                                         : Theme.secondaryText
                                                     font.pixelSize: Theme.fontSmall
                                                     verticalAlignment: Text.AlignVCenter
@@ -681,7 +749,7 @@ Item {
                                         }
                                         MouseArea {
                                             anchors.fill: parent
-                                            onClicked: root.selectedReportIndex = index
+                                            onClicked: root.selectedReportIndex = reportRow.index
                                         }
                                     }
                                 }
@@ -740,7 +808,8 @@ Item {
                                     }
                                     AppComboBox {
                                         Layout.fillWidth: true
-                                        model: controller.visiblePointOptions
+                                        // 可见点选项按当前可见分类重建；离开遥控/遥调页后不参与重建。
+                                        model: root.stackedIndex >= 2 ? controller.visiblePointOptions : []
                                         onCurrentIndexChanged: root.selectedDataIndex = Math.max(0, currentIndex)
                                     }
                                     RowLayout {
@@ -809,14 +878,15 @@ Item {
                                 ColumnLayout {
                                     anchors.fill: parent
                                     spacing: 10
-                                    Label { text: qsTr("执行时序"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold }
+                                    Label { text: qsTr("命令顺序（静态说明）"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold }
                                     Repeater {
                                         model: [
-                                            ["1", qsTr("Select 选择"), qsTr("设备返回 success")],
-                                            ["2", qsTr("Operate 执行"), qsTr("等待用户确认")],
-                                            ["3", qsTr("终态验证"), qsTr("监听 Pos.stVal 报告")]
+                                            ["1", qsTr("Select 选择"), qsTr("由设备控制模型决定是否需要")],
+                                            ["2", qsTr("Operate 执行"), qsTr("互锁检查随命令发送")],
+                                            ["3", qsTr("结果确认"), qsTr("按状态点值或报告人工确认")]
                                         ]
                                         RowLayout {
+                                            id: controlStepRow
                                             required property int index
                                             required property var modelData
                                             Layout.fillWidth: true
@@ -825,14 +895,15 @@ Item {
                                                 Layout.preferredWidth: 25
                                                 Layout.preferredHeight: 25
                                                 radius: 13
-                                                color: index === 0 ? Theme.successSoft : Theme.accentSoft
-                                                Label { anchors.centerIn: parent; text: modelData[0]; color: index === 0 ? Theme.success : Theme.accent; font.weight: Font.Bold; font.pixelSize: 11 }
+                                                // 静态顺序说明：不表示任何一步已经完成。
+                                                color: Theme.accentSoft
+                                                Label { anchors.centerIn: parent; text: controlStepRow.modelData[0]; color: Theme.accent; font.weight: Font.Bold; font.pixelSize: 11 }
                                             }
                                             ColumnLayout {
                                                 Layout.fillWidth: true
                                                 spacing: 1
-                                                Label { text: modelData[1]; color: Theme.primaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
-                                                Label { text: modelData[2]; color: Theme.mutedText; font.pixelSize: 10 }
+                                                Label { text: controlStepRow.modelData[1]; color: Theme.primaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
+                                                Label { text: controlStepRow.modelData[2]; color: Theme.mutedText; font.pixelSize: 10 }
                                             }
                                         }
                                     }
@@ -874,7 +945,8 @@ Item {
                                     }
                                     AppComboBox {
                                         Layout.fillWidth: true
-                                        model: controller.visiblePointOptions
+                                        // 可见点选项按当前可见分类重建；离开遥控/遥调页后不参与重建。
+                                        model: root.stackedIndex >= 2 ? controller.visiblePointOptions : []
                                         onCurrentIndexChanged: root.selectedDataIndex = Math.max(0, currentIndex)
                                     }
                                     RowLayout {
@@ -893,11 +965,6 @@ Item {
                                                 text: "0"
                                                 validator: DoubleValidator { decimals: 6 }
                                             }
-                                        }
-                                        ColumnLayout {
-                                            Layout.preferredWidth: 128
-                                            Label { text: qsTr("步长"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
-                                            AppComboBox { Layout.fillWidth: true; model: ["0.1 MW", "0.5 MW", "1.0 MW"] }
                                         }
                                     }
                                     Iec61850PropertyTable {
@@ -943,14 +1010,15 @@ Item {
                                 ColumnLayout {
                                     anchors.fill: parent
                                     spacing: 10
-                                    Label { text: qsTr("遥调执行时序"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold }
+                                    Label { text: qsTr("写入顺序（静态说明）"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold }
                                     Repeater {
                                         model: [
-                                            ["1", qsTr("约束检查"), qsTr("范围与权限均通过")],
-                                            ["2", qsTr("SetPoint 写入"), qsTr("等待用户确认")],
-                                            ["3", qsTr("回读验证"), qsTr("确认最终设点值")]
+                                            ["1", qsTr("值类型校验"), qsTr("必须与 SCL 基本类型一致")],
+                                            ["2", qsTr("SetPoint 写入"), qsTr("由设备控制模型决定是否接受")],
+                                            ["3", qsTr("回读验证"), qsTr("写入成功后自动回读该点")]
                                         ]
                                         RowLayout {
+                                            id: adjustStepRow
                                             required property int index
                                             required property var modelData
                                             Layout.fillWidth: true
@@ -959,14 +1027,15 @@ Item {
                                                 Layout.preferredWidth: 25
                                                 Layout.preferredHeight: 25
                                                 radius: 13
-                                                color: index === 0 ? Theme.successSoft : Theme.purpleSoft
-                                                Label { anchors.centerIn: parent; text: modelData[0]; color: index === 0 ? Theme.success : Theme.purple; font.weight: Font.Bold; font.pixelSize: 11 }
+                                                // 静态顺序说明：不表示任何一步已经完成。
+                                                color: Theme.purpleSoft
+                                                Label { anchors.centerIn: parent; text: adjustStepRow.modelData[0]; color: Theme.purple; font.weight: Font.Bold; font.pixelSize: 11 }
                                             }
                                             ColumnLayout {
                                                 Layout.fillWidth: true
                                                 spacing: 1
-                                                Label { text: modelData[1]; color: Theme.primaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
-                                                Label { text: modelData[2]; color: Theme.mutedText; font.pixelSize: 10 }
+                                                Label { text: adjustStepRow.modelData[1]; color: Theme.primaryText; font.pixelSize: Theme.fontSmall; font.weight: Font.DemiBold }
+                                                Label { text: adjustStepRow.modelData[2]; color: Theme.mutedText; font.pixelSize: 10 }
                                             }
                                         }
                                     }

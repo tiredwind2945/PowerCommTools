@@ -40,6 +40,9 @@ Item {
     AppDialog {
         id: pointDetailDialog
         objectName: "dlg_104_point_detail"
+        implicitWidth: 440
+        parent: Overlay.overlay
+        anchors.centerIn: parent
         modal: true
         title: qsTr("点详情")
         standardButtons: Dialog.Close
@@ -90,7 +93,9 @@ Item {
             ].join("\n")
         }
 
-        ColumnLayout {
+        // 内容层必须显式指定：AppDialog 未设 contentItem 时默认是空 Item，
+        // 直接声明子项会全部落在原点相互重叠，弹窗也量不到内容尺寸。
+        contentItem: ColumnLayout {
             spacing: 8
             DetailRow { fieldLabel: qsTr("序号"); fieldValue: String(pointDetailDialog.detailSequence) }
             DetailRow { fieldLabel: qsTr("信息对象地址"); fieldValue: String(pointDetailDialog.detailIoa) }
@@ -103,15 +108,18 @@ Item {
             DetailRow { fieldLabel: qsTr("最后更新"); fieldValue: pointDetailDialog.detailTimestamp }
         }
 
-        // Dialog 会把直接子级按钮自动归入 footer 的 DialogButtonBox，
-        // 因此该按钮显示在弹窗底部、"关闭"按钮左侧。
-        AppButton {
-            objectName: "btn_104_point_detail_copy"
-            text: qsTr("复制全部内容")
-            iconName: "copy"
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: controller.copyToClipboard(pointDetailDialog.allDetailsText())
-        }
+        // 自定义按钮要放进 footerActions（footer 的按钮盒），
+        // 只写 buttonRole 而留在弹窗直接子级会落进内容层压住字段行。
+        footerActions: [
+            AppButton {
+                objectName: "btn_104_point_detail_copy"
+                text: qsTr("复制全部内容")
+                iconName: "copy"
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: controller.copyToClipboard(
+                    pointDetailDialog.allDetailsText())
+            }
+        ]
     }
     // 破坏性操作确认：断开连接与清空实时数据都不可撤销，先确认再执行，
     // 与服务端“停止监听 / 断开客户端”的确认行为保持一致。
@@ -433,6 +441,7 @@ Item {
                             // 这里只追加本页专有的菜单项。
                             Iec104TableCopyMenu {
                                 id: tableMenu
+                                objectName: "menu_104_client_table"
                                 target: tableView
                                 header: dataHeader
                                 rowTextProvider: row => tableView.rowText(row)

@@ -352,6 +352,7 @@ Item {
                                 required property string pointValue
                                 required property string unit
                                 required property string qualityText
+                                required property int qualityState
                                 required property string updatedTime
                                 required property bool editable
                                 required property string editorKind
@@ -449,7 +450,8 @@ Item {
                                             Keys.onEscapePressed: pointList.currentIndex = -1
                                         }
                                     }
-                                    DataCell { cellWidth: pointHeader.columnWidth(7, pointList.width); text: pointRow.qualityText; color: pointRow.qualityText === qsTr("已读取") ? Theme.success : Theme.mutedText }
+                                    // 1 = Iec61850PointRow::QualityState::Good，按状态着色而非译文。
+                                    DataCell { cellWidth: pointHeader.columnWidth(7, pointList.width); text: pointRow.qualityText; color: pointRow.qualityState === 1 ? Theme.success : Theme.mutedText }
                                     DataCell { cellWidth: pointHeader.columnWidth(8, pointList.width); text: pointRow.updatedTime }
                                     DataCell { cellWidth: pointHeader.columnWidth(9, pointList.width); text: pointRow.attributeText; color: pointRow.editable ? Theme.accent : Theme.secondaryText }
                                 }

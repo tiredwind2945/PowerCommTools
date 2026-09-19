@@ -470,6 +470,10 @@ void Iec104ClientControllerTest::loadsIec104Page()
     // 遥调反馈点：让抽屉的设定值流程能在真实链路上走完预置与执行。
     server.setPointValue(6101, PointType::YC, false, 110.0f);
     server.setCommandMapping(6101, PointType::YT, 6101);
+    // 造出超过视口的点表：自动滚动后 contentY 不为 0，右键菜单的位置换算
+    // 才真正被验证（只有一两行时内容坐标与视口坐标恰好重合，问题被掩盖）。
+    for (int ioa = 1001; ioa <= 1200; ++ioa)
+        server.setPointValue(ioa, PointType::YX, true, 0.0f);
     server.start(QStringLiteral("127.0.0.1"), port, 1);
     QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
 
@@ -583,6 +587,81 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QTRY_VERIFY_WITH_TIMEOUT(controller->commandSelected(), 5000);
     QVERIFY(QMetaObject::invokeMethod(commandButton, "clicked"));
     QTRY_VERIFY_WITH_TIMEOUT(controller->commandSucceeded(), 5000);
+
+    // 表格右键菜单必须出现在鼠标处。列表自动滚动到底部后，内容层坐标与视口
+    // 坐标相差一个 contentY，这条断言能拦住整体偏移回归。
+    auto *tableMenu = page->findChild<QObject *>(QStringLiteral("menu_104_client_table"));
+    QVERIFY(tableMenu);
+    auto *menuPopup = tableMenu->property("menu").value<QObject *>();
+    QVERIFY(menuPopup);
+    auto *dataView = page->findChild<QQuickItem *>(QStringLiteral("lsv_104_realtime_data"));
+    QVERIFY(dataView);
+    QTRY_VERIFY_WITH_TIMEOUT(dataView->property("contentY").toDouble() > 0, 5000);
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const QPoint clickInList(140, 20);
+    QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier,
+                      dataView->mapToScene(clickInList).toPoint());
+    QTRY_VERIFY(menuPopup->property("visible").toBool());
+    QVERIFY(tableMenu->property("rightClickedItem").value<QObject *>());
+    const qreal offsetX = qAbs(menuPopup->property("x").toDouble() - clickInList.x());
+    const qreal offsetY = qAbs(menuPopup->property("y").toDouble() - clickInList.y());
+    QVERIFY2(offsetX <= 4 && offsetY <= 4,
+             qPrintable(QStringLiteral("右键菜单偏移 x=%1 y=%2")
+                            .arg(offsetX).arg(offsetY)));
+    const QString menuCapture = qEnvironmentVariable("IEC104_MENU_QA_CAPTURE");
+    if (!menuCapture.isEmpty())
+        QVERIFY(window.grabWindow().save(menuCapture));
+
+    // 表头右键的列可见性菜单同样要出现在鼠标处：它与表格菜单的弹窗父项不同，
+    // 坐标系必须显式对齐，否则会整体偏移。
+    auto *dataHeader = page->findChild<QQuickItem *>(QStringLiteral("header_104_client_data"));
+    QVERIFY(dataHeader);
+    auto *columnMenu = dataHeader->property("columnVisibilityMenu").value<QObject *>();
+    QVERIFY(columnMenu);
+    const QPoint headerClick(200, 10);
+    const QPointF headerScene = dataHeader->mapToScene(headerClick);
+    QTest::mouseClick(&window, Qt::RightButton, Qt::NoModifier, headerScene.toPoint());
+    QTRY_VERIFY(columnMenu->property("visible").toBool());
+    auto *columnMenuParent = columnMenu->property("parent").value<QQuickItem *>();
+    QVERIFY(columnMenuParent);
+    const QPointF columnMenuScene = columnMenuParent->mapToScene(
+        QPointF(columnMenu->property("x").toDouble(),
+                columnMenu->property("y").toDouble()));
+    QVERIFY2(qAbs(columnMenuScene.x() - headerScene.x()) <= 4
+                 && qAbs(columnMenuScene.y() - headerScene.y()) <= 4,
+             qPrintable(QStringLiteral("列菜单偏移 menu=%1,%2 click=%3,%4")
+                            .arg(columnMenuScene.x()).arg(columnMenuScene.y())
+                            .arg(headerScene.x()).arg(headerScene.y())));
+    QVERIFY(QMetaObject::invokeMethod(columnMenu, "close"));
+
+    // “查看点详情”弹窗：内容层必须是布局并量到尺寸，复制按钮必须落在 footer，
+    // 否则字段行会叠在原点、按钮压住正文（截图里的破相）。
+    auto *detailDialog = page->findChild<QObject *>(QStringLiteral("dlg_104_point_detail"));
+    auto *rightClickedRow = tableMenu->property("rightClickedItem").value<QObject *>();
+    QVERIFY(detailDialog);
+    QVERIFY(rightClickedRow);
+    QVERIFY(QMetaObject::invokeMethod(detailDialog, "fill",
+                                      Q_ARG(QVariant, QVariant::fromValue(rightClickedRow))));
+    QVERIFY(QMetaObject::invokeMethod(detailDialog, "open"));
+    QTRY_VERIFY(detailDialog->property("visible").toBool());
+    auto *detailContent = detailDialog->property("contentItem").value<QQuickItem *>();
+    auto *copyButton = detailDialog->findChild<QQuickItem *>(
+        QStringLiteral("btn_104_point_detail_copy"));
+    QVERIFY(detailContent);
+    QVERIFY(copyButton);
+    QTRY_VERIFY(detailContent->height() > 120);
+    const qreal contentBottom = detailContent->mapToScene(
+        QPointF(0, detailContent->height())).y();
+    const qreal copyTop = copyButton->mapToScene(QPointF()).y();
+    QVERIFY2(copyTop >= contentBottom - 1,
+             qPrintable(QStringLiteral("复制按钮落在正文区域：contentBottom=%1 copyTop=%2")
+                            .arg(contentBottom).arg(copyTop)));
+    const QString detailCapture = qEnvironmentVariable("IEC104_DETAIL_QA_CAPTURE");
+    if (!detailCapture.isEmpty())
+        QVERIFY(window.grabWindow().save(detailCapture));
+    QVERIFY(QMetaObject::invokeMethod(detailDialog, "close"));
+    QTRY_VERIFY(!detailDialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(menuPopup, "close"));
 
     QTest::qWait(250);
     QCOMPARE(warnings.count(), 0);

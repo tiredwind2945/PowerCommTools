@@ -1,4 +1,4 @@
-#include "modbusrtuprototypecontroller.h"
+#include "modbusrtucontroller.h"
 
 #include <QtTest>
 
@@ -10,6 +10,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 
 class ModbusRtuPageTest : public QObject
 {
@@ -36,8 +37,8 @@ void ModbusRtuPageTest::loadsWithSafeInitialState()
     window.show();
     QTest::qWait(180);
 
-    auto *controller = page->findChild<ModbusRtuPrototypeController *>(
-        QStringLiteral("controller_modbus_rtu_prototype"));
+    auto *controller = page->findChild<ModbusRtuController *>(
+        QStringLiteral("controller_modbus_rtu"));
     auto *requestList = page->findChild<QQuickItem *>(
         QStringLiteral("lsv_modbus_rtu_requests"));
     auto *responseList = page->findChild<QQuickItem *>(
@@ -75,16 +76,19 @@ void ModbusRtuPageTest::loadsWithSafeInitialState()
     QTRY_VERIFY(!controller->pollingReady());
     QCOMPARE(responseList->property("count").toInt(), 0);
 
+    // 截图只用于人工核对渲染，写入临时目录，避免污染工作目录并让结果依赖固定路径。
+    QTemporaryDir captureDir;
+    QVERIFY(captureDir.isValid());
     const QImage capture = window.grabWindow();
     QVERIFY(!capture.isNull());
     QCOMPARE(capture.size(), QSize(1440, 1024));
-    QVERIFY(capture.save(QStringLiteral("modbus-rtu-prototype.png")));
+    QVERIFY(capture.save(captureDir.filePath(QStringLiteral("modbus-rtu.png"))));
 
     controller->selectRequestByName(QStringLiteral("自定义请求"));
     QTest::qWait(80);
     const QImage writeCapture = window.grabWindow();
     QVERIFY(!writeCapture.isNull());
-    QVERIFY(writeCapture.save(QStringLiteral("modbus-rtu-write-request.png")));
+    QVERIFY(writeCapture.save(captureDir.filePath(QStringLiteral("modbus-rtu-write-request.png"))));
 }
 
 int main(int argc, char **argv)
@@ -97,6 +101,10 @@ int main(int argc, char **argv)
     app.setFont(QFont(QStringLiteral("Microsoft YaHei")));
 #endif
     QStandardPaths::setTestModeEnabled(true);
+    // 设置服务使用默认 QSettings；页面测试改为临时目录中的 INI，避免读写开发机的真实配置。
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope,
+                       QStandardPaths::writableLocation(QStandardPaths::TempLocation));
     ModbusRtuPageTest test;
     return QTest::qExec(&test, argc, argv);
 }
