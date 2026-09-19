@@ -2777,11 +2777,6 @@ Correlation ID: %8</translation>
         <translation>Data points %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="403"/>
-        <source>请先导入点表</source>
-        <translation>Import a point table first</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="273"/>
         <source>遥信</source>
         <translation>Indications</translation>
@@ -2827,7 +2822,7 @@ Correlation ID: %8</translation>
         <translation>Select IOA %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="403"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="407"/>
         <source>没有符合筛选条件的数据</source>
         <translation>No data matches the filters</translation>
     </message>

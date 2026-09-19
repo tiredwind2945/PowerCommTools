@@ -397,10 +397,14 @@ Item {
                                             }
                                         }
                                 }
+
+                                // 仅在“已导入点表但筛选结果为空”时提示；
+                                // 未导入点表时保持空白，不展示引导文字。
                                 Label {
                                     anchors.centerIn: parent
-                                    visible: controller.visiblePointCount === 0
-                                    text: controller.pointCount === 0 ? qsTr("请先导入点表") : qsTr("没有符合筛选条件的数据")
+                                    visible: controller.pointCount > 0
+                                        && controller.visiblePointCount === 0
+                                    text: qsTr("没有符合筛选条件的数据")
                                     color: Theme.secondaryText
                                     font.pixelSize: Theme.fontBody
                                 }

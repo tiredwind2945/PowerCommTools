@@ -2777,11 +2777,6 @@
         <translation>数据点 %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="403"/>
-        <source>请先导入点表</source>
-        <translation>请先导入点表</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="273"/>
         <source>遥信</source>
         <translation>遥信</translation>
@@ -2827,7 +2822,7 @@
         <translation>选择 IOA %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="403"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="407"/>
         <source>没有符合筛选条件的数据</source>
         <translation>没有符合筛选条件的数据</translation>
     </message>
