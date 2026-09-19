@@ -109,6 +109,7 @@ Item {
             fractions[index] /= total
         root.currentFractions = fractions
         root.hiddenColumns = root.hiddenColumns.concat([column])
+        syncColumnActions()
     }
 
     // 恢复单个隐藏列：该列回到默认份额，可见列保持相对比例让出空间，
@@ -132,6 +133,7 @@ Item {
         root.currentFractions = fractions
         root.hiddenColumns = root.hiddenColumns.filter(
             hiddenColumn => hiddenColumn !== column)
+        syncColumnActions()
     }
 
     // 恢复全部隐藏列。
@@ -139,6 +141,19 @@ Item {
         const hidden = root.hiddenColumns.slice()
         for (const column of hidden)
             showColumn(column)
+        syncColumnActions()
+    }
+
+    // 回写列菜单各 Action 的勾选状态：条目被点击后 Action.checked 的
+    // 声明式绑定即失效，hiddenColumns 后续变化不再自动同步，这里按
+    // 当前显隐状态强制刷新。
+    function syncColumnActions() {
+        for (let column = 0; column < root.labels.length; ++column) {
+            const item = columnMenu.itemAt(column)
+            const action = item ? item.action : null
+            if (action && action.checkable)
+                action.checked = !isColumnHidden(column)
+        }
     }
 
     function filterEnabled(column) {
@@ -282,23 +297,23 @@ Item {
     }
 
     // 右键表头弹出的列可见性菜单：逐列勾选显示/隐藏，
-    // 末项一键恢复全部列。采用 Qt 文档的 Instantiator + insertItem
-    // 模式把动态条目注入菜单（条目自身即菜单项，不会被 AppMenu 的
-    // delegate 二次实例化，避免重影或空白）。
+    // 末项一键恢复全部列。动态列条目用 Action 注入：AppMenu 设置了
+    // delegate，Item 型条目经 insertItem 会被自身与 delegate 克隆
+    // 各渲染一份造成重影；Action 不可视，由 delegate 唯一渲染。
     AppMenu {
         id: columnMenu
 
         Instantiator {
             model: root.labels
 
-            delegate: AppMenuItem {
+            delegate: Action {
                 required property int index
                 required property var modelData
                 text: modelData
                 checkable: true
                 checked: !root.isColumnHidden(index)
                 enabled: root.isColumnHidden(index) || root.visibleColumnCount() > 1
-                onToggled: {
+                onTriggered: {
                     if (checked)
                         root.showColumn(index)
                     else
@@ -308,8 +323,8 @@ Item {
                 }
             }
 
-            onObjectAdded: (index, object) => columnMenu.insertItem(index, object)
-            onObjectRemoved: (index, object) => columnMenu.removeItem(object)
+            onObjectAdded: (index, object) => columnMenu.insertAction(index, object)
+            onObjectRemoved: (index, object) => columnMenu.removeAction(object)
         }
 
         MenuSeparator {}

@@ -3349,12 +3349,6 @@ Correlation ID: %8</translation>
         <translation>The device accepted the control for %1/%2</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="239"/>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1361"/>
-        <source>控制</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="251"/>
         <source>报告控制 %1/%2 失败：%3</source>
         <translation>Failed to control report %1/%2: %3</translation>
@@ -3569,11 +3563,6 @@ Correlation ID: %8</translation>
         <translation>Writing %1...</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1255"/>
-        <source>写入</source>
-        <translation type="unfinished">Write</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1268"/>
         <source>请选择遥控点</source>
         <translation>Select a control point</translation>
@@ -3642,11 +3631,6 @@ Correlation ID: %8</translation>
         <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1442"/>
         <source>请先启用所选报告控制块再触发 GI</source>
         <translation>Enable the selected report control block before triggering GI</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1446"/>
-        <source>远端模型与所选 IED 不匹配，已拒绝完整性扫描</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../modules/iec61850/client/iec61850clientcontroller.cpp" line="1450"/>
@@ -4610,11 +4594,6 @@ Correlation ID: %8</translation>
         <translation>MMS session disconnected · %1</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="234"/>
-        <source>传输</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="242"/>
         <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="271"/>
         <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="281"/>
@@ -5116,21 +5095,6 @@ Correlation ID: %8</translation>
         <translation>Load a model, then select the IED to simulate here</translation>
     </message>
     <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="69"/>
-        <source>%1 完整模型</source>
-        <translation type="unfinished">Complete model for %1</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="76"/>
-        <source>按 LD / LN / DO / DA 查看协议层级；主工作区仍以 IED 的四遥信息为中心。</source>
-        <translation type="unfinished">Browse the protocol hierarchy by LD / LN / DO / DA. The main workspace remains centered on the IED&apos;s telecontrol data.</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="86"/>
-        <source>搜索 LD / LN / DO / DA…</source>
-        <translation type="unfinished">Search LD / LN / DO / DA...</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="267"/>
         <source>已选择 %1</source>
         <translation>Selected %1</translation>
@@ -5140,11 +5104,6 @@ Correlation ID: %8</translation>
         <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="295"/>
         <source>未选择 IED</source>
         <translation>No IED selected</translation>
-    </message>
-    <message>
-        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="268"/>
-        <source>查看完整模型</source>
-        <translation type="unfinished">View complete model</translation>
     </message>
     <message>
         <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="294"/>
@@ -5352,11 +5311,6 @@ Correlation ID: %8</translation>
         <translation>Search request name or address...</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="256"/>
-        <source>搜索请求</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../modules/modbus/ModbusRtuPage.qml" line="354"/>
         <source>新建请求</source>
         <translation>New request</translation>
@@ -5375,11 +5329,6 @@ Correlation ID: %8</translation>
         <location filename="../../modules/modbus/ModbusRtuPage.qml" line="411"/>
         <source>从站</source>
         <translation>Slave</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="416"/>
-        <source>从站地址</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../modules/modbus/ModbusRtuPage.qml" line="423"/>
@@ -5419,31 +5368,6 @@ Correlation ID: %8</translation>
         <translation>Quantity</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="451"/>
-        <source>寄存器数量</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="459"/>
-        <source>写入值</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="465"/>
-        <source>例：1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="465"/>
-        <source>逗号分隔</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="466"/>
-        <source>写入寄存器值</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../modules/modbus/ModbusRtuPage.qml" line="476"/>
         <source>发送中…</source>
         <translation>Sending...</translation>
@@ -5462,11 +5386,6 @@ Correlation ID: %8</translation>
         <location filename="../../modules/modbus/ModbusRtuPage.qml" line="505"/>
         <source>响应数据（%1 项）</source>
         <translation>Response data (%1)</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="763"/>
-        <source>仅功能码 03/04 可加入轮询。轮询默认关闭，写寄存器请求不会被重复发送。</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../modules/modbus/ModbusRtuPage.qml" line="525"/>
@@ -5517,36 +5436,6 @@ Correlation ID: %8</translation>
         <translation> (from 40001)</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="58"/>
-        <source>（从 30001 起）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="61"/>
-        <source>（协议地址）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="117"/>
-        <source>未发现串口</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="512"/>
-        <source>选择行可查看原始字节</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="560"/>
-        <source>发送请求后在此显示解析结果</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="561"/>
-        <source>连接串口并发送请求后显示数据</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../modules/modbus/ModbusRtuPage.qml" line="668"/>
         <source>数据类型</source>
         <translation>Data type</translation>
@@ -5582,11 +5471,6 @@ Correlation ID: %8</translation>
         <translation>Not read</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="675"/>
-        <source>完整报文</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../modules/modbus/ModbusRtuPage.qml" line="706"/>
         <source>轮询策略</source>
         <translation>Polling</translation>
@@ -5595,16 +5479,6 @@ Correlation ID: %8</translation>
         <location filename="../../modules/modbus/ModbusRtuPage.qml" line="719"/>
         <source>自动轮询</source>
         <translation>Auto polling</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="723"/>
-        <source>自动轮询：%1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusRtuPage.qml" line="724"/>
-        <source>自动轮询（先添加读取请求）</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../modules/modbus/ModbusRtuPage.qml" line="738"/>
@@ -5649,17 +5523,6 @@ Correlation ID: %8</translation>
         <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="441"/>
         <source>FC%1 · %2 · %3 个</source>
         <translation>FC%1 · %2 · %3</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="41"/>
-        <source>04 读输入寄存器</source>
-        <translation type="unfinished">04 Read input registers</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="222"/>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="654"/>
-        <source>未发现串口，请连接设备后刷新</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="229"/>
@@ -5719,86 +5582,6 @@ Correlation ID: %8</translation>
         <translation>Status word</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="281"/>
-        <source>等待响应期间不能切换请求</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="293"/>
-        <source>请求已切换，尚未读取</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="294"/>
-        <source>串口未连接，尚未读取</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="310"/>
-        <source>串口 %1 已断开</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="317"/>
-        <source>未发现可用串口，请连接设备后刷新</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="326"/>
-        <source>串口 %1 已连接</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="340"/>
-        <source>从站地址必须为 1..247</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="348"/>
-        <source>仅支持功能码 03、04、06 和 10</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="355"/>
-        <source>起始地址无效，可输入 0..65535 或 40001 起的寄存器地址</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="372"/>
-        <source>写入值“%1”无效，允许 0..65535 或 0x 十六进制</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="411"/>
-        <source>等待响应期间不能修改请求</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="428"/>
-        <source>寄存器</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="452"/>
-        <source>请求参数已更新，帧长 %1 字节</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="472"/>
-        <source>写操作不能自动轮询，轮询已停止</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="484"/>
-        <source>为防止重复写入，仅 03/04 读取请求可加入轮询</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="490"/>
-        <source>已将“%1”加入轮询，需手动开启自动轮询</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="245"/>
         <source>控制输出</source>
         <translation>Control output</translation>
@@ -5854,67 +5637,9 @@ Correlation ID: %8</translation>
         <translation>Connect the serial port first</translation>
     </message>
     <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="525"/>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="779"/>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="796"/>
-        <source>从站 %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="529"/>
         <source>正在等待从站响应…</source>
         <translation>Waiting for the slave response...</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="561"/>
-        <source>收到无对应请求的完整 RTU 帧</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="590"/>
-        <source>从站返回异常码 0x%1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="621"/>
-        <source>寄存器 %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="630"/>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="641"/>
-        <source>写入确认</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="634"/>
-        <source>写入寄存器数量</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="634"/>
-        <source>个</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="655"/>
-        <source>已发现 %1 个串口，请选择后连接</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="678"/>
-        <source>等待响应期间不能载入模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="687"/>
-        <source>已载入 4 个内置请求模板</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="699"/>
-        <source>等待响应期间不能新建请求</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="703"/>
@@ -5925,11 +5650,6 @@ Correlation ID: %8</translation>
         <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="710"/>
         <source>已创建请求，可编辑参数后发送</source>
         <translation>Request created; edit the parameters and send</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="721"/>
-        <source>等待响应期间不能删除请求</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="736"/>
@@ -5945,11 +5665,6 @@ Correlation ID: %8</translation>
         <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="783"/>
         <source>请求</source>
         <translation>Request</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="784"/>
-        <source>发送请求：从站 %1，功能码 %2，地址 %3，数量 %4</source>
-        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../../modules/modbus/modbusrtuprototypecontroller.cpp" line="803"/>
@@ -6003,445 +5718,9 @@ Correlation ID: %8</translation>
 </context>
 <context>
     <name>ModbusTcpPage</name>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="74"/>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="81"/>
-        <source>服务器 IP</source>
-        <translation type="unfinished">Server IP</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="83"/>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="90"/>
-        <source>端口</source>
-        <translation type="unfinished">Port</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="92"/>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="99"/>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="363"/>
-        <source>单元标识</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="105"/>
-        <source>保存配置</source>
-        <translation type="unfinished">Save settings</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="129"/>
-        <source>已连接</source>
-        <translation type="unfinished">Connected</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="129"/>
-        <source>未连接</source>
-        <translation type="unfinished">Disconnected</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="140"/>
-        <source>断开连接</source>
-        <translation type="unfinished">Disconnect</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="140"/>
-        <source>连接</source>
-        <translation type="unfinished">Connect</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="176"/>
-        <source>请求列表</source>
-        <translation type="unfinished">Requests</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="178"/>
-        <source>%1 个</source>
-        <translation type="unfinished">%1</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="184"/>
-        <source>搜索请求名称或地址…</source>
-        <translation type="unfinished">Search request name or address...</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="185"/>
-        <source>搜索请求</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="225"/>
-        <source>新建请求</source>
-        <translation type="unfinished">New request</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="226"/>
-        <source>删除</source>
-        <translation type="unfinished">Delete</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="239"/>
-        <source>未选择请求</source>
-        <translation type="unfinished">No request selected</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="249"/>
-        <source>模拟数据</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="255"/>
-        <source>Modbus TCP</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="262"/>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="364"/>
-        <source>功能码</source>
-        <translation type="unfinished">Function code</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="267"/>
-        <source>03（读取保持寄存器）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="267"/>
-        <source>04（读取输入寄存器）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="267"/>
-        <source>06（写单个寄存器）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="267"/>
-        <source>16（写多个寄存器）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="273"/>
-        <source>起始地址</source>
-        <translation type="unfinished">Start address</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="274"/>
-        <source>逻辑起始地址</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="278"/>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="279"/>
-        <source>数量</source>
-        <translation type="unfinished">Quantity</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="281"/>
-        <source>PDU 偏移：%1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="283"/>
-        <source>保存</source>
-        <translation type="unfinished">Save</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="284"/>
-        <source>发送中…</source>
-        <translation type="unfinished">Sending...</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="284"/>
-        <source>发送请求</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="289"/>
-        <source>响应数据（%1 个寄存器）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="291"/>
-        <source>双击可查看原始字节</source>
-        <translation type="unfinished">Double-click to view raw bytes</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="298"/>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="365"/>
-        <source>逻辑地址</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="298"/>
-        <source>十六进制</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="298"/>
-        <source>UInt16</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="298"/>
-        <source>Int16</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="298"/>
-        <source>Float32（双寄存器）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="319"/>
-        <source>地址 %1，无符号 %2，有符号 %3，浮点 %4</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="345"/>
-        <source>已发送：%1   异常：%2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="356"/>
-        <source>事务详情</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="360"/>
-        <source>事务 ID</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="361"/>
-        <source>协议 ID</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="362"/>
-        <source>长度</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="366"/>
-        <source>PDU 偏移</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="367"/>
-        <source>耗时</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="381"/>
-        <source>TX · %1 字节</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="383"/>
-        <source>RX · %1 字节</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="384"/>
-        <source>尚无响应</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="390"/>
-        <source>再次发送</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/ModbusTcpPage.qml" line="392"/>
-        <source>自动轮询</source>
-        <translation type="unfinished">Auto polling</translation>
-    </message>
 </context>
 <context>
     <name>ModbusTcpPrototypeController</name>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="60"/>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="342"/>
-        <source>FC%1 · 逻辑地址 %2 · %3 个</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="76"/>
-        <source>01 读线圈</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="78"/>
-        <source>04 读输入寄存器</source>
-        <translation type="unfinished">04 Read input registers</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="80"/>
-        <source>05 写单个线圈</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="82"/>
-        <source>06 写单个寄存器</source>
-        <translation type="unfinished">06 Write single register</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="84"/>
-        <source>16 写多个寄存器</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="85"/>
-        <source>03 读保持寄存器</source>
-        <translation type="unfinished">03 Read holding registers</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="104"/>
-        <source>模拟响应 %1 项 · 18 ms · MBAP/PDU 正常</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="134"/>
-        <source>读取保持寄存器</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="137"/>
-        <source>读取输入寄存器</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="140"/>
-        <source>写入单个寄存器</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="143"/>
-        <source>写入多个寄存器</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="148"/>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="217"/>
-        <source>模拟数据 · 未连接</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="201"/>
-        <source>模拟数据预览 · 可发送当前请求</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="202"/>
-        <source>模拟数据预览 · 未连接</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="216"/>
-        <source>模拟连接已建立，可发送请求</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="219"/>
-        <source>已建立模拟 TCP 连接：%1:%2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="220"/>
-        <source>模拟 TCP 连接已断开</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="228"/>
-        <source>请先建立模拟 TCP 连接</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="236"/>
-        <source>正在生成模拟响应…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="243"/>
-        <source>新建请求 %1</source>
-        <translation type="unfinished">New request %1</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="250"/>
-        <source>已创建模拟请求，可编辑后保存</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="263"/>
-        <source>已删除请求</source>
-        <translation type="unfinished">Request deleted</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="271"/>
-        <source>模拟连接配置已保存：%1:%2，单元 %3</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="286"/>
-        <source>请求参数无效：请检查逻辑地址和数量</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="346"/>
-        <source>模拟请求参数已保存</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="372"/>
-        <source>TX 0x%1 · RX 0x%2</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="375"/>
-        <source>TX 0x%1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="404"/>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="429"/>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="445"/>
-        <source>本机 / TCP 客户端 / 模拟</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="408"/>
-        <source>连接</source>
-        <translation type="unfinished">Connect</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="464"/>
-        <source>发送模拟请求：单元 %1，功能码 %2，逻辑地址 %3，数量 %4</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="466"/>
-        <source>请求</source>
-        <translation type="unfinished">Request</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="468"/>
-        <source>%1（逻辑地址 %2，PDU 偏移 %3）</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="471"/>
-        <source>收到模拟响应：%1 项</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="472"/>
-        <source>响应</source>
-        <translation type="unfinished">Response</translation>
-    </message>
-    <message>
-        <location filename="../../modules/modbus/modbustcpprototypecontroller.cpp" line="474"/>
-        <source>模拟响应 %1 项 · MBAP/PDU 正常</source>
-        <translation type="unfinished"></translation>
-    </message>
 </context>
 <context>
     <name>NetworkAdapterCard</name>
