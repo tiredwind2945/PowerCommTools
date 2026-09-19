@@ -57,6 +57,12 @@ int iec61850ResolveRecoveryInterface(const Iec61850NetworkOperation &operation);
 bool iec61850MayTakeOverRecovery(const QString &ownerExecutable, qint64 ownerPid,
                                  qint64 selfPid, bool ownerAlive);
 
+/// 恢复记录去留判定：实际改动过网络，且（未要求保留地址——即停止时需要清理，
+/// 或本次操作失败）时保留；用户要求保留地址且成功时清除，避免后续操作删除
+/// 用户明确保留的地址。
+bool iec61850KeepsRecoveryRecord(const QStringList &changedAddresses,
+                                 bool retainAddresses, bool failed);
+
 /// 在后台线程中启动提权助手；请求和结果走受控管道，管理员侧保存崩溃恢复记录。
 Iec61850NetworkOperationResult executeIec61850NetworkOperation(
     const Iec61850NetworkOperation &operation);

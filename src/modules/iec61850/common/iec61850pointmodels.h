@@ -57,7 +57,10 @@ struct Iec61850PointRow
     enum QualityState { NotRead, Good, Stale, ReadFailed };
 
     QString iedName;
+    /// SCL AccessPoint 名：同一 IED 多个 Server 时用于区分同名引用。
     QString accessPoint;
+    /// MMS 域名（LDevice@ldName，缺省 IED 名 + inst），同时是 reference 的前缀。
+    QString domain;
     QString name;
     QString reference;
     QString displayReference;
@@ -103,11 +106,16 @@ public:
     void setRows(QVector<Iec61850PointRow> rows);
     const Iec61850PointRow *row(int index) const;
     void setReadStatePresentation(bool enabled) { m_readStatePresentation = enabled; }
-    void setValue(const QString &accessPoint, const QString &reference,
-                  const QVariant &value, const QDateTime &updatedAt);
-    void setReadFailed(const QString &accessPoint, const QString &reference);
+    /// 点的身份是“AccessPoint + 域 + 引用”三元组：同名引用可能来自同一个 IED 的多个
+    /// Server。accessPoint 为空表示不区分访问点（在线侧只能看到域时的客户端场景）。
+    void setValue(const QString &accessPoint, const QString &domain,
+                  const QString &reference, const QVariant &value,
+                  const QDateTime &updatedAt);
+    void setReadFailed(const QString &accessPoint, const QString &domain,
+                       const QString &reference);
     void markAllStale();
-    void setPending(const QString &accessPoint, const QString &reference, bool pending);
+    void setPending(const QString &accessPoint, const QString &domain,
+                    const QString &reference, bool pending);
     int categoryCount(int category) const;
     void refreshTranslations();
 
@@ -117,6 +125,8 @@ public:
 
 private:
     static QString readStateText(Iec61850PointRow::QualityState quality);
+    bool matchesRow(const Iec61850PointRow &item, const QString &accessPoint,
+                    const QString &domain, const QString &reference) const;
 
     QVector<Iec61850PointRow> m_rows;
     bool m_readStatePresentation = false;

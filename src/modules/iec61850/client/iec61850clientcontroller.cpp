@@ -176,7 +176,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         const QString reference = domain + QLatin1Char('/') + item;
         const bool batching = m_readBatchTotal > 0;
         if (error) {
-            m_points.setReadFailed(domain, reference);
+            m_points.setReadFailed(m_accessPointFilter, domain, reference);
             if (batching)
                 ++m_readBatchFailed;
             // 批量读取只累计失败数，但异常本身仍逐条记录，便于定位具体点。
@@ -184,7 +184,8 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                         tr("读取 %1 失败：%2").arg(reference, error.message),
                         QStringLiteral("error"), {}, m_activeCorrelationId);
         } else {
-            m_points.setValue(domain, reference, value, QDateTime::currentDateTimeUtc());
+            m_points.setValue(m_accessPointFilter, domain, reference, value,
+                              QDateTime::currentDateTimeUtc());
             if (!batching)
                 appendEvent(QStringLiteral("read"), tr("读取"),
                             tr("读取 %1 = %2").arg(reference,
@@ -199,9 +200,11 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             [this](const QString &domain, const QString &item,
                    const PowerComm::Error &error) {
         clearBusyFlag(BusyCommandPending);
-        if (error)
+        if (error) {
             setError(tr("写入 %1/%2 失败：%3").arg(domain, item, error.message));
-        else {
+            // 写入流程结束即释放编号，避免后续报文继续挂在已结束的操作上。
+            m_activeCorrelationId.clear();
+        } else {
             m_errorText.clear();
             setStatus(tr("写入 %1/%2 成功，正在回读确认").arg(domain, item));
             m_readQueue.enqueue({domain, item});
@@ -243,6 +246,8 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                 clearBusyFlag(BusyCommandPending);
                 m_pendingControl = {};
                 setStatus(tr("已选择 %1/%2，请在 10 秒内执行").arg(domain, object));
+                // 仅选择流程结束；随后的 Operate 会使用自己的编号。
+                m_activeCorrelationId.clear();
             }
         } else {
             m_errorText.clear();
@@ -293,8 +298,10 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             if (!item.ok || item.ref.isEmpty())
                 continue;
             const int separator = item.ref.indexOf(QLatin1Char('/'));
-            if (separator > 0)
-                m_points.setValue(item.ref.left(separator), item.ref, item.value, receivedAt);
+            if (separator > 0) {
+                m_points.setValue(m_accessPointFilter, item.ref.left(separator), item.ref,
+                                  item.value, receivedAt);
+            }
         }
         m_reports.markUpdated(metadata.reportId, receivedAt);
         // 报告按 reportId 聚合到刷新窗口：高频报告不应逐条挤占事件列表。
@@ -824,7 +831,8 @@ void Iec61850ClientController::rebuildPoints()
                                 continue;
                             Iec61850PointRow row;
                             row.iedName = ied.name;
-                            row.accessPoint = domain;
+                            row.accessPoint = accessPoint.name;
+                            row.domain = domain;
                             row.name = pointDescription(lnName, object, attribute);
                             row.fc = attribute.fc;
                             row.basicType = attribute.basicType;
@@ -963,7 +971,8 @@ void Iec61850ClientController::appendDiscoveredPoints(const QString &domain,
         discoveredReferences.insert(reference);
         Iec61850PointRow row;
         row.iedName = currentIedName();
-        row.accessPoint = domain;
+        row.accessPoint = m_accessPointFilter;
+        row.domain = domain;
         row.name = QStringLiteral("—");
         row.reference = reference;
         row.displayReference = displayReference(domain, item);
@@ -1026,7 +1035,7 @@ void Iec61850ClientController::reconcileOnlineModel()
         if (!point)
             continue;
         engineeringPoints.insert(point->reference, *point);
-        expectedDomains.insert(point->accessPoint);
+        expectedDomains.insert(point->domain);
     }
     for (int index = 0; index < m_reports.rowCount(); ++index) {
         const auto *report = m_reports.row(index);
@@ -1046,7 +1055,7 @@ void Iec61850ClientController::reconcileOnlineModel()
     // 不同的 LDevice 子集，缺少别的 AccessPoint 的点不应被误判为连接到了其它设备。
     int scopedPointCount = 0;
     for (const auto &point : std::as_const(engineeringPoints)) {
-        if (m_onlineVariables.contains(point.accessPoint))
+        if (m_onlineVariables.contains(point.domain))
             ++scopedPointCount;
     }
 
@@ -1056,7 +1065,7 @@ void Iec61850ClientController::reconcileOnlineModel()
     diagnosticRows.reserve(m_discoveredPoints.size());
     int matchedPointCount = 0;
     for (const auto &discovered : std::as_const(m_discoveredPoints)) {
-        if (domainMatched && !expectedDomains.contains(discovered.accessPoint))
+        if (domainMatched && !expectedDomains.contains(discovered.domain))
             continue;
         Iec61850PointRow row = discovered;
         const auto existing = engineeringPoints.constFind(discovered.reference);

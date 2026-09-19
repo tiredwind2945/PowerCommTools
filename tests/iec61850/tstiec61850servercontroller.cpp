@@ -34,6 +34,7 @@ private slots:
     void serializesRecoveryRecordFields();
     void decodesRecoveryRecordForPhysicalInterface();
     void resolvesRecoveryInterface();
+    void keepsRecoveryRecordByRule();
 
 private:
     QTemporaryDir m_settingsDirectory;
@@ -598,6 +599,21 @@ void Iec61850ServerControllerTest::resolvesRecoveryInterface()
     QCOMPARE(iec61850ResolveRecoveryInterface(removed), 0);
 
     QCOMPARE(iec61850ResolveRecoveryInterface(Iec61850NetworkOperation{}), 0);
+}
+
+void Iec61850ServerControllerTest::keepsRecoveryRecordByRule()
+{
+    const QStringList changed{QStringLiteral("192.168.10.11")};
+    // 清理模式：保留记录，供停止服务时移除辅助 IP。
+    QVERIFY(iec61850KeepsRecoveryRecord(changed, false, false));
+    // 操作失败 → 保留，供崩溃恢复；与是否要求保留地址无关。
+    QVERIFY(iec61850KeepsRecoveryRecord(changed, false, true));
+    QVERIFY(iec61850KeepsRecoveryRecord(changed, true, true));
+    // 用户要求保留地址且本次成功 → 清除记录，避免后续操作删除明确保留的地址。
+    QVERIFY(!iec61850KeepsRecoveryRecord(changed, true, false));
+    // 没有实际改动（例如地址已存在）→ 无需恢复记录。
+    QVERIFY(!iec61850KeepsRecoveryRecord({}, true, true));
+    QVERIFY(!iec61850KeepsRecoveryRecord({}, false, false));
 }
 
 QTEST_GUILESS_MAIN(Iec61850ServerControllerTest)

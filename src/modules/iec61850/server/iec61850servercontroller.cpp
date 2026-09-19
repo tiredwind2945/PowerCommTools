@@ -265,8 +265,11 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
                              Iec61850PointModel::valueText(value)),
                     QStringLiteral("info"), {}, {}, {}, iedName);
         if (iedName == currentIedName()) {
-            m_points.setValue(accessPoint, reference, value,
-                              QDateTime::currentDateTimeUtc());
+            // 引用形如 域/LN$FC$DO$DA；写入点表的行按 AccessPoint + 域 + 引用匹配。
+            const int separator = reference.indexOf(QLatin1Char('/'));
+            m_points.setValue(accessPoint,
+                              separator > 0 ? reference.left(separator) : QString(),
+                              reference, value, QDateTime::currentDateTimeUtc());
             emit pointsChanged();
         }
     });
@@ -312,14 +315,15 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
             return;
         const bool currentModel = pending.iedName == currentIedName();
         if (currentModel)
-            m_points.setPending(pending.accessPoint, pending.reference, false);
+            m_points.setPending(pending.accessPoint, pending.domain, pending.reference,
+                                false);
         QVariant value;
         if (result == Iec61850Server::DataUpdateResult::Updated
             && m_server.readData(pending.iedName, pending.accessPoint,
                                  pending.reference, &value)) {
             if (currentModel) {
-                m_points.setValue(pending.accessPoint, pending.reference, value,
-                                  QDateTime::currentDateTimeUtc());
+                m_points.setValue(pending.accessPoint, pending.domain, pending.reference,
+                                  value, QDateTime::currentDateTimeUtc());
             }
         }
         const bool success = result == Iec61850Server::DataUpdateResult::Updated;
@@ -825,6 +829,7 @@ void Iec61850ServerController::rebuildPoints()
                             Iec61850PointRow row;
                             row.iedName = ied.name;
                             row.accessPoint = accessPoint.name;
+                            row.domain = domain;
                             row.name = pointName(lnName, object, attribute);
                             row.fc = attribute.fc;
                             row.basicType = attribute.basicType;
@@ -1219,9 +1224,9 @@ bool Iec61850ServerController::updatePoint(int visibleRow, const QString &valueT
         return false;
     }
     m_pendingUpdates.insert(requestId,
-                            {point->iedName, point->accessPoint, point->reference,
-                             point->displayReference});
-    m_points.setPending(point->accessPoint, point->reference, true);
+                            {point->iedName, point->accessPoint, point->domain,
+                             point->reference, point->displayReference});
+    m_points.setPending(point->accessPoint, point->domain, point->reference, true);
     emit pointsChanged();
     return true;
 }
@@ -1250,10 +1255,10 @@ void Iec61850ServerController::refreshValueBatch()
         QVariant value;
         if (m_server.readData(point->iedName, point->accessPoint,
                               point->reference, &value)) {
-            m_points.setValue(point->accessPoint, point->reference, value,
+            m_points.setValue(point->accessPoint, point->domain, point->reference, value,
                               QDateTime::currentDateTimeUtc());
         } else {
-            m_points.setReadFailed(point->accessPoint, point->reference);
+            m_points.setReadFailed(point->accessPoint, point->domain, point->reference);
         }
     }
     if (m_refreshRow >= m_points.rowCount()) {

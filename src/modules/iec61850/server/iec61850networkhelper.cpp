@@ -567,8 +567,8 @@ Iec61850NetworkOperationResult applyManagedWindows(
     }
     result.changedAddresses.clear();
     result.error = applyWindows(operation, &result.changedAddresses);
-    const bool keepRecovery = !result.changedAddresses.isEmpty()
-        && (!operation.retainAddresses || !result.error.isEmpty());
+    const bool keepRecovery = iec61850KeepsRecoveryRecord(
+        result.changedAddresses, operation.retainAddresses, !result.error.isEmpty());
     const QString persistenceError = persist(
         keepRecovery ? encodeRecord(operation, result.changedAddresses) : QByteArray{});
     if (result.error.isEmpty() && !persistenceError.isEmpty())
@@ -846,8 +846,8 @@ Iec61850NetworkOperationResult applyManagedLinux(
     }
     result.changedAddresses.clear();
     result.error = applyLinux(operation, &result.changedAddresses);
-    const bool keepRecovery = !result.changedAddresses.isEmpty()
-        && (!operation.retainAddresses || !result.error.isEmpty());
+    const bool keepRecovery = iec61850KeepsRecoveryRecord(
+        result.changedAddresses, operation.retainAddresses, !result.error.isEmpty());
     const QString persistenceError = persist(
         keepRecovery ? encodeRecord(operation, result.changedAddresses) : QByteArray{});
     if (result.error.isEmpty() && !persistenceError.isEmpty())
@@ -957,6 +957,12 @@ int iec61850ResolveRecoveryInterface(const Iec61850NetworkOperation &operation)
     // 网卡可能被重新枚举（序号变化）：按系统名重新定位，否则记录会一直无法校验通过。
     const QNetworkInterface byName = QNetworkInterface::interfaceFromName(operation.systemName);
     return byName.isValid() ? byName.index() : 0;
+}
+
+bool iec61850KeepsRecoveryRecord(const QStringList &changedAddresses,
+                                 bool retainAddresses, bool failed)
+{
+    return !changedAddresses.isEmpty() && (!retainAddresses || failed);
 }
 
 bool iec61850ChangedAddressesWithinRequest(const QStringList &requested,

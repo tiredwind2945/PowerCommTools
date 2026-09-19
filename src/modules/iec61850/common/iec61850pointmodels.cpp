@@ -138,12 +138,23 @@ const Iec61850PointRow *Iec61850PointModel::row(int index) const
     return index >= 0 && index < m_rows.size() ? &m_rows.at(index) : nullptr;
 }
 
-void Iec61850PointModel::setValue(const QString &accessPoint, const QString &reference,
-                                  const QVariant &value, const QDateTime &updatedAt)
+bool Iec61850PointModel::matchesRow(const Iec61850PointRow &item,
+                                    const QString &accessPoint, const QString &domain,
+                                    const QString &reference) const
+{
+    if (item.reference != reference || item.domain != domain)
+        return false;
+    return accessPoint.isEmpty() || item.accessPoint.isEmpty()
+        || item.accessPoint == accessPoint;
+}
+
+void Iec61850PointModel::setValue(const QString &accessPoint, const QString &domain,
+                                  const QString &reference, const QVariant &value,
+                                  const QDateTime &updatedAt)
 {
     for (int index = 0; index < m_rows.size(); ++index) {
         auto &item = m_rows[index];
-        if (item.accessPoint != accessPoint || item.reference != reference)
+        if (!matchesRow(item, accessPoint, domain, reference))
             continue;
         item.value = value;
         item.quality = Iec61850PointRow::Good;
@@ -151,22 +162,20 @@ void Iec61850PointModel::setValue(const QString &accessPoint, const QString &ref
         item.updatedAt = updatedAt;
         emit dataChanged(this->index(index), this->index(index),
                          {ValueRole, QualityRole, TimeRole, PendingRole});
-        return;
     }
 }
 
-void Iec61850PointModel::setReadFailed(const QString &accessPoint,
+void Iec61850PointModel::setReadFailed(const QString &accessPoint, const QString &domain,
                                        const QString &reference)
 {
     for (int index = 0; index < m_rows.size(); ++index) {
         auto &item = m_rows[index];
-        if (item.accessPoint != accessPoint || item.reference != reference)
+        if (!matchesRow(item, accessPoint, domain, reference))
             continue;
         item.quality = Iec61850PointRow::ReadFailed;
         item.pending = false;
         emit dataChanged(this->index(index), this->index(index),
                          {QualityRole, PendingRole});
-        return;
     }
 }
 
@@ -183,16 +192,15 @@ void Iec61850PointModel::markAllStale()
         emit dataChanged(index(0), index(m_rows.size() - 1), {QualityRole});
 }
 
-void Iec61850PointModel::setPending(const QString &accessPoint,
+void Iec61850PointModel::setPending(const QString &accessPoint, const QString &domain,
                                     const QString &reference, bool pending)
 {
     for (int index = 0; index < m_rows.size(); ++index) {
         auto &item = m_rows[index];
-        if (item.accessPoint != accessPoint || item.reference != reference)
+        if (!matchesRow(item, accessPoint, domain, reference))
             continue;
         item.pending = pending;
         emit dataChanged(this->index(index), this->index(index), {PendingRole});
-        return;
     }
 }
 

@@ -9,6 +9,8 @@
 - [网络工具实现说明](networktools.md)
 - [IEC104 客户端实现说明](iec104client.md)
 - [IEC104 服务端实现说明](iec104server.md)
+- [IEC61850 客户端实现说明](iec61850client.md)
+- [IEC61850 服务端实现说明](iec61850server.md)
 - [通用通信信息输出窗口需求设计](design/communicationlogrequirements.md)
 - [Modbus RTU 调试](design/modbusrtu.md)
 - [Modbus TCP 调试](design/modbustcp.md)

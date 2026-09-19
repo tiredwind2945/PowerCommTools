@@ -148,6 +148,7 @@ private:
     struct PendingUpdate {
         QString iedName;
         QString accessPoint;
+        QString domain;
         QString reference;
         QString displayReference;
     };
