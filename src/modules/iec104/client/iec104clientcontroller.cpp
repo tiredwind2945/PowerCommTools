@@ -2,6 +2,7 @@
 
 #include "iec104clipboard.h"
 #include "iec104connectionvalidation.h"
+#include "iec104corecontract.h"
 #include "iec104logrecords.h"
 #include "iec104qualityflags.h"
 #include "iec104settings.h"
@@ -16,17 +17,6 @@
 #include <QVariantMap>
 
 #include <cmath>
-
-namespace {
-/// 客户端日志通道标识与端点：会话级记录共用同一份装配输入。
-Iec104Shared::LogEndpoint logEndpoint(const QString &sessionId,
-                                      const QString &remoteEndpoint,
-                                      const QString &localEndpoint)
-{
-    return {QString::fromLatin1(Iec104Shared::ClientChannelId), sessionId,
-            localEndpoint, remoteEndpoint};
-}
-}
 
 Iec104ClientController::Iec104ClientController(QObject *parent)
     : QObject(parent)
@@ -78,8 +68,10 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             setErrorText({});
             m_statisticsTimer.start();
             QTimer::singleShot(0, this, [this] {
+                // 自动总召走同一确定性接口，结果由 generalInterrogationFinished
+                // 汇报；此处不重复弹提示，避免与上一会话的遗留提示叠加。
                 if (connected())
-                    m_client.sendGeneralInterrogation();
+                    m_client.requestGeneralInterrogation();
             });
         } else {
             m_statisticsTimer.stop();
@@ -92,6 +84,18 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     connect(&m_client, &PowerComm::Iec104::Iec104Client::errorOccurred,
             this, [this](const PowerComm::Error &error) {
         setErrorText(error.message);
+    });
+    // 总召的确定性结果：超时、被对端否定或断链都会带回 Error；成功为空 Error。
+    // 之前只依赖 Core 的事件文本，失败时界面上看不出总召没完成。
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::generalInterrogationFinished,
+            this, [this](quint64 requestId, const PowerComm::Error &error) {
+        Q_UNUSED(requestId)
+        if (error.isError()) {
+            setErrorText(tr("总召失败：%1").arg(error.message), false);
+            return;
+        }
+        setErrorText({});
+        updateStatusDetail(tr("总召完成，实时数据共 %1 点。").arg(totalDataCount()));
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::eventOccurred,
             this, [this](const QString &message) {
@@ -312,7 +316,8 @@ bool Iec104ClientController::prepareCommand(int ioa, int pointType)
         setErrorText(tr("请先连接服务端，再执行遥控或遥调。"), false);
         return false;
     }
-    if (ioa < 1 || ioa > 0xffffff || (pointType != 3 && pointType != 4)) {
+    if (ioa < Iec104Shared::MinimumIoa || ioa > Iec104Shared::MaximumIoa
+        || (pointType != 3 && pointType != 4)) {
         setErrorText(tr("只能操作有效的遥控或遥调点。"), false);
         return false;
     }
@@ -561,14 +566,33 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
     return true;
 }
 
-void Iec104ClientController::requestGeneralInterrogation()
+bool Iec104ClientController::requestGeneralInterrogation()
 {
-    m_client.sendGeneralInterrogation();
+    if (!connected()) {
+        setErrorText(tr("请先连接服务端，再发送总召。"), false);
+        return false;
+    }
+    // Core 的确定性接口：非零请求编号恰好回调一次 generalInterrogationFinished；
+    // 返回 0 表示本地没有提交成功（已有总召在执行或发送失败）。
+    if (m_client.requestGeneralInterrogation() == 0) {
+        setErrorText(tr("总召未发出：已有总召正在执行或发送失败。"), false);
+        return false;
+    }
+    setErrorText({});
+    updateStatusDetail(tr("已发送总召，等待装置上送。"));
+    return true;
 }
 
-void Iec104ClientController::sendTestFrame()
+bool Iec104ClientController::sendTestFrame()
 {
+    if (!connected()) {
+        setErrorText(tr("请先连接服务端，再测试链路。"), false);
+        return false;
+    }
     m_client.sendTestFrame();
+    // 测试帧的收/发结果由 Core 的事件（“发送测试帧”“收到测试帧确认”）补充。
+    updateStatusDetail(tr("已发送链路测试帧，等待 TESTFR_CON。"));
+    return true;
 }
 
 void Iec104ClientController::clearData()
@@ -674,9 +698,10 @@ void Iec104ClientController::logEvent(const QString &summary, const QString &sev
 {
     // 非会话级记录不带会话号与端点，但通道标识必须保留。
     const Iec104Shared::LogEndpoint endpoint = sessionScoped
-        ? logEndpoint(m_logSession ? QString::number(m_logSession) : QString(),
-                      m_logRemoteEndpoint, m_logLocalEndpoint)
-        : logEndpoint({}, {}, {});
+        ? Iec104Shared::LogEndpoint::client(
+              m_logSession ? QString::number(m_logSession) : QString(),
+              m_logRemoteEndpoint, m_logLocalEndpoint)
+        : Iec104Shared::LogEndpoint::client();
     m_log.enqueueEvent(Iec104Shared::makeEventRecord(
         endpoint, severity, categoryKey, categoryLabel, summary, correlationId));
 }
@@ -684,8 +709,8 @@ void Iec104ClientController::logEvent(const QString &summary, const QString &sev
 void Iec104ClientController::logFrame(const QByteArray &frame, bool sent)
 {
     m_log.enqueueFrame(Iec104Shared::makeRawFrameRecord(
-        logEndpoint(QString::number(m_logSession), m_logRemoteEndpoint,
-                    m_logLocalEndpoint),
+        Iec104Shared::LogEndpoint::client(QString::number(m_logSession),
+                                          m_logRemoteEndpoint, m_logLocalEndpoint),
         frame, sent, tr("原始报文"),
         tr("%1 · %2 字节").arg(m_logRemoteEndpoint).arg(frame.size()),
         commandBusy() ? m_commandCorrelationId : QString()));

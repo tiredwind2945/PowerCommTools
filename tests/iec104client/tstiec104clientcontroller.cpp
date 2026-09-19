@@ -32,6 +32,7 @@ private slots:
     void formatsPartialTimestampWithoutInventingDate();
     void languageChangeRefreshesTranslatedColumns();
     void rejectsInvalidConnectionParameters();
+    void reportsProtocolActionsWithoutConnection();
     void savingConfigurationCancelsPendingReconnect();
     void reconnectsAutomaticallyAfterServerRestart();
     void connectsAndReceivesGeneralInterrogationData();
@@ -190,6 +191,25 @@ void Iec104ClientControllerTest::rejectsInvalidConnectionParameters()
     QCOMPARE(controller.logController()->frameModelObject()->rowCount(), 0);
     for (const auto &record : controller.logController()->eventModelObject()->visibleRecords()) {
         QCOMPARE(record.severity, QStringLiteral("error"));
+        QVERIFY(record.sessionId.isEmpty());
+    }
+}
+
+void Iec104ClientControllerTest::reportsProtocolActionsWithoutConnection()
+{
+    // 总召与链路测试在没有连接时必须给出可见失败反馈，而不是静默调用 Core。
+    Iec104ClientController controller;
+    QVERIFY(!controller.requestGeneralInterrogation());
+    QVERIFY(controller.errorText().contains(QStringLiteral("总召")));
+    QVERIFY(!controller.sendTestFrame());
+    QVERIFY(controller.errorText().contains(QStringLiteral("测试链路")));
+
+    // 提示同时写入通信日志，且通道标识必须保留：这是 LogEndpoint 工厂的职责，
+    // 一旦被误构造成空通道，记录会被通信日志丢弃。
+    QTRY_COMPARE(controller.logController()->eventModelObject()->rowCount(), 2);
+    for (const auto &record : controller.logController()->eventModelObject()->visibleRecords()) {
+        QCOMPARE(record.severity, QStringLiteral("error"));
+        QCOMPARE(record.channelId, QStringLiteral("client"));
         QVERIFY(record.sessionId.isEmpty());
     }
 }
@@ -500,6 +520,9 @@ void Iec104ClientControllerTest::loadsIec104Page()
     auto *importDialog = page->findChild<QObject *>("dlg_104_point_import");
     QVERIFY(importDialog);
     QVERIFY(!page->findChild<QObject *>("btn_104_import"));
+    // 破坏性操作（断开连接、清空实时数据）都要先经确认弹窗。
+    QVERIFY(page->findChild<QObject *>("dlg_104_disconnect"));
+    QVERIFY(page->findChild<QObject *>("dlg_104_clear_data"));
 
     auto *connectButton = page->findChild<QObject *>("btn_104_connect");
     QVERIFY(connectButton);
@@ -521,6 +544,14 @@ void Iec104ClientControllerTest::loadsIec104Page()
     // appended; wait on the actual link state so the command drawer can
     // succeed in prepareCommand (which refuses to act unless connected).
     QTRY_VERIFY_WITH_TIMEOUT(controller->connected(), 5000);
+    // 已连接时点击“断开连接”只弹出确认，确认前不得断开链路。
+    auto *disconnectDialog = page->findChild<QObject *>("dlg_104_disconnect");
+    QVERIFY(QMetaObject::invokeMethod(connectButton, "clicked"));
+    QTRY_VERIFY(disconnectDialog->property("visible").toBool());
+    QVERIFY(controller->connected());
+    QVERIFY(QMetaObject::invokeMethod(disconnectDialog, "close"));
+    QTRY_VERIFY(!disconnectDialog->property("visible").toBool());
+    QVERIFY(controller->connected());
     QVariant drawerOpened;
     QVERIFY(QMetaObject::invokeMethod(commandDrawer, "openForPoint",
                                      Q_RETURN_ARG(QVariant, drawerOpened),

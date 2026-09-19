@@ -3121,6 +3121,29 @@
     </message>
 </context>
 <context>
+    <name>Iec104Shared</name>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104corecontract.cpp" line="13"/>
+        <source>遥信</source>
+        <translation>遥信</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104corecontract.cpp" line="14"/>
+        <source>遥测</source>
+        <translation>遥测</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104corecontract.cpp" line="15"/>
+        <source>遥控</source>
+        <translation>遥控</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104corecontract.cpp" line="16"/>
+        <source>遥调</source>
+        <translation>遥调</translation>
+    </message>
+</context>
+<context>
     <name>Iec104TroubleshootingPage</name>
     <message>
         <location filename="../../modules/iec104/Iec104TroubleshootingPage.qml" line="18"/>

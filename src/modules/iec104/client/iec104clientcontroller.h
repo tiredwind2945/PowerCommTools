@@ -120,8 +120,11 @@ public:
     Q_INVOKABLE bool saveConfiguration(const QString &serverAddress, int serverPort,
                                        const QString &localAddress,
                                        int commonAddress);
-    Q_INVOKABLE void requestGeneralInterrogation();
-    Q_INVOKABLE void sendTestFrame();
+    /// 发送总召（C_IC_NA_1）：未连接或本地未提交时返回 false 并给出提示，
+    /// 提交成功后的最终结果由 generalInterrogationFinished 汇报。
+    Q_INVOKABLE bool requestGeneralInterrogation();
+    /// 发送链路测试帧（TESTFR_ACT）：未连接时返回 false 并给出提示。
+    Q_INVOKABLE bool sendTestFrame();
     Q_INVOKABLE void clearData();
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
     /// 命中的品质位名称（“、”连接），供点详情弹窗展示质量位明细；

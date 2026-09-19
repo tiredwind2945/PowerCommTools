@@ -35,13 +35,6 @@ CommandStageKind commandStageFromDescription(const QString &description)
     return CommandStageKind::Unknown;
 }
 
-Iec104Shared::LogEndpoint logEndpoint(const QString &sessionId,
-                                     const QString &remoteEndpoint,
-                                     const QString &localEndpoint)
-{
-    return {QString::fromLatin1(Iec104Shared::ServerChannelId), sessionId,
-            localEndpoint, remoteEndpoint};
-}
 }
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
@@ -133,8 +126,9 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::frameObserved, this,
             [this](quint64 id, const QString &endpoint, const QByteArray &raw, bool sent) {
         m_log.enqueueFrame(Iec104Shared::makeRawFrameRecord(
-            logEndpoint(QString::number(id), endpoint,
-                        QStringLiteral("%1:%2").arg(m_address).arg(m_port)),
+            Iec104Shared::LogEndpoint::server(
+                QString::number(id), endpoint,
+                QStringLiteral("%1:%2").arg(m_address).arg(m_port)),
             raw, sent, tr("原始报文"),
             tr("%1 · %2 字节").arg(endpoint).arg(raw.size()),
             m_commandCaptureActive ? m_commandCorrelationId : QString()));
@@ -177,7 +171,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
             .arg(++m_commandSequence);
         m_log.enqueueEvent(Iec104Shared::makeEventRecord(
-            logEndpoint({}, {}, {}), QStringLiteral("info"),
+            Iec104Shared::LogEndpoint::server(), QStringLiteral("info"),
             QStringLiteral("command"), tr("控制命令"), description,
             m_commandCorrelationId));
         emit commandStateChanged();
@@ -220,7 +214,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             m_commandApplied = true;
             m_commandStateText = tr("命令已应用，反馈值已更新");
             m_log.enqueueEvent(Iec104Shared::makeEventRecord(
-                logEndpoint({}, {}, {}), QStringLiteral("info"),
+                Iec104Shared::LogEndpoint::server(), QStringLiteral("info"),
                 QStringLiteral("command"), tr("控制命令"), m_commandStateText,
                 m_commandCorrelationId));
             emit commandStateChanged();
@@ -308,7 +302,7 @@ void Iec104ServerController::logMessage(const QString &message, const QString &s
 {
     m_status = message;
     m_log.enqueueEvent(Iec104Shared::makeEventRecord(
-        logEndpoint({}, {}, {}), severity, QStringLiteral("server"),
+        Iec104Shared::LogEndpoint::server(), severity, QStringLiteral("server"),
         tr("服务端"), message));
     emit messageChanged();
 }

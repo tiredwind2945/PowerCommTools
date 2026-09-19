@@ -113,6 +113,41 @@ Item {
             onClicked: controller.copyToClipboard(pointDetailDialog.allDetailsText())
         }
     }
+    // 破坏性操作确认：断开连接与清空实时数据都不可撤销，先确认再执行，
+    // 与服务端“停止监听 / 断开客户端”的确认行为保持一致。
+    AppDialog {
+        id: disconnectDialog
+        objectName: "dlg_104_disconnect"
+        implicitWidth: 440
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("断开连接？")
+        modal: true
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentItem: Label {
+            text: qsTr("将断开与 %1:%2 的连接，当前实时数据保留在表格中；重新连接后会再次总召。")
+                .arg(controller.serverAddress).arg(controller.serverPort)
+            wrapMode: Text.WordWrap
+        }
+        onAccepted: controller.disconnectFromServer()
+    }
+    AppDialog {
+        id: clearDataDialog
+        objectName: "dlg_104_clear_data"
+        implicitWidth: 440
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        title: qsTr("清空实时数据？")
+        modal: true
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentItem: Label {
+            text: qsTr("将清空表格中的 %1 个实时数据点；已导入的点表定义不受影响。")
+                .arg(controller.totalDataCount)
+            wrapMode: Text.WordWrap
+        }
+        onAccepted: controller.clearData()
+    }
+
     Connections {
         target: controller
         function onImportChanged() {
@@ -232,7 +267,11 @@ Item {
                                           : controller.connecting ? qsTr("取消连接")
                                           : controller.retryPending ? qsTr("取消重连") : qsTr("连接")
                                     onClicked: {
-                                        if (root.connected || controller.connecting || controller.retryPending)
+                                        // 已建立连接时断开需要确认；取消连接/取消重连
+                                        // 只是停止尝试，不涉及数据，直接执行。
+                                        if (root.connected)
+                                            disconnectDialog.open()
+                                        else if (controller.connecting || controller.retryPending)
                                             controller.disconnectFromServer()
                                         else if (controller.totalDataCount === 0) {
                                             importDialog.startAfterImport = true
@@ -432,7 +471,8 @@ Item {
                                 AppMenuItem {
                                     text: qsTr("清空实时数据")
                                     iconName: "trash"
-                                    onTriggered: controller.clearData()
+                                    enabled: controller.totalDataCount > 0
+                                    onTriggered: clearDataDialog.open()
                                 }
                             }
 

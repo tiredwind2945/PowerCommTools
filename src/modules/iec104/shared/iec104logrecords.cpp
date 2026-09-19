@@ -1,6 +1,33 @@
 #include "iec104logrecords.h"
 
+#include <utility>
+
 namespace Iec104Shared {
+
+LogEndpoint::LogEndpoint(QString channelId, QString sessionId,
+                         QString remoteEndpoint, QString localEndpoint)
+    : channelId(std::move(channelId))
+    , sessionId(std::move(sessionId))
+    , localEndpoint(std::move(localEndpoint))
+    , remoteEndpoint(std::move(remoteEndpoint))
+{
+}
+
+LogEndpoint LogEndpoint::client(const QString &sessionId,
+                                const QString &remoteEndpoint,
+                                const QString &localEndpoint)
+{
+    return LogEndpoint(QString::fromLatin1(ClientChannelId), sessionId,
+                       remoteEndpoint, localEndpoint);
+}
+
+LogEndpoint LogEndpoint::server(const QString &sessionId,
+                                const QString &remoteEndpoint,
+                                const QString &localEndpoint)
+{
+    return LogEndpoint(QString::fromLatin1(ServerChannelId), sessionId,
+                       remoteEndpoint, localEndpoint);
+}
 
 CommunicationEventRecord makeEventRecord(const LogEndpoint &endpoint,
                                         const QString &severity,

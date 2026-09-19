@@ -1,5 +1,6 @@
 #include "iec104datamodel.h"
 
+#include "iec104corecontract.h"
 #include "iec104qualityflags.h"
 
 #include <QStringList>
@@ -46,13 +47,8 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
     case IoaRole:
         return row.ioa;
     case TypeRole:
-        switch (row.kind) {
-        case PointKind::Yx: return tr("遥信");
-        case PointKind::Yc: return tr("遥测");
-        case PointKind::Yk: return tr("遥控");
-        case PointKind::Yt: return tr("遥调");
-        }
-        return {};
+        // 四遥名称取共享层映射（PointKind 数值与协议类型编号一致）。
+        return Iec104Shared::pointTypeText(static_cast<int>(row.kind));
     case PointKindRole:
         switch (row.kind) {
         case PointKind::Yx: return QStringLiteral("yx");
@@ -226,11 +222,10 @@ QString Iec104DataModel::timestampText(const QDateTime &timestamp)
     if (!timestamp.isValid())
         return {};
 
-    // PowerCommCore preserves CP24Time2a as a valid QDateTime using this
-    // documented sentinel. CP24 has minute/second/millisecond only, so do not
-    // present the sentinel date or hour as if they came from the device.
-    if (timestamp.date() == QDate(2000, 1, 1)
-        && timestamp.time().hour() == 0) {
+    // CP24Time2a 只含分/秒/毫秒，Core 以哨兵日期与 0 时保留原始时标
+    // （契约见 Iec104Shared::isCp24Timestamp）；哨兵值不是装置上送的真实
+    // 日期与小时，不能按普通时标展示。
+    if (Iec104Shared::isCp24Timestamp(timestamp)) {
         return tr("CP24 · %1:%2.%3（无日期/小时）")
             .arg(timestamp.time().minute(), 2, 10, QLatin1Char('0'))
             .arg(timestamp.time().second(), 2, 10, QLatin1Char('0'))

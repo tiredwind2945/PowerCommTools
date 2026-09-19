@@ -1,5 +1,6 @@
 #include "iec104servermodels.h"
 
+#include "iec104corecontract.h"
 #include "iec104qualityflags.h"
 
 #include <QCoreApplication>
@@ -21,13 +22,9 @@ bool Iec104ServerPointModel::eventFilter(QObject *watched, QEvent *event)
 }
 QString Iec104ServerPointModel::pointTypeText(int type)
 {
-    switch (type) {
-    case PointType::YX: return tr("遥信");
-    case PointType::YC: return tr("遥测");
-    case PointType::YK: return tr("遥控");
-    case PointType::YT: return tr("遥调");
-    default: return tr("未知类型");
-    }
+    // 四遥名称统一取共享层映射；只有未知编号使用点表自己的兜底文案。
+    const QString text = Iec104Shared::pointTypeText(type);
+    return text.isEmpty() ? tr("未知类型") : text;
 }
 
 int Iec104ServerPointModel::rowCount(const QModelIndex &parent) const
