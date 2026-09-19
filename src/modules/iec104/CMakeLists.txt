@@ -1,5 +1,6 @@
 include(sources.cmake)
 include(pointtable/sources.cmake)
+include(shared/sources.cmake)
 include(client/sources.cmake)
 include(server/sources.cmake)
 
@@ -16,9 +17,11 @@ qt_add_qml_module(powercommtools_iec104qml
     QML_FILES
         ${powercommtools_iec104_qml_files}
         ${powercommtools_iec104pointtable_qml_files}
+        ${powercommtools_iec104shared_qml_files}
         ${powercommtools_iec104client_qml_files}
         ${powercommtools_iec104server_qml_files}
     SOURCES
+        ${powercommtools_iec104shared_qml_types}
         ${powercommtools_iec104client_qml_types}
         ${powercommtools_iec104server_qml_types}
 )

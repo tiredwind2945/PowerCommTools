@@ -46,7 +46,8 @@ IOA 为 1–16777215 且唯一。
 
 独立测试目标为 `iec104servertest`，CTest 用例名为 `iec104servercontroller`。
 覆盖输入校验、容量边界、筛选选择、同地址遥控、命令阶段映射、语言切换、真实回环总召与上送、
-启动失败、停止重启和页面操作。
+上送点数上限（1–100）、配置写失败提示、监听参数保存与恢复、导入换表、启动失败、停止重启
+和页面操作。
 导航回归使用 `applicationnavigationtest` / `applicationnavigation`；Client 回归使用
 `iec104clienttest` / `iec104clientcontroller`。仅显式构建这些测试目标，不构建或运行主程序。
 
@@ -64,3 +65,4 @@ IOA 为 1–16777215 且唯一。
 
 导入集成测试目标 `iec104pointimporttest`，CTest 用例 `iec104pointimport`，验证导入后的
 真实总召、单位/名称匹配、失败保留原表、重复操作和异步释放。
+点表列宽比例与隐藏列按表保存在 `protocols/iec104/ui/server-points`，重启后恢复。

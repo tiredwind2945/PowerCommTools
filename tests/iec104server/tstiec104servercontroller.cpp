@@ -10,6 +10,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QElapsedTimer>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -28,8 +29,10 @@ private slots:
     void mapsCommandStageFromCoreDescriptions();
     void languageChangeRefreshesQualityText();
     void loopbackInterrogationAndSubmission();
+    void rejectsOversizedSubmission();
+    void reportsConfigurationWriteFailure();
     void failureCancelRestartAndRelease();
-    void clearsPointsAndReimportsAfterStop();
+    void reimportsPointTable();
     void loadsAndOperatesPage();
 };
 
@@ -38,6 +41,29 @@ static QString freePort()
     QTcpServer probe;
     if (!probe.listen(QHostAddress::LocalHost)) return {};
     return QString::number(probe.serverPort());
+}
+
+// 控制器的点位只能通过导入建立；测试 fixture 统一用该助手写入临时点表。
+static QString writePointTable(const QTemporaryDir &dir, const QByteArray &csv)
+{
+    const QString path = dir.filePath(QStringLiteral("points.csv"));
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) return {};
+    if (file.write(csv) != csv.size()) return {};
+    file.close();
+    return path;
+}
+
+// 导入是异步任务：fixture 必须等到点表真正落入模型后再继续。
+static bool importPoints(Iec104ServerController &controller, const QString &path)
+{
+    if (path.isEmpty()) return false;
+    if (!controller.importPointTable(QUrl::fromLocalFile(path))) return false;
+    QElapsedTimer timer;
+    timer.start();
+    while (controller.importing() && timer.elapsed() < 5000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    return !controller.importing();
 }
 
 void Iec104ServerControllerTest::validatesConfigurationAndPoints()
@@ -58,25 +84,16 @@ void Iec104ServerControllerTest::validatesConfigurationAndPoints()
     QCOMPARE(restored.listenPort(), 65535);
     QCOMPARE(restored.commonAddress(), 65535);
     QCOMPARE(restored.maximumClients(), 10);
-    QVERIFY(!c.savePoint(-1, "0", 1, "point", "1", "", 0));
-    QVERIFY(!c.savePoint(-1, "16777216", 1, "point", "1", "", 0));
-    QVERIFY(!c.savePoint(-1, "1", 1, "", "1", "", 0));
-    QVERIFY(!c.savePoint(-1, "1", 1, "point", "2", "", 0));
-    QVERIFY(!c.savePoint(-1, "1", 2, "point", "nan", "", 0));
-    QVERIFY(!c.savePoint(-1, "1", 2, "point", "1e100", "", 0));
-    QVERIFY(!c.savePoint(-1, "1", 7, "point", "1", "", 0));
-    QVERIFY(!c.savePoint(-1, "1", 1, "point", "1", "", 256));
-    QVERIFY(c.savePoint(-1, "1", 1, "breaker", "1", "", 0));
-    QVERIFY(!c.savePoint(-1, "1", 1, "duplicate", "0", "", 0));
-    QVERIFY(c.savePoint(1, "1", 1, "breaker", "0", "", 128));
-    QVERIFY(c.savePoint(-1, "16777215", 2, "voltage", "-12.5", "V", 16));
     QCOMPARE(Iec104ServerPointModel::MaximumPoints,
              PowerComm::Iec104::Iec104Server::MaximumPointCount);
-    QVERIFY(c.savePoint(1, "1", 2, "breaker changed type", "0", "V", 0));
-    c.selectPoint(1, true);
-    QCOMPARE(c.selectedPoint().value("value").toString(), QStringLiteral("0"));
+
+    // 无可用目标客户端时上送被拒绝；导入点表后仍拒绝（没有传输中会话）。
     QVERIFY(!c.sendSelected("0"));
-    QCOMPARE(c.pointCount(), 2);
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    QVERIFY(importPoints(c, writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
+    QCOMPARE(c.pointCount(), 1);
+    QVERIFY(!c.sendSelected("0"));
 }
 
 void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
@@ -91,24 +108,34 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
     QVERIFY(!qualityModel.index(0).data(Iec104ServerPointModel::QualityGoodRole).toBool());
 
     Iec104ServerController c;
-    QVERIFY(c.savePoint(-1, "1001", 1, "breaker", "1", "", 0));
-    QVERIFY(c.savePoint(-1, "4001", 2, "voltage", "220.5", "kV", 0));
-    c.filterPoints("", 1); QCOMPARE(c.visiblePointCount(), 1);
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    QVERIFY(importPoints(c, writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type,unit\n1001,breaker,YX,\n4001,voltage,YC,kV\n"))));
+    QCOMPARE(c.pointCount(), 2);
+    c.filterPoints(1); QCOMPARE(c.visiblePointCount(), 1);
     c.selectVisible(true); QCOMPARE(c.selectedCount(), 1);
-    c.filterPoints("voltage", 0); QCOMPARE(c.visiblePointCount(), 1);
+    c.filterPoints(0);
+    c.setPointColumnFilter(3, QStringLiteral("voltage"));
+    QCOMPARE(c.visiblePointCount(), 1);
     c.selectVisible(true); QCOMPARE(c.selectedCount(), 2);
-    c.filterPoints("no match", 0); QCOMPARE(c.visiblePointCount(), 0);
-    c.filterPoints("220.5", 2); QCOMPARE(c.visiblePointCount(), 1);
-    c.filterPoints("", 0);
+    c.setPointColumnFilter(3, QStringLiteral("no match"));
+    QCOMPARE(c.visiblePointCount(), 0);
+    c.setPointColumnFilter(3, "");
+    c.filterPoints(2);
+    c.setPointColumnFilter(4, QStringLiteral("kV")); QCOMPARE(c.visiblePointCount(), 1);
+    c.filterPoints(0);
+    c.setPointColumnFilter(4, "");
     c.setPointColumnFilter(1, "1001"); QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(2, QStringLiteral("遥测")); QCOMPARE(c.visiblePointCount(), 0);
     c.setPointColumnFilter(1, ""); QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(2, "");
-    c.setPointColumnFilter(4, "220.5"); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(4, QStringLiteral("kV")); QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(4, "");
-    QVERIFY(c.savePoint(1001, "1001", 1, "breaker", "1", "", 0x80));
+    // 导入点初值为 IV（无效）；叠加剧签筛选后只剩遥信点。
+    c.filterPoints(1);
     c.setPointColumnFilter(5, QStringLiteral("无效")); QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(5, "");
+    c.filterPoints(0);
     c.selectVisible(false); QCOMPARE(c.selectedCount(), 0);
     Iec104ServerPointModel model;
     Iec104ServerPoint point;
@@ -123,7 +150,10 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
 void Iec104ServerControllerTest::languageChangeRefreshesQualityText()
 {
     Iec104ServerController c;
-    QVERIFY(c.savePoint(-1, "1001", 1, "breaker", "1", "", 0x80));
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    // 导入点初值质量 IV，足以覆盖“需要重新翻译的质量文本”路径。
+    QVERIFY(importPoints(c, writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
     auto *model = c.pointModel();
     QCOMPARE(model->rowCount(), 1);
     QVERIFY(model->index(0, 0).data(Iec104ServerPointModel::QualityTextRole).toString()
@@ -195,13 +225,12 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
     QCOMPARE(c.pointCount(), 2);
     QCOMPARE(c.pointModel()->index(1, 0).data(Iec104ServerPointModel::TypeRole).toInt(), 3);
-    c.filterPoints("", 3);
+    c.filterPoints(3);
     QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(2, QStringLiteral("遥控"));
     QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(2, "");
-    c.filterPoints("", 0);
-    QVERIFY(c.savePoint(1001, "1001", 1, "breaker", "1", "", 0));
+    c.filterPoints(0);
     const QString port = freePort(); QVERIFY(!port.isEmpty());
     QVERIFY(c.start("127.0.0.1", port, "1", "2"));
     QVERIFY(!c.start("127.0.0.1", port, "1", "2"));
@@ -243,13 +272,77 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     QCOMPARE(c.pointCount(), 2);
 }
 
+void Iec104ServerControllerTest::rejectsOversizedSubmission()
+{
+    // 每次上送限制 1–100 点：超限必须整体拒绝，且不改动待上送标记。
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    QByteArray csv = QByteArrayLiteral("ioa,name,type\n");
+    for (int ioa = 1; ioa <= 101; ++ioa) {
+        csv += QByteArray::number(ioa) + QByteArrayLiteral(",point")
+            + QByteArray::number(ioa) + QByteArrayLiteral(",YX\n");
+    }
+    Iec104ServerController c;
+    QVERIFY(importPoints(c, writePointTable(dir, csv)));
+    QCOMPARE(c.pointCount(), 101);
+
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY(c.start("127.0.0.1", port, "1", "2"));
+    QTRY_VERIFY(c.running());
+
+    Iec104Client client;
+    client.connectTo("127.0.0.1", port.toInt());
+    QTRY_VERIFY(client.isConnected());
+    QTRY_COMPARE(c.activeClientCount(), 1);
+    const QString key = c.sendTargets()[1].toMap()["key"].toString();
+    QVERIFY(!key.isEmpty());
+
+    c.selectVisible(true);
+    QCOMPARE(c.selectedCount(), 101);
+    QVERIFY(!c.sendSelected(key));
+    QVERIFY(c.errorText().contains(QStringLiteral("1–100")));
+    QVERIFY(!c.sending());
+
+    // 减少到上限内即可正常提交。
+    c.selectPoint(101, false);
+    QCOMPARE(c.selectedCount(), 100);
+    QVERIFY(c.sendSelected(key));
+    QTRY_VERIFY(!c.sending());
+
+    c.stop(); QTRY_VERIFY(!c.busy());
+}
+
+void Iec104ServerControllerTest::reportsConfigurationWriteFailure()
+{
+    // 统一设置写入不可用时，保存配置必须返回失败并给出可读提示。
+    const QSettings::Format originalFormat = QSettings::defaultFormat();
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString blockingPath = dir.filePath(QStringLiteral("not-a-directory"));
+    QFile blockingFile(blockingPath);
+    QVERIFY(blockingFile.open(QIODevice::WriteOnly));
+    QCOMPARE(blockingFile.write(QByteArrayLiteral("x")), qint64(1));
+    blockingFile.close();
+
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, blockingPath);
+    {
+        Iec104ServerController c;
+        QVERIFY(!c.saveConfiguration("127.0.0.1", "2404", "1", "5"));
+        QVERIFY(c.errorText().contains(QStringLiteral("配置保存失败")));
+    }
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, QString());
+    QSettings::setDefaultFormat(originalFormat);
+}
+
 void Iec104ServerControllerTest::failureCancelRestartAndRelease()
 {
     const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString path = writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type\n1,first,YX\n"));
     {
         Iec104ServerController first, second;
-        QVERIFY(first.savePoint(-1, "1", 1, "first", "0", "", 0));
-        QVERIFY(second.savePoint(-1, "1", 1, "second", "0", "", 0));
+        QVERIFY(importPoints(first, path));
+        QVERIFY(importPoints(second, path));
         QVERIFY(first.start("127.0.0.1", port, "1", "2")); QTRY_VERIFY(first.running());
         QVERIFY(second.start("127.0.0.1", port, "1", "2"));
         QTRY_VERIFY(!second.busy()); QVERIFY(!second.running()); QVERIFY(!second.errorText().isEmpty());
@@ -261,7 +354,7 @@ void Iec104ServerControllerTest::failureCancelRestartAndRelease()
     QTcpServer probe; QVERIFY(probe.listen(QHostAddress::LocalHost, port.toUShort()));
 }
 
-void Iec104ServerControllerTest::clearsPointsAndReimportsAfterStop()
+void Iec104ServerControllerTest::reimportsPointTable()
 {
     QTemporaryDir pointDir;
     QVERIFY(pointDir.isValid());
@@ -279,19 +372,13 @@ void Iec104ServerControllerTest::clearsPointsAndReimportsAfterStop()
     QCOMPARE(secondFile.write(secondCsv), qint64(secondCsv.size()));
     secondFile.close();
 
+    // 未监听时再次导入即整体替换点表，界面无需额外的“清空”入口。
     Iec104ServerController c;
-    QVERIFY(c.importPointTable(QUrl::fromLocalFile(firstPath)));
-    QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
+    QVERIFY(importPoints(c, firstPath));
     QCOMPARE(c.pointCount(), 1);
+    QCOMPARE(c.pointTableName(), QStringLiteral("serverpoints.csv"));
 
-    // clearPoints removes the current table without starting the listener;
-    // it must succeed so the operator can swap in another file.
-    c.clearPoints();
-    QCOMPARE(c.pointCount(), 0);
-    QVERIFY(c.pointTableName().isEmpty());
-
-    QVERIFY(c.importPointTable(QUrl::fromLocalFile(secondPath)));
-    QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
+    QVERIFY(importPoints(c, secondPath));
     QCOMPARE(c.pointCount(), 1);
     QCOMPARE(c.pointTableName(), QStringLiteral("serverpoints2.csv"));
 }

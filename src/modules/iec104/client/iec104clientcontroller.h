@@ -38,8 +38,6 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(int serverPort READ serverPort NOTIFY configurationChanged)
     Q_PROPERTY(QString localAddress READ localAddress NOTIFY configurationChanged)
     Q_PROPERTY(int commonAddress READ commonAddress NOTIFY configurationChanged)
-    Q_PROPERTY(QString filterText READ filterText WRITE setFilterText
-                   NOTIFY filterTextChanged)
     Q_PROPERTY(QString typeFilter READ typeFilter WRITE setTypeFilter
                    NOTIFY typeFilterChanged)
     Q_PROPERTY(bool commandBusy READ commandBusy NOTIFY commandStateChanged)
@@ -92,11 +90,11 @@ public:
     QString localAddress() const;
     int commonAddress() const;
 
-    QString filterText() const;
-    void setFilterText(const QString &text);
     QString typeFilter() const;
     void setTypeFilter(const QString &type);
     Q_INVOKABLE void setDataColumnFilter(int column, const QString &text);
+    /// 四遥过滤键，页面页签按索引取值即可，不硬编码协议字符串。
+    Q_INVOKABLE QStringList pointKindKeys() const;
 
     bool commandBusy() const;
     bool commandSelected() const { return m_commandStage == CommandSelected; }
@@ -126,6 +124,9 @@ public:
     Q_INVOKABLE void sendTestFrame();
     Q_INVOKABLE void clearData();
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
+    /// 命中的品质位名称（“、”连接），供点详情弹窗展示质量位明细；
+    /// 无已知位时返回空串，由界面决定“无/未知”文案。
+    Q_INVOKABLE QString qualityFlagText(int quality) const;
 
 signals:
     void importChanged();
@@ -135,7 +136,6 @@ signals:
     void statisticsChanged();
     void dataCountChanged();
     void configurationChanged();
-    void filterTextChanged();
     void typeFilterChanged();
     void dataArrived();
     void commandStateChanged();
@@ -180,7 +180,6 @@ private:
     int m_serverPort = 2404;
     QString m_localAddress;
     int m_commonAddress = 1;
-    QString m_filterText;
     QString m_typeFilter;
     bool m_manualDisconnectRequested = false;
     bool m_retryPending = false;

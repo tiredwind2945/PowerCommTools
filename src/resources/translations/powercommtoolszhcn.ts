@@ -2452,6 +2452,44 @@
     </message>
 </context>
 <context>
+    <name>Iec104QualityFlags</name>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="19"/>
+        <source>无效</source>
+        <translation>无效</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="20"/>
+        <source>非当前值</source>
+        <translation>非当前值</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="21"/>
+        <source>被替代</source>
+        <translation>被替代</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="22"/>
+        <source>被封锁</source>
+        <translation>被封锁</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="23"/>
+        <source>溢出</source>
+        <translation>溢出</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="35"/>
+        <source>有效</source>
+        <translation>有效</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="41"/>
+        <source>质量码 0x%1</source>
+        <translation>质量码 0x%1</translation>
+    </message>
+</context>
+<context>
     <name>Iec104ServerCommandDrawer</name>
     <message>
         <location filename="../../modules/iec104/server/Iec104ServerCommandDrawer.qml" line="66"/>

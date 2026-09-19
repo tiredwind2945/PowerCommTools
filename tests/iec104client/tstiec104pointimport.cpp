@@ -188,14 +188,12 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));
     QVERIFY(!server.importPointTable(QUrl::fromLocalFile(path)));
     QVERIFY(!server.start("127.0.0.1", "2404", "1", "2"));
-    QVERIFY(!server.savePoint(-1, "9", 1, "blocked", "0", {}, 0));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
     QCOMPARE(server.pointCount(), 3);
     QVERIFY(client.importPointTable(QUrl::fromLocalFile(path)));
     QTRY_VERIFY_WITH_TIMEOUT(!client.importing(), 5000);
     QCOMPARE(client.totalDataCount(), 3);
     QVERIFY(server.importMessage().contains(QStringLiteral("1 个遥控/遥调")));
-    QVERIFY(server.savePoint(2001, "2001", 2, "voltage", "12.5", "kV", 0));
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
     QCOMPARE(server.pointCount(), 3);
@@ -211,7 +209,6 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
     QCOMPARE(server.pointCount(), 3);
     QVERIFY(!server.importMessage().isEmpty());
-    QVERIFY(server.savePoint(2001, "2001", 2, "voltage", "12.5", "kV", 0));
 
     QTcpServer probe; QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
     const int port = probe.serverPort(); probe.close();
@@ -221,7 +218,8 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QVERIFY(client.connectToServer("127.0.0.1", port, {}, 1));
     QTRY_VERIFY_WITH_TIMEOUT(client.connected(), 5000);
     auto *model = client.realTimeDataModel();
-    QTRY_COMPARE_WITH_TIMEOUT(model->index(1, 0).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("12.5"), 5000);
+    // 点值只能来自导入或协议，导入初值为 0：断言该值经总召进入客户端模型。
+    QTRY_COMPARE_WITH_TIMEOUT(model->index(1, 0).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("0"), 5000);
     QCOMPARE(model->index(1, 0).data(Iec104DataModel::NameRole).toString(), QStringLiteral("voltage"));
     QCOMPARE(model->index(1, 0).data(Iec104DataModel::UnitRole).toString(), QStringLiteral("kV"));
     QVERIFY(!model->index(0, 0).data(Iec104DataModel::QualityGoodRole).toBool());

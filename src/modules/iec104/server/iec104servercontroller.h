@@ -94,19 +94,17 @@ public:
     Q_INVOKABLE bool saveConfiguration(const QString &address, const QString &port,
                                        const QString &ca, const QString &maximum);
     Q_INVOKABLE void disconnectClient(const QString &key);
-    bool savePoint(int originalIoa, const QString &ioa, int type,
-                   const QString &name, const QString &value,
-                   const QString &unit, int quality);
-    Q_INVOKABLE QVariantMap selectedPoint() const;
     Q_INVOKABLE void selectPoint(int ioa, bool selected);
     Q_INVOKABLE void selectVisible(bool selected);
-    Q_INVOKABLE void filterPoints(const QString &search, int type);
+    /// 四遥页签筛选：0 = 全部，1..4 = 遥信/遥测/遥控/遥调。
+    Q_INVOKABLE void filterPoints(int type);
     Q_INVOKABLE void setPointColumnFilter(int column, const QString &text);
     Q_INVOKABLE bool sendSelected(const QString &targetKey);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void dismissCommand();
-    Q_INVOKABLE void clearPoints();
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
+    /// 四遥类型显示文本，与点表模型共用同一份映射。
+    Q_INVOKABLE QString pointTypeText(int type) const;
 signals:
     void importChanged();
     void stateChanged();

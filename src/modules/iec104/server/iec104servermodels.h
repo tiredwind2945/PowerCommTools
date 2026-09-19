@@ -5,7 +5,6 @@
 #include <QHash>
 #include <QSortFilterProxyModel>
 #include <QStringList>
-#include <QVariantMap>
 #include <powercomm/iec104/iec104server.h>
 
 struct Iec104ServerPoint
@@ -39,8 +38,8 @@ public:
     void select(int ioa, bool selected);
     QList<int> selectedIoas() const;
     void markSubmitted(int ioa);
-    QVariantMap pointMap(int ioa) const;
-    static QString qualityText(quint8 quality);
+    /// 四遥类型显示文本：表格过滤与页面复制文本共用同一份映射。
+    static QString pointTypeText(int type);
     static constexpr int MaximumPoints = PowerComm::Iec104::Iec104Server::MaximumPointCount;
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -53,13 +52,11 @@ class Iec104ServerPointFilter : public QSortFilterProxyModel
     Q_OBJECT
 public:
     explicit Iec104ServerPointFilter(QObject *parent = nullptr);
-    void setSearch(const QString &search);
     void setType(int type);
     void setColumnFilter(int column, const QString &text);
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
 private:
-    QString m_search;
     int m_type = 0;
     QStringList m_columnFilters = QStringList(7);
 };

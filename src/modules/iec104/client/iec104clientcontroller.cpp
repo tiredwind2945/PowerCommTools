@@ -1,24 +1,31 @@
 #include "iec104clientcontroller.h"
 
-#include "settingsservice.h"
+#include "iec104clipboard.h"
+#include "iec104connectionvalidation.h"
+#include "iec104logrecords.h"
+#include "iec104qualityflags.h"
+#include "iec104settings.h"
 
 #include <powercomm/common/error.h>
 
 #include <QHostAddress>
-#include <QClipboard>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFileInfo>
-#include <QGuiApplication>
 #include <QTimer>
 #include <QVariantMap>
 
 #include <cmath>
 
 namespace {
-constexpr auto settingsGroup = "protocols/iec104/client";
-constexpr auto legacySettingsGroup = "iec104Client";
-constexpr int settingsSchemaVersion = 1;
+/// 客户端日志通道标识与端点：会话级记录共用同一份装配输入。
+Iec104Shared::LogEndpoint logEndpoint(const QString &sessionId,
+                                      const QString &remoteEndpoint,
+                                      const QString &localEndpoint)
+{
+    return {QString::fromLatin1(Iec104Shared::ClientChannelId), sessionId,
+            localEndpoint, remoteEndpoint};
+}
 }
 
 Iec104ClientController::Iec104ClientController(QObject *parent)
@@ -254,20 +261,6 @@ int Iec104ClientController::commonAddress() const
     return m_commonAddress;
 }
 
-QString Iec104ClientController::filterText() const
-{
-    return m_filterText;
-}
-
-void Iec104ClientController::setFilterText(const QString &text)
-{
-    if (m_filterText == text)
-        return;
-    m_filterText = text;
-    m_filterModel.setSearchText(text);
-    emit filterTextChanged();
-}
-
 QString Iec104ClientController::typeFilter() const
 {
     return m_typeFilter;
@@ -286,6 +279,11 @@ void Iec104ClientController::setDataColumnFilter(int column, const QString &text
 {
     m_filterModel.setColumnFilter(column, text);
     emit dataCountChanged();
+}
+
+QStringList Iec104ClientController::pointKindKeys() const
+{
+    return Iec104DataModel::pointKindKeys();
 }
 
 bool Iec104ClientController::commandBusy() const
@@ -550,12 +548,11 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
     if (retryPending())
         disconnectFromServer();
 
-    if (!SettingsService::writeVersionedGroup(
-            QString::fromLatin1(settingsGroup), settingsSchemaVersion,
-            {{QStringLiteral("serverAddress"), m_serverAddress},
-             {QStringLiteral("serverPort"), m_serverPort},
-             {QStringLiteral("localAddress"), m_localAddress},
-             {QStringLiteral("commonAddress"), m_commonAddress}})) {
+    const Iec104Shared::ClientConnectionSettings settings{m_serverAddress,
+                                                         m_serverPort,
+                                                         m_localAddress,
+                                                         m_commonAddress};
+    if (!Iec104Shared::saveClientConnectionSettings(settings)) {
         setErrorText(tr("配置保存失败，请检查当前用户的配置写入权限。"), false);
         return false;
     }
@@ -581,8 +578,12 @@ void Iec104ClientController::clearData()
 
 void Iec104ClientController::copyToClipboard(const QString &text) const
 {
-    if (QClipboard *clipboard = QGuiApplication::clipboard())
-        clipboard->setText(text);
+    Iec104Shared::copyTextToClipboard(text);
+}
+
+QString Iec104ClientController::qualityFlagText(int quality) const
+{
+    return Iec104Shared::qualityFlagText(quint8(quality));
 }
 
 bool Iec104ClientController::applyConfiguration(
@@ -591,26 +592,19 @@ bool Iec104ClientController::applyConfiguration(
 {
     const QString remote = serverAddress.trimmed();
     const QString local = localAddress.trimmed();
-    const QHostAddress remoteIp(remote);
-    if (remote.isEmpty() || remoteIp.isNull() || remoteIp.isMulticast()
-        || remoteIp == QHostAddress::AnyIPv4
-        || remoteIp == QHostAddress::AnyIPv6) {
+    if (!Iec104Shared::parseRemoteAddress(remote, nullptr)) {
         *error = tr("请输入有效的服务器 IP 地址。");
         return false;
     }
-    if (serverPort < 1 || serverPort > 65535) {
+    if (!Iec104Shared::isValidPort(serverPort)) {
         *error = tr("端口必须在 1–65535 之间。");
         return false;
     }
-    const QHostAddress localIp(local);
-    if (!local.isEmpty()
-        && (localIp.isNull() || localIp.isMulticast()
-            || localIp == QHostAddress::AnyIPv4
-            || localIp == QHostAddress::AnyIPv6)) {
+    if (!local.isEmpty() && !Iec104Shared::parseRemoteAddress(local, nullptr)) {
         *error = tr("本地 IP 无效；留空时由系统自动选择。");
         return false;
     }
-    if (commonAddress < 0 || commonAddress > 65535) {
+    if (!Iec104Shared::isValidCommonAddress(commonAddress)) {
         *error = tr("公共地址必须在 0–65535 之间。");
         return false;
     }
@@ -647,17 +641,12 @@ void Iec104ClientController::setRetryPending(bool pending)
 
 void Iec104ClientController::loadConfiguration()
 {
-    const QVariantMap values = SettingsService::readVersionedGroup(
-        QString::fromLatin1(settingsGroup), settingsSchemaVersion,
-        {QString::fromLatin1(legacySettingsGroup)});
-    m_serverAddress = values.value(QStringLiteral("serverAddress"),
-                                   m_serverAddress).toString();
-    m_serverPort = values.value(QStringLiteral("serverPort"),
-                                m_serverPort).toInt();
-    m_localAddress = values.value(QStringLiteral("localAddress"),
-                                  m_localAddress).toString();
-    m_commonAddress = values.value(QStringLiteral("commonAddress"),
-                                   m_commonAddress).toInt();
+    const Iec104Shared::ClientConnectionSettings settings =
+        Iec104Shared::loadClientConnectionSettings();
+    m_serverAddress = settings.serverAddress;
+    m_serverPort = settings.serverPort;
+    m_localAddress = settings.localAddress;
+    m_commonAddress = settings.commonAddress;
 }
 
 void Iec104ClientController::updateStatusDetail(const QString &detail)
@@ -683,40 +672,23 @@ void Iec104ClientController::logEvent(const QString &summary, const QString &sev
                                       const QString &categoryKey, const QString &categoryLabel,
                                       bool sessionScoped, const QString &correlationId)
 {
-    CommunicationEventRecord record;
-    record.protocol = QStringLiteral("IEC104");
-    record.channelId = QStringLiteral("client");
-    if (sessionScoped) {
-        record.sessionId = m_logSession ? QString::number(m_logSession) : QString();
-        record.remoteEndpoint = m_logRemoteEndpoint;
-        record.localEndpoint = m_logLocalEndpoint;
-    }
-    record.severity = severity;
-    record.categoryKey = categoryKey;
-    record.categoryLabel = categoryLabel;
-    record.summary = summary;
-    record.correlationId = correlationId;
-    m_log.enqueueEvent(std::move(record));
+    // 非会话级记录不带会话号与端点，但通道标识必须保留。
+    const Iec104Shared::LogEndpoint endpoint = sessionScoped
+        ? logEndpoint(m_logSession ? QString::number(m_logSession) : QString(),
+                      m_logRemoteEndpoint, m_logLocalEndpoint)
+        : logEndpoint({}, {}, {});
+    m_log.enqueueEvent(Iec104Shared::makeEventRecord(
+        endpoint, severity, categoryKey, categoryLabel, summary, correlationId));
 }
 
 void Iec104ClientController::logFrame(const QByteArray &frame, bool sent)
 {
-    ProtocolFrameRecord record;
-    record.protocol = QStringLiteral("IEC104");
-    record.channelId = QStringLiteral("client");
-    record.sessionId = QString::number(m_logSession);
-    record.remoteEndpoint = m_logRemoteEndpoint;
-    record.localEndpoint = m_logLocalEndpoint;
-    record.direction = sent ? QStringLiteral("TX") : QStringLiteral("RX");
-    record.layerKey = record.layerLabel = QStringLiteral("APDU");
-    record.functionKey = QStringLiteral("raw");
-    record.functionLabel = tr("原始报文");
-    record.summary = tr("%1 · %2 字节").arg(m_logRemoteEndpoint).arg(frame.size());
-    record.rawBytes = frame;
-    record.originalByteCount = frame.size();
-    if (commandBusy())
-        record.correlationId = m_commandCorrelationId;
-    m_log.enqueueFrame(std::move(record));
+    m_log.enqueueFrame(Iec104Shared::makeRawFrameRecord(
+        logEndpoint(QString::number(m_logSession), m_logRemoteEndpoint,
+                    m_logLocalEndpoint),
+        frame, sent, tr("原始报文"),
+        tr("%1 · %2 字节").arg(m_logRemoteEndpoint).arg(frame.size()),
+        commandBusy() ? m_commandCorrelationId : QString()));
 }
 
 bool Iec104ClientController::importPointTable(const QUrl &url, bool useHeaderStart, const QString &encoding)

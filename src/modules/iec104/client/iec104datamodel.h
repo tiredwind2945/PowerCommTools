@@ -45,6 +45,9 @@ public:
     void setPointDefinitions(const QVector<Iec104PointDefinition> &points);
     int pointDefinitionCount() const { return m_definitions.size(); }
 
+    /// 四遥过滤键（yx/yc/yk/yt），供页面按页签索引取值，避免界面硬编码。
+    static QStringList pointKindKeys();
+
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     static constexpr int MaximumRows = 50000;
@@ -64,7 +67,6 @@ private:
     bool hasDefinition(PointKind kind, quint32 ioa) const;
     void trimOldestRows();
     static quint64 pointKey(PointKind kind, quint32 ioa);
-    static QString qualityText(quint8 quality);
     static QString timestampText(const QDateTime &timestamp);
 
     QVector<Row> m_rows;
@@ -81,7 +83,6 @@ class Iec104DataFilterModel : public QSortFilterProxyModel
 public:
     explicit Iec104DataFilterModel(QObject *parent = nullptr);
 
-    void setSearchText(const QString &text);
     void setTypeFilter(const QString &type);
     void setColumnFilter(int column, const QString &text);
 
@@ -90,7 +91,6 @@ protected:
                           const QModelIndex &sourceParent) const override;
 
 private:
-    QString m_searchText;
     QString m_typeFilter;
     QStringList m_columnFilters = QStringList(7);
 };

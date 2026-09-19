@@ -65,23 +65,13 @@ Item {
             detailTimestamp = row.timestampText
         }
 
-        // 与 Iec104DataModel::qualityText 的位定义保持一致。
-        readonly property var qualityFlags: [
-            { bit: 0x80, name: qsTr("无效") },
-            { bit: 0x40, name: qsTr("非当前值") },
-            { bit: 0x20, name: qsTr("被替代") },
-            { bit: 0x10, name: qsTr("被封锁") },
-            { bit: 0x01, name: qsTr("溢出") }
-        ]
+        // 品质位名称由控制器统一解码（与表格“质量”列同一份位定义），
+        // 这里只补“无标志”与“未知位”这两种界面文案。
         function qualityFlagText(raw) {
             if (raw === 0)
                 return qsTr("无（数据正常）")
-            const active = []
-            for (const flag of qualityFlags)
-                if (raw & flag.bit)
-                    active.push(flag.name)
-            return active.length > 0 ? active.join("、")
-                : qsTr("未知标志位")
+            const flags = controller.qualityFlagText(raw)
+            return flags.length > 0 ? flags : qsTr("未知标志位")
         }
 
         // 全部字段按"字段名: 值"逐行拼接，供底部"复制全部内容"使用。
@@ -228,13 +218,8 @@ Item {
                                 enabled: !controller.connecting && !controller.connected
                             }
 
-                            Label {
-                                Layout.fillWidth: true
-                                visible: controller.errorText.length > 0
-                                text: controller.errorText
-                                color: Theme.danger
-                                font.pixelSize: Theme.fontSmall
-                                wrapMode: Text.Wrap
+                            Iec104ErrorLabel {
+                                message: controller.errorText
                             }
 
                             RowLayout {
@@ -333,34 +318,17 @@ Item {
                             Item {
                                 Layout.fillWidth: true
                             }
-                            Rectangle {
-                                implicitWidth: clientStatusText.implicitWidth + 32
-                                implicitHeight: 28
-                                radius: 14
-                                color: root.connected ? Theme.successSoft
+                            Iec104StatusPill {
+                                label: qsTr("%1 · %2")
+                                    .arg(controller.stateText).arg(controller.onlineTimeText)
+                                fillColor: root.connected ? Theme.successSoft
                                     : controller.connecting ? Theme.orangeSoft : Theme.surfaceMuted
-                                border.color: root.connected ? Theme.successBorder
+                                borderColor: root.connected ? Theme.successBorder
                                     : controller.connecting ? Theme.warningBorder : Theme.border
-
-                                RowLayout {
-                                    anchors.centerIn: parent
-                                    spacing: 6
-                                    Rectangle {
-                                        Layout.preferredWidth: 8
-                                        Layout.preferredHeight: 8
-                                        radius: 4
-                                        color: root.connected ? Theme.success
-                                            : controller.connecting ? Theme.orange : Theme.mutedText
-                                    }
-                                    Label {
-                                        id: clientStatusText
-                                        text: qsTr("%1 · %2").arg(controller.stateText).arg(controller.onlineTimeText)
-                                        color: root.connected ? Theme.success
-                                            : controller.connecting ? Theme.orange : Theme.secondaryText
-                                        font.pixelSize: Theme.fontSmall
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
+                                dotColor: root.connected ? Theme.success
+                                    : controller.connecting ? Theme.orange : Theme.mutedText
+                                labelColor: root.connected ? Theme.success
+                                    : controller.connecting ? Theme.orange : Theme.secondaryText
                             }
                             Item {
                                 Layout.fillWidth: true
@@ -371,7 +339,8 @@ Item {
                                 titles: [QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"),
                                          QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调")]
                                 onCurrentIndexChanged: {
-                                    const values = ["yx", "yc", "yk", "yt"]
+                                    // 过滤键由模型给出，界面不再硬编码协议字符串。
+                                    const values = controller.pointKindKeys()
                                     controller.typeFilter = currentIndex >= 0
                                         && currentIndex < values.length
                                         ? values[currentIndex] : ""
@@ -391,6 +360,9 @@ Item {
                             filterObjectNamePrefix: "le_104_data_column_filter_"
                             filterPlaceholder: qsTr("过滤")
                             filterAccessibleName: qsTr("按%1过滤")
+                            loadColumnState: () => Iec104TableLayout.load("client-data")
+                            saveColumnState: state => Iec104TableLayout.save(
+                                "client-data", state)
                             onFilterTextEdited: (column, text) =>
                                 controller.setDataColumnFilter(column, text)
                         }
@@ -403,11 +375,6 @@ Item {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             model: controller.realTimeDataModel
-                            // The delegate the user right-clicked on, plus the
-                            // column under the cursor. "复制内容" copies only
-                            // that single cell.
-                            property var rightClickedItem: null
-                            property int rightClickedColumn: -1
                             ScrollBar.vertical: AppScrollBar {
                                 policy: ScrollBar.AsNeeded
                             }
@@ -423,62 +390,25 @@ Item {
                                         row.qualityText, row.timestampText].join("\t")
                             }
 
-                            function cellText(row, col) {
-                                if (!row || col < 0)
-                                    return ""
-                                const cells = rowText(row).split("\t")
-                                return col < cells.length ? cells[col] : ""
-                            }
+                            // 复制单元格/整行与右键弹出位置由共享组件承担，
+                            // 这里只追加本页专有的菜单项。
+                            Iec104TableCopyMenu {
+                                id: tableMenu
+                                target: tableView
+                                header: dataHeader
+                                rowTextProvider: row => tableView.rowText(row)
+                                copyHandler: text => controller.copyToClipboard(text)
 
-                            // Right-click context menu on the data area. The
-                            // menu's parent is the ListView itself so popup()
-                            // coordinates stay in list-local space and follow
-                            // scrolling/sizing correctly.
-                            TapHandler {
-                                acceptedButtons: Qt.RightButton
-                                onTapped: (eventPoint, button) => {
-                                    const rowIdx = tableView.indexAt(eventPoint.position.x,
-                                                                     eventPoint.position.y)
-                                    tableView.rightClickedItem = rowIdx >= 0
-                                        ? tableView.itemAtIndex(rowIdx) : null
-                                    tableView.rightClickedColumn = dataHeader.columnAt(
-                                        eventPoint.position.x, tableView.width)
-                                    tableContextMenu.parent = tableView
-                                    const y = Math.min(eventPoint.position.y,
-                                                       tableView.height - tableContextMenu.implicitHeight)
-                                    const x = Math.min(eventPoint.position.x,
-                                                       tableView.width - tableContextMenu.implicitWidth)
-                                    tableContextMenu.popup(Math.max(0, x), Math.max(0, y))
-                                }
-                            }
-                            AppMenu {
-                                id: tableContextMenu
                                 AppMenuItem {
-                                    text: qsTr("复制内容")
-                                    iconName: "copy"
-                                    enabled: tableView.rightClickedItem !== null
-                                    onTriggered: controller.copyToClipboard(
-                                        tableView.cellText(tableView.rightClickedItem,
-                                                           tableView.rightClickedColumn))
-                                }
-                                AppMenuItem {
-                                    text: qsTr("复制整行")
-                                    iconName: "copy"
-                                    enabled: tableView.rightClickedItem !== null
-                                    onTriggered: controller.copyToClipboard(
-                                        tableView.rowText(tableView.rightClickedItem))
-                                }
-                                MenuSeparator {}
-                                AppMenuItem {
-                                    text: tableView.rightClickedItem
-                                          && tableView.rightClickedItem.pointKind === "yt"
+                                    text: tableMenu.rightClickedItem
+                                          && tableMenu.rightClickedItem.pointKind === "yt"
                                           ? qsTr("对此点遥调…") : qsTr("对此点遥控…")
                                     iconName: "terminal"
-                                    enabled: tableView.rightClickedItem !== null
-                                        && (tableView.rightClickedItem.pointKind === "yk"
-                                            || tableView.rightClickedItem.pointKind === "yt")
+                                    enabled: tableMenu.rightClickedItem !== null
+                                        && (tableMenu.rightClickedItem.pointKind === "yk"
+                                            || tableMenu.rightClickedItem.pointKind === "yt")
                                     onTriggered: {
-                                        const row = tableView.rightClickedItem
+                                        const row = tableMenu.rightClickedItem
                                         if (!row) return
                                         commandDrawer.openForPoint(
                                             row.ioa,
@@ -490,9 +420,9 @@ Item {
                                 AppMenuItem {
                                     text: qsTr("查看点详情")
                                     iconName: "report"
-                                    enabled: tableView.rightClickedItem !== null
+                                    enabled: tableMenu.rightClickedItem !== null
                                     onTriggered: {
-                                        const row = tableView.rightClickedItem
+                                        const row = tableMenu.rightClickedItem
                                         if (!row) return
                                         pointDetailDialog.fill(row)
                                         pointDetailDialog.open()
@@ -552,7 +482,6 @@ Item {
                                         }
                                     }
                                 }
-                                HoverHandler { id: pointHover }
                                 TapHandler {
                                     acceptedButtons: Qt.LeftButton
                                     onDoubleTapped: {

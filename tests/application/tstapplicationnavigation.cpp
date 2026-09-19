@@ -343,9 +343,36 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
     auto *server = iec104->findChild<Iec104ServerController *>();
     QVERIFY(server);
     QCOMPARE(iec104->property("currentTool").toString(), QStringLiteral("iec104-client"));
-    QVERIFY(iec104->findChild<QObject *>(QStringLiteral("page_104_loganalysis")));
-    QVERIFY(iec104->findChild<QObject *>(QStringLiteral("page_104_troubleshooting")));
-    QVERIFY(server->savePoint(-1, "1001", 1, "breaker", "1", "", 0));
+    auto *logAnalysisPage = iec104->findChild<QObject *>(QStringLiteral("page_104_loganalysis"));
+    QVERIFY(logAnalysisPage);
+    auto *troubleshootingPage = iec104->findChild<QObject *>(
+        QStringLiteral("page_104_troubleshooting"));
+    QVERIFY(troubleshootingPage);
+    // 两个只读页面必须绑定到工作区里同一组控制器，而不是各自造实例。
+    auto *clientController = iec104->findChild<Iec104ClientController *>();
+    QVERIFY(clientController);
+    QCOMPARE(logAnalysisPage->property("clientLogController")
+                 .value<CommunicationLogController *>(),
+             clientController->logController());
+    QCOMPARE(logAnalysisPage->property("serverLogController")
+                 .value<CommunicationLogController *>(),
+             server->logController());
+    QVERIFY(troubleshootingPage->property("clientMode").toBool());
+    QVERIFY(troubleshootingPage->property("checks").isValid());
+    {
+        // 服务端点表只能通过导入建立。
+        QTemporaryDir serverPoints;
+        QVERIFY(serverPoints.isValid());
+        const QString serverPointPath =
+            serverPoints.filePath(QStringLiteral("serverpoints.csv"));
+        QFile serverPointFile(serverPointPath);
+        QVERIFY(serverPointFile.open(QIODevice::WriteOnly | QIODevice::Text));
+        const QByteArray serverPointCsv = QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n");
+        QCOMPARE(serverPointFile.write(serverPointCsv), qint64(serverPointCsv.size()));
+        serverPointFile.close();
+        QVERIFY(server->importPointTable(QUrl::fromLocalFile(serverPointPath)));
+        QTRY_VERIFY(!server->importing());
+    }
     QVERIFY(QMetaObject::invokeMethod(pages.get(), "openPage",
                                      Q_ARG(QVariant, QStringLiteral("iec104-server"))));
     QCOMPARE(pages->property("currentIec104Tool").toString(),
@@ -914,7 +941,20 @@ void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()
     QVERIFY(probe.listen(QHostAddress::LocalHost));
     const auto port = probe.serverPort();
     probe.close();
-    QVERIFY(server->savePoint(-1, "1001", 1, "breaker", "1", "", 0));
+    {
+        // 服务端点表只能通过导入建立，随后勾选该点用于上送。
+        QTemporaryDir serverPoints;
+        QVERIFY(serverPoints.isValid());
+        const QString serverPointPath =
+            serverPoints.filePath(QStringLiteral("serverpoints.csv"));
+        QFile serverPointFile(serverPointPath);
+        QVERIFY(serverPointFile.open(QIODevice::WriteOnly | QIODevice::Text));
+        const QByteArray serverPointCsv = QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n");
+        QCOMPARE(serverPointFile.write(serverPointCsv), qint64(serverPointCsv.size()));
+        serverPointFile.close();
+        QVERIFY(server->importPointTable(QUrl::fromLocalFile(serverPointPath)));
+        QTRY_VERIFY(!server->importing());
+    }
     server->selectPoint(1001, true);
     QVERIFY(server->start("127.0.0.1", QString::number(port), "1", "2"));
     QTRY_VERIFY(server->running());

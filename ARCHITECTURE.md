@@ -98,6 +98,12 @@ IEC104 入口在应用导航中按客户端调试、模拟服务端、通信日�
 `src/modules/iec104/pointtable` 是两端共享的点表导入编排，编入
 `powercommtools_iec104pointtable`；使用 QtConcurrent 调度 Core 的 `PointTableParser`，
 只处理 IOA 映射、容量和重复点等产品导入策略。Client/Server 分别应用结果，彼此不依赖。
+`src/modules/iec104/shared` 编入 `powercommtools_iec104shared`，集中存放两端共用实现：
+品质描述词（QDS）位解码、通信日志记录装配、连接与监听参数校验、设置分组持久化，以及共用
+QML 组件（状态药丸、错误提示、表格右键复制菜单）。表格列布局（列宽比例与隐藏列）经
+`Iec104TableLayout` 单例写入统一设置，重启后由共享表头恢复；表头位于 Controls 模块，
+通过页面的读写钩子接入，不直接依赖服务模块。Client/Server 页面与控制器只保留各自
+场景相关的文案和字段，不重复这些规则。
 解析任务仅捕获值，页面关闭不等待文件解析；GUI 线程发布模型，服务端以导入结果替换当前点表、
 分批提交点值且完成前禁止启动监听。Excel 默认按工程规则归一化 IOA：遥测段内点号进入
 `0x4000` 段，遥控优先使用表头起始地址；RCD 导入遥信、遥测、遥控和遥调。Client 点表保留

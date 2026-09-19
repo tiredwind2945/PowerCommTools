@@ -161,13 +161,8 @@ Item {
                                         }
                                     }
                                 }
-                                Label {
-                                    Layout.fillWidth: true
-                                    visible: controller.errorText.length > 0
-                                    text: controller.errorText
-                                    wrapMode: Text.Wrap
-                                    color: Theme.danger
-                                    font.pixelSize: Theme.fontSmall
+                                Iec104ErrorLabel {
+                                    message: controller.errorText
                                 }
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
                                 Label { text: qsTr("响应设置"); font.pixelSize: Theme.fontBody; font.bold: true; color: Theme.primaryText }
@@ -259,34 +254,17 @@ Item {
                                     font.weight: Font.DemiBold
                                 }
                                 Item { Layout.fillWidth: true }
-                                Rectangle {
-                                    implicitWidth: serverStatusText.implicitWidth + 32
-                                    implicitHeight: 28
-                                    radius: 14
-                                    color: controller.running ? Theme.successSoft
+                                Iec104StatusPill {
+                                    label: qsTr("%1 · %2 个连接")
+                                        .arg(controller.stateText).arg(controller.clientCount)
+                                    fillColor: controller.running ? Theme.successSoft
                                         : controller.busy ? Theme.orangeSoft : Theme.surfaceMuted
-                                    border.color: controller.running ? Theme.successBorder
+                                    borderColor: controller.running ? Theme.successBorder
                                         : controller.busy ? Theme.warningBorder : Theme.border
-
-                                    RowLayout {
-                                        anchors.centerIn: parent
-                                        spacing: 6
-                                        Rectangle {
-                                            Layout.preferredWidth: 8
-                                            Layout.preferredHeight: 8
-                                            radius: 4
-                                            color: controller.running ? Theme.success
-                                                : controller.busy ? Theme.orange : Theme.mutedText
-                                        }
-                                        Label {
-                                            id: serverStatusText
-                                            text: qsTr("%1 · %2 个连接").arg(controller.stateText).arg(controller.clientCount)
-                                            color: controller.running ? Theme.success
-                                                : controller.busy ? Theme.orange : Theme.secondaryText
-                                            font.pixelSize: Theme.fontSmall
-                                            font.weight: Font.DemiBold
-                                        }
-                                    }
+                                    dotColor: controller.running ? Theme.success
+                                        : controller.busy ? Theme.orange : Theme.mutedText
+                                    labelColor: controller.running ? Theme.success
+                                        : controller.busy ? Theme.orange : Theme.secondaryText
                                 }
                                 Item { Layout.fillWidth: true }
                                 SectionTabs {
@@ -297,7 +275,7 @@ Item {
                                     // 过滤类型 0 = 全部、1..4 = 四遥；
                                     // 页签索引从 0 开始对应遥信。
                                     onCurrentIndexChanged: controller.filterPoints(
-                                        "", currentIndex >= 0 ? currentIndex + 1 : 0)
+                                        currentIndex >= 0 ? currentIndex + 1 : 0)
                                 }
                             }
                             Item {
@@ -319,6 +297,9 @@ Item {
                                             filterObjectNamePrefix: "le_104srv_pointfilter_"
                                             filterPlaceholder: qsTr("过滤")
                                             filterAccessibleName: qsTr("按%1过滤")
+                                            loadColumnState: () => Iec104TableLayout.load("server-points")
+                                            saveColumnState: state => Iec104TableLayout.save(
+                                                "server-points", state)
                                             onFilterTextEdited: (column, text) =>
                                                 controller.setPointColumnFilter(column, text)
                                         }
@@ -329,70 +310,32 @@ Item {
                                             Layout.fillHeight: true
                                             clip: true
                                             model: controller.pointModel
-                                            // 记录用户右键命中的点表行与列，
-                                            // "复制内容"只复制该单元格。
-                                            property var rightClickedItem: null
-                                            property int rightClickedColumn: -1
                                             ScrollBar.vertical: AppScrollBar {}
                                             // 第 0 列是选择框，没有可复制文本，
                                             // 数据列从第 1 列开始。
                                             function rowText(row) {
                                                 if (!row)
                                                     return ""
-                                                const typeText = row.pointType === 1 ? qsTr("遥信")
-                                                    : row.pointType === 2 ? qsTr("遥测")
-                                                    : row.pointType === 3 ? qsTr("遥控")
-                                                    : qsTr("遥调")
                                                 const valueWithUnit = row.unit.length > 0
                                                     ? row.displayValue + " " + row.unit
                                                     : row.displayValue
-                                                return [String(row.ioa), typeText,
+                                                return [String(row.ioa),
+                                                        controller.pointTypeText(row.pointType),
                                                         row.pointName, valueWithUnit,
                                                         row.qualityText,
                                                         row.submittedTime].join("\t")
                                             }
-                                            function cellText(row, col) {
-                                                if (!row || col < 1)
-                                                    return ""
-                                                const cells = rowText(row).split("\t")
-                                                return col - 1 < cells.length ? cells[col - 1] : ""
-                                            }
-                                            TapHandler {
-                                                acceptedButtons: Qt.RightButton
-                                                onTapped: (eventPoint, button) => {
-                                                    const rowIdx = pointView.indexAt(eventPoint.position.x,
-                                                                                      eventPoint.position.y)
-                                                    pointView.rightClickedItem = rowIdx >= 0
-                                                        ? pointView.itemAtIndex(rowIdx) : null
-                                                    pointView.rightClickedColumn = pointHeader.columnAt(
-                                                        eventPoint.position.x, pointView.width)
-                                                    pointContextMenu.parent = pointView
-                                                    const y = Math.min(eventPoint.position.y,
-                                                                       pointView.height - pointContextMenu.implicitHeight)
-                                                    const x = Math.min(eventPoint.position.x,
-                                                                       pointView.width - pointContextMenu.implicitWidth)
-                                                    pointContextMenu.popup(Math.max(0, x), Math.max(0, y))
-                                                }
-                                            }
-                                            AppMenu {
-                                                id: pointContextMenu
-                                                AppMenuItem {
-                                                    text: qsTr("复制内容")
-                                                    iconName: "copy"
-                                                    enabled: pointView.rightClickedItem !== null
-                                                        && pointView.rightClickedColumn >= 1
-                                                    onTriggered: controller.copyToClipboard(
-                                                        pointView.cellText(pointView.rightClickedItem,
-                                                                           pointView.rightClickedColumn))
-                                                }
-                                                AppMenuItem {
-                                                    text: qsTr("复制整行")
-                                                    iconName: "copy"
-                                                    enabled: pointView.rightClickedItem !== null
-                                                    onTriggered: controller.copyToClipboard(
-                                                        pointView.rowText(pointView.rightClickedItem))
-                                                }
-                                                MenuSeparator {}
+
+                                            // 复制与右键弹出位置由共享组件承担，
+                                            // 这里只追加本页专有的菜单项。
+                                            Iec104TableCopyMenu {
+                                                id: pointMenu
+                                                target: pointView
+                                                header: pointHeader
+                                                leadingColumns: 1
+                                                rowTextProvider: row => pointView.rowText(row)
+                                                copyHandler: text => controller.copyToClipboard(text)
+
                                                 AppMenuItem {
                                                     text: qsTr("全选")
                                                     onTriggered: controller.selectVisible(true)
@@ -433,7 +376,7 @@ Item {
                                                         Accessible.name: qsTr("选择 IOA %1").arg(ioa)
                                                     }
                                                     Repeater {
-                                                        model: [String(ioa), pointType === 1 ? qsTr("遥信") : pointType === 2 ? qsTr("遥测") : pointType === 3 ? qsTr("遥控") : qsTr("遥调"), pointName,
+                                                        model: [String(ioa), controller.pointTypeText(pointType), pointName,
                                                                 displayValue + (unit.length ? " " + unit : "") + (pending ? " *" : ""),
                                                                 qualityText, submittedTime]
                                                         Label {

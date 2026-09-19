@@ -18,6 +18,12 @@ Item {
     property var hiddenColumns: []
     // Repeater 委托创建时登记各列过滤输入框引用，供 clearColumnFilter 使用。
     property var filterFields: []
+    // 列布局持久化钩子：由页面提供读写回调，表头自身不依赖服务模块。
+    // loadColumnState 返回 { fractions: [...], hidden: [...] }。
+    property var loadColumnState: null
+    property var saveColumnState: null
+    // 恢复完成前不写回，避免初始默认值覆盖已保存布局。
+    property bool columnStateReady: false
     property bool filtersVisible: true
     property string headerObjectNamePrefix
     property string filterObjectNamePrefix
@@ -182,7 +188,70 @@ Item {
         root.currentFractions = fractions
     }
 
-    Component.onCompleted: currentFractions = normalizedFractions(defaultFractions)
+    function validStoredFractions(stored) {
+        if (!stored || stored.length !== root.labels.length)
+            return null
+        const fractions = []
+        let total = 0
+        for (let index = 0; index < stored.length; ++index) {
+            const value = Number(stored[index])
+            if (!isFinite(value) || value < 0)
+                return null
+            fractions.push(value)
+            total += value
+        }
+        if (total <= 0)
+            return null
+        for (let index = 0; index < fractions.length; ++index)
+            fractions[index] /= total
+        return fractions
+    }
+
+    function validStoredHidden(stored) {
+        if (!stored)
+            return []
+        const hidden = []
+        for (let index = 0; index < stored.length; ++index) {
+            const column = Number(stored[index])
+            if (column >= 0 && column < root.labels.length && !hidden.includes(column))
+                hidden.push(column)
+        }
+        // 至少保留一列可见：保存值被外部破坏时回退为全部可见。
+        return hidden.length < root.labels.length ? hidden : []
+    }
+
+    function scheduleColumnStateSave() {
+        if (!root.columnStateReady || !root.saveColumnState)
+            return
+        columnStateTimer.restart()
+    }
+
+    function persistColumnState() {
+        if (!root.saveColumnState)
+            return
+        root.saveColumnState({
+            fractions: root.currentFractions,
+            hidden: root.hiddenColumns
+        })
+    }
+
+    Timer {
+        id: columnStateTimer
+        interval: 400
+        onTriggered: root.persistColumnState()
+    }
+
+    onCurrentFractionsChanged: scheduleColumnStateSave()
+    onHiddenColumnsChanged: scheduleColumnStateSave()
+
+    Component.onCompleted: {
+        const stored = root.loadColumnState ? root.loadColumnState() : null
+        const storedFractions = stored ? validStoredFractions(stored.fractions) : null
+        currentFractions = storedFractions ? storedFractions
+                                           : normalizedFractions(defaultFractions)
+        hiddenColumns = stored ? validStoredHidden(stored.hidden) : []
+        columnStateReady = true
+    }
 
     Row {
         anchors.fill: parent

@@ -2452,6 +2452,44 @@ Correlation ID: %8</translation>
     </message>
 </context>
 <context>
+    <name>Iec104QualityFlags</name>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="19"/>
+        <source>无效</source>
+        <translation>Invalid</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="20"/>
+        <source>非当前值</source>
+        <translation>Not topical</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="21"/>
+        <source>被替代</source>
+        <translation>Substituted</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="22"/>
+        <source>被封锁</source>
+        <translation>Blocked</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="23"/>
+        <source>溢出</source>
+        <translation>Overflow</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="35"/>
+        <source>有效</source>
+        <translation>Valid</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/shared/iec104qualityflags.cpp" line="41"/>
+        <source>质量码 0x%1</source>
+        <translation>Quality code 0x%1</translation>
+    </message>
+</context>
+<context>
     <name>Iec104ServerCommandDrawer</name>
     <message>
         <location filename="../../modules/iec104/server/Iec104ServerCommandDrawer.qml" line="66"/>

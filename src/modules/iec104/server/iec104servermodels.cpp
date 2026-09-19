@@ -1,20 +1,9 @@
 #include "iec104servermodels.h"
 
+#include "iec104qualityflags.h"
+
 #include <QCoreApplication>
 #include <QEvent>
-
-namespace {
-QString pointTypeText(int type)
-{
-    switch (type) {
-    case PointType::YX: return Iec104ServerPointModel::tr("遥信");
-    case PointType::YC: return Iec104ServerPointModel::tr("遥测");
-    case PointType::YK: return Iec104ServerPointModel::tr("遥控");
-    case PointType::YT: return Iec104ServerPointModel::tr("遥调");
-    default: return Iec104ServerPointModel::tr("未知类型");
-    }
-}
-}
 
 Iec104ServerPointModel::Iec104ServerPointModel(QObject *parent) : QAbstractListModel(parent)
 {
@@ -30,26 +19,17 @@ bool Iec104ServerPointModel::eventFilter(QObject *watched, QEvent *event)
         emit dataChanged(index(0), index(m_points.size() - 1), {QualityTextRole});
     return QAbstractListModel::eventFilter(watched, event);
 }
-QString Iec104ServerPointModel::qualityText(quint8 quality)
+QString Iec104ServerPointModel::pointTypeText(int type)
 {
-    if (quality == 0)
-        return tr("有效");
-
-    QStringList states;
-    if (quality & 0x80)
-        states.append(tr("无效"));
-    if (quality & 0x40)
-        states.append(tr("非当前值"));
-    if (quality & 0x20)
-        states.append(tr("被替代"));
-    if (quality & 0x10)
-        states.append(tr("被封锁"));
-    if (quality & 0x01)
-        states.append(tr("溢出"));
-    if (states.isEmpty())
-        states.append(tr("未知品质（0x%1）").arg(quality, 2, 16, QLatin1Char('0')));
-    return states.join(QStringLiteral("、"));
+    switch (type) {
+    case PointType::YX: return tr("遥信");
+    case PointType::YC: return tr("遥测");
+    case PointType::YK: return tr("遥控");
+    case PointType::YT: return tr("遥调");
+    default: return tr("未知类型");
+    }
 }
+
 int Iec104ServerPointModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : m_points.size();
@@ -68,7 +48,7 @@ QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
     case SelectedRole: return p.selected;
     case PendingRole: return p.pending;
     case TimeRole: return p.submittedAt.isValid() ? p.submittedAt.toLocalTime().toString("HH:mm:ss.zzz") : QStringLiteral("—");
-    case QualityTextRole: return qualityText(p.quality);
+    case QualityTextRole: return Iec104Shared::qualityText(p.quality);
     case QualityGoodRole: return p.quality == 0;
     default: return {};
     }
@@ -136,20 +116,7 @@ void Iec104ServerPointModel::markSubmitted(int ioa)
         upsert(updated);
     }
 }
-QVariantMap Iec104ServerPointModel::pointMap(int ioa) const
-{
-    const auto *p = point(ioa);
-    if (!p) return {};
-    return {{"ioa", p->ioa}, {"type", p->type}, {"name", p->name},
-            {"value", QString::number(p->value, 'g', 8)}, {"unit", p->unit}, {"quality", p->quality}};
-}
-
 Iec104ServerPointFilter::Iec104ServerPointFilter(QObject *parent) : QSortFilterProxyModel(parent) {}
-void Iec104ServerPointFilter::setSearch(const QString &search)
-{
-    m_search = search.trimmed();
-    invalidateFilter();
-}
 void Iec104ServerPointFilter::setType(int type)
 {
     m_type = type;
@@ -167,17 +134,6 @@ bool Iec104ServerPointFilter::filterAcceptsRow(int row, const QModelIndex &paren
 {
     const auto idx = sourceModel()->index(row, 0, parent);
     if (m_type && idx.data(Iec104ServerPointModel::TypeRole).toInt() != m_type) return false;
-    if (!m_search.isEmpty()) {
-        bool matched = false;
-        for (int role : {Iec104ServerPointModel::IoaRole, Iec104ServerPointModel::NameRole,
-                         Iec104ServerPointModel::ValueRole}) {
-            if (idx.data(role).toString().contains(m_search, Qt::CaseInsensitive)) {
-                matched = true;
-                break;
-            }
-        }
-        if (!matched) return false;
-    }
 
     const auto roleMatches = [&idx](int role, const QString &filter) {
         return idx.data(role).toString().contains(filter, Qt::CaseInsensitive);
@@ -190,7 +146,8 @@ bool Iec104ServerPointFilter::filterAcceptsRow(int row, const QModelIndex &paren
         case 1: matched = roleMatches(Iec104ServerPointModel::IoaRole, filter); break;
         case 2: {
             const int type = idx.data(Iec104ServerPointModel::TypeRole).toInt();
-            matched = pointTypeText(type).contains(filter, Qt::CaseInsensitive);
+            matched = Iec104ServerPointModel::pointTypeText(type)
+                .contains(filter, Qt::CaseInsensitive);
             break;
         }
         case 3: matched = roleMatches(Iec104ServerPointModel::NameRole, filter); break;

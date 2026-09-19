@@ -1,5 +1,7 @@
 #include "iec104datamodel.h"
 
+#include "iec104qualityflags.h"
+
 #include <QStringList>
 #include <QCoreApplication>
 #include <QEvent>
@@ -24,6 +26,12 @@ bool Iec104DataModel::eventFilter(QObject *watched, QEvent *event)
 int Iec104DataModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : m_rows.size();
+}
+
+QStringList Iec104DataModel::pointKindKeys()
+{
+    return {QStringLiteral("yx"), QStringLiteral("yc"),
+            QStringLiteral("yk"), QStringLiteral("yt")};
 }
 
 QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
@@ -65,7 +73,8 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
             return row.value == QStringLiteral("1") ? tr("合") : tr("分");
         return row.value;
     case QualityRole:
-        return row.timestamp.isValid() ? qualityText(row.quality) : tr("待接收");
+        return row.timestamp.isValid() ? Iec104Shared::qualityText(row.quality)
+                                       : tr("待接收");
     case QualityGoodRole:
         return row.timestamp.isValid() && row.quality == 0;
     case TimestampRole:
@@ -212,27 +221,6 @@ quint64 Iec104DataModel::pointKey(PointKind kind, quint32 ioa)
     return (static_cast<quint64>(kind) << 32) | ioa;
 }
 
-QString Iec104DataModel::qualityText(quint8 quality)
-{
-    if (quality == 0)
-        return tr("有效");
-
-    QStringList states;
-    if (quality & 0x80)
-        states.append(tr("无效"));
-    if (quality & 0x40)
-        states.append(tr("非当前值"));
-    if (quality & 0x20)
-        states.append(tr("被替代"));
-    if (quality & 0x10)
-        states.append(tr("被封锁"));
-    if (quality & 0x01)
-        states.append(tr("溢出"));
-    if (states.isEmpty())
-        states.append(tr("质量码 0x%1").arg(quality, 2, 16, QLatin1Char('0')));
-    return states.join(QStringLiteral("、"));
-}
-
 QString Iec104DataModel::timestampText(const QDateTime &timestamp)
 {
     if (!timestamp.isValid())
@@ -255,15 +243,6 @@ Iec104DataFilterModel::Iec104DataFilterModel(QObject *parent)
     : QSortFilterProxyModel(parent)
 {
     setDynamicSortFilter(true);
-}
-
-void Iec104DataFilterModel::setSearchText(const QString &text)
-{
-    const QString normalized = text.trimmed();
-    if (m_searchText == normalized)
-        return;
-    m_searchText = normalized;
-    invalidateRowsFilter();
 }
 
 void Iec104DataFilterModel::setTypeFilter(const QString &type)
@@ -294,21 +273,6 @@ bool Iec104DataFilterModel::filterAcceptsRow(
         && sourceModel()->data(row, Iec104DataModel::PointKindRole).toString()
             != m_typeFilter) {
         return false;
-    }
-    if (!m_searchText.isEmpty()) {
-        bool matched = false;
-        for (const int role : {Iec104DataModel::IoaRole, Iec104DataModel::TypeRole,
-                               Iec104DataModel::NameRole, Iec104DataModel::UnitRole,
-                               Iec104DataModel::ValueRole, Iec104DataModel::QualityRole,
-                               Iec104DataModel::TimestampRole}) {
-            if (sourceModel()->data(row, role).toString().contains(
-                    m_searchText, Qt::CaseInsensitive)) {
-                matched = true;
-                break;
-            }
-        }
-        if (!matched)
-            return false;
     }
 
     const auto roleMatches = [this, &row](int role, const QString &filter) {

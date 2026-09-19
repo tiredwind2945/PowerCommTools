@@ -13,6 +13,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTcpServer>
@@ -27,15 +28,17 @@ class Iec104ClientControllerTest : public QObject
 private slots:
     void modelUpsertsAndDescribesQuality();
     void modelBoundsDistinctPoints();
-    void filterMatchesTypeAndText();
+    void filterMatchesTypeAndColumn();
     void formatsPartialTimestampWithoutInventingDate();
     void languageChangeRefreshesTranslatedColumns();
     void rejectsInvalidConnectionParameters();
     void savingConfigurationCancelsPendingReconnect();
+    void reconnectsAutomaticallyAfterServerRestart();
     void connectsAndReceivesGeneralInterrogationData();
     void executesRemoteControlAndSetpoint();
     void disconnectDuringCommandFailsStateMachine();
     void loadsIec104Page();
+    void persistsColumnLayout();
 };
 
 namespace {
@@ -110,7 +113,7 @@ void Iec104ClientControllerTest::modelBoundsDistinctPoints()
              quint32(50000));
 }
 
-void Iec104ClientControllerTest::filterMatchesTypeAndText()
+void Iec104ClientControllerTest::filterMatchesTypeAndColumn()
 {
     Iec104DataModel source;
     source.updateYx(1001, true, 0, {});
@@ -124,11 +127,6 @@ void Iec104ClientControllerTest::filterMatchesTypeAndText()
     QCOMPARE(filter.data(filter.index(0, 0), Iec104DataModel::IoaRole).toUInt(),
              quint32(2001));
     filter.setTypeFilter(QString());
-    filter.setSearchText(QStringLiteral("1001"));
-    QCOMPARE(filter.rowCount(), 1);
-    filter.setSearchText(QStringLiteral("not-found"));
-    QCOMPARE(filter.rowCount(), 0);
-    filter.setSearchText(QString());
     filter.setColumnFilter(1, QStringLiteral("1001"));
     QCOMPARE(filter.rowCount(), 1);
     filter.setColumnFilter(2, QStringLiteral("遥测"));
@@ -303,6 +301,39 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
 }
 
+void Iec104ClientControllerTest::reconnectsAutomaticallyAfterServerRestart()
+{
+    // Core 负责自动重连（间隔 5s）：服务端重启后链路必须自行恢复，
+    // 而不是停在“等待自动重连”状态。
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+
+    PowerComm::Iec104::Iec104Server server;
+    server.setPointValue(3001, 1, true, 0.0f);
+    server.start(QStringLiteral("127.0.0.1"), port, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+
+    Iec104ClientController controller;
+    primeClientPointTable(controller, {{3001, QStringLiteral("YX")}});
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(controller.retryPending(), 10000);
+
+    server.start(QStringLiteral("127.0.0.1"), port, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 30000);
+    QVERIFY(!controller.retryPending());
+
+    controller.disconnectFromServer();
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
 void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
 {
     QTcpServer portProbe;
@@ -416,6 +447,9 @@ void Iec104ClientControllerTest::loadsIec104Page()
     portProbe.close();
     PowerComm::Iec104::Iec104Server server;
     server.setPointValue(3001, 1, true, 0.0f);
+    // 遥调反馈点：让抽屉的设定值流程能在真实链路上走完预置与执行。
+    server.setPointValue(6101, PointType::YC, false, 110.0f);
+    server.setCommandMapping(6101, PointType::YT, 6101);
     server.start(QStringLiteral("127.0.0.1"), port, 1);
     QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
 
@@ -497,6 +531,28 @@ void Iec104ClientControllerTest::loadsIec104Page()
                                      Q_ARG(QVariant, QStringLiteral("有效"))));
     QVERIFY(drawerOpened.toBool());
     QTRY_VERIFY(commandDrawer->property("shown").toBool());
+
+    // 遥调抽屉的设定值路径：输入框里的数值必须经控制器走完预置与执行，
+    // 而不是只停留在界面上。
+    QVariant setpointOpened;
+    QVERIFY(QMetaObject::invokeMethod(commandDrawer, "openForPoint",
+                                     Q_RETURN_ARG(QVariant, setpointOpened),
+                                     Q_ARG(QVariant, 6101), Q_ARG(QVariant, 4),
+                                     Q_ARG(QVariant, QStringLiteral("setpoint")),
+                                     Q_ARG(QVariant, QStringLiteral("kV")),
+                                     Q_ARG(QVariant, QStringLiteral("110.0")),
+                                     Q_ARG(QVariant, QStringLiteral("有效"))));
+    QVERIFY(setpointOpened.toBool());
+    auto *setpointField = findItem(QStringLiteral("le_104_setpoint_value"));
+    QVERIFY(setpointField);
+    setpointField->setProperty("text", QStringLiteral("112.5"));
+    auto *commandButton = page->findChild<QObject *>("btn_104_command_primary");
+    QVERIFY(commandButton);
+    QVERIFY(QMetaObject::invokeMethod(commandButton, "clicked"));
+    QTRY_VERIFY_WITH_TIMEOUT(controller->commandSelected(), 5000);
+    QVERIFY(QMetaObject::invokeMethod(commandButton, "clicked"));
+    QTRY_VERIFY_WITH_TIMEOUT(controller->commandSucceeded(), 5000);
+
     QTest::qWait(250);
     QCOMPARE(warnings.count(), 0);
     const QString capture = qEnvironmentVariable("IEC104_QA_CAPTURE");
@@ -506,6 +562,60 @@ void Iec104ClientControllerTest::loadsIec104Page()
     item->setParentItem(nullptr);
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::persistsColumnLayout()
+{
+    // 列宽与隐藏列按表存入统一设置；重启后必须恢复，而不是回到默认布局。
+    QSettings settings;
+    settings.remove(QStringLiteral("protocols/iec104/ui"));
+    settings.sync();
+
+    QQmlEngine engine;
+    const QUrl pageUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/IEC104/Iec104Page.qml"));
+    const auto createPage = [&engine, &pageUrl]() -> QObject * {
+        QQmlComponent component(&engine, pageUrl);
+        return component.create();
+    };
+
+    QScopedPointer<QObject> first(createPage());
+    QVERIFY2(first, "Iec104Page failed to load");
+    auto *firstHeader = first->findChild<QObject *>(
+        QStringLiteral("header_104_client_data"));
+    QVERIFY(firstHeader);
+    QVERIFY(QMetaObject::invokeMethod(firstHeader, "hideColumn",
+                                      Q_ARG(QVariant, 2)));
+
+    // 表头对持久化写入做防抖，轮询设置直到其落盘。
+    bool persisted = false;
+    for (int attempt = 0; attempt < 30 && !persisted; ++attempt) {
+        QTest::qWait(100);
+        settings.sync();
+        persisted = settings.value(
+            QStringLiteral("protocols/iec104/ui/client-data/hidden"))
+                        .toList().contains(2);
+    }
+    QVERIFY(persisted);
+    const QVariantList storedFractions =
+        settings.value(QStringLiteral("protocols/iec104/ui/client-data/fractions")).toList();
+    QCOMPARE(storedFractions.size(), 7);
+
+    QScopedPointer<QObject> second(createPage());
+    QVERIFY2(second, "Iec104Page failed to load");
+    auto *secondHeader = second->findChild<QObject *>(
+        QStringLiteral("header_104_client_data"));
+    QVERIFY(secondHeader);
+    QVERIFY(secondHeader->property("hiddenColumns").toList().contains(2));
+    const QVariantList restoredFractions =
+        secondHeader->property("currentFractions").toList();
+    QCOMPARE(restoredFractions.size(), storedFractions.size());
+    for (int index = 0; index < restoredFractions.size(); ++index)
+        QVERIFY(qAbs(restoredFractions.at(index).toDouble()
+                     - storedFractions.at(index).toDouble()) < 1e-9);
+
+    settings.remove(QStringLiteral("protocols/iec104/ui"));
+    settings.sync();
 }
 
 int main(int argc, char **argv)
