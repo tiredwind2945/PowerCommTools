@@ -304,7 +304,8 @@ QString Iec104ClientController::commandStateText() const
     case CommandSelected: return tr("预置已确认，可以发送执行");
     case CommandWaitingExecute: return tr("正在等待执行确认");
     case CommandWaitingCancel: return tr("正在等待撤销确认");
-    case CommandSucceeded: return tr("激活确认：已接收");
+    case CommandSucceeded:
+        return m_commandCancelStep ? tr("撤销确认：已接收") : tr("激活确认：已接收");
     case CommandFailed: return tr("命令未完成");
     default: return tr("等待操作");
     }
@@ -330,6 +331,7 @@ bool Iec104ClientController::prepareCommand(int ioa, int pointType)
     m_commandStage = CommandIdle;
     m_commandCloseValue = false;
     m_commandSetpointValue = 0.0f;
+    m_commandCancelStep = false;
     m_commandResultText.clear();
     m_commandCorrelationId = QStringLiteral("CMD-%1-%2")
         .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
@@ -371,6 +373,7 @@ bool Iec104ClientController::sendRemoteSelect(bool close)
         || (m_commandStage != CommandIdle && m_commandStage != CommandFailed))
         return false;
     m_commandCloseValue = close;
+    m_commandCancelStep = false;
     return beginCommandStep(CommandWaitingSelect,
                             tr("发送遥控预置：IOA %1，命令值 %2")
                                 .arg(m_commandIoa).arg(close ? tr("合") : tr("分")),
@@ -391,10 +394,15 @@ bool Iec104ClientController::sendRemoteExecute(bool close)
 bool Iec104ClientController::sendSetpointSelect(double value)
 {
     if (m_commandPointType != 4 || m_commandIoa < 1
-        || (m_commandStage != CommandIdle && m_commandStage != CommandFailed)
-        || !std::isfinite(value))
+        || (m_commandStage != CommandIdle && m_commandStage != CommandFailed))
         return false;
+    // double 有限不代表能装入 C_SE_NC_1 的短浮点：溢出值会被原样发上链路。
+    if (!std::isfinite(float(value))) {
+        setErrorText(tr("设定值超出短浮点表示范围。"), false);
+        return false;
+    }
     m_commandSetpointValue = float(value);
+    m_commandCancelStep = false;
     return beginCommandStep(CommandWaitingSelect,
                             tr("发送遥调预置：IOA %1，设定值 %2")
                                 .arg(m_commandIoa).arg(value, 0, 'g', 8),
@@ -417,14 +425,20 @@ bool Iec104ClientController::sendSetpointExecute(double value)
 
 bool Iec104ClientController::cancelCommand()
 {
-    if (m_commandIoa < 1 || (m_commandPointType != 3 && m_commandPointType != 4))
+    if (m_commandIoa < 1 || (m_commandPointType != 3 && m_commandPointType != 4)
+        // 撤销只对已预置的命令有意义；在途命令仍由 beginCommandStep 拒绝重入。
+        || (!commandBusy() && m_commandStage != CommandSelected))
         return false;
     const quint8 type = m_commandPointType == 3
         ? PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SingleCommand)
         : PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::ShortFloatSetpoint);
-    return beginCommandStep(CommandWaitingCancel,
+    const bool started = beginCommandStep(CommandWaitingCancel,
                             tr("发送命令撤销：IOA %1").arg(m_commandIoa),
                             [this, type] { return m_client.sendRemoteCancel(m_commandIoa, type); });
+    // 仅在撤销确实发出后置位，避免抢占失败时污染在途命令的成功文案。
+    if (started)
+        m_commandCancelStep = true;
+    return started;
 }
 
 bool Iec104ClientController::resetCommand()

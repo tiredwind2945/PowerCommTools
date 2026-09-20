@@ -193,6 +193,7 @@ private:
     int m_commandPointType = 0;
     bool m_commandCloseValue = false;
     float m_commandSetpointValue = 0.0f;
+    bool m_commandCancelStep = false;
     QString m_commandResultText;
     QString m_commandCorrelationId;
     quint64 m_commandSequence = 0;

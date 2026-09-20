@@ -37,6 +37,8 @@ private slots:
     void reconnectsAutomaticallyAfterServerRestart();
     void connectsAndReceivesGeneralInterrogationData();
     void executesRemoteControlAndSetpoint();
+    void setpointRejectsFloatOverflow();
+    void cancelCommandRequiresSelectedStage();
     void disconnectDuringCommandFailsStateMachine();
     void loadsIec104Page();
     void persistsColumnLayout();
@@ -408,6 +410,86 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
         }
     }
     QVERIFY(foundCorrelatedCommand);
+
+    controller.disconnectFromServer();
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::setpointRejectsFloatOverflow()
+{
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+
+    PowerComm::Iec104::Iec104Server server;
+    server.setPointValue(6101, PointType::YC, false, 110.0f);
+    server.setCommandMapping(6101, PointType::YT, 6101);
+    server.start(QStringLiteral("127.0.0.1"), port, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+
+    Iec104ClientController controller;
+    primeClientPointTable(controller, {{6101, QStringLiteral("YK")}});
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+
+    QVERIFY(controller.prepareCommand(6101, PointType::YT));
+    // double 有限但超出短浮点量程的值必须被拦截，不得装入 C_SE_NC_1 发上链路。
+    QVERIFY(!controller.sendSetpointSelect(1e39));
+    QVERIFY(controller.errorText().contains(QStringLiteral("短浮点")));
+    QVERIFY(!controller.commandBusy() && !controller.commandSelected()
+            && !controller.commandFailed());
+    // 拦截不得污染状态机：正常设定值的预置→执行仍可用。
+    QVERIFY(controller.sendSetpointSelect(112.5));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
+    QVERIFY(controller.sendSetpointExecute(112.5));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandSucceeded(), 5000);
+    QVERIFY(controller.resetCommand());
+
+    controller.disconnectFromServer();
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::cancelCommandRequiresSelectedStage()
+{
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+
+    PowerComm::Iec104::Iec104Server server;
+    server.setPointValue(6001, PointType::YX, false, 0.0f);
+    server.setCommandMapping(6001, PointType::YK, 6001);
+    server.start(QStringLiteral("127.0.0.1"), port, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+
+    Iec104ClientController controller;
+    QSignalSpy autoDismiss(&controller,
+                           &Iec104ClientController::commandAutoDismissRequested);
+    primeClientPointTable(controller, {{6001, QStringLiteral("YK")}});
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+
+    // 未预置时不得发送撤销。
+    QVERIFY(controller.prepareCommand(6001, PointType::YK));
+    QVERIFY(!controller.cancelCommand());
+    QVERIFY(!controller.commandBusy());
+
+    // 预置确认后可撤销：装置回撤销确认，命令以成功态收尾并自动收起。
+    QVERIFY(controller.sendRemoteSelect(true));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
+    QVERIFY(controller.cancelCommand());
+    QVERIFY(controller.commandBusy());
+    QTRY_VERIFY_WITH_TIMEOUT(controller.commandSucceeded(), 5000);
+    QCOMPARE(autoDismiss.size(), 1);
+    QVERIFY(controller.commandStateText().contains(QStringLiteral("撤销")));
+    QVERIFY(controller.commandResultText().contains(QStringLiteral("撤销")));
+
+    // 撤销成功后不允许对同一命令重复撤销。
+    QVERIFY(!controller.cancelCommand());
+    QVERIFY(controller.resetCommand());
 
     controller.disconnectFromServer();
     server.stop();
