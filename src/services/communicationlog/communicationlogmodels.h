@@ -184,6 +184,10 @@ public:
     qint64 intervalToPreviousVisible(quint64 sequence) const;
     QVector<ProtocolFrameRecord> visibleRecords() const;
     QVector<ProtocolFrameRecord> selectedRecords() const;
+    /// 按原始字节从后往前查找接收帧并覆盖其关联号（命令帧先入队、后知情，
+    /// 旧关联可能是上一命令捕获窗口的残留）。未找到匹配帧时返回 false。
+    bool attachCorrelationToFrame(const QString &correlationId,
+                                  const QByteArray &frameBytes);
     QStringList channelOptions() const;
     QStringList sessionOptions(const QString &channelId = {}) const;
     QStringList directionOptions() const;

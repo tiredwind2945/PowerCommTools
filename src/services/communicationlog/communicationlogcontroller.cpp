@@ -495,6 +495,22 @@ bool CommunicationLogController::enqueueEvent(CommunicationEventRecord record)
     return true;
 }
 
+bool CommunicationLogController::attachCorrelationToLastFrame(
+    const QString &correlationId, const QByteArray &frameBytes)
+{
+    if (correlationId.isEmpty() || frameBytes.isEmpty()) return false;
+    // 命令接收帧总是先于“收到命令”事件入队：若它落在上一命令的捕获窗口内，
+    // 入队时会被打上过期的旧关联号，因此按字节精确匹配后直接覆盖。
+    for (auto it = m_pendingFrames.rbegin(); it != m_pendingFrames.rend(); ++it) {
+        if (it->rawBytes == frameBytes && it->direction == QStringLiteral("RX")) {
+            it->correlationId = correlationId;
+            return true;
+        }
+    }
+    // 批量刷新定时器可能已把命令帧落入模型：兜底直接在模型中覆盖。
+    return m_frameModel.attachCorrelationToFrame(correlationId, frameBytes);
+}
+
 bool CommunicationLogController::enqueueFrame(ProtocolFrameRecord record)
 {
     QString error;

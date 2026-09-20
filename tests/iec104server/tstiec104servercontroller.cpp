@@ -27,6 +27,8 @@ private slots:
     void validatesConfigurationAndPoints();
     void pointFiltersSelectionAndLimit();
     void mapsCommandStageFromCoreDescriptions();
+    void setpointFeedbackKeepsControlType();
+    void commandTerminalStatesAndFrameCorrelation();
     void languageChangeRefreshesQualityText();
     void loopbackInterrogationAndSubmission();
     void rejectsOversizedSubmission();
@@ -207,6 +209,128 @@ void Iec104ServerControllerTest::mapsCommandStageFromCoreDescriptions()
         6001, PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SingleCommand)));
     QTRY_VERIFY_WITH_TIMEOUT(states.contains(QStringLiteral("撤销")), 5000);
 
+    c.stop(); QTRY_VERIFY(!c.busy());
+}
+
+void Iec104ServerControllerTest::setpointFeedbackKeepsControlType()
+{
+    Iec104ServerController c;
+    QTemporaryDir pointDir;
+    QVERIFY(pointDir.isValid());
+    // Excel/CSV 点表当前只提供遥控（见 docs/iec104pointimport.md），
+    // 遥调点必须走 RCD 导入。
+    const QString pointPath = pointDir.filePath(QStringLiteral("points.rcd"));
+    QFile pointFile(pointPath);
+    QVERIFY(pointFile.open(QIODevice::WriteOnly));
+    const QByteArray rcd = QByteArrayLiteral(
+        "<!Entity=RCD>\n"
+        "<遥信转发信息>\n"
+        "@ sn yxNo reference des alias type negative timeTag priv\n"
+        "# 1 1001 IED1LD0/GGIO1$ST$Ind1$stVal 开关位置 SW1 YX N true p\n"
+        "</遥信转发信息>\n"
+        "<遥调转发信息>\n"
+        "@ sn ytNo reference des type factor offset overtime controlMode associatedPoint priv\n"
+        "# 1 6101 IED1LD0/ATCC1$CO$TapChg 分接头设定 YT 1 0 5000 SBO none p\n"
+        "</遥调转发信息>\n");
+    QCOMPARE(pointFile.write(rcd), qint64(rcd.size()));
+    pointFile.close();
+    QVERIFY(c.importPointTable(QUrl::fromLocalFile(pointPath)));
+    QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(c.pointCount() == 2, 5000);
+
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY2(c.start("127.0.0.1", port, "1", "2"), qPrintable(c.errorText()));
+    QTRY_VERIFY(c.running());
+
+    auto *model = c.pointModel();
+    const auto ytRow = [model]() -> QModelIndex {
+        for (int row = 0; row < model->rowCount(); ++row) {
+            const QModelIndex index = model->index(row, 0);
+            if (index.data(Iec104ServerPointModel::IoaRole).toInt() == 6101)
+                return index;
+        }
+        return {};
+    }();
+    QVERIFY(ytRow.isValid());
+    QCOMPARE(ytRow.data(Iec104ServerPointModel::TypeRole).toInt(), 4);
+
+    Iec104Client client;
+    client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
+    QTRY_VERIFY(client.isConnected());
+
+    // 第一次遥调执行：反馈值更新，行类型必须保持遥调（此前被硬编码翻成遥控）。
+    QVERIFY(client.sendSetpoint(6101, 112.5f));
+    QTRY_VERIFY_WITH_TIMEOUT(c.commandApplied(), 5000);
+    QCOMPARE(model->index(ytRow.row(), 0).data(Iec104ServerPointModel::TypeRole).toInt(), 4);
+    QCOMPARE(model->index(ytRow.row(), 0).data(Iec104ServerPointModel::ValueRole).toString(),
+             QStringLiteral("112.5"));
+
+    // 第二次遥调执行：类型翻转后反馈将不再被识别（旧行为还把行改成遥测），
+    // 因此重复执行并验证反馈值继续更新、类型保持不变。
+    QVERIFY(client.sendSetpoint(6101, 113.5f));
+    QTRY_VERIFY_WITH_TIMEOUT(
+        model->index(ytRow.row(), 0).data(Iec104ServerPointModel::ValueRole).toString()
+            == QStringLiteral("113.5"), 5000);
+    QVERIFY(c.commandApplied());
+    QCOMPARE(model->index(ytRow.row(), 0).data(Iec104ServerPointModel::TypeRole).toInt(), 4);
+
+    client.disconnect();
+    c.stop(); QTRY_VERIFY(!c.busy());
+}
+
+void Iec104ServerControllerTest::commandTerminalStatesAndFrameCorrelation()
+{
+    Iec104ServerController c;
+    QTemporaryDir pointDir;
+    QVERIFY(pointDir.isValid());
+    const QString pointPath = pointDir.filePath(QStringLiteral("serverpoints.csv"));
+    QFile pointFile(pointPath);
+    QVERIFY(pointFile.open(QIODevice::WriteOnly));
+    const QByteArray pointCsv("ioa,name,type\n6001,breaker command,YK\n");
+    QCOMPARE(pointFile.write(pointCsv), qint64(pointCsv.size()));
+    pointFile.close();
+    QVERIFY(c.importPointTable(QUrl::fromLocalFile(pointPath)));
+    QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
+
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY(c.start("127.0.0.1", port, "1", "2"));
+    QTRY_VERIFY(c.running());
+
+    Iec104Client client;
+    client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
+    QTRY_VERIFY(client.isConnected());
+
+    // 未配置地址：必须进入拒绝终态，而不是停留在“正在返回确认”。
+    QVERIFY(client.sendRemoteSelect(9999, true));
+    QTRY_VERIFY_WITH_TIMEOUT(c.commandRejected(), 5000);
+    QVERIFY(c.commandStateText().contains(QStringLiteral("已拒绝")));
+    QVERIFY(c.commandStateText().contains(QStringLiteral("控制地址未配置")));
+    QVERIFY(!c.commandApplied());
+
+    // 已配置命令：预置确认进入等待执行终态；命令接收帧（RX）必须带关联号。
+    QVERIFY(client.sendRemoteSelect(6001, true));
+    QTRY_VERIFY_WITH_TIMEOUT(
+        c.commandStateText().contains(QStringLiteral("预置确认已返回")), 5000);
+    QVERIFY(!c.commandRejected());
+    const QString correlation = c.commandCorrelationId();
+    QVERIFY(!correlation.isEmpty());
+    // 帧记录按批次刷新到模型，用 QTRY 等待刷新后再断言。
+    const auto commandFrameCorrelated = [&c, &correlation]() {
+        const auto frames = c.logController()->frameModelObject()->visibleRecords();
+        for (const auto &frame : frames) {
+            if (frame.direction == QStringLiteral("RX")
+                && frame.correlationId == correlation)
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(commandFrameCorrelated(), 5000);
+
+    // 执行确认后的反馈才计为命令已应用。
+    QVERIFY(client.sendRemoteExecute(6001, true));
+    QTRY_VERIFY_WITH_TIMEOUT(c.commandApplied(), 5000);
+
+    client.disconnect();
     c.stop(); QTRY_VERIFY(!c.busy());
 }
 

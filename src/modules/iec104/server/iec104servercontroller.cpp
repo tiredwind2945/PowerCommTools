@@ -134,9 +134,12 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             m_commandCaptureActive ? m_commandCorrelationId : QString()));
     });
     connect(&m_server, &Iec104Server::commandReceived, this,
-            [this](quint8 type, quint32 ioa, const QString &description) {
+            [this](quint8 type, quint32 ioa, const QString &description,
+                   const QByteArray &commandFrame) {
         m_commandVisible = true;
         m_commandApplied = false;
+        m_commandRejected = false;
+        m_commandAwaitingFeedback = false;
         m_commandCaptureActive = true;
         m_commandCaptureTimer.start(commandCaptureWindowMs);
         m_commandIoa = int(ioa);
@@ -174,7 +177,53 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             Iec104Shared::LogEndpoint::server(), QStringLiteral("info"),
             QStringLiteral("command"), tr("控制命令"), description,
             m_commandCorrelationId));
+        // 命令帧先于本事件入队且当时还没有关联号：按原始字节补挂到该帧上。
+        m_log.attachCorrelationToLastFrame(m_commandCorrelationId, commandFrame);
         emit commandStateChanged();
+    });
+    connect(&m_server, &Iec104Server::commandCompleted, this,
+            [this](quint8 type, quint32 ioa, bool accepted, const QString &reason) {
+        if (!m_commandVisible) return;
+        // 终态始终对应最近一条命令；用类型与 IOA 过滤迟到的旧命令回报，
+        // 非法帧无法解析 IOA 时（ioa=0）按类型匹配。
+        const int completedPointType = type == PowerComm::Iec104::toValue(
+            PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? PointType::YT : PointType::YK;
+        if (ioa != 0 && ioa != quint32(m_commandIoa)) return;
+        if (ioa == 0 && completedPointType != m_commandPointType) return;
+        if (!accepted) {
+            m_commandApplied = false;
+            m_commandRejected = true;
+            m_commandAwaitingFeedback = false;
+            m_commandStateText = reason.isEmpty() ? tr("命令已被服务端拒绝")
+                                                  : tr("已拒绝：%1").arg(reason);
+        } else {
+            switch (commandStageFromDescription(m_commandDescription)) {
+            case CommandStageKind::Execute:
+                m_commandStateText = tr("执行确认已返回，等待反馈值更新");
+                m_commandAwaitingFeedback = true;
+                break;
+            case CommandStageKind::Cancel:
+                m_commandStateText = tr("撤销确认已返回");
+                break;
+            case CommandStageKind::Select:
+                m_commandStateText = tr("预置确认已返回，等待执行");
+                break;
+            case CommandStageKind::Unknown:
+                m_commandStateText = tr("确认已返回");
+                break;
+            }
+        }
+        m_log.enqueueEvent(Iec104Shared::makeEventRecord(
+            Iec104Shared::LogEndpoint::server(), accepted ? QStringLiteral("info")
+                                                          : QStringLiteral("error"),
+            QStringLiteral("command"), tr("控制命令"), m_commandStateText,
+            m_commandCorrelationId));
+        if (m_commandCaptureActive)
+            m_commandCaptureTimer.start(commandCaptureGraceMs);
+        emit commandStateChanged();
+        if (accepted && completedPointType == m_commandPointType
+            && commandStageFromDescription(m_commandDescription) == CommandStageKind::Cancel)
+            emit commandAutoDismissRequested();
     });
     connect(&m_server, &Iec104Server::pointSubmitted, this,
             [this](int ioa, quint64, const PowerComm::Error &error) {
@@ -200,7 +249,9 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             invalidateControlMappingForFeedback(ioa, type);
         auto point = existing ? *existing : Iec104ServerPoint{};
         point.ioa = ioa;
-        point.type = controlFeedback ? PointType::YK : type;
+        // 反馈更新只是改值：控制点类型必须保留（YK 行仍为遥控、YT 行仍为遥调），
+        // 否则遥调执行一次后行类型翻成遥控，第二次执行的反馈不再被识别。
+        point.type = controlFeedback ? existing->type : type;
         point.value = type == 2 ? double(value) : double(on);
         point.quality = quality;
         point.pending = true;
@@ -210,7 +261,8 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             fail(tr("点表已达到 10000 点上限，已拒绝接收该点"));
         }
         emit pointsChanged();
-        if (controlFeedback && m_commandVisible && m_commandIoa == ioa) {
+        if (controlFeedback && m_commandAwaitingFeedback && m_commandVisible
+            && m_commandIoa == ioa) {
             m_commandApplied = true;
             m_commandStateText = tr("命令已应用，反馈值已更新");
             m_log.enqueueEvent(Iec104Shared::makeEventRecord(
@@ -269,7 +321,9 @@ void Iec104ServerController::dismissCommand()
         return;
     m_commandVisible = false;
     m_commandApplied = false;
+    m_commandRejected = false;
     m_commandKnown = false;
+    m_commandAwaitingFeedback = false;
     m_commandCaptureActive = false;
     m_commandIoa = 0;
     m_commandPointType = 0;

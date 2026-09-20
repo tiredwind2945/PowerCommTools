@@ -168,6 +168,11 @@ public:
 
     bool enqueueEvent(CommunicationEventRecord record);
     bool enqueueFrame(ProtocolFrameRecord record);
+    /// 给最近的入队接收帧补挂关联号：命令帧在其“收到命令”事件入队之前先落
+    /// 待刷新队列（或已被批量刷新进模型），只能事后按原始字节匹配并覆盖——
+    /// 旧关联只可能是上一命令捕获窗口的残留。未找到匹配帧时返回 false。
+    bool attachCorrelationToLastFrame(const QString &correlationId,
+                                      const QByteArray &frameBytes);
     void setBufferingLimits(int pendingLimit, int batchSize, int refreshIntervalMs);
 
     Q_INVOKABLE void selectEventRow(int visibleRow, int selectionMode = 0);

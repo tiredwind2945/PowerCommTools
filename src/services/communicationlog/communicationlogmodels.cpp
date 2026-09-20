@@ -858,6 +858,24 @@ QVector<ProtocolFrameRecord> ProtocolFrameModel::visibleRecords() const
     return result;
 }
 
+bool ProtocolFrameModel::attachCorrelationToFrame(const QString &correlationId,
+                                                  const QByteArray &frameBytes)
+{
+    if (correlationId.isEmpty() || frameBytes.isEmpty()) return false;
+    for (int row = m_records.size() - 1; row >= 0; --row) {
+        const auto &record = m_records.at(row);
+        if (record.rawBytes != frameBytes || record.direction != QStringLiteral("RX"))
+            continue;
+        // 命中的是最新一条同字节接收帧，即当前命令帧；覆盖旧的窗口残留关联。
+        m_records[row].correlationId = correlationId;
+        const int visibleRow = m_visibleRows.indexOf(row);
+        if (visibleRow >= 0)
+            emit dataChanged(index(visibleRow), index(visibleRow), {CorrelationIdRole});
+        return true;
+    }
+    return false;
+}
+
 QVector<ProtocolFrameRecord> ProtocolFrameModel::selectedRecords() const
 {
     QVector<ProtocolFrameRecord> result;

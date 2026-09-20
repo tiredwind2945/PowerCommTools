@@ -45,6 +45,7 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(QString commandStateText READ commandStateText NOTIFY commandStateChanged)
     Q_PROPERTY(QString commandCorrelationId READ commandCorrelationId NOTIFY commandStateChanged)
     Q_PROPERTY(bool commandApplied READ commandApplied NOTIFY commandStateChanged)
+    Q_PROPERTY(bool commandRejected READ commandRejected NOTIFY commandStateChanged)
     Q_PROPERTY(bool commandKnown READ commandKnown NOTIFY commandStateChanged)
 public:
     bool importing() const { return m_importer.loading() || m_importApplying; }
@@ -86,6 +87,7 @@ public:
     QString commandStateText() const { return m_commandStateText; }
     QString commandCorrelationId() const { return m_commandCorrelationId; }
     bool commandApplied() const { return m_commandApplied; }
+    bool commandRejected() const { return m_commandRejected; }
     bool commandKnown() const { return m_commandKnown; }
 
     Q_INVOKABLE bool start(const QString &address, const QString &port,
@@ -157,7 +159,11 @@ private:
     QString m_status;
     bool m_commandVisible = false;
     bool m_commandApplied = false;
+    bool m_commandRejected = false;
     bool m_commandKnown = false;
+    /// 仅当显示中的执行命令已获肯定确认后才把反馈视为命令应用，
+    /// 避免主站上送数据或旧命令反馈被误认为当前命令已生效。
+    bool m_commandAwaitingFeedback = false;
     bool m_commandCaptureActive = false;
     int m_commandIoa = 0;
     int m_commandPointType = 0;

@@ -14,6 +14,7 @@ Item {
     property string pointUnit: ""
     property string pointValue: ""
     property string qualityText: ""
+    property bool pointValueOn: false
     property bool closeValue: false
     signal dismissed(bool showResult, string correlationId)
 
@@ -28,7 +29,7 @@ Item {
     Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
     Behavior on opacity { NumberAnimation { duration: 140 } }
 
-    function openForPoint(ioa, type, name, unit, value, quality) {
+    function openForPoint(ioa, type, name, unit, value, quality, valueOn) {
         if (!controller.prepareCommand(ioa, type))
             return false
         pointIoa = ioa
@@ -37,7 +38,8 @@ Item {
         pointUnit = unit
         pointValue = value
         qualityText = quality
-        closeValue = value === qsTr("合")
+        pointValueOn = valueOn === true
+        closeValue = pointValueOn
         setpointField.text = type === 4 && value !== "—" ? value : ""
         shown = true
         forceActiveFocus()
@@ -148,6 +150,15 @@ Item {
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
 
                 Label {
+                    Layout.fillWidth: true
+                    visible: root.controller.errorText.length > 0
+                    text: root.controller.errorText
+                    color: Theme.danger
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.Wrap
+                }
+
+                Label {
                     text: qsTr("命令值")
                     color: Theme.primaryText
                     font.pixelSize: Theme.fontBody
@@ -182,7 +193,12 @@ Item {
                         Layout.fillWidth: true
                         enabled: !root.controller.commandBusy && !root.controller.commandSelected
                         placeholderText: qsTr("输入短浮点设定值")
-                        validator: DoubleValidator { notation: DoubleValidator.StandardNotation }
+                        // 量程与短浮点一致：控制器兜底拦截窄化溢出，这里挡住明显越界输入。
+                        validator: DoubleValidator {
+                            notation: DoubleValidator.StandardNotation
+                            bottom: -3.4e38
+                            top: 3.4e38
+                        }
                     }
                     Label {
                         visible: root.pointUnit.length > 0

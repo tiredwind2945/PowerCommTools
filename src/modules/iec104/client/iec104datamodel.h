@@ -25,7 +25,9 @@ public:
         QualityGoodRole,
         TimestampRole,
         UnitRole,
-        QualityRawRole
+        QualityRawRole,
+        /// 遥信/遥控行的原始布尔值（无数据时 false），供命令面板不依赖翻译文本取默认命令值。
+        ValueOnRole
     };
     Q_ENUM(Role)
 

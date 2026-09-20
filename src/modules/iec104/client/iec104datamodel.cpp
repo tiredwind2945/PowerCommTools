@@ -68,6 +68,9 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
         if (row.kind == PointKind::Yx || row.kind == PointKind::Yk)
             return row.value == QStringLiteral("1") ? tr("合") : tr("分");
         return row.value;
+    case ValueOnRole:
+        return row.kind == PointKind::Yx || row.kind == PointKind::Yk
+            ? row.value == QStringLiteral("1") : false;
     case QualityRole:
         return row.timestamp.isValid() ? Iec104Shared::qualityText(row.quality)
                                        : tr("待接收");
@@ -94,7 +97,8 @@ QHash<int, QByteArray> Iec104DataModel::roleNames() const
             {QualityGoodRole, "qualityGood"},
             {TimestampRole, "timestampText"},
             {UnitRole, "pointUnit"},
-            {QualityRawRole, "qualityRaw"}};
+            {QualityRawRole, "qualityRaw"},
+            {ValueOnRole, "valueOn"}};
 }
 
 void Iec104DataModel::updateYx(quint32 ioa, bool value, quint8 quality,

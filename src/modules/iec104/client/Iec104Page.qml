@@ -462,7 +462,8 @@ Item {
                                             row.ioa,
                                             row.pointKind === "yk" ? 3 : 4,
                                             row.pointName, row.pointUnit,
-                                            row.pointValue, row.qualityText)
+                                            row.pointValue, row.qualityText,
+                                            row.valueOn)
                                     }
                                 }
                                 AppMenuItem {
@@ -494,6 +495,7 @@ Item {
                                 required property string pointName
                                 required property string pointUnit
                                 required property string pointValue
+                                required property bool valueOn
                                 required property string qualityText
                                 required property bool qualityGood
                                 required property int qualityRaw
@@ -537,7 +539,8 @@ Item {
                                         const commandType = pointKind === "yk" ? 3 : pointKind === "yt" ? 4 : 0
                                         if (commandType !== 0)
                                             commandDrawer.openForPoint(ioa, commandType, pointName,
-                                                                       pointUnit, pointValue, qualityText)
+                                                                       pointUnit, pointValue,
+                                                                       qualityText, valueOn)
                                     }
                                 }
                             }

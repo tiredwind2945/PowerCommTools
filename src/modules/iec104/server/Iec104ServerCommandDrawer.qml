@@ -103,11 +103,13 @@ Item {
                     Layout.fillWidth: true
                     implicitHeight: serverStateLabel.implicitHeight + 22
                     radius: Theme.radiusSmall
+                    readonly property bool dangerState: root.controller.commandRejected
+                                                        || !root.controller.commandKnown
                     color: root.controller.commandApplied ? Theme.successSoft
-                         : !root.controller.commandKnown ? Theme.dangerSoft
+                         : dangerState ? Theme.dangerSoft
                          : Theme.surfaceMuted
                     border.color: root.controller.commandApplied ? Theme.successBorder
-                                : !root.controller.commandKnown ? Theme.dangerBorder
+                                : dangerState ? Theme.dangerBorder
                                 : Theme.divider
                     Label {
                         id: serverStateLabel
@@ -117,7 +119,7 @@ Item {
                         anchors.margins: 11
                         text: root.controller.commandStateText
                         color: root.controller.commandApplied ? Theme.success
-                             : !root.controller.commandKnown ? Theme.danger
+                             : (parent.dangerState) ? Theme.danger
                              : Theme.primaryText
                         font.pixelSize: Theme.fontSmall
                         font.weight: Font.DemiBold
@@ -135,7 +137,7 @@ Item {
 
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("执行并更新反馈值后自动收起；被拒绝的命令将保留，便于核对日志。")
+                    text: qsTr("执行并更新反馈值或撤销确认后自动收起；被拒绝的命令将保留，便于核对日志。")
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap
