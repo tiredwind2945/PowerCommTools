@@ -103,7 +103,7 @@ ApplicationWindow {
         window: window
         titleBarItem: titleBar
         maximizeButtonItem: maximizeButton
-        darkFrame: Theme.mode === "dark"
+        darkFrame: Theme.darkPalette
         interactiveItems: [themeButton, minimizeButton, closeButton]
     }
 

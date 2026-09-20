@@ -9508,19 +9508,9 @@ Rollback failed: %1</translation>
         <translation>Standard Mode</translation>
     </message>
     <message>
-        <location filename="../../qml/ThemeMenuButton.qml" line="58"/>
-        <source>科技蓝</source>
-        <translation>Tech Blue</translation>
-    </message>
-    <message>
         <location filename="../../qml/ThemeMenuButton.qml" line="63"/>
         <source>浅色模式</source>
         <translation>Light Mode</translation>
-    </message>
-    <message>
-        <location filename="../../qml/ThemeMenuButton.qml" line="64"/>
-        <source>当前默认</source>
-        <translation>Default</translation>
     </message>
     <message>
         <location filename="../../qml/ThemeMenuButton.qml" line="69"/>

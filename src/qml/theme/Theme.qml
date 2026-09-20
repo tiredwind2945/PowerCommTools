@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// 全局主题单例：standard（科技蓝）/ light（浅色，默认）/ dark（深色）三套色板。
+// 全局主题单例：standard（科技蓝 · 深海军蓝）/ light（浅色，默认）/ dark（深色）三套色板。
 // mode 由窗口层与 ThemeService 同步：Controls 模块不直接依赖 Services，
 // ProtocolApplicationWindow 负责读取持久化值并随切换更新。
 QtObject {
@@ -9,53 +9,53 @@ QtObject {
 
     readonly property var palettes: ({
         "standard": {
-            // 科技风蓝色：整体比浅色更深、蓝调更重。
-            "windowBackground": "#dfeaf9",
-            "navigationBackground": "#eaf2fc",
-            "surface": "#f6faff",
-            "surfaceMuted": "#e8f0fb",
-            "surfaceBlue": "#dae9fa",
-            "border": "#c2d6ef",
-            "divider": "#d2e1f4",
-            "primaryText": "#07265c",
-            "secondaryText": "#48618d",
-            "mutedText": "#7389b3",
-            "titleText": "#063a8f",
-            "headingText": "#16294a",
-            "bodyText": "#33466a",
-            "neutralText": "#4d6389",
-            "neutralMuted": "#5a6f95",
-            "accent": "#0f62d6",
-            "accentDark": "#0a4bb3",
-            "accentSoft": "#e3edfc",
-            "accentHover": "#2a78ec",
-            "success": "#0da974",
-            "successSoft": "#ddf6ec",
-            "successBorder": "#a9e5cb",
-            "successText": "#06634b",
-            "warning": "#e8890b",
-            "warningSoft": "#fdf0d8",
-            "warningBorder": "#f2c79a",
-            "warningText": "#7d4a00",
-            "danger": "#e13a52",
-            "dangerSoft": "#ffe9ec",
-            "dangerBorder": "#f4b3c0",
-            "purple": "#6a4cf0",
-            "purpleSoft": "#e9e3ff",
-            "orange": "#ef6c12",
-            "orangeSoft": "#ffe9da",
-            "pink": "#dc3a68",
-            "pinkSoft": "#ffe3ea",
-            "controlBorder": "#a8bcdd",
-            "controlBorderHover": "#7296c8",
-            "scrollbarIdle": "#95a9cf",
-            "scrollbarHover": "#6186bb",
-            "chipBorder": "#a8cdf0",
-            "interactivePressed": "#c9def7",
-            "tableZebra": "#eff5fd",
-            "windowBorder": "#b7ccec",
-            "logBackground": "#16202d",
-            "logText": "#dfeaf8"
+            // 科技风深海军蓝：标题栏、导航与内容区统一为深蓝底，靠亮蓝强调色区分层级。
+            "windowBackground": "#0a1128",
+            "navigationBackground": "#0d1a38",
+            "surface": "#102247",
+            "surfaceMuted": "#0d1c3d",
+            "surfaceBlue": "#16294f",
+            "border": "#1d3a6b",
+            "divider": "#16294d",
+            "primaryText": "#e9f1ff",
+            "secondaryText": "#a7bcdd",
+            "mutedText": "#7d93b8",
+            "titleText": "#ffffff",
+            "headingText": "#eef4ff",
+            "bodyText": "#c9d8ef",
+            "neutralText": "#a7bcdd",
+            "neutralMuted": "#8699b8",
+            "accent": "#2b7fff",
+            "accentDark": "#6aa8ff",
+            "accentSoft": "#16305e",
+            "accentHover": "#4b93ff",
+            "success": "#22c98b",
+            "successSoft": "#10352a",
+            "successBorder": "#1f6b4e",
+            "successText": "#3ddc97",
+            "warning": "#f5a623",
+            "warningSoft": "#3a2a0f",
+            "warningBorder": "#6b4c18",
+            "warningText": "#f7b955",
+            "danger": "#ff5d70",
+            "dangerSoft": "#3d1620",
+            "dangerBorder": "#6b2431",
+            "purple": "#8b74ff",
+            "purpleSoft": "#241f4d",
+            "orange": "#ff8a3d",
+            "orangeSoft": "#3d2413",
+            "pink": "#f0618c",
+            "pinkSoft": "#3b1b26",
+            "controlBorder": "#2b4470",
+            "controlBorderHover": "#4780c8",
+            "scrollbarIdle": "#2a3f63",
+            "scrollbarHover": "#4780c8",
+            "chipBorder": "#2a5185",
+            "interactivePressed": "#1c3660",
+            "tableZebra": "#0d1e40",
+            "windowBorder": "#16294d",
+            "logBackground": "#060d1e",
+            "logText": "#d6e4f7"
         },
         "light": {
             "windowBackground": "#f3f8ff",
@@ -156,6 +156,11 @@ QtObject {
     })
 
     readonly property var palette: palettes[mode] || palettes.light
+
+    // 深底色模式：标准（科技蓝）与深色均为深色底，窗口外壳据此决定
+    // DWM 深色边框、阴影与 Mica 材质，避免深底窗口出现浅色描边。
+    readonly property var darkPaletteModes: ["standard", "dark"]
+    readonly property bool darkPalette: darkPaletteModes.indexOf(mode) >= 0
 
     readonly property color windowBackground: palette.windowBackground
     readonly property color navigationBackground: palette.navigationBackground

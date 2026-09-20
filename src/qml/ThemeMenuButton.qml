@@ -12,6 +12,8 @@ AppButton {
     iconName: "palette"
     modernIcons: true
     windowControlStyle: true
+    // 调色板图标画板为 30×20，按原始尺寸渲染才能与 PointMatchGuide 的按钮一致。
+    windowControlIconSize: 30
     text: ""
     implicitWidth: 40
     implicitHeight: 32
@@ -26,8 +28,8 @@ AppButton {
         objectName: "mnu_window_theme"
         x: themeButton.width - width
         y: themeButton.height + 6
-        width: 216
-        padding: 6
+        width: 200
+        padding: 8
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
         background: Rectangle {
@@ -43,7 +45,8 @@ AppButton {
             Label {
                 Layout.leftMargin: 10
                 Layout.rightMargin: 10
-                Layout.bottomMargin: 4
+                Layout.topMargin: 2
+                Layout.bottomMargin: 8
                 text: qsTranslate("ThemeMenuButton", "主题模式")
                 font.pixelSize: Theme.fontSmall
                 color: Theme.secondaryText
@@ -55,19 +58,16 @@ AppButton {
                     {
                         "modeId": "standard",
                         "name": QT_TR_NOOP("标准模式"),
-                        "hint": QT_TR_NOOP("科技蓝"),
-                        "icon": "contrast"
+                        "icon": "palettemenu"
                     },
                     {
                         "modeId": "light",
                         "name": QT_TR_NOOP("浅色模式"),
-                        "hint": QT_TR_NOOP("当前默认"),
                         "icon": "sun"
                     },
                     {
                         "modeId": "dark",
                         "name": QT_TR_NOOP("深色模式"),
-                        "hint": "",
                         "icon": "moon"
                     }
                 ]
@@ -79,7 +79,7 @@ AppButton {
                         ThemeService.mode === modelData.modeId
                     objectName: "mni_theme_" + modelData.modeId
                     Layout.fillWidth: true
-                    implicitHeight: 36
+                    implicitHeight: 40
                     hoverEnabled: true
                     leftPadding: 10
                     rightPadding: 10
@@ -100,11 +100,13 @@ AppButton {
                     }
 
                     contentItem: RowLayout {
-                        spacing: 10
+                        spacing: 12
 
+                        // 图标画板为 24×24，按原生尺寸显示时缩放为 1，
+                        // 不做任何重采样，细描边和短光线不会被抗锯齿摊薄。
                         ModernIcon {
                             name: themeItem.modelData.icon
-                            iconSize: 17
+                            iconSize: 24
                             iconColor: themeItem.current || themeItem.hovered
                                        ? Theme.accentDark : Theme.secondaryText
                         }
@@ -117,14 +119,6 @@ AppButton {
                             font.weight: themeItem.current ? Font.DemiBold : Font.Normal
                             elide: Text.ElideRight
                             Layout.fillWidth: true
-                        }
-                        Text {
-                            visible: themeItem.modelData.hint.length > 0
-                            text: themeItem.modelData.hint.length > 0
-                                  ? qsTranslate("ThemeMenuButton",
-                                                themeItem.modelData.hint) : ""
-                            color: Theme.mutedText
-                            font.pixelSize: Theme.fontSmall
                         }
                         ModernIcon {
                             name: "check"

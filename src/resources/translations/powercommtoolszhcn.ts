@@ -9511,19 +9511,9 @@
         <translation>标准模式</translation>
     </message>
     <message>
-        <location filename="../../qml/ThemeMenuButton.qml" line="58"/>
-        <source>科技蓝</source>
-        <translation>科技蓝</translation>
-    </message>
-    <message>
         <location filename="../../qml/ThemeMenuButton.qml" line="63"/>
         <source>浅色模式</source>
         <translation>浅色模式</translation>
-    </message>
-    <message>
-        <location filename="../../qml/ThemeMenuButton.qml" line="64"/>
-        <source>当前默认</source>
-        <translation>当前默认</translation>
     </message>
     <message>
         <location filename="../../qml/ThemeMenuButton.qml" line="69"/>

@@ -24,7 +24,7 @@ ApplicationWindow {
         window: window
         titleBarItem: titleBar
         maximizeButtonItem: btn_maximize
-        darkFrame: Theme.mode === "dark"
+        darkFrame: Theme.darkPalette
         interactiveItems: [btn_theme, btn_notification, btn_minimize, btn_close]
     }
 

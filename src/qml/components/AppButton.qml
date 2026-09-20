@@ -11,6 +11,8 @@ Button {
     property string iconName: ""
     property bool modernIcons: false
     property bool windowControlStyle: false
+    // 窗口控制按钮的图标尺寸；宽画板图标（如主题切换的调色板 + 下拉箭头）需要更大的画板。
+    property int windowControlIconSize: 24
     property bool dangerAction: false
     property color accentColor: Theme.accent
     readonly property bool effectiveHover: hovered || forcedHover
@@ -51,7 +53,7 @@ Button {
     AppIcon {
         visible: root.iconName.length > 0 && !root.modernIcons
         name: root.iconName
-        iconSize: root.windowControlStyle ? 24
+        iconSize: root.windowControlStyle ? root.windowControlIconSize
                                          : root.compact ? Theme.iconSmall : Theme.iconControl
         iconColor: root.effectiveIconColor
         anchors.left: root.windowControlStyle ? undefined : parent.left
@@ -62,7 +64,7 @@ Button {
     ModernIcon {
         visible: root.iconName.length > 0 && root.modernIcons
         name: root.iconName
-        iconSize: root.windowControlStyle ? 24
+        iconSize: root.windowControlStyle ? root.windowControlIconSize
                                          : root.compact ? Theme.iconSmall : Theme.iconControl
         iconColor: root.effectiveIconColor
         opacity: root.enabled ? 1 : 0.45

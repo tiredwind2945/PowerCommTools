@@ -1244,6 +1244,7 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QCOMPARE(themeService->mode(), QStringLiteral("light"));
     const QColor lightBackground = theme->property("windowBackground").value<QColor>();
     QCOMPARE(lightBackground, QColor(QStringLiteral("#f3f8ff")));
+    QVERIFY(!theme->property("darkPalette").toBool());
 
     // 打开下拉并切换到深色：色板、服务与持久化同步更新，并影响原生边框。
     QVERIFY(QMetaObject::invokeMethod(themeButton, "clicked"));
@@ -1264,18 +1265,19 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
                   .value(QStringLiteral("themeMode")).toString(),
              QStringLiteral("dark"));
 
-    bool darkFrame = false;
-    const auto chromeChildren = window->findChildren<QObject *>();
-    for (QObject *child : chromeChildren) {
-        if (QLatin1String(child->metaObject()->className())
-                == QLatin1String("WindowChrome")) {
-            darkFrame = child->property("darkFrame").toBool();
-            break;
+    const auto windowChromeDarkFrame = [window] {
+        const auto chromeChildren = window->findChildren<QObject *>();
+        for (QObject *child : chromeChildren) {
+            if (QLatin1String(child->metaObject()->className())
+                    == QLatin1String("WindowChrome")) {
+                return child->property("darkFrame").toBool();
+            }
         }
-    }
-    QVERIFY(darkFrame);
+        return false;
+    };
+    QVERIFY(windowChromeDarkFrame());
 
-    // 再切到标准（科技蓝）并验证非法模式被拒绝。
+    // 再切到标准（科技蓝）：同为深海军蓝色板，原生边框保持深色；非法模式被拒绝。
     QVERIFY(QMetaObject::invokeMethod(themeButton, "clicked"));
     QTRY_VERIFY(menu->property("visible").toBool());
     auto *standardItem = themeItem(QStringLiteral("standard"));
@@ -1283,7 +1285,9 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QVERIFY(QMetaObject::invokeMethod(standardItem, "clicked"));
     QTRY_COMPARE(theme->property("mode").toString(), QStringLiteral("standard"));
     QCOMPARE(theme->property("windowBackground").value<QColor>(),
-             QColor(QStringLiteral("#dfeaf9")));
+             QColor(QStringLiteral("#0a1128")));
+    QVERIFY(theme->property("darkPalette").toBool());
+    QVERIFY(windowChromeDarkFrame());
     QVERIFY(!themeService->setMode(QStringLiteral("neon")));
     QCOMPARE(themeService->mode(), QStringLiteral("standard"));
 

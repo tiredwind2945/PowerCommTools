@@ -3,8 +3,8 @@ import QtQuick.Shapes
 import PowerComm.Controls
 
 // Tabler Icons v3.34.1 (MIT); extracted path data, see 3rdparty/tablericons.
-// Window-control paths match the SVG assets used by PointMatchGuide.
-// Render the original 24-unit outlines directly, without platform icon fonts.
+// 窗口控制与主题切换按钮的路径数据取自 PointMatchGuide 的 theme/*.svg 资源，
+// 按各图标原始 viewBox 直接绘制，不依赖平台图标字体。
 Item {
     id: root
     required property string name
@@ -39,21 +39,47 @@ Item {
             "refresh": "M20 11a8.1 8.1 0 0 0 -15.5 -2m-.5 -4v4h4 M4 13a8.1 8.1 0 0 0 15.5 2m.5 4v-4h-4",
             "database": "M4 6c0 -1.657 3.582 -3 8 -3s8 1.343 8 3s-3.582 3 -8 3s-8 -1.343 -8 -3 M4 6v6c0 1.657 3.582 3 8 3s8 -1.343 8 -3v-6 M4 12v6c0 1.657 3.582 3 8 3s8 -1.343 8 -3v-6",
             "plus": "M12 5l0 14 M5 12l14 0",
-            "palette": "M12 21a9 9 0 1 1 0 -18c4.97 0 9 3.58 9 8c0 2.21 -1.79 4 -4 4h-1.5c-1.38 0 -2.5 1.12 -2.5 2.5c0 .55 -.45 1 -1 1z M7.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 0 0 -2 0 M12 7.5m-1 0a1 1 0 1 0 2 0a1 1 0 0 0 -2 0 M16.5 10.5m-1 0a1 1 0 1 0 2 0a1 1 0 0 0 -2 0",
-            "sun": "M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M12 3l0 1.5 M12 19.5l0 1.5 M5.6 5.6l1 1 M17.4 17.4l1 1 M3 12l1.5 0 M19.5 12l1.5 0 M5.6 18.4l1 -1 M17.4 6.6l1 -1",
-            "moon": "M12 3.172a6 6 0 0 0 9 9a9 9 0 1 1 -9 -9",
-            "contrast": "M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 3l0 18",
+            "palette": "M10 3a7 7 0 1 0 0 14h1a1.8 1.8 0 0 0 1.3-3l-.4-.5a1 1 0 0 1 .7-1.6h2.2A2.3 2.3 0 0 0 17 9.5C17 5.9 14 3 10 3Z M23 8l3 3l3 -3",
+            "sun": "M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0 M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+            "moon": "M20.5 14.7A8.5 8.5 0 0 1 9.3 3.5a8.5 8.5 0 1 0 11.2 11.2Z",
+            "palettemenu": "M12 2.5a9.5 9.5 0 1 0 0 19h1.5a2 2 0 0 0 1.4-3.4l-.6-.6a1.5 1.5 0 0 1 1.1-2.5H18a3.5 3.5 0 0 0 3.5-3.5c0-5-4.2-9-9.5-9Z",
             "minimize": "M5 12.5h14",
             "maximize": "M6.8 6H17.2A0.8 0.8 0 0 1 18 6.8V17.2A0.8 0.8 0 0 1 17.2 18H6.8A0.8 0.8 0 0 1 6 17.2V6.8A0.8 0.8 0 0 1 6.8 6z",
             "restore": "M8 8V6h10v10h-2 M6 8h10v10H6z",
             "close": "M7 7l10 10 M17 7L7 17"
         })
     readonly property var strokeWidths: ({
+            // 主题与窗口控制图标沿用 PointMatchGuide SVG 中声明的线宽。
+            "palette": 1.5,
+            "palettemenu": 1.7,
+            "sun": 1.7,
+            "moon": 1.7,
             "minimize": 1.6,
             "maximize": 1.5,
             "restore": 1.5,
             "close": 1.6
         })
+    // 非 24×24 画布的图标在此声明原始 viewBox，否则会按方形拉伸。
+    readonly property var viewBoxes: ({
+            "palette": [30, 20]
+        })
+    // 含填充色块的图标（调色板的颜料点）单独声明，避免以描边方式画实心点。
+    readonly property var filledPaths: ({
+            "palette": "M6.3 8m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M9.5 6.5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M13 8m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+            "palettemenu": "M7 10m-1.2 0a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0 M9.5 6.8m-1.2 0a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0 M14 6.8m-1.2 0a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0 M17 10m-1.2 0a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0"
+        })
+    readonly property real artboardWidth: (viewBoxes[root.name] || [24, 24])[0]
+    readonly property real artboardHeight: (viewBoxes[root.name] || [24, 24])[1]
+    readonly property real artboardScale:
+        Math.min(root.width / artboardWidth, root.height / artboardHeight)
+    // SVG 声明的线宽是 1:1 显示时的线宽。图标被缩小显示时按比例补偿（上限 1.35），
+    // 否则 1.7 单位的细描边会被抗锯齿摊薄成一层灰边，看起来发虚、细节糊在一起。
+    readonly property real scaledStrokeWidth: {
+        const declared = root.strokeWidths[root.name]
+        if (declared === undefined)
+            return 1.8
+        return declared * Math.min(1 / Math.max(root.artboardScale, 0.05), 1.35)
+    }
     AppIcon {
         anchors.centerIn: parent
         visible: !root.paths[root.name]
@@ -62,21 +88,32 @@ Item {
         iconColor: root.iconColor
     }
     Item {
-        width: 24
-        height: 24
+        width: root.artboardWidth
+        height: root.artboardHeight
         anchors.centerIn: parent
-        scale: Math.min(root.width, root.height) / 24
+        scale: root.artboardScale
         visible: !!root.paths[root.name]
         Shape {
+            // 显式要求曲线渲染器：它按设备像素重建几何，
+            // 不会像几何渲染器那样因固定细分精度在小尺寸下把细描边和短曲线画毛。
+            preferredRendererType: Shape.CurveRenderer
+            antialiasing: true
             anchors.fill: parent
             ShapePath {
                 strokeColor: root.iconColor
-                strokeWidth: root.strokeWidths[root.name] || 1.8
+                strokeWidth: root.scaledStrokeWidth
                 fillColor: "transparent"
                 capStyle: ShapePath.RoundCap
                 joinStyle: ShapePath.RoundJoin
                 PathSvg {
                     path: root.paths[root.name] || ""
+                }
+            }
+            ShapePath {
+                strokeColor: "transparent"
+                fillColor: root.iconColor
+                PathSvg {
+                    path: root.filledPaths[root.name] || ""
                 }
             }
         }
