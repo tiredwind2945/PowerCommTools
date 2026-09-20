@@ -58,7 +58,7 @@ Item {
 
         function fill(row) {
             detailIoa = row.ioa
-            detailSequence = row.sequence
+            detailSequence = row.typeSequence
             detailType = row.typeName
             detailName = row.pointName
             detailValue = row.pointUnit.length > 0
@@ -432,7 +432,7 @@ Item {
                                 const valueWithUnit = row.pointUnit.length > 0
                                     ? row.pointValue + " " + row.pointUnit
                                     : row.pointValue
-                                return [String(row.sequence), String(row.ioa),
+                                return [String(row.typeSequence), String(row.ioa),
                                         row.typeName, row.pointName, valueWithUnit,
                                         row.qualityText, row.timestampText].join("\t")
                             }
@@ -488,7 +488,7 @@ Item {
 
                             delegate: Rectangle {
                                 required property int index
-                                required property int sequence
+                                required property int typeSequence
                                 required property int ioa
                                 required property string typeName
                                 required property string pointKind
@@ -500,7 +500,7 @@ Item {
                                 required property bool qualityGood
                                 required property int qualityRaw
                                 required property string timestampText
-                                readonly property var cells: [sequence, ioa, typeName,
+                                readonly property var cells: [typeSequence, ioa, typeName,
                                     pointName, pointValue + (pointUnit.length ? " " + pointUnit : ""), qualityText, timestampText]
 
                                 width: tableView.width

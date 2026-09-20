@@ -31,6 +31,16 @@ inline constexpr int MaximumIoa = 0xFFFFFF;
 /// 按工程规则加上这个偏移（点表导入与点校验两处都按此约定）。
 inline constexpr int AnalogSegmentStart = 0x4000;
 
+/// 四遥固定分段基址（可选地址规则“固定分段”，现场工程惯例）：
+/// IOA = 段基址 + 点号（0 基点号）或 段基址 + 点号 - 1（1 基点号）。
+/// 段区间固定为：遥信 [0x0001,0x4000]、遥测 [0x4001,0x6000]、
+/// 遥控 [0x6001,0x6200]（512 点）、遥调 [0x6201,0xFFFF]；越段的点视为无效。
+inline constexpr int YxSegmentBase = 0x0001;
+inline constexpr int YcSegmentBase = 0x4001;
+inline constexpr int YkSegmentBase = 0x6001;
+inline constexpr int YtSegmentBase = 0x6201;
+inline constexpr int FixedSegmentTop = 0xFFFF;
+
 /// CP24Time2a 哨兵：Core 用该日期与 0 时表示“时标不含日期与小时”。
 inline constexpr int Cp24SentinelYear = 2000;
 inline constexpr int Cp24SentinelMonth = 1;
@@ -40,5 +50,11 @@ inline constexpr int Cp24SentinelHour = 0;
 /// 判断时标是否为 Core 保留的 CP24 占位值（哨兵日期且 0 时）。
 /// 界面不得把哨兵日期与小时当作装置上送的真实时间展示。
 bool isCp24Timestamp(const QDateTime &timestamp);
+
+/// 四遥类型在固定分段规则下的段基址；非四遥类型返回 0（无固定分段）。
+int fixedSegmentBaseForType(int pointType);
+
+/// 固定分段规则下该类型允许的最大 IOA（段上限，越段地址无效）。
+int fixedSegmentLimitForType(int pointType);
 
 }

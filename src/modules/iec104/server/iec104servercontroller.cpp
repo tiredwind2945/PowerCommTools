@@ -384,6 +384,11 @@ bool Iec104ServerController::start(const QString &address, const QString &port,
     if (!applyConfiguration(address, port, ca, maximum)) return false;
     if (m_points.rowCount() == 0)
         return fail(tr("请先导入点表，再启动监听"));
+    // 启动监听即持久化“最后使用”的监听参数；写失败不阻断启动，仅记录错误提示。
+    // 保存配置按钮保留，用于不启动监听时预存。
+    if (!Iec104Shared::saveServerOptions({m_address, m_port, m_ca, m_maximum,
+                                          m_interrogation, m_clockSync}))
+        fail(tr("监听参数自动保存失败，请检查配置写入权限。"));
     m_server.setServerOptions(m_maximum, true);
     m_server.setResponseOptions(m_interrogation, m_clockSync);
     setPhase(Starting);
@@ -477,7 +482,8 @@ bool Iec104ServerController::sendSelected(const QString &targetKey)
     return true;
 }
 
-bool Iec104ServerController::importPointTable(const QUrl &url, bool useHeaderStart, const QString &encoding)
+bool Iec104ServerController::importPointTable(const QUrl &url, int addressRule,
+                                              const QString &encoding, int pointNoBase)
 {
     if (importing()) return false;
     if (m_phase != Stopped || sending()) {
@@ -487,7 +493,8 @@ bool Iec104ServerController::importPointTable(const QUrl &url, bool useHeaderSta
     }
     m_importMessage = tr("正在解析点表…");
     m_pendingPointTableName = QFileInfo(url.toLocalFile()).fileName();
-    const bool started = m_importer.load(url, useHeaderStart, encoding,
+    const bool started = m_importer.load(url, AddressRule(addressRule), pointNoBase,
+                                         encoding,
                                          Iec104ServerPointModel::MaximumPoints, true, true);
     if (!started)
         m_pendingPointTableName.clear();

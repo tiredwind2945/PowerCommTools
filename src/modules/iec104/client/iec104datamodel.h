@@ -9,6 +9,8 @@
 #include <QStringList>
 #include <QVector>
 
+#include <array>
+
 class Iec104DataModel : public QAbstractListModel
 {
     Q_OBJECT
@@ -27,7 +29,10 @@ public:
         UnitRole,
         QualityRawRole,
         /// 遥信/遥控行的原始布尔值（无数据时 false），供命令面板不依赖翻译文本取默认命令值。
-        ValueOnRole
+        ValueOnRole,
+        /// 四遥类型内序号：同类型内按导入/接收顺序从 1 编号，界面“序号”列显示该值；
+        /// 全局 sequence 保留为底层行标识，不直接展示。
+        TypeSequenceRole
     };
     Q_ENUM(Role)
 
@@ -57,6 +62,7 @@ private:
 
     struct Row {
         int sequence = 0;
+        int typeSequence = 0;
         quint32 ioa = 0;
         PointKind kind = PointKind::Yx;
         QString value;
@@ -76,6 +82,8 @@ private:
     QHash<quint64, Iec104PointDefinition> m_definitionByKey;
     QHash<quint64, int> m_rowByKey;
     int m_nextSequence = 1;
+    /// 各四遥类型已编到的类型内序号（下标为 PointKind 值 1..4）。
+    std::array<int, 5> m_typeCounters = {};
 };
 
 class Iec104DataFilterModel : public QSortFilterProxyModel

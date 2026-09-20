@@ -51,8 +51,10 @@ public:
     bool importing() const { return m_importer.loading() || m_importApplying; }
     QString importMessage() const { return m_importMessage; }
     QString pointTableName() const { return m_pointTableName; }
-    Q_INVOKABLE bool importPointTable(const QUrl &url, bool useHeaderStart = true,
-                                     const QString &encoding = QStringLiteral("UTF-8"));
+    /// addressRule：0 工程规则 / 1 点号直用 / 2 四遥固定分段（pointNoBase 0 基或 1 基）。
+    Q_INVOKABLE bool importPointTable(const QUrl &url, int addressRule = 0,
+                                     const QString &encoding = QStringLiteral("UTF-8"),
+                                     int pointNoBase = 0);
     explicit Iec104ServerController(QObject *parent = nullptr);
     bool running() const { return m_phase == Listening; }
     bool busy() const { return m_phase == Starting || m_phase == Stopping; }

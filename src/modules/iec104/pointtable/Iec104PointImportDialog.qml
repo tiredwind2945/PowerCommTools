@@ -65,7 +65,24 @@ AppDialog {
             Layout.fillWidth: true
             enabled: !root.targetController.importing
             translationContext: "Iec104PointImportDialog"
-            model: [QT_TR_NOOP("按工程规则换算（遥测进入 0x4000 段，遥控优先使用表头起始地址）"), QT_TR_NOOP("点号直接作为 IOA（忽略表头和分段规则）")]
+            model: [
+                QT_TR_NOOP("按工程规则换算（遥测进入 0x4000 段，遥控优先使用表头起始地址）"),
+                QT_TR_NOOP("点号直接作为 IOA（忽略表头和分段规则）"),
+                QT_TR_NOOP("四遥固定分段（IOA = 段基址 + 点号；零号点有效，跳号保留空洞）")
+            ]
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: addressMode.currentIndex === 2
+            Label { text: qsTr("点号基准"); color: Theme.primaryText }
+            AppComboBox {
+                id: pointNoBase
+                Layout.fillWidth: true
+                enabled: !root.targetController.importing
+                translationContext: "Iec104PointImportDialog"
+                model: [QT_TR_NOOP("0 基（点号 0 → 段基址：遥信 0x0001、遥测 0x4001、遥控 0x6001、遥调 0x6201）"),
+                        QT_TR_NOOP("1 基（点号 1 → 段基址）")]
+            }
         }
         RowLayout {
             Label { text: qsTr("CSV 编码"); color: Theme.primaryText }
@@ -79,7 +96,7 @@ AppDialog {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Excel：识别遥信、遥测、遥控工作表；兼容从 0 开始的点号，零号遥信/遥测会跳过。RCD：导入遥信、遥测、遥控和遥调。CSV：包含 IOA、name、type（YX/YC/YK），可选 unit。Excel 中无效行会跳过并提示，重复地址采用最后一条；CSV 无效数据仍整批拒绝。文件上限 32 MiB。")
+            text: qsTr("Excel：识别遥信、遥测、遥控工作表；兼容从 0 开始的点号，零号遥信/遥测会跳过。RCD：导入遥信、遥测、遥控和遥调。CSV：包含 IOA、name、type（YX/YC/YK/YT），可选 unit。Excel 中无效行会跳过并提示，重复地址采用最后一条；CSV 无效数据仍整批拒绝。文件上限 32 MiB。")
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
         }
@@ -98,7 +115,9 @@ AppDialog {
                 primary: true
                 text: root.targetController.importing ? qsTr("正在导入…") : qsTr("开始导入")
                 enabled: root.sourceFile.toString().length > 0 && !root.targetController.importing
-                onClicked: root.targetController.importPointTable(root.sourceFile, addressMode.currentIndex === 0, encoding.currentText)
+                onClicked: root.targetController.importPointTable(
+                    root.sourceFile, addressMode.currentIndex, encoding.currentText,
+                    pointNoBase.currentIndex === 0 ? 0 : 1)
             }
         }
     }

@@ -33,6 +33,7 @@ private slots:
     void loopbackInterrogationAndSubmission();
     void rejectsOversizedSubmission();
     void reportsConfigurationWriteFailure();
+    void startPersistsListenOptions();
     void failureCancelRestartAndRelease();
     void reimportsPointTable();
     void loadsAndOperatesPage();
@@ -439,6 +440,7 @@ void Iec104ServerControllerTest::reportsConfigurationWriteFailure()
 {
     // 统一设置写入不可用时，保存配置必须返回失败并给出可读提示。
     const QSettings::Format originalFormat = QSettings::defaultFormat();
+    const QString freePortValue = freePort(); QVERIFY(!freePortValue.isEmpty());
     QTemporaryDir dir; QVERIFY(dir.isValid());
     const QString blockingPath = dir.filePath(QStringLiteral("not-a-directory"));
     QFile blockingFile(blockingPath);
@@ -449,12 +451,41 @@ void Iec104ServerControllerTest::reportsConfigurationWriteFailure()
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, blockingPath);
     {
+        // 手动保存失败必须给出可读提示。
         Iec104ServerController c;
         QVERIFY(!c.saveConfiguration("127.0.0.1", "2404", "1", "5"));
         QVERIFY(c.errorText().contains(QStringLiteral("配置保存失败")));
     }
+    {
+        // 启动监听时的自动保存失败不得阻断启动，仅提示。
+        Iec104ServerController c;
+        QVERIFY(importPoints(c, writePointTable(
+            dir, QByteArrayLiteral("ioa,name,type\n1,first,YX\n"))));
+        QVERIFY(c.start("127.0.0.1", freePortValue, "1", "5"));
+        QTRY_VERIFY(c.running());
+        QVERIFY(c.errorText().contains(QStringLiteral("自动保存失败")));
+        c.stop(); QTRY_VERIFY(!c.busy());
+    }
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, QString());
     QSettings::setDefaultFormat(originalFormat);
+}
+
+void Iec104ServerControllerTest::startPersistsListenOptions()
+{
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    Iec104ServerController controller;
+    QVERIFY(importPoints(controller, writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type\n1,first,YX\n"))));
+    QVERIFY(controller.start("127.0.0.1", port, "3", "4"));
+    controller.stop(); QTRY_VERIFY(!controller.busy());
+
+    // 重启后监听参数恢复为“最后使用”的值，而非更早的已保存配置。
+    Iec104ServerController reloaded;
+    QCOMPARE(reloaded.listenAddress(), QStringLiteral("127.0.0.1"));
+    QCOMPARE(reloaded.listenPort(), port.toInt());
+    QCOMPARE(reloaded.commonAddress(), 3);
+    QCOMPARE(reloaded.maximumClients(), 4);
 }
 
 void Iec104ServerControllerTest::failureCancelRestartAndRelease()

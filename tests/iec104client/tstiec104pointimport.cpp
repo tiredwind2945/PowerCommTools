@@ -16,6 +16,8 @@ private slots:
     void validatesWholeFile();
     void importsExcelAddressAndUnit();
     void importsRcdLikeReferenceServer();
+    void importsFixedSegmentRule();
+    void importsCsvSetpointRows();
     void retainsClientSamplesAndDefinitions();
     void importsAndServesRealPoints();
     void ownerCanCloseWhileParsing();
@@ -54,13 +56,13 @@ void Iec104PointImportTest::validatesWholeFile()
 {
     QFETCH(QByteArray, csv); QFETCH(bool, unique); QFETCH(bool, valid);
     QTemporaryDir dir; QVERIFY(dir.isValid());
-    const auto result = Iec104PointImporter::read(writeFile(dir, csv), true, "UTF-8", 10000, unique);
+    const auto result = Iec104PointImporter::read(writeFile(dir, csv), AddressRule::HeaderRules, 0, "UTF-8", 10000, unique);
     QCOMPARE(result.error.isEmpty(), valid);
     if (!valid) QVERIFY(result.points.isEmpty());
     if (QByteArray(QTest::currentDataTag()) == "bounds") {
         QCOMPARE(result.points.at(1).unit, QStringLiteral("kV"));
         QVERIFY(result.points.at(1).source.contains(QStringLiteral("3")));
-        QVERIFY(!Iec104PointImporter::read(dir.filePath("points.csv"), true, "UTF-8", 1, unique).error.isEmpty());
+        QVERIFY(!Iec104PointImporter::read(dir.filePath("points.csv"), AddressRule::HeaderRules, 0, "UTF-8", 1, unique).error.isEmpty());
     }
 }
 
@@ -88,19 +90,19 @@ void Iec104PointImportTest::importsExcelAddressAndUnit()
     book.write(3, 1, 0); book.write(3, 2, QStringLiteral("零号遥控"));
     book.write(4, 1, 1); book.write(4, 2, QStringLiteral("一号遥控"));
     QVERIFY(book.saveAs(path));
-    auto result = Iec104PointImporter::read(path, true, "UTF-8", 10000, true);
+    auto result = Iec104PointImporter::read(path, AddressRule::HeaderRules, 0, "UTF-8", 10000, true);
     QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
     QCOMPARE(result.points.size(), 2);
     QCOMPARE(result.points.at(0).ioa, 1);
     QCOMPARE(result.points.at(1).ioa, 0x4001);
     QCOMPARE(result.points.at(1).unit, QStringLiteral("kV"));
     QCOMPARE(result.skippedRows, 2);
-    const auto serverResult = Iec104PointImporter::read(path, true, "UTF-8", 10000, true, true);
+    const auto serverResult = Iec104PointImporter::read(path, AddressRule::HeaderRules, 0, "UTF-8", 10000, true, true);
     QVERIFY2(serverResult.error.isEmpty(), qPrintable(serverResult.error));
     QCOMPARE(serverResult.controls.size(), 2);
     QCOMPARE(serverResult.controls.at(0).ioa, 0x6000);
     QCOMPARE(serverResult.controls.at(1).ioa, 0x6001);
-    const auto direct = Iec104PointImporter::read(path, false, "UTF-8", 10000, true, true);
+    const auto direct = Iec104PointImporter::read(path, AddressRule::RawPointNo, 0, "UTF-8", 10000, true, true);
     QVERIFY2(direct.error.isEmpty(), qPrintable(direct.error));
     QCOMPARE(direct.points.size(), 0);
     QCOMPARE(direct.controls.size(), 1);
@@ -134,7 +136,7 @@ void Iec104PointImportTest::importsRcdLikeReferenceServer()
     QVERIFY(file.open(QIODevice::WriteOnly));
     QCOMPARE(file.write(rcd), qint64(rcd.size()));
     file.close();
-    const auto result = Iec104PointImporter::read(path, true, "UTF-8", 10000, true, true);
+    const auto result = Iec104PointImporter::read(path, AddressRule::HeaderRules, 0, "UTF-8", 10000, true, true);
     QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
     QCOMPARE(result.points.size(), 2);
     QCOMPARE(result.points.at(0).ioa, 1);
@@ -146,16 +148,115 @@ void Iec104PointImportTest::importsRcdLikeReferenceServer()
     QCOMPARE(result.controls.at(0).ioa, 6001);
     QCOMPARE(result.controls.at(1).type, 4);
     QCOMPARE(result.controls.at(1).ioa, 6101);
-    const auto direct = Iec104PointImporter::read(path, false, "UTF-8", 10000, true, true);
+    const auto direct = Iec104PointImporter::read(path, AddressRule::RawPointNo, 0, "UTF-8", 10000, true, true);
     QVERIFY2(direct.error.isEmpty(), qPrintable(direct.error));
     QCOMPARE(direct.points.at(1).ioa, 2);
+}
+
+void Iec104PointImportTest::importsFixedSegmentRule()
+{
+    // Excel：0 基固定分段——零号点有效，跳号保留空洞，越段点跳过且不压缩。
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString path = dir.filePath("points.xlsx");
+    QXlsx::Document book;
+    QVERIFY(book.addSheet(QStringLiteral("遥信表")));
+    book.write(1, 1, QStringLiteral("点号"));
+    book.write(1, 2, QStringLiteral("信号名称"));
+    book.write(2, 1, 0); book.write(2, 2, QStringLiteral("零号遥信"));
+    book.write(3, 1, 1); book.write(3, 2, QStringLiteral("一号遥信"));
+    book.write(4, 1, 3); book.write(4, 2, QStringLiteral("三号遥信"));
+    book.write(5, 1, 7); book.write(5, 2, QStringLiteral("七号遥信"));
+    book.write(6, 1, 0x4000); book.write(6, 2, QStringLiteral("越段遥信"));
+    QVERIFY(book.addSheet(QStringLiteral("遥测表")));
+    book.write(1, 1, QStringLiteral("点号"));
+    book.write(1, 2, QStringLiteral("信号名称"));
+    book.write(2, 1, 1); book.write(2, 2, QStringLiteral("一号遥测"));
+    QVERIFY(book.saveAs(path));
+    const auto result = Iec104PointImporter::read(path, AddressRule::FixedSegments, 0,
+                                                  "UTF-8", 10000, true);
+    QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+    QCOMPARE(result.points.size(), 5);
+    // 点号 0 → 段基址 0x0001；点号 3/7 → 0x0004/0x0008（空洞保留）；
+    // 点号 0x4000 越出遥信段，跳过且后续地址不前移。
+    QCOMPARE(result.points.at(0).ioa, 0x0001);
+    QCOMPARE(result.points.at(0).pointNo, 0);
+    QCOMPARE(result.points.at(1).ioa, 0x0002);
+    QCOMPARE(result.points.at(2).ioa, 0x0004);
+    QCOMPARE(result.points.at(3).ioa, 0x0008);
+    QCOMPARE(result.points.at(4).type, 2);
+    QCOMPARE(result.points.at(4).ioa, 0x4002);
+    QCOMPARE(result.skippedRows, 1);
+
+    // RCD：四类型固定分段（含遥调段基址 0x6201）与 1 基基准。
+    const QString rcdPath = dir.filePath(QStringLiteral("points.rcd"));
+    QFile rcdFile(rcdPath);
+    QVERIFY(rcdFile.open(QIODevice::WriteOnly));
+    const QByteArray rcd = QByteArrayLiteral(
+        "<!Entity=RCD>\n"
+        "<遥信转发信息>\n"
+        "@ sn yxNo reference des alias type negative timeTag priv\n"
+        "# 1 0 IED1/GGIO1$ST$Ind1$stVal 零号遥信 SW1 YX N true p\n"
+        "# 2 1 IED1/GGIO1$ST$Ind2$stVal 一号遥信 SW2 YX N true p\n"
+        "</遥信转发信息>\n"
+        "<遥调转发信息>\n"
+        "@ sn ytNo reference des type factor offset overtime controlMode associatedPoint priv\n"
+        "# 1 0 IED1/ATCC1$CO$TapChg 零号遥调 YT 1 0 5000 SBO none p\n"
+        "</遥调转发信息>\n");
+    QCOMPARE(rcdFile.write(rcd), qint64(rcd.size()));
+    rcdFile.close();
+    const auto zeroBased = Iec104PointImporter::read(rcdPath, AddressRule::FixedSegments, 0,
+                                                     "UTF-8", 10000, true, true);
+    QVERIFY2(zeroBased.error.isEmpty(), qPrintable(zeroBased.error));
+    QCOMPARE(zeroBased.points.size(), 2);
+    QCOMPARE(zeroBased.points.at(0).ioa, 0x0001);
+    QCOMPARE(zeroBased.points.at(1).ioa, 0x0002);
+    QCOMPARE(zeroBased.controls.size(), 1);
+    QCOMPARE(zeroBased.controls.at(0).type, 4);
+    QCOMPARE(zeroBased.controls.at(0).ioa, 0x6201);
+    QCOMPARE(zeroBased.controls.at(0).pointNo, 0);
+    const auto oneBased = Iec104PointImporter::read(rcdPath, AddressRule::FixedSegments, 1,
+                                                    "UTF-8", 10000, true, true);
+    QVERIFY2(oneBased.error.isEmpty(), qPrintable(oneBased.error));
+    // 1 基下点号 0 越出段基址被跳过，点号 1 → 段基址。
+    QCOMPARE(oneBased.points.size(), 1);
+    QCOMPARE(oneBased.points.at(0).ioa, 0x0001);
+    QCOMPARE(oneBased.points.at(0).pointNo, 1);
+    QCOMPARE(oneBased.controls.size(), 0);
+    QCOMPARE(oneBased.skippedRows, 2);
+}
+
+void Iec104PointImportTest::importsCsvSetpointRows()
+{
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString path = writeFile(dir,
+        "ioa,name,type,unit\n1001,breaker,YX,\n2001,voltage,YC,kV\n3001,control,YK,\n4001,setpoint,YT,MW\n");
+    const auto result = Iec104PointImporter::read(path, AddressRule::HeaderRules, 0,
+                                                  "UTF-8", 10000, true, true);
+    QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+    QCOMPARE(result.points.size(), 2);
+    QCOMPARE(result.controls.size(), 2);
+    QCOMPARE(result.controls.at(0).type, 3);
+    QCOMPARE(result.controls.at(1).type, 4);
+    QCOMPARE(result.controls.at(1).ioa, 4001);
+    QCOMPARE(result.controls.at(1).pointNo, -1); // CSV 只有绝对 IOA，无原始点号
+    QCOMPARE(result.controls.at(1).unit, QStringLiteral("MW"));
+
+    // 中文类型别名“遥调”同样识别；固定分段规则下 CSV 绝对 IOA 仍优先，不做段基址换算。
+    QTemporaryDir zhDir; QVERIFY(zhDir.isValid());
+    const QString zhPath = writeFile(zhDir, "ioa,name,type\n5001, valve,遥调\n");
+    const auto zh = Iec104PointImporter::read(zhPath, AddressRule::FixedSegments, 0,
+                                              "UTF-8", 10000, true, true);
+    QVERIFY2(zh.error.isEmpty(), qPrintable(zh.error));
+    QCOMPARE(zh.controls.size(), 1);
+    QCOMPARE(zh.controls.at(0).type, 4);
+    QCOMPARE(zh.controls.at(0).ioa, 5001);
 }
 
 void Iec104PointImportTest::retainsClientSamplesAndDefinitions()
 {
     Iec104DataModel model;
     model.updateYc(2, 12.5f, 0, {});
-    model.setPointDefinitions({{1, 1, "switch", {}, {}}, {2, 2, "voltage", "kV", {}}});
+    model.setPointDefinitions({{1, 1, -1, "switch", {}, {}}, {2, 2, -1, "voltage", "kV", {}}});
     QCOMPARE(model.rowCount(), 2);
     QCOMPARE(model.index(0).data(Iec104DataModel::QualityRole).toString(), QStringLiteral("待接收"));
     QCOMPARE(model.index(0).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("—"));
@@ -168,8 +269,8 @@ void Iec104PointImportTest::retainsClientSamplesAndDefinitions()
     QCOMPARE(model.index(0).data(Iec104DataModel::NameRole).toString(), QStringLiteral("switch"));
 
     Iec104DataModel commandModel;
-    commandModel.setPointDefinitions({{6001, 3, "control", {}, {}},
-                                      {6101, 4, "setpoint", "kV", {}}});
+    commandModel.setPointDefinitions({{6001, 3, -1, "control", {}, {}},
+                                      {6101, 4, -1, "setpoint", "kV", {}}});
     commandModel.updateYx(6001, true, 0, {});
     commandModel.updateYc(6101, 112.5f, 0, {});
     QCOMPARE(commandModel.rowCount(), 2);

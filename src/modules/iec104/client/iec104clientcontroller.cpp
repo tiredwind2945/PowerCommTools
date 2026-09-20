@@ -516,6 +516,11 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
     setErrorText({});
     m_bytesSinceLastTick = 0;
     m_bitsPerSecond = 0;
+    // 发起连接即持久化“最后使用”的连接参数，重启后无需重新填写；
+    // 写失败不阻断连接，仅给出可见提示。保存配置按钮保留，用于不连接时预存。
+    if (!Iec104Shared::saveClientConnectionSettings({m_serverAddress, m_serverPort,
+                                                     m_localAddress, m_commonAddress}))
+        setErrorText(tr("连接参数自动保存失败，请检查配置写入权限。"), false);
     // Snapshot the active connection; saving future settings must not relabel its logs.
     m_logRemoteEndpoint = QHostAddress(m_serverAddress).protocol() == QAbstractSocket::IPv6Protocol
         ? QStringLiteral("[%1]:%2").arg(m_serverAddress).arg(m_serverPort)
@@ -730,12 +735,14 @@ void Iec104ClientController::logFrame(const QByteArray &frame, bool sent)
         commandBusy() ? m_commandCorrelationId : QString()));
 }
 
-bool Iec104ClientController::importPointTable(const QUrl &url, bool useHeaderStart, const QString &encoding)
+bool Iec104ClientController::importPointTable(const QUrl &url, int addressRule,
+                                              const QString &encoding, int pointNoBase)
 {
     if (importing()) return false;
     m_importMessage = tr("正在解析点表…");
     m_pendingPointTableName = QFileInfo(url.toLocalFile()).fileName();
-    const bool started = m_importer.load(url, useHeaderStart, encoding, 50000, false, true);
+    const bool started = m_importer.load(url, AddressRule(addressRule), pointNoBase,
+                                         encoding, 50000, false, true);
     if (!started)
         m_pendingPointTableName.clear();
     return started;

@@ -395,19 +395,23 @@ BrowserDocument buildPointTable(const QString &path, QString *error)
     }
     const XlsxPointTable table = result.value();
     const bool csv = document.fileType == QLatin1String("CSV");
-    QVariantList yxRows, ycRows, ykRows, allRows;
+    QVariantList yxRows, ycRows, ykRows, ytRows, allRows;
     for (const XlsxPoint &point : table.yxPoints)
         yxRows.append(xlsxRow(point, table.yxInfo, QObject::tr("遥信")));
     for (const XlsxPoint &point : table.ycPoints)
         ycRows.append(xlsxRow(point, table.ycInfo, QObject::tr("遥测")));
     for (const XlsxPoint &point : table.ykPoints)
         ykRows.append(xlsxRow(point, table.ykInfo, QObject::tr("遥控")));
+    for (const XlsxPoint &point : table.ytPoints)
+        ytRows.append(xlsxRow(point, table.ytInfo, QObject::tr("遥调")));
     allRows = yxRows;
     for (const QVariant &row : ycRows) allRows.append(row);
     for (const QVariant &row : ykRows) allRows.append(row);
+    for (const QVariant &row : ytRows) allRows.append(row);
     document.defaultSection = !yxRows.isEmpty() ? QStringLiteral("yx")
                               : !ycRows.isEmpty() ? QStringLiteral("yc")
                               : !ykRows.isEmpty() ? QStringLiteral("yk")
+                              : !ytRows.isEmpty() ? QStringLiteral("yt")
                                                   : QStringLiteral("all");
     document.navigationItems = {
         navigationItem(QStringLiteral("all"), csv ? QObject::tr("全部点") : QObject::tr("全部工作表"),
@@ -424,16 +428,24 @@ BrowserDocument buildPointTable(const QString &path, QString *error)
         navigationItem(QStringLiteral("yk"), csv ? QObject::tr("遥控点")
                            : table.ykInfo.sheetName.isEmpty()
                            ? QObject::tr("遥控表") : table.ykInfo.sheetName,
-                       ykRows.size(), 0, QStringLiteral("report"))};
+                       ykRows.size(), 0, QStringLiteral("report")),
+        navigationItem(QStringLiteral("yt"), csv ? QObject::tr("遥调点")
+                           : table.ytInfo.sheetName.isEmpty()
+                           ? QObject::tr("遥调表") : table.ytInfo.sheetName,
+                       ytRows.size(), 0, QStringLiteral("report"))};
     document.rowsBySection = {{QStringLiteral("all"), allRows}, {QStringLiteral("yx"), yxRows},
-                              {QStringLiteral("yc"), ycRows}, {QStringLiteral("yk"), ykRows}};
+                              {QStringLiteral("yc"), ycRows}, {QStringLiteral("yk"), ykRows},
+                              {QStringLiteral("yt"), ytRows}};
     for (const QString &id : {QStringLiteral("all"), QStringLiteral("yx"),
-                              QStringLiteral("yc"), QStringLiteral("yk")})
+                              QStringLiteral("yc"), QStringLiteral("yk"),
+                              QStringLiteral("yt")})
         document.columnsBySection.insert(id, pointTableColumns());
     document.diagnostics = sheetDiagnostics(table.yxInfo, QStringLiteral("yx"));
     for (const QVariant &entry : sheetDiagnostics(table.ycInfo, QStringLiteral("yc")))
         document.diagnostics.append(entry);
     for (const QVariant &entry : sheetDiagnostics(table.ykInfo, QStringLiteral("yk")))
+        document.diagnostics.append(entry);
+    for (const QVariant &entry : sheetDiagnostics(table.ytInfo, QStringLiteral("yt")))
         document.diagnostics.append(entry);
     int warningCount = 0;
     int errorCount = 0;
@@ -447,7 +459,8 @@ BrowserDocument buildPointTable(const QString &path, QString *error)
     document.sectionTitles = {{QStringLiteral("all"), QObject::tr("全部主站点")},
                               {QStringLiteral("yx"), QObject::tr("遥信点")},
                               {QStringLiteral("yc"), QObject::tr("遥测点")},
-                              {QStringLiteral("yk"), QObject::tr("遥控点")}};
+                              {QStringLiteral("yk"), QObject::tr("遥控点")},
+                              {QStringLiteral("yt"), QObject::tr("遥调点")}};
     document.summary = {{QStringLiteral("rowCount"), allRows.size()},
                         {QStringLiteral("primaryCount"), yxRows.size()},
                         {QStringLiteral("secondaryCount"), ycRows.size()},

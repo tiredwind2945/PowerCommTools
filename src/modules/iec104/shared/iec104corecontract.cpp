@@ -27,4 +27,26 @@ bool isCp24Timestamp(const QDateTime &timestamp)
         && timestamp.time().hour() == Cp24SentinelHour;
 }
 
+int fixedSegmentBaseForType(int pointType)
+{
+    switch (static_cast<PointType>(pointType)) {
+    case PointType::Yx: return YxSegmentBase;
+    case PointType::Yc: return YcSegmentBase;
+    case PointType::Yk: return YkSegmentBase;
+    case PointType::Yt: return YtSegmentBase;
+    }
+    return 0;
+}
+
+int fixedSegmentLimitForType(int pointType)
+{
+    switch (static_cast<PointType>(pointType)) {
+    case PointType::Yx: return YcSegmentBase - 1;
+    case PointType::Yc: return YkSegmentBase - 1;
+    case PointType::Yk: return YtSegmentBase - 1;
+    case PointType::Yt: return FixedSegmentTop;
+    }
+    return 0;
+}
+
 }

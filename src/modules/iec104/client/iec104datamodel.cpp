@@ -44,6 +44,8 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
     switch (role) {
     case SequenceRole:
         return row.sequence;
+    case TypeSequenceRole:
+        return row.typeSequence;
     case IoaRole:
         return row.ioa;
     case TypeRole:
@@ -98,7 +100,8 @@ QHash<int, QByteArray> Iec104DataModel::roleNames() const
             {TimestampRole, "timestampText"},
             {UnitRole, "pointUnit"},
             {QualityRawRole, "qualityRaw"},
-            {ValueOnRole, "valueOn"}};
+            {ValueOnRole, "valueOn"},
+            {TypeSequenceRole, "typeSequence"}};
 }
 
 void Iec104DataModel::updateYx(quint32 ioa, bool value, quint8 quality,
@@ -129,10 +132,12 @@ void Iec104DataModel::clear()
     m_rows.clear();
     m_rowByKey.clear();
     m_nextSequence = 1;
+    m_typeCounters = {};
     for (const auto &point : m_definitions) {
         const auto kind = static_cast<PointKind>(point.type);
         m_rowByKey.insert(pointKey(kind, point.ioa), m_rows.size());
-        m_rows.append({m_nextSequence++, quint32(point.ioa), kind, {}, 0x80, {}});
+        m_rows.append({m_nextSequence++, ++m_typeCounters[int(kind)],
+                       quint32(point.ioa), kind, {}, 0x80, {}});
     }
     endResetModel();
 }
@@ -148,14 +153,17 @@ void Iec104DataModel::setPointDefinitions(const QVector<Iec104PointDefinition> &
     m_rows.clear();
     m_rowByKey.clear();
     m_nextSequence = 1;
+    m_typeCounters = {};
     for (const auto &point : points) {
         const auto kind = static_cast<PointKind>(point.type);
         const auto key = pointKey(kind, point.ioa);
         m_definitionByKey.insert(key, point);
-        Row row{m_nextSequence++, quint32(point.ioa), kind, {}, 0x80, {}};
+        const int typeSequence = ++m_typeCounters[int(kind)];
+        Row row{m_nextSequence++, typeSequence, quint32(point.ioa), kind, {}, 0x80, {}};
         if (previousIndex.contains(key)) {
             row = previousRows.at(previousIndex.value(key));
             row.sequence = m_nextSequence - 1;
+            row.typeSequence = typeSequence;
         }
         m_rowByKey.insert(key, m_rows.size());
         m_rows.append(row);
@@ -164,6 +172,7 @@ void Iec104DataModel::setPointDefinitions(const QVector<Iec104PointDefinition> &
         const auto key = pointKey(row.kind, row.ioa);
         if (!row.timestamp.isValid() || m_rowByKey.contains(key) || m_rows.size() >= MaximumRows) continue;
         row.sequence = m_nextSequence++;
+        row.typeSequence = ++m_typeCounters[int(row.kind)];
         m_rowByKey.insert(key, m_rows.size());
         m_rows.append(row);
     }
@@ -199,8 +208,8 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
 
     const int rowIndex = m_rows.size();
     beginInsertRows({}, rowIndex, rowIndex);
-    m_rows.append({m_nextSequence++, ioa, kind, value, quality,
-                   effectiveTimestamp});
+    m_rows.append({m_nextSequence++, ++m_typeCounters[int(kind)], ioa, kind,
+                   value, quality, effectiveTimestamp});
     m_rowByKey.insert(key, rowIndex);
     endInsertRows();
 }
@@ -214,6 +223,12 @@ void Iec104DataModel::trimOldestRows()
     for (auto it = m_rowByKey.begin(); it != m_rowByKey.end(); ++it)
         it.value() -= TrimRows;
     endRemoveRows();
+    // 头部裁剪会使同类型内序号前移：按当前顺序整体重编并通知界面刷新。
+    m_typeCounters = {};
+    for (int i = 0; i < m_rows.size(); ++i)
+        m_rows[i].typeSequence = ++m_typeCounters[int(m_rows.at(i).kind)];
+    if (!m_rows.isEmpty())
+        emit dataChanged(index(0), index(m_rows.size() - 1), {TypeSequenceRole});
 }
 
 quint64 Iec104DataModel::pointKey(PointKind kind, quint32 ioa)
@@ -283,7 +298,7 @@ bool Iec104DataFilterModel::filterAcceptsRow(
             continue;
         bool matched = true;
         switch (column) {
-        case 0: matched = roleMatches(Iec104DataModel::SequenceRole, filter); break;
+        case 0: matched = roleMatches(Iec104DataModel::TypeSequenceRole, filter); break;
         case 1: matched = roleMatches(Iec104DataModel::IoaRole, filter); break;
         case 2: matched = roleMatches(Iec104DataModel::TypeRole, filter); break;
         case 3: matched = roleMatches(Iec104DataModel::NameRole, filter); break;

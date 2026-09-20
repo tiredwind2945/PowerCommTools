@@ -26,6 +26,7 @@ class Iec104ClientControllerTest : public QObject
     Q_OBJECT
 
 private slots:
+    void init() { QSettings().clear(); }
     void modelUpsertsAndDescribesQuality();
     void modelBoundsDistinctPoints();
     void filterMatchesTypeAndColumn();
@@ -34,6 +35,7 @@ private slots:
     void rejectsInvalidConnectionParameters();
     void reportsProtocolActionsWithoutConnection();
     void savingConfigurationCancelsPendingReconnect();
+    void connectPersistsLastUsedSettings();
     void reconnectsAutomaticallyAfterServerRestart();
     void connectsAndReceivesGeneralInterrogationData();
     void executesRemoteControlAndSetpoint();
@@ -87,6 +89,9 @@ void Iec104ClientControllerTest::modelUpsertsAndDescribesQuality()
     QCOMPARE(model.data(model.index(0), Iec104DataModel::ValueRole).toString(),
              QStringLiteral("分"));
     QVERIFY(model.data(model.index(0), Iec104DataModel::QualityGoodRole).toBool());
+    // 界面“序号”列按四遥类型各自从 1 编号；全局 sequence 保留为底层行标识。
+    QCOMPARE(model.data(model.index(0), Iec104DataModel::TypeSequenceRole).toInt(), 1);
+    QCOMPARE(model.data(model.index(0), Iec104DataModel::SequenceRole).toInt(), 1);
 
     model.updateYx(1001, true, 0x80, {});
     QCOMPARE(model.rowCount(), 1);
@@ -98,6 +103,13 @@ void Iec104ClientControllerTest::modelUpsertsAndDescribesQuality()
 
     model.updateYc(1001, 12.5f, 0, {});
     QCOMPARE(model.rowCount(), 2);
+    QCOMPARE(model.data(model.index(1), Iec104DataModel::TypeSequenceRole).toInt(), 1);
+    QCOMPARE(model.data(model.index(1), Iec104DataModel::SequenceRole).toInt(), 2);
+
+    model.updateYx(1002, true, 0, {});
+    QCOMPARE(model.rowCount(), 3);
+    QCOMPARE(model.data(model.index(2), Iec104DataModel::TypeSequenceRole).toInt(), 2);
+    QCOMPARE(model.data(model.index(2), Iec104DataModel::SequenceRole).toInt(), 3);
     model.clear();
     QCOMPARE(model.rowCount(), 0);
 }
@@ -111,6 +123,8 @@ void Iec104ClientControllerTest::modelBoundsDistinctPoints()
     QCOMPARE(model.rowCount(), 45001);
     QCOMPARE(model.data(model.index(0), Iec104DataModel::IoaRole).toUInt(),
              quint32(5000));
+    // 裁剪后类型内序号必须重编：首个存活行重新从 1 开始。
+    QCOMPARE(model.data(model.index(0), Iec104DataModel::TypeSequenceRole).toInt(), 1);
     QCOMPARE(model.data(model.index(model.rowCount() - 1, 0),
                         Iec104DataModel::IoaRole).toUInt(),
              quint32(50000));
@@ -151,7 +165,7 @@ void Iec104ClientControllerTest::formatsPartialTimestampWithoutInventingDate()
     QVERIFY(timestamp.contains(QStringLiteral("07:12.345")));
     QVERIFY(!timestamp.contains(QStringLiteral("2000-01-01")));
 
-    model.setPointDefinitions({{1001, 1, QStringLiteral("switch"), {}, {}}});
+    model.setPointDefinitions({{1001, 1, -1, QStringLiteral("switch"), {}, {}}});
     QCOMPARE(model.pointDefinitionCount(), 1);
 }
 
@@ -321,6 +335,25 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::connectPersistsLastUsedSettings()
+{
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+
+    Iec104ClientController controller;
+    primeClientPointTable(controller, {{1, QStringLiteral("YX")}});
+    // 无需真实对端：点击连接即应把“最后使用”的参数写入配置。
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 7));
+    controller.disconnectFromServer();
+
+    Iec104ClientController reloaded;
+    QCOMPARE(reloaded.serverAddress(), QStringLiteral("127.0.0.1"));
+    QCOMPARE(reloaded.serverPort(), int(port));
+    QCOMPARE(reloaded.commonAddress(), 7);
 }
 
 void Iec104ClientControllerTest::reconnectsAutomaticallyAfterServerRestart()
