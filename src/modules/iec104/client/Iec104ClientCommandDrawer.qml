@@ -14,6 +14,7 @@ Item {
     property string pointUnit: ""
     property string pointValue: ""
     property string qualityText: ""
+    property bool qualityGood: false
     property bool pointValueOn: false
     property bool closeValue: false
     property string pendingDismissCorrelation: ""
@@ -30,7 +31,9 @@ Item {
     Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
     Behavior on opacity { NumberAnimation { duration: 140 } }
 
-    function openForPoint(ioa, type, name, unit, value, quality, valueOn) {
+    // qualityGood 为可选尾参：调用方不传时按“非良好”处理。
+    function openForPoint(ioa, type, name, unit, value, quality, valueOn,
+                          qualityGood) {
         autoDismissTimer.stop()
         pendingDismissCorrelation = ""
         if (!controller.prepareCommand(ioa, type))
@@ -41,6 +44,7 @@ Item {
         pointUnit = unit
         pointValue = value
         qualityText = quality
+        qualityGood = qualityGood === true
         pointValueOn = valueOn === true
         closeValue = pointValueOn
         setpointField.text = type === 4 && value !== "—" ? value : ""
@@ -154,7 +158,7 @@ Item {
                     Label { text: qsTr("当前值"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                     Label { text: root.pointValue + (root.pointUnit.length ? " " + root.pointUnit : ""); color: Theme.primaryText; font.pixelSize: Theme.fontBody }
                     Label { text: qsTr("质量"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
-                    Label { text: root.qualityText; color: root.qualityText === qsTr("有效") ? Theme.success : Theme.orange; font.pixelSize: Theme.fontBody }
+                    Label { text: root.qualityText; color: root.qualityGood ? Theme.success : Theme.orange; font.pixelSize: Theme.fontBody }
                 }
 
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }

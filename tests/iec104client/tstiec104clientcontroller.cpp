@@ -687,7 +687,8 @@ void Iec104ClientControllerTest::loadsIec104Page()
                                      Q_ARG(QVariant, QString()),
                                      Q_ARG(QVariant, QStringLiteral("分")),
                                      Q_ARG(QVariant, QStringLiteral("有效")),
-                                     Q_ARG(QVariant, false)));
+                                     Q_ARG(QVariant, false),
+                                     Q_ARG(QVariant, true)));
     QVERIFY(drawerOpened.toBool());
     QTRY_VERIFY(commandDrawer->property("shown").toBool());
 
@@ -701,7 +702,8 @@ void Iec104ClientControllerTest::loadsIec104Page()
                                      Q_ARG(QVariant, QStringLiteral("kV")),
                                      Q_ARG(QVariant, QStringLiteral("110.0")),
                                      Q_ARG(QVariant, QStringLiteral("有效")),
-                                     Q_ARG(QVariant, false)));
+                                     Q_ARG(QVariant, false),
+                                     Q_ARG(QVariant, true)));
     QVERIFY(setpointOpened.toBool());
     auto *setpointField = findItem(QStringLiteral("le_104_setpoint_value"));
     QVERIFY(setpointField);
@@ -723,7 +725,8 @@ void Iec104ClientControllerTest::loadsIec104Page()
                                      Q_ARG(QVariant, QString()),
                                      Q_ARG(QVariant, QStringLiteral("分")),
                                      Q_ARG(QVariant, QStringLiteral("有效")),
-                                     Q_ARG(QVariant, false)));
+                                     Q_ARG(QVariant, false),
+                                     Q_ARG(QVariant, true)));
     QVERIFY(reopened.toBool());
     QVERIFY(controller->commandCorrelationId() != completedCorrelation);
     QTest::qWait(1700);

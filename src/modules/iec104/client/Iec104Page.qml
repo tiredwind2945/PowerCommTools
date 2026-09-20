@@ -400,7 +400,7 @@ Item {
                             objectName: "header_104_client_data"
                             Layout.fillWidth: true
                             Layout.preferredHeight: Theme.tableHeaderHeight + 31
-                            labels: ["#", "IOA", qsTr("类型"), qsTr("名称"), qsTr("值"), qsTr("质量"), qsTr("时间")]
+                            labels: [qsTr("序号"), "IOA", qsTr("类型"), qsTr("名称"), qsTr("值"), qsTr("质量"), qsTr("时间")]
                             defaultFractions: root.columnFractions
                             minimumColumnWidths: [44, 60, 60, 100, 60, 72, 120]
                             headerObjectNamePrefix: "header_104_client_data_"
@@ -458,12 +458,13 @@ Item {
                                     onTriggered: {
                                         const row = tableMenu.rightClickedItem
                                         if (!row) return
-                                        commandDrawer.openForPoint(
-                                            row.ioa,
-                                            row.pointKind === "yk" ? 3 : 4,
-                                            row.pointName, row.pointUnit,
-                                            row.pointValue, row.qualityText,
-                                            row.valueOn)
+                                        if (!commandDrawer.openForPoint(
+                                                row.ioa,
+                                                row.pointKind === "yk" ? 3 : 4,
+                                                row.pointName, row.pointUnit,
+                                                row.pointValue, row.qualityText,
+                                                row.valueOn, row.qualityGood))
+                                            dataPanel.showToast(controller.errorText, true)
                                     }
                                 }
                                 AppMenuItem {
@@ -487,6 +488,7 @@ Item {
                             }
 
                             delegate: Rectangle {
+                                id: dataRow
                                 required property int index
                                 required property int typeSequence
                                 required property int ioa
@@ -503,6 +505,10 @@ Item {
                                 readonly property var cells: [typeSequence, ioa, typeName,
                                     pointName, pointValue + (pointUnit.length ? " " + pointUnit : ""), qualityText, timestampText]
 
+                                // 行内容整体暴露给屏幕阅读器；不设 role，
+                                // 避免 QML 侧角色枚举与平台语义不匹配。
+                                Accessible.name: cells.map(cell => String(cell)).join("，")
+
                                 width: tableView.width
                                 height: Theme.tableRowHeight
                                 color: commandDrawer.shown && commandDrawer.pointIoa === ioa
@@ -512,7 +518,7 @@ Item {
                                 Row {
                                     anchors.fill: parent
                                     Repeater {
-                                        model: parent.parent.cells
+                                        model: dataRow.cells
                                         Rectangle {
                                             required property int index
                                             required property var modelData
@@ -524,7 +530,7 @@ Item {
                                                 anchors.leftMargin: 8
                                                 text: index === 5 ? "●  " + modelData : modelData
                                                 color: index === 5
-                                                    ? (parent.parent.parent.qualityGood ? Theme.success : Theme.danger)
+                                                    ? (dataRow.qualityGood ? Theme.success : Theme.danger)
                                                     : Theme.secondaryText
                                                 verticalAlignment: Text.AlignVCenter
                                                 elide: Text.ElideRight
@@ -537,10 +543,14 @@ Item {
                                     acceptedButtons: Qt.LeftButton
                                     onDoubleTapped: {
                                         const commandType = pointKind === "yk" ? 3 : pointKind === "yt" ? 4 : 0
-                                        if (commandType !== 0)
-                                            commandDrawer.openForPoint(ioa, commandType, pointName,
-                                                                       pointUnit, pointValue,
-                                                                       qualityText, valueOn)
+                                        if (commandType === 0)
+                                            return
+                                        // 命令在途/已预置时打开会被拒绝；错误必须就近呈现，
+                                        // 不能只落在左侧连接面板里让用户以为“点了没反应”。
+                                        if (!commandDrawer.openForPoint(ioa, commandType, pointName,
+                                                                        pointUnit, pointValue,
+                                                                        qualityText, valueOn, qualityGood))
+                                            dataPanel.showToast(controller.errorText, true)
                                     }
                                 }
                             }
@@ -591,13 +601,19 @@ Item {
                         onDismissed: (showResult, correlationId) => {
                             if (!showResult)
                                 return
-                            commandToastCorrelation = correlationId
-                            commandToast.visible = true
-                            commandToastTimer.restart()
+                            dataPanel.showToast(qsTr("命令已被设备接收 · 查看通信日志"), false)
                         }
                     }
 
-                    property string commandToastCorrelation: ""
+                    // 轻提示：命令成功与“打开操作面板被拒绝”共用一条通道，按类型着色。
+                    property string toastText: ""
+                    property bool toastIsError: false
+                    function showToast(text, isError) {
+                        toastText = text
+                        toastIsError = isError
+                        commandToast.visible = true
+                        commandToastTimer.restart()
+                    }
                     Rectangle {
                         id: commandToast
                         objectName: "toast_104_command_result"
@@ -610,16 +626,20 @@ Item {
                         implicitWidth: Math.min(360, commandToastRow.implicitWidth + 24)
                         implicitHeight: 38
                         radius: Theme.radiusSmall
-                        color: Theme.successSoft
-                        border.color: Theme.successBorder
+                        color: dataPanel.toastIsError ? Theme.dangerSoft : Theme.successSoft
+                        border.color: dataPanel.toastIsError ? Theme.dangerBorder : Theme.successBorder
                         RowLayout {
                             id: commandToastRow
                             anchors.centerIn: parent
                             spacing: 7
-                            ModernIcon { name: "check"; iconSize: Theme.iconControl; iconColor: Theme.success }
+                            ModernIcon {
+                                name: dataPanel.toastIsError ? "close" : "check"
+                                iconSize: Theme.iconControl
+                                iconColor: dataPanel.toastIsError ? Theme.danger : Theme.success
+                            }
                             Label {
-                                text: qsTr("命令已被设备接收 · 查看通信日志")
-                                color: Theme.success
+                                text: dataPanel.toastText
+                                color: dataPanel.toastIsError ? Theme.danger : Theme.success
                                 font.pixelSize: Theme.fontSmall
                                 font.weight: Font.DemiBold
                             }
