@@ -2,6 +2,7 @@
 
 #include "iec104clipboard.h"
 #include "iec104connectionvalidation.h"
+#include "iec104corecontract.h"
 #include "iec104logrecords.h"
 #include "iec104settings.h"
 
@@ -12,14 +13,16 @@
 
 using PowerComm::Iec104::Iec104Server;
 
-// PointType::YK / PointType::YX come from <powercomm/common/pointtype.h> (global namespace).
-
 namespace {
-/// 命令关联窗口：覆盖一次命令往返，超时后不再给原始 APDU 打关联号。
+/// 命令请求帧的关联标记窗口：只覆盖从收到命令到确认帧发出的这一小段往返，
+/// 窗口内其它报文（总召应答、自发上送、心跳）不属于该命令，不参与关联。
 constexpr int commandCaptureWindowMs = 2000;
-/// 反馈联动到达后的宽限期，用于收齐命令确认与反馈 APDU。
-constexpr int commandCaptureGraceMs = 300;
 
+// 四遥类型编号在控制器内以 int 参与比较，取值统一来自共享层的具名常量。
+constexpr int pointYx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
+constexpr int pointYc = Iec104Shared::toValue(Iec104Shared::PointType::Yc);
+constexpr int pointYk = Iec104Shared::toValue(Iec104Shared::PointType::Yk);
+constexpr int pointYt = Iec104Shared::toValue(Iec104Shared::PointType::Yt);
 }
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
@@ -76,7 +79,12 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_clockSync = options.clockSync;
     }
     connect(&m_server, &Iec104Server::stateChanged, this, [this](bool running) {
-        if (running && m_phase == Starting) setPhase(Listening);
+        if (!running || m_phase != Starting) return;
+        // Core 的 APDU 计数是对象级累计值：每次开始监听重新取基线，
+        // 页面上的“接收/发送 APDU”才是本次监听的收发量。
+        m_rxBaseline = m_server.rxCount();
+        m_txBaseline = m_server.txCount();
+        setPhase(Listening);
     });
     connect(&m_server, &Iec104Server::startFailed, this, [this](const PowerComm::Error &error) {
         setPhase(Stopped);
@@ -109,10 +117,19 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::frameObserved, this,
             [this](quint64 id, const QString &endpoint, const QByteArray &raw, bool sent) {
         QString correlationId;
-        const auto capture = m_commandCaptures.constFind(id);
-        if (capture != m_commandCaptures.cend()
-            && capture->expiresAtMs >= m_commandCaptureClock.elapsed())
-            correlationId = capture->correlationId;
+        auto capture = m_commandCaptures.find(id);
+        if (capture != m_commandCaptures.end()
+            && capture->taggingUntilMs >= m_commandCaptureClock.elapsed()) {
+            // 只标记本条命令的请求帧和紧随其后的一条确认帧：捕获窗口内同样会有
+            // 总召应答、自发上送和心跳，它们不属于该命令，不能带上关联号。
+            if (!sent) {
+                if (!capture->frame.isEmpty() && capture->frame == raw)
+                    correlationId = capture->correlationId;
+            } else if (!capture->confirmationTagged) {
+                capture->confirmationTagged = true;
+                correlationId = capture->correlationId;
+            }
+        }
         m_log.enqueueFrame(Iec104Shared::makeRawFrameRecord(
             Iec104Shared::LogEndpoint::server(
                 QString::number(id), endpoint,
@@ -128,8 +145,8 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_commandRejected = false;
         m_commandIoa = int(command.ioa);
         m_commandPointType = command.typeId == PowerComm::Iec104::toValue(
-                                 PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? PointType::YT
-                                                                              : PointType::YK;
+                                 PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? pointYt
+                                                                               : pointYk;
         const auto *point = m_points.point(m_commandIoa);
         m_commandPointName = point ? point->name : QString();
         m_commandValue = command.value;
@@ -153,9 +170,10 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_commandCorrelationId = QStringLiteral("SRV-%1-%2")
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
             .arg(++m_commandSequence);
-        m_commandCaptures.insert(command.sessionId,
-                                 {m_commandCorrelationId,
-                                  m_commandCaptureClock.elapsed() + commandCaptureWindowMs});
+        m_commandCaptures.insert(
+            command.sessionId,
+            {m_commandCorrelationId, command.frame, command.ioa, command.typeId, command.stage,
+             m_commandCaptureClock.elapsed() + commandCaptureWindowMs, false});
         const auto endpoint = Iec104Shared::LogEndpoint::server(
             QString::number(command.sessionId), command.endpoint,
             QStringLiteral("%1:%2").arg(m_address).arg(m_port));
@@ -170,20 +188,24 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::commandCompletedDetailed, this,
             [this](const PowerComm::Iec104::ServerCommandResult &result) {
         auto capture = m_commandCaptures.find(result.sessionId);
-        const QString correlationId = capture == m_commandCaptures.end()
-            ? QString() : capture->correlationId;
-        if (capture != m_commandCaptures.end())
-            capture->expiresAtMs = m_commandCaptureClock.elapsed() + commandCaptureGraceMs;
+        const bool attributable = capture != m_commandCaptures.end()
+            && commandCaptureMatches(*capture, result);
+        if (attributable) capture->taggingUntilMs = 0; // 终态已到，后续报文不再打关联号
         const auto endpoint = Iec104Shared::LogEndpoint::server(
             QString::number(result.sessionId), result.endpoint,
             QStringLiteral("%1:%2").arg(m_address).arg(m_port));
         m_log.enqueueEvent(Iec104Shared::makeEventRecord(
             endpoint, result.accepted ? QStringLiteral("info") : QStringLiteral("error"),
             QStringLiteral("command"), tr("控制命令"), commandCompletionText(result),
-            correlationId));
+            attributable ? capture->correlationId : QString()));
+        // 长度、公共地址、测试位或传输原因非法的帧不产生“收到命令”事件，
+        // 其 IOA 只是载荷前缀的猜测：不得据此改写抽屉中其它命令的状态。
+        if (result.failure == PowerComm::Iec104::CommandFailureReason::InvalidCause
+            || result.failure == PowerComm::Iec104::CommandFailureReason::InvalidFrame)
+            return;
         if (!m_commandVisible || result.sessionId != m_commandSessionId) return;
         const int completedPointType = result.typeId == PowerComm::Iec104::toValue(
-            PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? PointType::YT : PointType::YK;
+            PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? pointYt : pointYk;
         if (result.ioa != 0 && result.ioa != quint32(m_commandIoa)) return;
         if (result.ioa == 0 && completedPointType != m_commandPointType) return;
         if (!result.accepted) {
@@ -216,16 +238,16 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::commandAppliedDetailed, this,
             [this](const PowerComm::Iec104::ServerCommandResult &result) {
         auto capture = m_commandCaptures.find(result.sessionId);
-        const QString correlationId = capture == m_commandCaptures.end()
-            ? QString() : capture->correlationId;
+        const bool attributable = capture != m_commandCaptures.end()
+            && commandCaptureMatches(*capture, result);
+        const QString correlationId = attributable ? capture->correlationId : QString();
         const auto endpoint = Iec104Shared::LogEndpoint::server(
             QString::number(result.sessionId), result.endpoint,
             QStringLiteral("%1:%2").arg(m_address).arg(m_port));
         m_log.enqueueEvent(Iec104Shared::makeEventRecord(
             endpoint, QStringLiteral("info"), QStringLiteral("command"),
             tr("控制命令"), tr("命令已应用，反馈值已更新"), correlationId));
-        if (capture != m_commandCaptures.end())
-            capture->expiresAtMs = m_commandCaptureClock.elapsed() + commandCaptureGraceMs;
+        if (attributable) m_commandCaptures.erase(capture); // 命令闭环，捕获结束
         if (!m_commandVisible || result.sessionId != m_commandSessionId
             || result.ioa != quint32(m_commandIoa)
             || result.stage != PowerComm::Iec104::CommandStage::Execute)
@@ -249,12 +271,12 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             [this](int ioa, int type, bool on, float value, quint8 quality) {
         const auto *existing = m_points.point(ioa);
         const bool controlFeedback = existing && m_controlTypes.contains(ioa)
-            && ((existing->type == PointType::YK && type == PointType::YX)
-                || (existing->type == PointType::YT && type == PointType::YC));
+            && ((existing->type == pointYk && type == pointYx)
+                || (existing->type == pointYt && type == pointYc));
         // Core must not send YK-typed pointUpdated for feedback IOAs;
         // doing so would strip the YK type and break command mapping.
         Q_ASSERT(!m_controlTypes.contains(ioa)
-                 || (type != PointType::YK && type != PointType::YT));
+                 || (type != pointYk && type != pointYt));
         if (existing && existing->type != type && !controlFeedback)
             invalidateControlMappingForFeedback(ioa, type);
         auto point = existing ? *existing : Iec104ServerPoint{};
@@ -262,10 +284,11 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         // 反馈更新只是改值：控制点类型必须保留（YK 行仍为遥控、YT 行仍为遥调），
         // 否则遥调执行一次后行类型翻成遥控，第二次执行的反馈不再被识别。
         point.type = controlFeedback ? existing->type : type;
-        point.value = type == 2 ? double(value) : double(on);
+        point.value = type == pointYc ? double(value) : double(on);
         point.quality = quality;
         point.pending = true;
-        if (point.name.isEmpty()) point.name = tr("未命名点");
+        // 点名保持为空：主站上送产生的新点由模型按当前语言给出“未命名点”，
+        // 不把翻译文本固化进点数据。
         if (!m_points.upsert(point)) {
             m_server.removePoint(ioa);
             fail(tr("点表已达到 10000 点上限，已拒绝接收该点"));
@@ -286,8 +309,8 @@ QString Iec104ServerController::stateText() const
 
 QString Iec104ServerController::commandTypeText() const
 {
-    return m_commandPointType == PointType::YT ? tr("遥调")
-         : m_commandPointType == PointType::YK ? tr("遥控") : QString();
+    return m_commandPointType == pointYt ? tr("遥调")
+         : m_commandPointType == pointYk ? tr("遥控") : QString();
 }
 
 QString Iec104ServerController::commandPointName() const
@@ -304,7 +327,7 @@ QString Iec104ServerController::commandDescription() const
     case PowerComm::Iec104::CommandStage::Cancel: stage = tr("撤销"); break;
     default: stage = tr("命令"); break;
     }
-    const QString value = m_commandPointType == PointType::YT
+    const QString value = m_commandPointType == pointYt
         ? QString::number(m_commandValue.toDouble(), 'g', 8)
         : (m_commandValue.toBool() ? tr("合") : tr("分"));
     return tr("%1%2 IOA=%3，值=%4").arg(commandTypeText(), stage)
@@ -333,6 +356,17 @@ QString Iec104ServerController::commandFailureText(
     }
 }
 
+QString Iec104ServerController::commandConfirmationText(
+    PowerComm::Iec104::CommandStage stage) const
+{
+    switch (stage) {
+    case PowerComm::Iec104::CommandStage::Select: return tr("预置确认已返回，等待执行");
+    case PowerComm::Iec104::CommandStage::Execute: return tr("执行确认已返回，等待反馈值更新");
+    case PowerComm::Iec104::CommandStage::Cancel: return tr("撤销确认已返回");
+    default: return tr("确认已返回");
+    }
+}
+
 QString Iec104ServerController::commandCompletionText(
     const PowerComm::Iec104::ServerCommandResult &result) const
 {
@@ -340,12 +374,17 @@ QString Iec104ServerController::commandCompletionText(
         const QString reason = commandFailureText(result.failure, result.reason);
         return reason.isEmpty() ? tr("命令已被服务端拒绝") : tr("已拒绝：%1").arg(reason);
     }
-    switch (result.stage) {
-    case PowerComm::Iec104::CommandStage::Select: return tr("预置确认已返回，等待执行");
-    case PowerComm::Iec104::CommandStage::Execute: return tr("执行确认已返回，等待反馈值更新");
-    case PowerComm::Iec104::CommandStage::Cancel: return tr("撤销确认已返回");
-    default: return tr("确认已返回");
-    }
+    return commandConfirmationText(result.stage);
+}
+
+bool Iec104ServerController::commandCaptureMatches(
+    const CommandCapture &capture,
+    const PowerComm::Iec104::ServerCommandResult &result)
+{
+    // 会话上最多只保留一条捕获，因此终态必须同时命中地址、类型和阶段，
+    // 才能认为是这条命令的结果。
+    return capture.ioa == result.ioa && capture.typeId == result.typeId
+        && capture.stage == result.stage;
 }
 
 QString Iec104ServerController::commandStateText() const
@@ -361,10 +400,14 @@ QString Iec104ServerController::commandStateText() const
             return tr("地址未配置，服务端将返回否定确认");
         return reason.isEmpty() ? tr("命令已被服务端拒绝") : tr("已拒绝：%1").arg(reason);
     }
-    case CommandSelectConfirmed: return tr("预置确认已返回，等待执行");
-    case CommandExecuteConfirmed: return tr("执行确认已返回，等待反馈值更新");
-    case CommandCancelConfirmed: return tr("撤销确认已返回");
-    case CommandConfirmed: return tr("确认已返回");
+    case CommandSelectConfirmed:
+        return commandConfirmationText(PowerComm::Iec104::CommandStage::Select);
+    case CommandExecuteConfirmed:
+        return commandConfirmationText(PowerComm::Iec104::CommandStage::Execute);
+    case CommandCancelConfirmed:
+        return commandConfirmationText(PowerComm::Iec104::CommandStage::Cancel);
+    case CommandConfirmed:
+        return commandConfirmationText(PowerComm::Iec104::CommandStage::Unknown);
     case CommandAppliedState: return tr("命令已应用，反馈值已更新");
     default: return QString();
     }
@@ -532,10 +575,17 @@ void Iec104ServerController::invalidateControlMappingForFeedback(int feedbackIoa
 {
     const auto it = m_controlTypes.constFind(feedbackIoa);
     if (it == m_controlTypes.cend()) return;
-    const int requiredFeedbackType = it.value() == PointType::YT ? PointType::YC : PointType::YX;
+    const int commandType = it.value();
+    const int requiredFeedbackType = commandType == pointYt ? pointYc : pointYx;
     if (actualPointType == requiredFeedbackType) return;
-    m_server.removeCommandMapping(feedbackIoa, it.value());
+    m_server.removeCommandMapping(feedbackIoa, commandType);
     m_controlTypes.remove(feedbackIoa);
+    // 撤销必须留痕：否则现场只能看到遥控点悄悄变成遥信/遥测，
+    // 主站随后下发会被判为“控制地址未配置”，却查不到原因。
+    event(tr("IOA %1 的反馈点类型为%2，与%3要求不符：已撤销该控制允许项")
+              .arg(feedbackIoa)
+              .arg(Iec104ServerPointModel::pointTypeText(actualPointType))
+              .arg(commandType == pointYt ? tr("遥调") : tr("遥控")));
 }
 void Iec104ServerController::selectPoint(int ioa, bool selected)
 {
@@ -630,7 +680,7 @@ void Iec104ServerController::applyImportBatch()
             if (m_points.point(point.ioa))
                 m_server.removePoint(point.ioa);
             m_points.upsert(point);
-            const int feedbackType = point.type == PointType::YT ? PointType::YC : PointType::YX;
+            const int feedbackType = point.type == pointYt ? pointYc : pointYx;
             m_server.setPointValue(point.ioa, feedbackType, false, 0, 0x80, false);
             m_controlTypes.insert(definition.ioa, point.type);
             m_server.setCommandMapping(definition.ioa, point.type, definition.ioa);

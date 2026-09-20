@@ -69,7 +69,9 @@ Core 的 `yxDataReceived` 与 `ycDataReceived` 信号更新 `Iec104DataModel`。
 回归用例 `iec104clientcontroller` 覆盖模型与过滤、CP24 时标处理、语言切换刷新、非法连接参数、
 未连接时总召与测试链路的失败提示、保存配置取消待重连、断线自动重连恢复、连接后总召收数、
 遥控与遥调的状态机（含短浮点量程拦截、撤销阶段约束与撤销确认回环）、断线中断命令、
-遥调抽屉设定值流程、列布局持久化、断开确认与页面加载。
+遥调抽屉设定值流程、列布局持久化、断开确认与页面加载。链路健壮性自动化流程（重连压力、
+对端异常关闭、半连接与确认超时、高并发收发、内存长期运行与 PointValue 输出契约）见
+[IEC104 健壮性自动化流程](iec104robustness.md)。
 
 实时数据导出当前不包含在本页面。通用组件契约见
 [通用通信信息输出窗口需求设计](design/communicationlogrequirements.md)。PowerCommTools

@@ -81,8 +81,10 @@ public:
     int pointCount() const { return m_points.rowCount(); }
     int visiblePointCount() const { return m_filter.rowCount(); }
     int selectedCount() const { return m_points.selectedIoas().size(); }
-    quint32 receiveCount() const { return m_server.rxCount(); }
-    quint32 sendCount() const { return m_server.txCount(); }
+    /// APDU 计数从本次开始监听起算：Core 的计数是对象级累计值，
+    /// 停止后重新监听必须从 0 开始，否则页面显示的是跨会话的累计量。
+    quint32 receiveCount() const { return m_server.rxCount() - m_rxBaseline; }
+    quint32 sendCount() const { return m_server.txCount() - m_txBaseline; }
     CommunicationLogController *logController() { return &m_log; }
     bool commandVisible() const { return m_commandVisible; }
     int commandIoa() const { return m_commandIoa; }
@@ -148,6 +150,8 @@ private:
     QString commandFailureText() const;
     QString commandFailureText(PowerComm::Iec104::CommandFailureReason failure,
                                const QString &detail) const;
+    /// 已返回确认的阶段文案：抽屉状态与通信日志终态共用同一份映射。
+    QString commandConfirmationText(PowerComm::Iec104::CommandStage stage) const;
     QString commandCompletionText(const PowerComm::Iec104::ServerCommandResult &result) const;
     void setPhase(Phase phase);
     PowerComm::Iec104::Iec104Server m_server;
@@ -157,13 +161,27 @@ private:
     CommunicationLogController m_log;
     QSet<int> m_pendingSubmissions;
     QHash<int, int> m_controlTypes;
+    /// 当前命令的捕获：只有请求帧与紧随其后的一条确认帧带关联号，
+    /// 终态只有地址、类型和阶段都一致才计入该命令。
     struct CommandCapture {
         QString correlationId;
-        qint64 expiresAtMs = 0;
+        QByteArray frame; ///< 命令请求帧原始字节，用于精确标记该接收帧
+        quint32 ioa = 0;
+        quint8 typeId = 0;
+        PowerComm::Iec104::CommandStage stage = PowerComm::Iec104::CommandStage::Unknown;
+        qint64 taggingUntilMs = 0; ///< 帧标记窗口；命令终态到达后置 0 停止标记
+        bool confirmationTagged = false; ///< 确认帧只标记一次
     };
+    /// 终态/反馈是否属于会话中记录的那条命令：畸形帧不产生“收到命令”事件，
+    /// 其 IOA 只是载荷前缀的猜测，不能冒用会话上残留的捕获。
+    static bool commandCaptureMatches(
+        const CommandCapture &capture,
+        const PowerComm::Iec104::ServerCommandResult &result);
     QElapsedTimer m_commandCaptureClock;
     QHash<quint64, CommandCapture> m_commandCaptures;
     Phase m_phase = Stopped;
+    quint32 m_rxBaseline = 0;
+    quint32 m_txBaseline = 0;
     QString m_address = QStringLiteral("0.0.0.0");
     int m_port = 2404;
     int m_ca = 1;

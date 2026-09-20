@@ -29,6 +29,10 @@ private slots:
     void mapsStructuredCommandStage();
     void setpointFeedbackKeepsControlType();
     void commandTerminalStatesAndFrameCorrelation();
+    void malformedFrameDoesNotRewriteDisplayedCommand();
+    void masterSentPointUsesNameAndValueText();
+    void feedbackTypeMismatchRevokesControlMapping();
+    void statisticsCountPerListeningSession();
     void languageChangeRefreshesQualityText();
     void loopbackInterrogationAndSubmission();
     void rejectsOversizedSubmission();
@@ -148,6 +152,25 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
     point.ioa++; QVERIFY(!model.upsert(point));
     point.ioa = 1; point.value = 42; QVERIFY(model.upsert(point));
     QCOMPARE(model.point(1)->value, 42.0);
+
+    // “当前值”列文本同时用于显示、过滤与整行复制：遥信/遥控为合/分，
+    // 其它类型保留数值，避免出现显示“合”却只能按 0/1 过滤。
+    Iec104ServerPointModel valueModel;
+    Iec104ServerPoint yxPoint;
+    yxPoint.ioa = 1; yxPoint.type = 1; yxPoint.value = 1;
+    QVERIFY(valueModel.upsert(yxPoint));
+    Iec104ServerPoint ycPoint;
+    ycPoint.ioa = 2; ycPoint.type = 2; ycPoint.value = 12.5;
+    QVERIFY(valueModel.upsert(ycPoint));
+    Iec104ServerPoint ykPoint;
+    ykPoint.ioa = 3; ykPoint.type = 3; ykPoint.value = 0;
+    QVERIFY(valueModel.upsert(ykPoint));
+    QCOMPARE(valueModel.index(0).data(Iec104ServerPointModel::ValueRole).toString(),
+             QStringLiteral("合"));
+    QCOMPARE(valueModel.index(1).data(Iec104ServerPointModel::ValueRole).toString(),
+             QStringLiteral("12.5"));
+    QCOMPARE(valueModel.index(2).data(Iec104ServerPointModel::ValueRole).toString(),
+             QStringLiteral("分"));
 }
 
 void Iec104ServerControllerTest::languageChangeRefreshesQualityText()
@@ -172,6 +195,8 @@ void Iec104ServerControllerTest::languageChangeRefreshesQualityText()
     QCOMPARE(changed.count(), 1);
     const QList<int> roles = changed.first().at(2).value<QList<int>>();
     QVERIFY(roles.contains(Iec104ServerPointModel::TypeRole));
+    QVERIFY(roles.contains(Iec104ServerPointModel::NameRole));
+    QVERIFY(roles.contains(Iec104ServerPointModel::ValueRole));
     QVERIFY(roles.contains(Iec104ServerPointModel::QualityTextRole));
     QCOMPARE(commandChanged.count(), 1);
 }
@@ -341,6 +366,24 @@ void Iec104ServerControllerTest::commandTerminalStatesAndFrameCorrelation()
     };
     QTRY_VERIFY_WITH_TIMEOUT(commandEventHasSource(), 5000);
 
+    // 关联号只标记本条命令的请求帧与紧随其后的一条确认帧：同一时间窗内的
+    // 总召请求与应答不属于该命令，不能带上命令关联号。
+    const int framesBeforeInterrogation = c.logController()->frameCount();
+    client.sendGeneralInterrogation();
+    QTRY_VERIFY_WITH_TIMEOUT(
+        c.logController()->frameCount() >= framesBeforeInterrogation + 3, 5000);
+    QTest::qWait(300);
+    int taggedFrames = 0;
+    int taggedTxFrames = 0;
+    for (const auto &frame : c.logController()->frameModelObject()->visibleRecords()) {
+        if (frame.correlationId != correlation) continue;
+        ++taggedFrames;
+        if (frame.direction == QStringLiteral("TX")) ++taggedTxFrames;
+    }
+    QVERIFY(taggedFrames >= 1);
+    QVERIFY(taggedFrames <= 2);
+    QVERIFY(taggedTxFrames <= 1);
+
     // 执行确认后的反馈才计为命令已应用。
     QVERIFY(client.sendRemoteExecute(6001, true));
     QTRY_VERIFY_WITH_TIMEOUT(c.commandApplied(), 5000);
@@ -354,6 +397,198 @@ void Iec104ServerControllerTest::commandTerminalStatesAndFrameCorrelation()
     QVERIFY(!c.commandApplied());
 
     client.disconnect();
+    c.stop(); QTRY_VERIFY(!c.busy());
+}
+
+void Iec104ServerControllerTest::malformedFrameDoesNotRewriteDisplayedCommand()
+{
+    Iec104ServerController c;
+    QTemporaryDir pointDir;
+    QVERIFY(pointDir.isValid());
+    // 遥调点只能走 RCD 导入（Excel/CSV 点表当前只提供遥控）。
+    const QString pointPath = pointDir.filePath(QStringLiteral("points.rcd"));
+    QFile pointFile(pointPath);
+    QVERIFY(pointFile.open(QIODevice::WriteOnly));
+    const QByteArray rcd = QByteArrayLiteral(
+        "<!Entity=RCD>\n"
+        "<遥信转发信息>\n"
+        "@ sn yxNo reference des alias type negative timeTag priv\n"
+        "# 1 1001 IED1LD0/GGIO1$ST$Ind1$stVal 开关位置 SW1 YX N true p\n"
+        "</遥信转发信息>\n"
+        "<遥调转发信息>\n"
+        "@ sn ytNo reference des type factor offset overtime controlMode associatedPoint priv\n"
+        "# 1 6101 IED1LD0/ATCC1$CO$TapChg 分接头设定 YT 1 0 5000 SBO none p\n"
+        "</遥调转发信息>\n");
+    QCOMPARE(pointFile.write(rcd), qint64(rcd.size()));
+    pointFile.close();
+    QVERIFY(c.importPointTable(QUrl::fromLocalFile(pointPath)));
+    QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
+    QCOMPARE(c.pointCount(), 2);
+
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY2(c.start("127.0.0.1", port, "1", "2"), qPrintable(c.errorText()));
+    QTRY_VERIFY(c.running());
+
+    Iec104Client client;
+    client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
+    QTRY_VERIFY(client.isConnected());
+
+    // 先用合法预置让抽屉进入“预置确认已返回”。
+    QVERIFY(client.sendSetpointCommand(6101, 112.5f, true));
+    QTRY_VERIFY_WITH_TIMEOUT(
+        c.commandStateText().contains(QStringLiteral("预置确认已返回")), 5000);
+
+    // 同一会话改用旧私有布局下发执行：服务端按长度判为载荷非法，不产生
+    // “收到命令”事件，其 IOA 只是载荷前缀的猜测，不能改写抽屉中其它命令的状态。
+    client.setCommandFormat(Iec104Client::CmdFormatLegacy);
+    QVERIFY(client.sendSetpointCommand(6101, 112.5f, false));
+    const auto malformedRecorded = [&c]() {
+        const auto events = c.logController()->eventModelObject()->visibleRecords();
+        for (const auto &event : events) {
+            if (event.summary.contains(QStringLiteral("命令长度")))
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(malformedRecorded(), 5000);
+    QVERIFY(!c.commandRejected());
+    QVERIFY(!c.commandApplied());
+    QVERIFY(c.commandStateText().contains(QStringLiteral("预置确认已返回")));
+    // 该帧不属于抽屉中的命令，日志事件也不能冒用其关联号。
+    for (const auto &event : c.logController()->eventModelObject()->visibleRecords()) {
+        if (event.summary.contains(QStringLiteral("命令长度")))
+            QVERIFY(event.correlationId.isEmpty());
+    }
+
+    client.disconnect();
+    c.stop(); QTRY_VERIFY(!c.busy());
+}
+
+void Iec104ServerControllerTest::masterSentPointUsesNameAndValueText()
+{
+    // 主站上送的新点没有点名：由模型按当前语言给出“未命名点”，
+    // 不把翻译文本固化进点数据。
+    Iec104ServerPointModel model;
+    Iec104ServerPoint unnamed;
+    unnamed.ioa = 1;
+    unnamed.type = 1;
+    QVERIFY(model.upsert(unnamed));
+    QCOMPARE(model.index(0).data(Iec104ServerPointModel::NameRole).toString(),
+             QStringLiteral("未命名点"));
+
+    Iec104ServerController c;
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    QVERIFY(importPoints(c, writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type,unit\n1001,breaker,YX,\n4001,voltage,YC,kV\n"))));
+    QCOMPARE(c.pointCount(), 2);
+
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY(c.start("127.0.0.1", port, "1", "2"));
+    QTRY_VERIFY(c.running());
+    Iec104Client client;
+    client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
+    QTRY_VERIFY(client.isConnected());
+    QTRY_COMPARE(c.activeClientCount(), 1);
+
+    client.sendYX(7777, true);
+    auto *points = c.pointModel();
+    const auto rowFor = [points](int ioa) -> QModelIndex {
+        for (int row = 0; row < points->rowCount(); ++row) {
+            const QModelIndex index = points->index(row, 0);
+            if (index.data(Iec104ServerPointModel::IoaRole).toInt() == ioa)
+                return index;
+        }
+        return {};
+    };
+    QTRY_VERIFY(rowFor(7777).isValid());
+    QCOMPARE(rowFor(7777).data(Iec104ServerPointModel::NameRole).toString(),
+             QStringLiteral("未命名点"));
+    // 遥信合在“当前值”列显示“合”，同一份文本也必须能作为过滤条件命中。
+    QCOMPARE(rowFor(7777).data(Iec104ServerPointModel::ValueRole).toString(),
+             QStringLiteral("合"));
+    c.setPointColumnFilter(4, QStringLiteral("合"));
+    QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(4, QStringLiteral("分"));
+    QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(4, QString());
+    QCOMPARE(c.visiblePointCount(), 3);
+
+    client.disconnect();
+    c.stop(); QTRY_VERIFY(!c.busy());
+}
+
+void Iec104ServerControllerTest::feedbackTypeMismatchRevokesControlMapping()
+{
+    Iec104ServerController c;
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    QVERIFY(importPoints(c, writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type\n6001,breaker command,YK\n"))));
+
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY2(c.start("127.0.0.1", port, "1", "2"), qPrintable(c.errorText()));
+    QTRY_VERIFY(c.running());
+    Iec104Client client;
+    client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
+    QTRY_VERIFY(client.isConnected());
+
+    // 主站把同一地址当遥测上送：反馈点类型不再符合遥控要求，控制允许项
+    // 必须撤销并留下事件，而不是静默失效。
+    client.sendYC(6001, 12.5f);
+    QTRY_VERIFY(c.statusText().contains(QStringLiteral("已撤销该控制允许项")));
+    auto *points = c.pointModel();
+    QTRY_COMPARE(points->index(0, 0).data(Iec104ServerPointModel::TypeRole).toInt(), 2);
+
+    // 撤销后同一地址按未配置处理，服务端返回否定确认。
+    QVERIFY(client.sendRemoteSelect(6001, true));
+    QTRY_VERIFY(c.commandRejected());
+    QVERIFY(c.commandStateText().contains(QStringLiteral("控制地址未配置")));
+
+    client.disconnect();
+    c.stop(); QTRY_VERIFY(!c.busy());
+}
+
+void Iec104ServerControllerTest::statisticsCountPerListeningSession()
+{
+    Iec104ServerController c;
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    QVERIFY(importPoints(c, writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
+
+    const QString firstPort = freePort(); QVERIFY(!firstPort.isEmpty());
+    QVERIFY(c.start("127.0.0.1", firstPort, "1", "2"));
+    QTRY_VERIFY(c.running());
+    {
+        Iec104Client client;
+        client.connectTo(QStringLiteral("127.0.0.1"), firstPort.toInt());
+        QTRY_VERIFY(client.isConnected());
+        QTRY_COMPARE(c.activeClientCount(), 1);
+        client.sendGeneralInterrogation();
+        QTRY_VERIFY(c.receiveCount() > 0);
+        c.selectPoint(1001, true);
+        const QString key = c.sendTargets()[1].toMap()["key"].toString();
+        QVERIFY(c.sendSelected(key));
+        QTRY_VERIFY(c.sendCount() > 0);
+        QTRY_VERIFY(!c.sending());
+        client.disconnect();
+    }
+    c.stop(); QTRY_VERIFY(!c.busy());
+    // 停止后仍显示本次监听的收发量。
+    QVERIFY(c.receiveCount() > 0);
+
+    // 重新监听：计数从 0 起算，不沿用上一次会话的累计值。
+    const QString secondPort = freePort(); QVERIFY(!secondPort.isEmpty());
+    QVERIFY(c.start("127.0.0.1", secondPort, "1", "2"));
+    QTRY_VERIFY(c.running());
+    QCOMPARE(c.receiveCount(), quint32(0));
+    QCOMPARE(c.sendCount(), quint32(0));
+    {
+        Iec104Client client;
+        client.connectTo(QStringLiteral("127.0.0.1"), secondPort.toInt());
+        QTRY_VERIFY(client.isConnected());
+        client.sendGeneralInterrogation();
+        QTRY_VERIFY(c.receiveCount() > 0);
+        client.disconnect();
+    }
     c.stop(); QTRY_VERIFY(!c.busy());
 }
 

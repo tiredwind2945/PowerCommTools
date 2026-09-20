@@ -6,6 +6,21 @@
 #include <QCoreApplication>
 #include <QEvent>
 
+namespace {
+// 四遥类型编号取值统一来自共享层的具名常量，不再引用全局 PointType。
+constexpr int pointYx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
+constexpr int pointYk = Iec104Shared::toValue(Iec104Shared::PointType::Yk);
+
+/// “当前值”列的显示文本：遥信/遥控显示合/分，其余显示数值。
+/// 显示、过滤与整行复制都取这一份文本，避免显示“合”却只能按 0/1 过滤。
+QString pointValueText(int type, double value)
+{
+    if (type == pointYx || type == pointYk)
+        return value == 1 ? Iec104ServerPointModel::tr("合") : Iec104ServerPointModel::tr("分");
+    return QString::number(value, 'g', 8);
+}
+}
+
 Iec104ServerPointModel::Iec104ServerPointModel(QObject *parent) : QAbstractListModel(parent)
 {
     // QualityTextRole is produced by tr(); without this the visible table keeps the
@@ -18,7 +33,7 @@ bool Iec104ServerPointModel::eventFilter(QObject *watched, QEvent *event)
     if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange
         && !m_points.isEmpty())
         emit dataChanged(index(0), index(m_points.size() - 1),
-                         {TypeRole, QualityTextRole});
+                         {TypeRole, NameRole, ValueRole, QualityTextRole});
     return QAbstractListModel::eventFilter(watched, event);
 }
 QString Iec104ServerPointModel::pointTypeText(int type)
@@ -39,8 +54,8 @@ QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
     switch (role) {
     case IoaRole: return p.ioa;
     case TypeRole: return p.type;
-    case NameRole: return p.name;
-    case ValueRole: return QString::number(p.value, 'g', 8);
+    case NameRole: return p.name.isEmpty() ? tr("未命名点") : p.name;
+    case ValueRole: return pointValueText(p.type, p.value);
     case UnitRole: return p.unit;
     case QualityRole: return p.quality;
     case SelectedRole: return p.selected;

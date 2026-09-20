@@ -20,6 +20,10 @@ enum class PointType : int {
     Yt = 4, ///< 遥调
 };
 
+/// 类型编号转 int：点位模型等处用裸 int 保存四遥类型，比较与赋值统一经此转换，
+/// 不再混用 <powercomm/common/pointtype.h> 的全局 PointType。
+constexpr int toValue(PointType type) { return static_cast<int>(type); }
+
 /// 四遥类型显示文本；未知编号返回空串。
 QString pointTypeText(int type);
 

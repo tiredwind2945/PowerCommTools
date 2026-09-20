@@ -317,8 +317,8 @@ Item {
                                                 if (!row)
                                                     return ""
                                                 const valueWithUnit = row.unit.length > 0
-                                                    ? row.displayValue + " " + row.unit
-                                                    : row.displayValue
+                                                    ? row.pointValue + " " + row.unit
+                                                    : row.pointValue
                                                 return [String(row.ioa),
                                                         controller.pointTypeText(row.pointType),
                                                         row.pointName, valueWithUnit,
@@ -359,10 +359,6 @@ Item {
                                                 required property bool pointSelected
                                                 required property bool pending
                                                 required property string submittedTime
-                                                readonly property string displayValue: pointType === 1
-                                                    || pointType === 3
-                                                    ? (pointValue === "1" ? qsTr("合") : qsTr("分"))
-                                                    : pointValue
                                                 width: pointView.width
                                                 height: Theme.tableRowHeight
                                                 color: pointSelected ? Theme.accentSoft : index % 2 ? Theme.tableZebra : Theme.surface
@@ -378,7 +374,7 @@ Item {
                                                     }
                                                     Repeater {
                                                         model: [String(ioa), controller.pointTypeText(pointType), pointName,
-                                                                displayValue + (unit.length ? " " + unit : "") + (pending ? " *" : ""),
+                                                                pointValue + (unit.length ? " " + unit : "") + (pending ? " *" : ""),
                                                                 qualityText, submittedTime]
                                                         Label {
                                                             required property int index
