@@ -16,6 +16,7 @@ Item {
     property string qualityText: ""
     property bool pointValueOn: false
     property bool closeValue: false
+    property string pendingDismissCorrelation: ""
     signal dismissed(bool showResult, string correlationId)
 
     objectName: "drawer_104_client_command"
@@ -30,6 +31,8 @@ Item {
     Behavior on opacity { NumberAnimation { duration: 140 } }
 
     function openForPoint(ioa, type, name, unit, value, quality, valueOn) {
+        autoDismissTimer.stop()
+        pendingDismissCorrelation = ""
         if (!controller.prepareCommand(ioa, type))
             return false
         pointIoa = ioa
@@ -65,15 +68,22 @@ Item {
     Connections {
         target: root.controller
         function onCommandAutoDismissRequested() {
-            if (root.shown)
+            if (root.shown) {
+                root.pendingDismissCorrelation = root.controller.commandCorrelationId
                 autoDismissTimer.restart()
+            }
         }
     }
 
     Timer {
         id: autoDismissTimer
         interval: 1500
-        onTriggered: root.closeDrawer(true)
+        onTriggered: {
+            if (root.pendingDismissCorrelation.length > 0
+                    && root.controller.commandCorrelationId === root.pendingDismissCorrelation)
+                root.closeDrawer(true)
+            root.pendingDismissCorrelation = ""
+        }
     }
 
     Rectangle {

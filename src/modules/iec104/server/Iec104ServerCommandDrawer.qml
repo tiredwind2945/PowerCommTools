@@ -8,6 +8,7 @@ Item {
 
     required property var controller
     readonly property bool shown: controller.commandVisible
+    property string pendingDismissCorrelation: ""
 
     objectName: "drawer_104_server_command"
     width: Math.min(360, Math.max(320, parent ? parent.width * 0.36 : 360))
@@ -22,15 +23,22 @@ Item {
     Connections {
         target: root.controller
         function onCommandAutoDismissRequested() {
-            if (root.shown)
+            if (root.shown) {
+                root.pendingDismissCorrelation = root.controller.commandCorrelationId
                 autoDismissTimer.restart()
+            }
         }
     }
 
     Timer {
         id: autoDismissTimer
         interval: 1500
-        onTriggered: root.controller.dismissCommand()
+        onTriggered: {
+            if (root.pendingDismissCorrelation.length > 0
+                    && root.controller.commandCorrelationId === root.pendingDismissCorrelation)
+                root.controller.dismissCommand()
+            root.pendingDismissCorrelation = ""
+        }
     }
 
     Rectangle {
@@ -93,6 +101,17 @@ Item {
                     Label { text: root.controller.commandIoa; color: Theme.primaryText; font.pixelSize: Theme.fontBody }
                     Label { text: qsTr("名称"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                     Label { Layout.fillWidth: true; text: root.controller.commandPointName; color: Theme.primaryText; font.pixelSize: Theme.fontBody; elide: Text.ElideRight }
+                    Label { text: qsTr("来源"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
+                    Label {
+                        Layout.fillWidth: true
+                        text: root.controller.commandEndpoint.length > 0
+                            ? qsTr("会话 %1 · %2").arg(root.controller.commandSessionKey)
+                                                       .arg(root.controller.commandEndpoint)
+                            : qsTr("会话 %1").arg(root.controller.commandSessionKey)
+                        color: Theme.primaryText
+                        font.pixelSize: Theme.fontBody
+                        elide: Text.ElideMiddle
+                    }
                     Label { text: qsTr("命令"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                     Label { Layout.fillWidth: true; text: root.controller.commandDescription; color: Theme.primaryText; font.pixelSize: Theme.fontBody; wrapMode: Text.Wrap }
                     Label { text: qsTr("响应方式"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }

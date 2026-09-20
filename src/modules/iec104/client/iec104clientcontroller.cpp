@@ -172,6 +172,7 @@ bool Iec104ClientController::eventFilter(QObject *watched, QEvent *event)
         m_log.setProtocolDisplayName(tr("IEC104 客户端通信"));
         emit connectionStateChanged();
         emit statisticsChanged();
+        emit commandStateChanged();
     }
     return QObject::eventFilter(watched, event);
 }
@@ -311,6 +312,43 @@ QString Iec104ClientController::commandStateText() const
     }
 }
 
+QString Iec104ClientController::commandResultText() const
+{
+    switch (m_commandResultKind) {
+    case RemoteSelectSent:
+        return tr("发送遥控预置：IOA %1，命令值 %2")
+            .arg(m_commandIoa).arg(m_commandCloseValue ? tr("合") : tr("分"));
+    case RemoteExecuteSent:
+        return tr("发送遥控执行：IOA %1，命令值 %2")
+            .arg(m_commandIoa).arg(m_commandCloseValue ? tr("合") : tr("分"));
+    case SetpointSelectSent:
+        return tr("发送遥调预置：IOA %1，设定值 %2")
+            .arg(m_commandIoa).arg(m_commandSetpointValue, 0, 'g', 8);
+    case SetpointExecuteSent:
+        return tr("发送遥调执行：IOA %1，设定值 %2")
+            .arg(m_commandIoa).arg(m_commandSetpointValue, 0, 'g', 8);
+    case CancelSent:
+        return tr("发送命令撤销：IOA %1").arg(m_commandIoa);
+    case SelectConfirmed:
+        return tr("激活确认：已接收。请核对命令值后发送执行。");
+    case ExecuteConfirmed:
+        return tr("激活确认：已接收；设备状态：等待遥信或遥测回读。");
+    case CancelConfirmed:
+        return tr("撤销确认：已接收。");
+    case FailureResult:
+        switch (m_commandFailureKind) {
+        case FailureDisconnectedBeforeSend: return tr("连接已断开，无法发送命令。");
+        case FailureChannelBusy: return tr("命令通道繁忙，未发送。");
+        case FailureNegativeOrTimeout: return tr("设备返回否定确认或命令超时。");
+        case FailureSelectionInvalidated: return tr("连接已断开，原预置状态已失效。");
+        case FailureExternal: return m_commandFailureDetail;
+        default: return QString();
+        }
+    default:
+        return QString();
+    }
+}
+
 bool Iec104ClientController::prepareCommand(int ioa, int pointType)
 {
     if (!connected()) {
@@ -332,7 +370,9 @@ bool Iec104ClientController::prepareCommand(int ioa, int pointType)
     m_commandCloseValue = false;
     m_commandSetpointValue = 0.0f;
     m_commandCancelStep = false;
-    m_commandResultText.clear();
+    m_commandResultKind = ResultNone;
+    m_commandFailureKind = FailureNone;
+    m_commandFailureDetail.clear();
     m_commandCorrelationId = QStringLiteral("CMD-%1-%2")
         .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
         .arg(++m_commandSequence);
@@ -342,26 +382,29 @@ bool Iec104ClientController::prepareCommand(int ioa, int pointType)
 }
 
 bool Iec104ClientController::beginCommandStep(
-    CommandStage waitingStage, const QString &summary,
+    CommandStage waitingStage, CommandResultKind resultKind,
     const std::function<bool()> &sender)
 {
     if (!connected()) {
-        setCommandFailure(tr("连接已断开，无法发送命令。"));
+        setCommandFailure(FailureDisconnectedBeforeSend);
         return false;
     }
     if (commandBusy())
         return false;
     m_commandStage = waitingStage;
+    m_commandResultKind = resultKind;
+    m_commandFailureKind = FailureNone;
+    m_commandFailureDetail.clear();
+    const QString summary = commandResultText();
     setErrorText({});
     if (!sender()) {
         if (m_commandStage == waitingStage)
-            setCommandFailure(tr("命令通道繁忙，未发送。"));
+            setCommandFailure(FailureChannelBusy);
         return false;
     }
     logEvent(summary, QStringLiteral("info"), QStringLiteral("command"),
              tr("控制命令"), true, m_commandCorrelationId);
     if (m_commandStage == waitingStage) {
-        m_commandResultText = summary;
         emit commandStateChanged();
     }
     return true;
@@ -374,9 +417,7 @@ bool Iec104ClientController::sendRemoteSelect(bool close)
         return false;
     m_commandCloseValue = close;
     m_commandCancelStep = false;
-    return beginCommandStep(CommandWaitingSelect,
-                            tr("发送遥控预置：IOA %1，命令值 %2")
-                                .arg(m_commandIoa).arg(close ? tr("合") : tr("分")),
+    return beginCommandStep(CommandWaitingSelect, RemoteSelectSent,
                             [this, close] { return m_client.sendRemoteSelect(m_commandIoa, close); });
 }
 
@@ -385,9 +426,7 @@ bool Iec104ClientController::sendRemoteExecute(bool close)
     if (m_commandPointType != 3 || m_commandIoa < 1
         || m_commandStage != CommandSelected || close != m_commandCloseValue)
         return false;
-    return beginCommandStep(CommandWaitingExecute,
-                            tr("发送遥控执行：IOA %1，命令值 %2")
-                                .arg(m_commandIoa).arg(close ? tr("合") : tr("分")),
+    return beginCommandStep(CommandWaitingExecute, RemoteExecuteSent,
                             [this, close] { return m_client.sendRemoteExecute(m_commandIoa, close); });
 }
 
@@ -403,9 +442,7 @@ bool Iec104ClientController::sendSetpointSelect(double value)
     }
     m_commandSetpointValue = float(value);
     m_commandCancelStep = false;
-    return beginCommandStep(CommandWaitingSelect,
-                            tr("发送遥调预置：IOA %1，设定值 %2")
-                                .arg(m_commandIoa).arg(value, 0, 'g', 8),
+    return beginCommandStep(CommandWaitingSelect, SetpointSelectSent,
                             [this] { return m_client.sendSetpointCommand(
                                 m_commandIoa, m_commandSetpointValue, true); });
 }
@@ -416,9 +453,7 @@ bool Iec104ClientController::sendSetpointExecute(double value)
         || m_commandStage != CommandSelected || !std::isfinite(value)
         || float(value) != m_commandSetpointValue)
         return false;
-    return beginCommandStep(CommandWaitingExecute,
-                            tr("发送遥调执行：IOA %1，设定值 %2")
-                                .arg(m_commandIoa).arg(value, 0, 'g', 8),
+    return beginCommandStep(CommandWaitingExecute, SetpointExecuteSent,
                             [this] { return m_client.sendSetpointCommand(
                                 m_commandIoa, m_commandSetpointValue, false); });
 }
@@ -432,8 +467,7 @@ bool Iec104ClientController::cancelCommand()
     const quint8 type = m_commandPointType == 3
         ? PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SingleCommand)
         : PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::ShortFloatSetpoint);
-    const bool started = beginCommandStep(CommandWaitingCancel,
-                            tr("发送命令撤销：IOA %1").arg(m_commandIoa),
+    const bool started = beginCommandStep(CommandWaitingCancel, CancelSent,
                             [this, type] { return m_client.sendRemoteCancel(m_commandIoa, type); });
     // 仅在撤销确实发出后置位，避免抢占失败时污染在途命令的成功文案。
     if (started)
@@ -448,7 +482,9 @@ bool Iec104ClientController::resetCommand()
     m_commandStage = CommandIdle;
     m_commandIoa = 0;
     m_commandPointType = 0;
-    m_commandResultText.clear();
+    m_commandResultKind = ResultNone;
+    m_commandFailureKind = FailureNone;
+    m_commandFailureDetail.clear();
     m_commandCorrelationId.clear();
     emit commandStateChanged();
     return true;
@@ -460,34 +496,37 @@ void Iec104ClientController::finishCommand(bool ok, const QString &description)
     if (!commandBusy())
         return;
     if (!ok) {
-        setCommandFailure(description.isEmpty() ? tr("设备返回否定确认或命令超时。") : description);
+        setCommandFailure(description.isEmpty() ? FailureNegativeOrTimeout : FailureExternal,
+                          description);
         return;
     }
 
     if (completedStage == CommandWaitingSelect) {
         m_commandStage = CommandSelected;
-        m_commandResultText = tr("激活确认：已接收。请核对命令值后发送执行。");
-        logEvent(m_commandResultText, QStringLiteral("info"), QStringLiteral("command"),
+        m_commandResultKind = SelectConfirmed;
+        logEvent(commandResultText(), QStringLiteral("info"), QStringLiteral("command"),
                  tr("控制命令"), true, m_commandCorrelationId);
         emit commandStateChanged();
         return;
     }
 
     m_commandStage = CommandSucceeded;
-    m_commandResultText = completedStage == CommandWaitingCancel
-        ? tr("撤销确认：已接收。")
-        : tr("激活确认：已接收；设备状态：等待遥信或遥测回读。");
-    logEvent(m_commandResultText, QStringLiteral("info"), QStringLiteral("command"),
+    m_commandResultKind = completedStage == CommandWaitingCancel ? CancelConfirmed
+                                                                 : ExecuteConfirmed;
+    logEvent(commandResultText(), QStringLiteral("info"), QStringLiteral("command"),
              tr("控制命令"), true, m_commandCorrelationId);
     emit commandStateChanged();
     emit commandAutoDismissRequested();
 }
 
-void Iec104ClientController::setCommandFailure(const QString &message)
+void Iec104ClientController::setCommandFailure(CommandFailureKind failure,
+                                                const QString &detail)
 {
     m_commandStage = CommandFailed;
-    m_commandResultText = message;
-    logEvent(message, QStringLiteral("error"), QStringLiteral("command"),
+    m_commandResultKind = FailureResult;
+    m_commandFailureKind = failure;
+    m_commandFailureDetail = detail;
+    logEvent(commandResultText(), QStringLiteral("error"), QStringLiteral("command"),
              tr("控制命令"), true, m_commandCorrelationId);
     emit commandStateChanged();
 }
@@ -546,7 +585,7 @@ void Iec104ClientController::invalidateCommandOnDisconnect()
     // failed state; waiting for an ACK that will not come leaves the operator
     // unable to start a new command or dismiss the existing dialog.
     if (commandBusy() || m_commandStage == CommandSelected)
-        setCommandFailure(tr("连接已断开，原预置状态已失效。"));
+        setCommandFailure(FailureSelectionInvalidated);
 }
 
 bool Iec104ClientController::saveConfiguration(const QString &serverAddress,

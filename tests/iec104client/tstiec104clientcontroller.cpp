@@ -93,7 +93,12 @@ void Iec104ClientControllerTest::modelUpsertsAndDescribesQuality()
     QCOMPARE(model.data(model.index(0), Iec104DataModel::TypeSequenceRole).toInt(), 1);
     QCOMPARE(model.data(model.index(0), Iec104DataModel::SequenceRole).toInt(), 1);
 
+    QSignalSpy valueChanged(&model, &QAbstractItemModel::dataChanged);
     model.updateYx(1001, true, 0x80, {});
+    QCOMPARE(valueChanged.count(), 1);
+    const QList<int> valueRoles = valueChanged.first().at(2).value<QList<int>>();
+    QVERIFY(valueRoles.contains(Iec104DataModel::ValueRole));
+    QVERIFY(valueRoles.contains(Iec104DataModel::ValueOnRole));
     QCOMPARE(model.rowCount(), 1);
     QCOMPARE(model.data(model.index(0), Iec104DataModel::ValueRole).toString(),
              QStringLiteral("合"));
@@ -177,6 +182,8 @@ void Iec104ClientControllerTest::languageChangeRefreshesTranslatedColumns()
     model.updateYx(1001, true, 0, {});
     model.updateYc(2001, 12.5f, 0, {});
     QSignalSpy changed(&model, &QAbstractItemModel::dataChanged);
+    Iec104ClientController controller;
+    QSignalSpy commandChanged(&controller, &Iec104ClientController::commandStateChanged);
     QEvent languageChange(QEvent::LanguageChange);
     QCoreApplication::sendEvent(QCoreApplication::instance(), &languageChange);
 
@@ -186,6 +193,7 @@ void Iec104ClientControllerTest::languageChangeRefreshesTranslatedColumns()
     QVERIFY(roles.contains(Iec104DataModel::ValueRole));
     QVERIFY(roles.contains(Iec104DataModel::QualityRole));
     QVERIFY(roles.contains(Iec104DataModel::TimestampRole));
+    QCOMPARE(commandChanged.count(), 1);
 }
 
 void Iec104ClientControllerTest::rejectsInvalidConnectionParameters()
@@ -704,6 +712,22 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QTRY_VERIFY_WITH_TIMEOUT(controller->commandSelected(), 5000);
     QVERIFY(QMetaObject::invokeMethod(commandButton, "clicked"));
     QTRY_VERIFY_WITH_TIMEOUT(controller->commandSucceeded(), 5000);
+
+    // 旧命令的自动收起计时尚未触发时打开新命令，新命令不得被旧计时器关闭。
+    const QString completedCorrelation = controller->commandCorrelationId();
+    QVariant reopened;
+    QVERIFY(QMetaObject::invokeMethod(commandDrawer, "openForPoint",
+                                     Q_RETURN_ARG(QVariant, reopened),
+                                     Q_ARG(QVariant, 6001), Q_ARG(QVariant, 3),
+                                     Q_ARG(QVariant, QStringLiteral("next command")),
+                                     Q_ARG(QVariant, QString()),
+                                     Q_ARG(QVariant, QStringLiteral("分")),
+                                     Q_ARG(QVariant, QStringLiteral("有效")),
+                                     Q_ARG(QVariant, false)));
+    QVERIFY(reopened.toBool());
+    QVERIFY(controller->commandCorrelationId() != completedCorrelation);
+    QTest::qWait(1700);
+    QVERIFY(commandDrawer->property("shown").toBool());
 
     // 表格右键菜单必须出现在鼠标处。列表自动滚动到底部后，内容层坐标与视口
     // 坐标相差一个 contentY，这条断言能拦住整体偏移回归。

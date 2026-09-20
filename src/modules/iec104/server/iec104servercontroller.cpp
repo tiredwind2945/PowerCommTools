@@ -20,21 +20,6 @@ constexpr int commandCaptureWindowMs = 2000;
 /// 反馈联动到达后的宽限期，用于收齐命令确认与反馈 APDU。
 constexpr int commandCaptureGraceMs = 300;
 
-/// Core 在 commandReceived 的 desc 中拼接协议阶段词（撤销/预置/执行），不是本地化
-/// 文案。产品层只做显式解码，且识别失败时回退为中性描述，不谎报为"预置"。
-enum class CommandStageKind { Select, Execute, Cancel, Unknown };
-
-CommandStageKind commandStageFromDescription(const QString &description)
-{
-    if (description.contains(QStringLiteral("撤销")))
-        return CommandStageKind::Cancel;
-    if (description.contains(QStringLiteral("执行")))
-        return CommandStageKind::Execute;
-    if (description.contains(QStringLiteral("预置")))
-        return CommandStageKind::Select;
-    return CommandStageKind::Unknown;
-}
-
 }
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
@@ -80,10 +65,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         applyImportBatch();
     });
     m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
-    m_commandCaptureTimer.setSingleShot(true);
-    connect(&m_commandCaptureTimer, &QTimer::timeout, this, [this] {
-        m_commandCaptureActive = false;
-    });
+    m_commandCaptureClock.start();
     // 无持久化配置时保留成员默认值，不触发一次多余校验。
     if (Iec104Shared::hasStoredServerOptions()) {
         const Iec104Shared::ServerOptions options = Iec104Shared::loadServerOptions();
@@ -114,6 +96,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     });
     connect(&m_server, &Iec104Server::sessionClosed, this, [this](quint64 id) {
         m_sessions.remove(id);
+        m_commandCaptures.remove(id);
         emit sessionsChanged();
     });
     connect(&m_server, &Iec104Server::sessionActiveChanged, this, [this](quint64 id, bool active) {
@@ -125,105 +108,132 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::frameReceived, this, [this] { emit statisticsChanged(); });
     connect(&m_server, &Iec104Server::frameObserved, this,
             [this](quint64 id, const QString &endpoint, const QByteArray &raw, bool sent) {
+        QString correlationId;
+        const auto capture = m_commandCaptures.constFind(id);
+        if (capture != m_commandCaptures.cend()
+            && capture->expiresAtMs >= m_commandCaptureClock.elapsed())
+            correlationId = capture->correlationId;
         m_log.enqueueFrame(Iec104Shared::makeRawFrameRecord(
             Iec104Shared::LogEndpoint::server(
                 QString::number(id), endpoint,
                 QStringLiteral("%1:%2").arg(m_address).arg(m_port)),
             raw, sent, tr("原始报文"),
             tr("%1 · %2 字节").arg(endpoint).arg(raw.size()),
-            m_commandCaptureActive ? m_commandCorrelationId : QString()));
+            correlationId));
     });
-    connect(&m_server, &Iec104Server::commandReceived, this,
-            [this](quint8 type, quint32 ioa, const QString &description,
-                   const QByteArray &commandFrame) {
+    connect(&m_server, &Iec104Server::commandReceivedDetailed, this,
+            [this](const PowerComm::Iec104::ServerCommand &command) {
         m_commandVisible = true;
         m_commandApplied = false;
         m_commandRejected = false;
-        m_commandAwaitingFeedback = false;
-        m_commandCaptureActive = true;
-        m_commandCaptureTimer.start(commandCaptureWindowMs);
-        m_commandIoa = int(ioa);
-        m_commandPointType = type == PowerComm::Iec104::toValue(
+        m_commandIoa = int(command.ioa);
+        m_commandPointType = command.typeId == PowerComm::Iec104::toValue(
                                  PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? PointType::YT
                                                                               : PointType::YK;
-        m_commandTypeText = m_commandPointType == PointType::YT ? tr("遥调") : tr("遥控");
         const auto *point = m_points.point(m_commandIoa);
-        m_commandPointName = point ? point->name : tr("未配置点位");
-        m_commandDescription = description;
+        m_commandPointName = point ? point->name : QString();
+        m_commandValue = command.value;
+        m_commandProtocolStage = command.stage;
+        m_commandFailure = PowerComm::Iec104::CommandFailureReason::None;
+        m_commandFailureDetail.clear();
+        m_commandSessionId = command.sessionId;
+        m_commandEndpoint = command.endpoint;
         m_commandKnown = m_controlTypes.contains(m_commandIoa)
             && m_controlTypes.value(m_commandIoa) == m_commandPointType;
         if (!m_commandKnown) {
-            m_commandStateText = tr("地址未配置，服务端将返回否定确认");
+            m_commandDisplayState = CommandRejectedState;
         } else {
-            switch (commandStageFromDescription(description)) {
-            case CommandStageKind::Execute:
-                m_commandStateText = tr("已收到执行，等待反馈值更新");
-                break;
-            case CommandStageKind::Cancel:
-                m_commandStateText = tr("已收到撤销，正在返回确认");
-                break;
-            case CommandStageKind::Select:
-                m_commandStateText = tr("已收到预置，正在返回确认");
-                break;
-            case CommandStageKind::Unknown:
-                m_commandStateText = tr("已收到命令，正在返回确认");
-                break;
+            switch (command.stage) {
+            case PowerComm::Iec104::CommandStage::Execute: m_commandDisplayState = CommandReceivedExecute; break;
+            case PowerComm::Iec104::CommandStage::Cancel: m_commandDisplayState = CommandReceivedCancel; break;
+            case PowerComm::Iec104::CommandStage::Select: m_commandDisplayState = CommandReceivedSelect; break;
+            default: m_commandDisplayState = CommandReceivedUnknown; break;
             }
         }
         m_commandCorrelationId = QStringLiteral("SRV-%1-%2")
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
             .arg(++m_commandSequence);
+        m_commandCaptures.insert(command.sessionId,
+                                 {m_commandCorrelationId,
+                                  m_commandCaptureClock.elapsed() + commandCaptureWindowMs});
+        const auto endpoint = Iec104Shared::LogEndpoint::server(
+            QString::number(command.sessionId), command.endpoint,
+            QStringLiteral("%1:%2").arg(m_address).arg(m_port));
         m_log.enqueueEvent(Iec104Shared::makeEventRecord(
-            Iec104Shared::LogEndpoint::server(), QStringLiteral("info"),
-            QStringLiteral("command"), tr("控制命令"), description,
+            endpoint, QStringLiteral("info"),
+            QStringLiteral("command"), tr("控制命令"), commandDescription(),
             m_commandCorrelationId));
         // 命令帧先于本事件入队且当时还没有关联号：按原始字节补挂到该帧上。
-        m_log.attachCorrelationToLastFrame(m_commandCorrelationId, commandFrame);
+        m_log.attachCorrelationToLastFrame(m_commandCorrelationId, command.frame);
         emit commandStateChanged();
     });
-    connect(&m_server, &Iec104Server::commandCompleted, this,
-            [this](quint8 type, quint32 ioa, bool accepted, const QString &reason) {
-        if (!m_commandVisible) return;
-        // 终态始终对应最近一条命令；用类型与 IOA 过滤迟到的旧命令回报，
-        // 非法帧无法解析 IOA 时（ioa=0）按类型匹配。
-        const int completedPointType = type == PowerComm::Iec104::toValue(
+    connect(&m_server, &Iec104Server::commandCompletedDetailed, this,
+            [this](const PowerComm::Iec104::ServerCommandResult &result) {
+        auto capture = m_commandCaptures.find(result.sessionId);
+        const QString correlationId = capture == m_commandCaptures.end()
+            ? QString() : capture->correlationId;
+        if (capture != m_commandCaptures.end())
+            capture->expiresAtMs = m_commandCaptureClock.elapsed() + commandCaptureGraceMs;
+        const auto endpoint = Iec104Shared::LogEndpoint::server(
+            QString::number(result.sessionId), result.endpoint,
+            QStringLiteral("%1:%2").arg(m_address).arg(m_port));
+        m_log.enqueueEvent(Iec104Shared::makeEventRecord(
+            endpoint, result.accepted ? QStringLiteral("info") : QStringLiteral("error"),
+            QStringLiteral("command"), tr("控制命令"), commandCompletionText(result),
+            correlationId));
+        if (!m_commandVisible || result.sessionId != m_commandSessionId) return;
+        const int completedPointType = result.typeId == PowerComm::Iec104::toValue(
             PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? PointType::YT : PointType::YK;
-        if (ioa != 0 && ioa != quint32(m_commandIoa)) return;
-        if (ioa == 0 && completedPointType != m_commandPointType) return;
-        if (!accepted) {
+        if (result.ioa != 0 && result.ioa != quint32(m_commandIoa)) return;
+        if (result.ioa == 0 && completedPointType != m_commandPointType) return;
+        if (!result.accepted) {
             m_commandApplied = false;
             m_commandRejected = true;
-            m_commandAwaitingFeedback = false;
-            m_commandStateText = reason.isEmpty() ? tr("命令已被服务端拒绝")
-                                                  : tr("已拒绝：%1").arg(reason);
+            m_commandFailure = result.failure;
+            m_commandFailureDetail = result.reason;
+            m_commandDisplayState = CommandRejectedState;
         } else {
-            switch (commandStageFromDescription(m_commandDescription)) {
-            case CommandStageKind::Execute:
-                m_commandStateText = tr("执行确认已返回，等待反馈值更新");
-                m_commandAwaitingFeedback = true;
+            switch (result.stage) {
+            case PowerComm::Iec104::CommandStage::Execute:
+                m_commandDisplayState = CommandExecuteConfirmed;
                 break;
-            case CommandStageKind::Cancel:
-                m_commandStateText = tr("撤销确认已返回");
+            case PowerComm::Iec104::CommandStage::Cancel:
+                m_commandDisplayState = CommandCancelConfirmed;
                 break;
-            case CommandStageKind::Select:
-                m_commandStateText = tr("预置确认已返回，等待执行");
+            case PowerComm::Iec104::CommandStage::Select:
+                m_commandDisplayState = CommandSelectConfirmed;
                 break;
-            case CommandStageKind::Unknown:
-                m_commandStateText = tr("确认已返回");
+            default:
+                m_commandDisplayState = CommandConfirmed;
                 break;
             }
         }
-        m_log.enqueueEvent(Iec104Shared::makeEventRecord(
-            Iec104Shared::LogEndpoint::server(), accepted ? QStringLiteral("info")
-                                                          : QStringLiteral("error"),
-            QStringLiteral("command"), tr("控制命令"), m_commandStateText,
-            m_commandCorrelationId));
-        if (m_commandCaptureActive)
-            m_commandCaptureTimer.start(commandCaptureGraceMs);
         emit commandStateChanged();
-        if (accepted && completedPointType == m_commandPointType
-            && commandStageFromDescription(m_commandDescription) == CommandStageKind::Cancel)
+        if (result.accepted && completedPointType == m_commandPointType
+            && result.stage == PowerComm::Iec104::CommandStage::Cancel)
             emit commandAutoDismissRequested();
+    });
+    connect(&m_server, &Iec104Server::commandAppliedDetailed, this,
+            [this](const PowerComm::Iec104::ServerCommandResult &result) {
+        auto capture = m_commandCaptures.find(result.sessionId);
+        const QString correlationId = capture == m_commandCaptures.end()
+            ? QString() : capture->correlationId;
+        const auto endpoint = Iec104Shared::LogEndpoint::server(
+            QString::number(result.sessionId), result.endpoint,
+            QStringLiteral("%1:%2").arg(m_address).arg(m_port));
+        m_log.enqueueEvent(Iec104Shared::makeEventRecord(
+            endpoint, QStringLiteral("info"), QStringLiteral("command"),
+            tr("控制命令"), tr("命令已应用，反馈值已更新"), correlationId));
+        if (capture != m_commandCaptures.end())
+            capture->expiresAtMs = m_commandCaptureClock.elapsed() + commandCaptureGraceMs;
+        if (!m_commandVisible || result.sessionId != m_commandSessionId
+            || result.ioa != quint32(m_commandIoa)
+            || result.stage != PowerComm::Iec104::CommandStage::Execute)
+            return;
+        m_commandApplied = true;
+        m_commandDisplayState = CommandAppliedState;
+        emit commandStateChanged();
+        emit commandAutoDismissRequested();
     });
     connect(&m_server, &Iec104Server::pointSubmitted, this,
             [this](int ioa, quint64, const PowerComm::Error &error) {
@@ -261,20 +271,6 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             fail(tr("点表已达到 10000 点上限，已拒绝接收该点"));
         }
         emit pointsChanged();
-        if (controlFeedback && m_commandAwaitingFeedback && m_commandVisible
-            && m_commandIoa == ioa) {
-            m_commandApplied = true;
-            m_commandStateText = tr("命令已应用，反馈值已更新");
-            m_log.enqueueEvent(Iec104Shared::makeEventRecord(
-                Iec104Shared::LogEndpoint::server(), QStringLiteral("info"),
-                QStringLiteral("command"), tr("控制命令"), m_commandStateText,
-                m_commandCorrelationId));
-            emit commandStateChanged();
-            emit commandAutoDismissRequested();
-            // 反馈联动已到达，命令交互结束：保留一段宽限期收齐尾部 APDU。
-            if (m_commandCaptureActive)
-                m_commandCaptureTimer.start(commandCaptureGraceMs);
-        }
     });
 }
 
@@ -288,11 +284,99 @@ QString Iec104ServerController::stateText() const
     }
 }
 
+QString Iec104ServerController::commandTypeText() const
+{
+    return m_commandPointType == PointType::YT ? tr("遥调")
+         : m_commandPointType == PointType::YK ? tr("遥控") : QString();
+}
+
+QString Iec104ServerController::commandPointName() const
+{
+    return m_commandPointName.isEmpty() ? tr("未配置点位") : m_commandPointName;
+}
+
+QString Iec104ServerController::commandDescription() const
+{
+    QString stage;
+    switch (m_commandProtocolStage) {
+    case PowerComm::Iec104::CommandStage::Select: stage = tr("预置"); break;
+    case PowerComm::Iec104::CommandStage::Execute: stage = tr("执行"); break;
+    case PowerComm::Iec104::CommandStage::Cancel: stage = tr("撤销"); break;
+    default: stage = tr("命令"); break;
+    }
+    const QString value = m_commandPointType == PointType::YT
+        ? QString::number(m_commandValue.toDouble(), 'g', 8)
+        : (m_commandValue.toBool() ? tr("合") : tr("分"));
+    return tr("%1%2 IOA=%3，值=%4").arg(commandTypeText(), stage)
+        .arg(m_commandIoa).arg(value);
+}
+
+QString Iec104ServerController::commandFailureText() const
+{
+    return commandFailureText(m_commandFailure, m_commandFailureDetail);
+}
+
+QString Iec104ServerController::commandFailureText(
+    PowerComm::Iec104::CommandFailureReason failure, const QString &detail) const
+{
+    switch (failure) {
+    case PowerComm::Iec104::CommandFailureReason::InvalidCause:
+        return tr("命令传输原因非法");
+    case PowerComm::Iec104::CommandFailureReason::InvalidFrame:
+        return tr("命令长度、公共地址或测试位非法");
+    case PowerComm::Iec104::CommandFailureReason::NoMatchingSelection:
+        return tr("未找到匹配的预置");
+    case PowerComm::Iec104::CommandFailureReason::UnknownCommand:
+        return tr("控制地址未配置或反馈点无效");
+    default:
+        return detail;
+    }
+}
+
+QString Iec104ServerController::commandCompletionText(
+    const PowerComm::Iec104::ServerCommandResult &result) const
+{
+    if (!result.accepted) {
+        const QString reason = commandFailureText(result.failure, result.reason);
+        return reason.isEmpty() ? tr("命令已被服务端拒绝") : tr("已拒绝：%1").arg(reason);
+    }
+    switch (result.stage) {
+    case PowerComm::Iec104::CommandStage::Select: return tr("预置确认已返回，等待执行");
+    case PowerComm::Iec104::CommandStage::Execute: return tr("执行确认已返回，等待反馈值更新");
+    case PowerComm::Iec104::CommandStage::Cancel: return tr("撤销确认已返回");
+    default: return tr("确认已返回");
+    }
+}
+
+QString Iec104ServerController::commandStateText() const
+{
+    switch (m_commandDisplayState) {
+    case CommandReceivedSelect: return tr("已收到预置，正在返回确认");
+    case CommandReceivedExecute: return tr("已收到执行，等待反馈值更新");
+    case CommandReceivedCancel: return tr("已收到撤销，正在返回确认");
+    case CommandReceivedUnknown: return tr("已收到命令，正在返回确认");
+    case CommandRejectedState: {
+        const QString reason = commandFailureText();
+        if (reason.isEmpty() && !m_commandKnown)
+            return tr("地址未配置，服务端将返回否定确认");
+        return reason.isEmpty() ? tr("命令已被服务端拒绝") : tr("已拒绝：%1").arg(reason);
+    }
+    case CommandSelectConfirmed: return tr("预置确认已返回，等待执行");
+    case CommandExecuteConfirmed: return tr("执行确认已返回，等待反馈值更新");
+    case CommandCancelConfirmed: return tr("撤销确认已返回");
+    case CommandConfirmed: return tr("确认已返回");
+    case CommandAppliedState: return tr("命令已应用，反馈值已更新");
+    default: return QString();
+    }
+}
+
 bool Iec104ServerController::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
         m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
         emit stateChanged();
+        emit commandStateChanged();
+        emit pointsChanged();
     }
     return QObject::eventFilter(watched, event);
 }
@@ -315,23 +399,24 @@ void Iec104ServerController::clearError()
 
 void Iec104ServerController::dismissCommand()
 {
-    m_commandCaptureActive = false;
-    m_commandCaptureTimer.stop();
+    m_commandCaptures.remove(m_commandSessionId);
     if (!m_commandVisible && m_commandIoa == 0)
         return;
     m_commandVisible = false;
     m_commandApplied = false;
     m_commandRejected = false;
     m_commandKnown = false;
-    m_commandAwaitingFeedback = false;
-    m_commandCaptureActive = false;
     m_commandIoa = 0;
     m_commandPointType = 0;
-    m_commandTypeText.clear();
     m_commandPointName.clear();
-    m_commandDescription.clear();
-    m_commandStateText.clear();
+    m_commandValue.clear();
+    m_commandProtocolStage = PowerComm::Iec104::CommandStage::Unknown;
+    m_commandFailure = PowerComm::Iec104::CommandFailureReason::None;
+    m_commandFailureDetail.clear();
+    m_commandDisplayState = CommandStateNone;
     m_commandCorrelationId.clear();
+    m_commandSessionId = 0;
+    m_commandEndpoint.clear();
     emit commandStateChanged();
 }
 
@@ -400,6 +485,7 @@ void Iec104ServerController::stop()
     if (m_phase == Stopped || m_phase == Stopping) return;
     setPhase(Stopping);
     m_pendingSubmissions.clear();
+    m_commandCaptures.clear();
     emit pointsChanged();
     m_server.stop();
 }
@@ -417,15 +503,23 @@ bool Iec104ServerController::saveConfiguration(const QString &address, const QSt
 }
 void Iec104ServerController::setAutomaticInterrogation(bool enabled)
 {
+    if (m_interrogation == enabled) return;
     m_interrogation = enabled;
     m_server.setResponseOptions(m_interrogation, m_clockSync);
     emit configurationChanged();
+    if (!Iec104Shared::saveServerOptions({m_address, m_port, m_ca, m_maximum,
+                                          m_interrogation, m_clockSync}))
+        fail(tr("响应设置保存失败，请检查当前用户的配置写入权限。"));
 }
 void Iec104ServerController::setClockSyncResponse(bool enabled)
 {
+    if (m_clockSync == enabled) return;
     m_clockSync = enabled;
     m_server.setResponseOptions(m_interrogation, m_clockSync);
     emit configurationChanged();
+    if (!Iec104Shared::saveServerOptions({m_address, m_port, m_ca, m_maximum,
+                                          m_interrogation, m_clockSync}))
+        fail(tr("响应设置保存失败，请检查当前用户的配置写入权限。"));
 }
 void Iec104ServerController::disconnectClient(const QString &key)
 {

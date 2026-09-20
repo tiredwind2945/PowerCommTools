@@ -26,7 +26,7 @@ private slots:
     void init() { QSettings().clear(); }
     void validatesConfigurationAndPoints();
     void pointFiltersSelectionAndLimit();
-    void mapsCommandStageFromCoreDescriptions();
+    void mapsStructuredCommandStage();
     void setpointFeedbackKeepsControlType();
     void commandTerminalStatesAndFrameCorrelation();
     void languageChangeRefreshesQualityText();
@@ -165,15 +165,18 @@ void Iec104ServerControllerTest::languageChangeRefreshesQualityText()
     // QualityTextRole is produced by tr(); the table must be told to re-read it when
     // the application switches language.
     QSignalSpy changed(model, &QAbstractItemModel::dataChanged);
+    QSignalSpy commandChanged(&c, &Iec104ServerController::commandStateChanged);
     QEvent languageChange(QEvent::LanguageChange);
     QCoreApplication::sendEvent(QCoreApplication::instance(), &languageChange);
 
     QCOMPARE(changed.count(), 1);
-    QVERIFY(changed.first().at(2).value<QList<int>>()
-                .contains(Iec104ServerPointModel::QualityTextRole));
+    const QList<int> roles = changed.first().at(2).value<QList<int>>();
+    QVERIFY(roles.contains(Iec104ServerPointModel::TypeRole));
+    QVERIFY(roles.contains(Iec104ServerPointModel::QualityTextRole));
+    QCOMPARE(commandChanged.count(), 1);
 }
 
-void Iec104ServerControllerTest::mapsCommandStageFromCoreDescriptions()
+void Iec104ServerControllerTest::mapsStructuredCommandStage()
 {
     Iec104ServerController c;
     QTemporaryDir pointDir;
@@ -191,8 +194,7 @@ void Iec104ServerControllerTest::mapsCommandStageFromCoreDescriptions()
     QVERIFY(c.start("127.0.0.1", port, "1", "2"));
     QTRY_VERIFY(c.running());
 
-    // 抽屉文案必须按 Core 的协议阶段词切换；识别不到时回退为中性描述，
-    // 因此断言阶段词本身，Core 一旦改写描述会在这里失败。
+    // 抽屉文案按 Core 的结构化协议阶段切换，不依赖 Core 描述字符串。
     QString states;
     connect(&c, &Iec104ServerController::commandStateChanged, &c,
             [&c, &states] { states += c.commandStateText() + QLatin1Char('\n'); });
@@ -315,6 +317,8 @@ void Iec104ServerControllerTest::commandTerminalStatesAndFrameCorrelation()
     QVERIFY(!c.commandRejected());
     const QString correlation = c.commandCorrelationId();
     QVERIFY(!correlation.isEmpty());
+    QVERIFY(!c.commandSessionKey().isEmpty());
+    QVERIFY(!c.commandEndpoint().isEmpty());
     // 帧记录按批次刷新到模型，用 QTRY 等待刷新后再断言。
     const auto commandFrameCorrelated = [&c, &correlation]() {
         const auto frames = c.logController()->frameModelObject()->visibleRecords();
@@ -326,10 +330,28 @@ void Iec104ServerControllerTest::commandTerminalStatesAndFrameCorrelation()
         return false;
     };
     QTRY_VERIFY_WITH_TIMEOUT(commandFrameCorrelated(), 5000);
+    const auto commandEventHasSource = [&c, &correlation]() {
+        const auto events = c.logController()->eventModelObject()->visibleRecords();
+        for (const auto &event : events) {
+            if (event.correlationId == correlation && !event.sessionId.isEmpty()
+                && !event.remoteEndpoint.isEmpty())
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(commandEventHasSource(), 5000);
 
     // 执行确认后的反馈才计为命令已应用。
     QVERIFY(client.sendRemoteExecute(6001, true));
     QTRY_VERIFY_WITH_TIMEOUT(c.commandApplied(), 5000);
+
+    // 执行成功启动自动收起后立即收到下一条命令，旧计时器不得关闭新命令。
+    const QString appliedCorrelation = c.commandCorrelationId();
+    QVERIFY(client.sendRemoteSelect(6001, false));
+    QTRY_VERIFY_WITH_TIMEOUT(c.commandCorrelationId() != appliedCorrelation, 5000);
+    QTest::qWait(1700);
+    QVERIFY(c.commandVisible());
+    QVERIFY(!c.commandApplied());
 
     client.disconnect();
     c.stop(); QTRY_VERIFY(!c.busy());
@@ -466,6 +488,13 @@ void Iec104ServerControllerTest::reportsConfigurationWriteFailure()
         QVERIFY(c.errorText().contains(QStringLiteral("自动保存失败")));
         c.stop(); QTRY_VERIFY(!c.busy());
     }
+    {
+        // 运行时响应开关立即持久化；写失败时仍应用本次值并给出可见提示。
+        Iec104ServerController c;
+        c.setAutomaticInterrogation(false);
+        QVERIFY(!c.automaticInterrogation());
+        QVERIFY(c.errorText().contains(QStringLiteral("响应设置保存失败")));
+    }
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, QString());
     QSettings::setDefaultFormat(originalFormat);
 }
@@ -486,6 +515,11 @@ void Iec104ServerControllerTest::startPersistsListenOptions()
     QCOMPARE(reloaded.listenPort(), port.toInt());
     QCOMPARE(reloaded.commonAddress(), 3);
     QCOMPARE(reloaded.maximumClients(), 4);
+    controller.setAutomaticInterrogation(false);
+    controller.setClockSyncResponse(false);
+    Iec104ServerController responseReloaded;
+    QVERIFY(!responseReloaded.automaticInterrogation());
+    QVERIFY(!responseReloaded.clockSyncResponse());
 }
 
 void Iec104ServerControllerTest::failureCancelRestartAndRelease()
@@ -582,11 +616,12 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     const QString pointPath = pointDir.filePath(QStringLiteral("serverpoints.csv"));
     QFile pointFile(pointPath);
     QVERIFY(pointFile.open(QIODevice::WriteOnly));
-    const QByteArray pointCsv("ioa,name,type\n900,imported point,YX\n");
+    const QByteArray pointCsv(
+        "ioa,name,type\n900,imported point,YX\n901,imported command,YK\n");
     QCOMPARE(pointFile.write(pointCsv), qint64(pointCsv.size()));
     pointFile.close();
     QVERIFY(c->importPointTable(QUrl::fromLocalFile(pointPath)));
-    QTRY_COMPARE(c->pointCount(), 1);
+    QTRY_COMPARE(c->pointCount(), 2);
     QTRY_VERIFY(c->running());
     QTRY_VERIFY(!importDialog->property("visible").toBool());
     QVERIFY(!ip->property("enabled").toBool());
@@ -621,9 +656,16 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     Iec104Client commandClient;
     commandClient.connectTo(QStringLiteral("127.0.0.1"), port->property("text").toString().toInt());
     QTRY_VERIFY(commandClient.isConnected());
-    QVERIFY(commandClient.sendRemoteSelect(900, true));
+    QVERIFY(commandClient.sendRemoteSelect(901, true));
     QTRY_VERIFY(c->commandVisible());
     QTRY_VERIFY(commandDrawer->property("shown").toBool());
+    QVERIFY(commandClient.sendRemoteExecute(901, true));
+    QTRY_VERIFY_WITH_TIMEOUT(c->commandApplied(), 5000);
+    const QString completedCorrelation = c->commandCorrelationId();
+    QVERIFY(commandClient.sendRemoteSelect(901, false));
+    QTRY_VERIFY_WITH_TIMEOUT(c->commandCorrelationId() != completedCorrelation, 5000);
+    QTest::qWait(1700);
+    QVERIFY(commandDrawer->property("shown").toBool());
     const QString screenshot = qEnvironmentVariable("POWERCOMMTOOLS_TEST_SCREENSHOT");
     if (!screenshot.isEmpty()) {
         QTest::qWait(250);

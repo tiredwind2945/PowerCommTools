@@ -103,7 +103,7 @@ public:
     bool commandSucceeded() const { return m_commandStage == CommandSucceeded; }
     bool commandFailed() const { return m_commandStage == CommandFailed; }
     QString commandStateText() const;
-    QString commandResultText() const { return m_commandResultText; }
+    QString commandResultText() const;
     QString commandCorrelationId() const { return m_commandCorrelationId; }
     int commandIoa() const { return m_commandIoa; }
     int commandPointType() const { return m_commandPointType; }
@@ -164,10 +164,30 @@ private:
                   const QString &correlationId = {});
     void logFrame(const QByteArray &frame, bool sent);
     void updateStatusDetail(const QString &detail);
-    bool beginCommandStep(CommandStage waitingStage, const QString &summary,
-                          const std::function<bool()> &sender);
+    enum CommandResultKind {
+        ResultNone,
+        RemoteSelectSent,
+        RemoteExecuteSent,
+        SetpointSelectSent,
+        SetpointExecuteSent,
+        CancelSent,
+        SelectConfirmed,
+        ExecuteConfirmed,
+        CancelConfirmed,
+        FailureResult
+    };
+    enum CommandFailureKind {
+        FailureNone,
+        FailureDisconnectedBeforeSend,
+        FailureChannelBusy,
+        FailureNegativeOrTimeout,
+        FailureSelectionInvalidated,
+        FailureExternal
+    };
+    bool beginCommandStep(CommandStage waitingStage, CommandResultKind resultKind,
+                           const std::function<bool()> &sender);
     void finishCommand(bool ok, const QString &description);
-    void setCommandFailure(const QString &message);
+    void setCommandFailure(CommandFailureKind failure, const QString &detail = {});
     void invalidateCommandOnDisconnect();
     static QString formatDuration(qint64 seconds);
 
@@ -196,7 +216,9 @@ private:
     bool m_commandCloseValue = false;
     float m_commandSetpointValue = 0.0f;
     bool m_commandCancelStep = false;
-    QString m_commandResultText;
+    CommandResultKind m_commandResultKind = ResultNone;
+    CommandFailureKind m_commandFailureKind = FailureNone;
+    QString m_commandFailureDetail;
     QString m_commandCorrelationId;
     quint64 m_commandSequence = 0;
 };

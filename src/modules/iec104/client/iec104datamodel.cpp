@@ -199,7 +199,7 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
         row.timestamp = effectiveTimestamp;
         const QModelIndex changed = index(*existing);
         emit dataChanged(changed, changed,
-                         {ValueRole, QualityRole, QualityGoodRole, TimestampRole});
+                         {ValueRole, ValueOnRole, QualityRole, QualityGoodRole, TimestampRole});
         return;
     }
 

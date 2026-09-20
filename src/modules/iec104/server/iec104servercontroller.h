@@ -4,6 +4,7 @@
 #include "communicationlogcontroller.h"
 #include "iec104pointimporter.h"
 #include <powercomm/iec104/iec104server.h>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QSet>
 #include <QTimer>
@@ -44,6 +45,8 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(QString commandDescription READ commandDescription NOTIFY commandStateChanged)
     Q_PROPERTY(QString commandStateText READ commandStateText NOTIFY commandStateChanged)
     Q_PROPERTY(QString commandCorrelationId READ commandCorrelationId NOTIFY commandStateChanged)
+    Q_PROPERTY(QString commandSessionKey READ commandSessionKey NOTIFY commandStateChanged)
+    Q_PROPERTY(QString commandEndpoint READ commandEndpoint NOTIFY commandStateChanged)
     Q_PROPERTY(bool commandApplied READ commandApplied NOTIFY commandStateChanged)
     Q_PROPERTY(bool commandRejected READ commandRejected NOTIFY commandStateChanged)
     Q_PROPERTY(bool commandKnown READ commandKnown NOTIFY commandStateChanged)
@@ -83,11 +86,13 @@ public:
     CommunicationLogController *logController() { return &m_log; }
     bool commandVisible() const { return m_commandVisible; }
     int commandIoa() const { return m_commandIoa; }
-    QString commandTypeText() const { return m_commandTypeText; }
-    QString commandPointName() const { return m_commandPointName; }
-    QString commandDescription() const { return m_commandDescription; }
-    QString commandStateText() const { return m_commandStateText; }
+    QString commandTypeText() const;
+    QString commandPointName() const;
+    QString commandDescription() const;
+    QString commandStateText() const;
     QString commandCorrelationId() const { return m_commandCorrelationId; }
+    QString commandSessionKey() const { return m_commandSessionId ? QString::number(m_commandSessionId) : QString(); }
+    QString commandEndpoint() const { return m_commandEndpoint; }
     bool commandApplied() const { return m_commandApplied; }
     bool commandRejected() const { return m_commandRejected; }
     bool commandKnown() const { return m_commandKnown; }
@@ -140,6 +145,10 @@ private:
     bool fail(const QString &message);
     void event(const QString &message);
     void logMessage(const QString &message, const QString &severity);
+    QString commandFailureText() const;
+    QString commandFailureText(PowerComm::Iec104::CommandFailureReason failure,
+                               const QString &detail) const;
+    QString commandCompletionText(const PowerComm::Iec104::ServerCommandResult &result) const;
     void setPhase(Phase phase);
     PowerComm::Iec104::Iec104Server m_server;
     Iec104ServerPointModel m_points;
@@ -148,8 +157,12 @@ private:
     CommunicationLogController m_log;
     QSet<int> m_pendingSubmissions;
     QHash<int, int> m_controlTypes;
-    /// 命令关联窗口：仅在该窗口内的原始 APDU 会带上当前命令的关联号。
-    QTimer m_commandCaptureTimer;
+    struct CommandCapture {
+        QString correlationId;
+        qint64 expiresAtMs = 0;
+    };
+    QElapsedTimer m_commandCaptureClock;
+    QHash<quint64, CommandCapture> m_commandCaptures;
     Phase m_phase = Stopped;
     QString m_address = QStringLiteral("0.0.0.0");
     int m_port = 2404;
@@ -163,16 +176,29 @@ private:
     bool m_commandApplied = false;
     bool m_commandRejected = false;
     bool m_commandKnown = false;
-    /// 仅当显示中的执行命令已获肯定确认后才把反馈视为命令应用，
-    /// 避免主站上送数据或旧命令反馈被误认为当前命令已生效。
-    bool m_commandAwaitingFeedback = false;
-    bool m_commandCaptureActive = false;
     int m_commandIoa = 0;
     int m_commandPointType = 0;
-    QString m_commandTypeText;
     QString m_commandPointName;
-    QString m_commandDescription;
-    QString m_commandStateText;
+    QVariant m_commandValue;
+    PowerComm::Iec104::CommandStage m_commandProtocolStage = PowerComm::Iec104::CommandStage::Unknown;
+    PowerComm::Iec104::CommandFailureReason m_commandFailure = PowerComm::Iec104::CommandFailureReason::None;
+    QString m_commandFailureDetail;
+    enum CommandDisplayState {
+        CommandStateNone,
+        CommandReceivedUnknown,
+        CommandReceivedSelect,
+        CommandReceivedExecute,
+        CommandReceivedCancel,
+        CommandRejectedState,
+        CommandSelectConfirmed,
+        CommandExecuteConfirmed,
+        CommandCancelConfirmed,
+        CommandConfirmed,
+        CommandAppliedState
+    };
+    CommandDisplayState m_commandDisplayState = CommandStateNone;
     QString m_commandCorrelationId;
+    quint64 m_commandSessionId = 0;
+    QString m_commandEndpoint;
     quint64 m_commandSequence = 0;
 };

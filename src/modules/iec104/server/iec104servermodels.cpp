@@ -17,7 +17,8 @@ bool Iec104ServerPointModel::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange
         && !m_points.isEmpty())
-        emit dataChanged(index(0), index(m_points.size() - 1), {QualityTextRole});
+        emit dataChanged(index(0), index(m_points.size() - 1),
+                         {TypeRole, QualityTextRole});
     return QAbstractListModel::eventFilter(watched, event);
 }
 QString Iec104ServerPointModel::pointTypeText(int type)
