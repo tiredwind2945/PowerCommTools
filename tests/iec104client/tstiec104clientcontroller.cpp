@@ -199,18 +199,15 @@ void Iec104ClientControllerTest::languageChangeRefreshesTranslatedColumns()
 void Iec104ClientControllerTest::rejectsInvalidConnectionParameters()
 {
     Iec104ClientController controller;
-    QVERIFY(!controller.connectToServer(QStringLiteral("bad address"), 2404,
-                                        QString(), 1));
+    QVERIFY(!controller.connectToServer(QStringLiteral("bad address"), 2404));
     QVERIFY(controller.errorText().contains(QStringLiteral("服务器 IP")));
-    QVERIFY(!controller.connectToServer(QStringLiteral("127.0.0.1"), 0,
-                                        QString(), 1));
+    QVERIFY(!controller.connectToServer(QStringLiteral("127.0.0.1"), 0));
     QVERIFY(controller.errorText().contains(QStringLiteral("1–65535")));
-    QVERIFY(!controller.connectToServer(QStringLiteral("127.0.0.1"), 2404,
-                                        QStringLiteral("invalid"), 1));
-    QVERIFY(controller.errorText().contains(QStringLiteral("本地 IP")));
-    QVERIFY(!controller.connectToServer(QStringLiteral("127.0.0.1"), 2404,
-                                        QString(), 65536));
+    // 公共地址与本地 IP 走高级设置入口校验，连接本身不再接受这两个参数。
+    QVERIFY(!controller.applyAdvancedSettings(65536, QString()).isEmpty());
     QVERIFY(controller.errorText().contains(QStringLiteral("0–65535")));
+    QVERIFY(!controller.applyAdvancedSettings(1, QStringLiteral("invalid")).isEmpty());
+    QVERIFY(controller.errorText().contains(QStringLiteral("本地 IP")));
     QTRY_COMPARE(controller.logController()->eventModelObject()->rowCount(), 4);
     QCOMPARE(controller.logController()->frameModelObject()->rowCount(), 0);
     for (const auto &record : controller.logController()->eventModelObject()->visibleRecords()) {
@@ -248,32 +245,27 @@ void Iec104ClientControllerTest::savingConfigurationCancelsPendingReconnect()
     Iec104ClientController controller;
     const QString originalAddress = controller.serverAddress();
     const int originalPort = controller.serverPort();
-    const QString originalLocalAddress = controller.localAddress();
-    const int originalCommonAddress = controller.commonAddress();
     // connectToServer now refuses to start without a loaded point table;
     // supply a dummy YK row so the retry-queueing branch can run.
     primeClientPointTable(controller, {{9999, QStringLiteral("YK")}});
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), unavailablePort,
-                                       {}, 1));
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), unavailablePort));
     QTRY_VERIFY_WITH_TIMEOUT(controller.retryPending(), 5000);
 
     const int previousEvents = controller.logController()->eventModelObject()->rowCount();
-    QVERIFY(!controller.connectToServer(QStringLiteral("bad address"), 2404, {}, 1));
+    QVERIFY(!controller.connectToServer(QStringLiteral("bad address"), 2404));
     QTRY_VERIFY(controller.logController()->eventModelObject()->rowCount() > previousEvents);
     const auto validationRecord = controller.logController()->eventModelObject()
                                       ->visibleRecords().constLast();
     QVERIFY(validationRecord.sessionId.isEmpty());
     QVERIFY(validationRecord.remoteEndpoint.isEmpty());
 
-    QVERIFY(controller.saveConfiguration(QStringLiteral("127.0.0.2"), 2404, {}, 2));
+    QVERIFY(controller.saveConfiguration(QStringLiteral("127.0.0.2"), 2404));
     QVERIFY(!controller.retryPending());
     QCOMPARE(controller.serverAddress(), QStringLiteral("127.0.0.2"));
-    QCOMPARE(controller.commonAddress(), 2);
     QTest::qWait(5200);
     QVERIFY(!controller.connecting());
     QVERIFY(!controller.retryPending());
-    QVERIFY(controller.saveConfiguration(originalAddress, originalPort,
-                                         originalLocalAddress, originalCommonAddress));
+    QVERIFY(controller.saveConfiguration(originalAddress, originalPort));
 }
 
 void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
@@ -294,8 +286,9 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     // and receives the spontaneous + interrogation values back.
     primeClientPointTable(controller, {{1001, QStringLiteral("YX")},
                                        {2001, QStringLiteral("YC")}});
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port,
-                                       QStringLiteral("127.0.0.1"), 1));
+    // 本地绑定与公共地址属会话级高级设置：显式绑定回环地址验证链路仍生效。
+    QVERIFY(controller.applyAdvancedSettings(1, QStringLiteral("127.0.0.1")).isEmpty());
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
     QTRY_COMPARE_WITH_TIMEOUT(controller.totalDataCount(), 2, 5000);
     QVERIFY(controller.receiveCount() > 0);
@@ -332,7 +325,7 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     controller.disconnectFromServer();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
     const int previousFrames = log->frameModelObject()->rowCount();
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
     QTRY_VERIFY(log->frameModelObject()->rowCount() > previousFrames);
     log->setSessionFilter(QStringLiteral("2"));
@@ -354,14 +347,17 @@ void Iec104ClientControllerTest::connectPersistsLastUsedSettings()
 
     Iec104ClientController controller;
     primeClientPointTable(controller, {{1, QStringLiteral("YX")}});
-    // 无需真实对端：点击连接即应把“最后使用”的参数写入配置。
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 7));
+    // 无需真实对端：点击连接即应把“最后使用”的 IP 与端口写入配置；
+    // 公共地址与本地 IP 属会话级高级设置，不再持久化。
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
+    QVERIFY(controller.applyAdvancedSettings(7, QString()).isEmpty());
+    QCOMPARE(controller.commonAddress(), 7);
     controller.disconnectFromServer();
 
     Iec104ClientController reloaded;
     QCOMPARE(reloaded.serverAddress(), QStringLiteral("127.0.0.1"));
     QCOMPARE(reloaded.serverPort(), int(port));
-    QCOMPARE(reloaded.commonAddress(), 7);
+    QCOMPARE(reloaded.commonAddress(), 1);
 }
 
 void Iec104ClientControllerTest::reconnectsAutomaticallyAfterServerRestart()
@@ -380,7 +376,7 @@ void Iec104ClientControllerTest::reconnectsAutomaticallyAfterServerRestart()
 
     Iec104ClientController controller;
     primeClientPointTable(controller, {{3001, QStringLiteral("YX")}});
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
 
     server.stop();
@@ -419,7 +415,7 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
     // the table — a dummy row for each IOA is enough to unlock connect.
     primeClientPointTable(controller, {{6001, QStringLiteral("YK")},
                                        {6101, QStringLiteral("YK")}});
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
 
     QVERIFY(controller.prepareCommand(6001, PointType::YK));
@@ -472,7 +468,7 @@ void Iec104ClientControllerTest::setpointRejectsFloatOverflow()
 
     Iec104ClientController controller;
     primeClientPointTable(controller, {{6101, QStringLiteral("YK")}});
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
 
     QVERIFY(controller.prepareCommand(6101, PointType::YT));
@@ -510,7 +506,7 @@ void Iec104ClientControllerTest::cancelCommandRequiresSelectedStage()
     QSignalSpy autoDismiss(&controller,
                            &Iec104ClientController::commandAutoDismissRequested);
     primeClientPointTable(controller, {{6001, QStringLiteral("YK")}});
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
 
     // 未预置时不得发送撤销。
@@ -552,7 +548,7 @@ void Iec104ClientControllerTest::disconnectDuringCommandFailsStateMachine()
 
     Iec104ClientController controller;
     primeClientPointTable(controller, {{6001, QStringLiteral("YK")}});
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
     QVERIFY(controller.prepareCommand(6001, PointType::YK));
     QVERIFY(controller.sendRemoteSelect(true));
@@ -568,7 +564,7 @@ void Iec104ClientControllerTest::disconnectDuringCommandFailsStateMachine()
 
     // Exercise the WaitingExecute branch: dropping the connection while waiting
     // for an execute acknowledgement must not leave the state machine stuck.
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port, {}, 1));
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
     QVERIFY(controller.prepareCommand(6001, PointType::YK));
     QVERIFY(controller.sendRemoteSelect(true));
@@ -665,8 +661,7 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QTRY_VERIFY(!importDialog->property("visible").toBool());
 
     primeClientPointTable(*controller, {{3001, QStringLiteral("YX")}});
-    QVERIFY(controller->connectToServer(QStringLiteral("127.0.0.1"), port,
-                                        QString(), 1));
+    QVERIFY(controller->connectToServer(QStringLiteral("127.0.0.1"), port));
     // totalDataCount becomes non-zero as soon as the definition row is
     // appended; wait on the actual link state so the command drawer can
     // succeed in prepareCommand (which refuses to act unless connected).
@@ -679,6 +674,28 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(QMetaObject::invokeMethod(disconnectDialog, "close"));
     QTRY_VERIFY(!disconnectDialog->property("visible").toBool());
     QVERIFY(controller->connected());
+
+    // 高级设置弹窗：预填当前会话值；校验失败必须保留弹窗就地提示。
+    auto *advancedDialog = page->findChild<QObject *>("dlg_104_advanced");
+    QVERIFY(advancedDialog);
+    QVERIFY(QMetaObject::invokeMethod(advancedDialog, "open"));
+    QTRY_VERIFY(advancedDialog->property("visible").toBool());
+    auto *advancedCa = page->findChild<QObject *>("le_104_common_address");
+    auto *advancedLocal = page->findChild<QObject *>("le_104_local_address");
+    QVERIFY(advancedCa);
+    QVERIFY(advancedLocal);
+    QCOMPARE(advancedCa->property("text").toString(), QStringLiteral("1"));
+    advancedLocal->setProperty("text", QStringLiteral("invalid"));
+    auto *advancedApply = page->findChild<QObject *>("btn_104_advanced_apply");
+    QVERIFY(advancedApply);
+    QVERIFY(QMetaObject::invokeMethod(advancedApply, "clicked"));
+    QVERIFY(controller->errorText().contains(QStringLiteral("本地 IP")));
+    QVERIFY(advancedDialog->property("visible").toBool());
+    const QString advancedCapture = qEnvironmentVariable("IEC104_ADVANCED_QA_CAPTURE");
+    if (!advancedCapture.isEmpty())
+        QVERIFY(window.grabWindow().save(advancedCapture));
+    QVERIFY(QMetaObject::invokeMethod(advancedDialog, "close"));
+    QTRY_VERIFY(!advancedDialog->property("visible").toBool());
     QVariant drawerOpened;
     QVERIFY(QMetaObject::invokeMethod(commandDrawer, "openForPoint",
                                      Q_RETURN_ARG(QVariant, drawerOpened),

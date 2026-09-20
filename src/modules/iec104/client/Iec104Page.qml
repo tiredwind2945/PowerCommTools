@@ -156,6 +156,81 @@ Item {
         onAccepted: controller.clearData()
     }
 
+    // 高级设置：公共地址与本地绑定 IP 属于少数现场才需要的参数，
+    // 仅在当前会话内生效，不写入配置；点确定时经控制器校验，
+    // 校验失败保留弹窗就地提示。
+    AppDialog {
+        id: advancedDialog
+        objectName: "dlg_104_advanced"
+        implicitWidth: 420
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("高级设置")
+        property string applyError: ""
+        contentItem: ColumnLayout {
+            spacing: 8
+            FormField {
+                id: advancedCommonAddress
+                objectName: "le_104_common_address"
+                Layout.fillWidth: true
+                label: qsTr("公共地址 (CA)")
+                text: String(controller.commonAddress)
+                validator: IntValidator { bottom: 0; top: 65535 }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("须与装置侧 ASDU 公共地址一致；连接失败或无数据时优先核对。")
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
+            FormField {
+                id: advancedLocalAddress
+                objectName: "le_104_local_address"
+                Layout.fillWidth: true
+                label: qsTr("本地 IP")
+                text: controller.localAddress
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("多网卡需要指定出口网口时填写；留空由系统自动选择。仅当前会话生效，不写入配置。")
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
+            Iec104ErrorLabel { message: advancedDialog.applyError }
+        }
+        // 取消与确定都用 ActionRole：同角色按钮按声明顺序排列，
+        // 得到稳定的“取消在左、确定在右”。
+        footerActions: [
+            AppButton {
+                text: qsTr("取消")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: advancedDialog.close()
+            },
+            AppButton {
+                objectName: "btn_104_advanced_apply"
+                primary: true
+                text: qsTr("确定")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    const message = controller.applyAdvancedSettings(
+                        Number(advancedCommonAddress.text), advancedLocalAddress.text)
+                    if (message.length === 0)
+                        advancedDialog.close()
+                    else
+                        advancedDialog.applyError = message
+                }
+            }
+        ]
+        onOpened: {
+            applyError = ""
+            advancedCommonAddress.text = String(controller.commonAddress)
+            advancedLocalAddress.text = controller.localAddress
+        }
+    }
+
     Connections {
         target: controller
         function onImportChanged() {
@@ -164,8 +239,7 @@ Item {
             importDialog.startAfterImport = false
             importDialog.close()
             controller.connectToServer(
-                serverAddress.text, Number(serverPort.text),
-                localAddress.text, Number(commonAddress.text))
+                serverAddress.text, Number(serverPort.text))
         }
     }
 
@@ -218,13 +292,27 @@ Item {
                                     Layout.fillWidth: true
                                 }
                                 AppButton {
+                                    objectName: "btn_104_advanced"
+                                    iconName: "settings"
+                                    modernIcons: true
+                                    windowControlStyle: true
+                                    windowControlIconSize: 18
+                                    implicitWidth: 32
+                                    implicitHeight: 28
+                                    enabled: !controller.connecting && !controller.connected
+                                    Accessible.name: qsTr("高级设置")
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 400
+                                    ToolTip.text: qsTr("高级设置")
+                                    onClicked: advancedDialog.open()
+                                }
+                                AppButton {
                                     text: qsTr("保存配置")
                                     iconName: "save"
                                     compact: true
                                     enabled: !controller.connecting && !controller.connected
                                     onClicked: controller.saveConfiguration(
-                                        serverAddress.text, Number(serverPort.text),
-                                        localAddress.text, Number(commonAddress.text))
+                                        serverAddress.text, Number(serverPort.text))
                                 }
                             }
 
@@ -242,22 +330,6 @@ Item {
                                 Layout.fillWidth: true
                                 label: qsTr("端口")
                                 text: String(controller.serverPort)
-                                enabled: !controller.connecting && !controller.connected
-                            }
-                            FormField {
-                                id: commonAddress
-                                objectName: "le_104_common_address"
-                                Layout.fillWidth: true
-                                label: qsTr("公共地址 (CA)")
-                                text: String(controller.commonAddress)
-                                enabled: !controller.connecting && !controller.connected
-                            }
-                            FormField {
-                                id: localAddress
-                                objectName: "le_104_local_address"
-                                Layout.fillWidth: true
-                                label: qsTr("本地 IP")
-                                text: controller.localAddress
                                 enabled: !controller.connecting && !controller.connected
                             }
 
@@ -284,10 +356,9 @@ Item {
                                         else if (controller.totalDataCount === 0) {
                                             importDialog.startAfterImport = true
                                             importDialog.open()
-                                        } else {
+                                        }                                         else {
                                             controller.connectToServer(
-                                                serverAddress.text, Number(serverPort.text),
-                                                localAddress.text, Number(commonAddress.text))
+                                                serverAddress.text, Number(serverPort.text))
                                         }
                                     }
                                 }

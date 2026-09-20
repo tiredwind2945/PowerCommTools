@@ -32,6 +32,8 @@ Dialog {
         visible: count > 0
         padding: 12
         spacing: 8
+        // 按钮统一靠右下角排列，不再按平台布局拆分左右两组。
+        alignment: Qt.AlignRight
         standardButtons: control.standardButtons
         delegate: AppButton {
             primary: DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole

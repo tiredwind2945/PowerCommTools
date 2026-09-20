@@ -532,16 +532,13 @@ void Iec104ClientController::setCommandFailure(CommandFailureKind failure,
 }
 
 bool Iec104ClientController::connectToServer(const QString &serverAddress,
-                                             int serverPort,
-                                             const QString &localAddress,
-                                             int commonAddress)
+                                             int serverPort)
 {
     if (connected() || connecting())
         return false;
 
     QString error;
-    if (!applyConfiguration(serverAddress, serverPort, localAddress,
-                            commonAddress, &error)) {
+    if (!applyConfiguration(serverAddress, serverPort, &error)) {
         setErrorText(error, false);
         return false;
     }
@@ -557,8 +554,8 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
     m_bitsPerSecond = 0;
     // 发起连接即持久化“最后使用”的连接参数，重启后无需重新填写；
     // 写失败不阻断连接，仅给出可见提示。保存配置按钮保留，用于不连接时预存。
-    if (!Iec104Shared::saveClientConnectionSettings({m_serverAddress, m_serverPort,
-                                                     m_localAddress, m_commonAddress}))
+    // 公共地址与本地绑定 IP 不持久化，仅在当前会话内经高级设置生效。
+    if (!Iec104Shared::saveClientConnectionSettings({m_serverAddress, m_serverPort}))
         setErrorText(tr("连接参数自动保存失败，请检查配置写入权限。"), false);
     // Snapshot the active connection; saving future settings must not relabel its logs.
     m_logRemoteEndpoint = QHostAddress(m_serverAddress).protocol() == QAbstractSocket::IPv6Protocol
@@ -589,9 +586,7 @@ void Iec104ClientController::invalidateCommandOnDisconnect()
 }
 
 bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
-                                                int serverPort,
-                                                const QString &localAddress,
-                                                int commonAddress)
+                                               int serverPort)
 {
     if (connected() || connecting()) {
         setErrorText(tr("连接中不能修改配置。"), false);
@@ -599,8 +594,7 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
     }
 
     QString error;
-    if (!applyConfiguration(serverAddress, serverPort, localAddress,
-                            commonAddress, &error)) {
+    if (!applyConfiguration(serverAddress, serverPort, &error)) {
         setErrorText(error, false);
         return false;
     }
@@ -611,17 +605,36 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
     if (retryPending())
         disconnectFromServer();
 
-    const Iec104Shared::ClientConnectionSettings settings{m_serverAddress,
-                                                         m_serverPort,
-                                                         m_localAddress,
-                                                         m_commonAddress};
-    if (!Iec104Shared::saveClientConnectionSettings(settings)) {
+    if (!Iec104Shared::saveClientConnectionSettings({m_serverAddress, m_serverPort})) {
         setErrorText(tr("配置保存失败，请检查当前用户的配置写入权限。"), false);
         return false;
     }
     setErrorText({});
     updateStatusDetail(tr("连接配置已保存"));
     return true;
+}
+
+QString Iec104ClientController::applyAdvancedSettings(int commonAddress,
+                                                      const QString &localAddress)
+{
+    // 校验失败时同时写入错误区与通信日志，并把消息返回给弹窗就地展示。
+    const auto reject = [this](const QString &message) {
+        setErrorText(message, false);
+        return message;
+    };
+    if (!Iec104Shared::isValidCommonAddress(commonAddress))
+        return reject(tr("公共地址必须在 0–65535 之间。"));
+    const QString local = localAddress.trimmed();
+    if (!local.isEmpty() && !Iec104Shared::parseRemoteAddress(local, nullptr))
+        return reject(tr("本地 IP 无效；留空时由系统自动选择。"));
+
+    const bool changed = m_commonAddress != commonAddress || m_localAddress != local;
+    m_commonAddress = commonAddress;
+    m_localAddress = local;
+    if (changed)
+        emit configurationChanged();
+    setErrorText({});
+    return {};
 }
 
 bool Iec104ClientController::requestGeneralInterrogation()
@@ -669,11 +682,9 @@ QString Iec104ClientController::qualityFlagText(int quality) const
 }
 
 bool Iec104ClientController::applyConfiguration(
-    const QString &serverAddress, int serverPort, const QString &localAddress,
-    int commonAddress, QString *error)
+    const QString &serverAddress, int serverPort, QString *error)
 {
     const QString remote = serverAddress.trimmed();
-    const QString local = localAddress.trimmed();
     if (!Iec104Shared::parseRemoteAddress(remote, nullptr)) {
         *error = tr("请输入有效的服务器 IP 地址。");
         return false;
@@ -682,21 +693,10 @@ bool Iec104ClientController::applyConfiguration(
         *error = tr("端口必须在 1–65535 之间。");
         return false;
     }
-    if (!local.isEmpty() && !Iec104Shared::parseRemoteAddress(local, nullptr)) {
-        *error = tr("本地 IP 无效；留空时由系统自动选择。");
-        return false;
-    }
-    if (!Iec104Shared::isValidCommonAddress(commonAddress)) {
-        *error = tr("公共地址必须在 0–65535 之间。");
-        return false;
-    }
 
-    const bool changed = m_serverAddress != remote || m_serverPort != serverPort
-        || m_localAddress != local || m_commonAddress != commonAddress;
+    const bool changed = m_serverAddress != remote || m_serverPort != serverPort;
     m_serverAddress = remote;
     m_serverPort = serverPort;
-    m_localAddress = local;
-    m_commonAddress = commonAddress;
     if (changed)
         emit configurationChanged();
     return true;
@@ -727,8 +727,8 @@ void Iec104ClientController::loadConfiguration()
         Iec104Shared::loadClientConnectionSettings();
     m_serverAddress = settings.serverAddress;
     m_serverPort = settings.serverPort;
-    m_localAddress = settings.localAddress;
-    m_commonAddress = settings.commonAddress;
+    // 公共地址与本地绑定 IP 不持久化：保持成员默认值（CA 1、系统自动选路），
+    // 当前会话内经高级设置弹窗修改。
 }
 
 void Iec104ClientController::updateStatusDetail(const QString &detail)

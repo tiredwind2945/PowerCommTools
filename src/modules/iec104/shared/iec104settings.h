@@ -6,12 +6,12 @@
 // schema 版本与各键名只在这里维护一份，避免两端各写一套常量。
 namespace Iec104Shared {
 
+// 客户端只持久化 IP 与端口；公共地址与本地绑定 IP 属于少数现场才需要的
+// 高级参数，仅在当前会话内经“高级设置”弹窗生效，不写入配置。
 struct ClientConnectionSettings
 {
     QString serverAddress = QStringLiteral("192.168.1.100");
     int serverPort = 2404;
-    QString localAddress;
-    int commonAddress = 1;
 };
 
 ClientConnectionSettings loadClientConnectionSettings();

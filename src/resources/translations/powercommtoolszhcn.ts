@@ -2105,6 +2105,31 @@
         <translation>清空实时数据？</translation>
     </message>
     <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="169"/>
+        <source>高级设置</source>
+        <translation>高级设置</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="184"/>
+        <source>须与装置侧 ASDU 公共地址一致；连接失败或无数据时优先核对。</source>
+        <translation>须与装置侧 ASDU 公共地址一致；连接失败或无数据时优先核对。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="198"/>
+        <source>多网卡需要指定出口网口时填写；留空由系统自动选择。仅当前会话生效，不写入配置。</source>
+        <translation>多网卡需要指定出口网口时填写；留空由系统自动选择。仅当前会话生效，不写入配置。</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="209"/>
+        <source>确定</source>
+        <translation>确定</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="208"/>
+        <source>取消</source>
+        <translation>取消</translation>
+    </message>
+    <message>
         <location filename="../../modules/iec104/client/Iec104Page.qml" line="152"/>
         <source>将清空表格中的 %1 个实时数据点；已导入的点表定义不受影响。</source>
         <translation>将清空表格中的 %1 个实时数据点；已导入的点表定义不受影响。</translation>

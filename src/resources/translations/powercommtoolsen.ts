@@ -2105,6 +2105,31 @@ Correlation ID: %8</translation>
         <translation>Clear real-time data?</translation>
     </message>
     <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="169"/>
+        <source>高级设置</source>
+        <translation>Advanced settings</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="184"/>
+        <source>须与装置侧 ASDU 公共地址一致；连接失败或无数据时优先核对。</source>
+        <translation>Must match the ASDU common address configured on the device; check it first when the connection fails or no data arrives.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="198"/>
+        <source>多网卡需要指定出口网口时填写；留空由系统自动选择。仅当前会话生效，不写入配置。</source>
+        <translation>Fill in only when multiple network adapters require a specific egress; leave empty to let the system choose. Applies to the current session only and is not saved.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="209"/>
+        <source>确定</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104Page.qml" line="208"/>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
         <location filename="../../modules/iec104/client/Iec104Page.qml" line="152"/>
         <source>将清空表格中的 %1 个实时数据点；已导入的点表定义不受影响。</source>
         <translation>This clears %1 real-time data points from the table; imported point definitions are unaffected.</translation>

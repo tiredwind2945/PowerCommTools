@@ -316,7 +316,7 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QVERIFY(server.start("127.0.0.1", QString::number(port), "1", "2"));
     QTRY_VERIFY_WITH_TIMEOUT(server.running(), 5000);
     QVERIFY(!server.importPointTable(QUrl::fromLocalFile(path)));
-    QVERIFY(client.connectToServer("127.0.0.1", port, {}, 1));
+    QVERIFY(client.connectToServer("127.0.0.1", port));
     QTRY_VERIFY_WITH_TIMEOUT(client.connected(), 5000);
     auto *model = client.realTimeDataModel();
     // 点值只能来自导入或协议，导入初值为 0：断言该值经总召进入客户端模型。

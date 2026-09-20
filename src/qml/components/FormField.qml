@@ -7,6 +7,7 @@ RowLayout {
     id: root
     required property string label
     property alias text: editor.text
+    property alias validator: editor.validator
     property bool readOnly: false
     property string suffix: ""
 

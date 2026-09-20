@@ -973,7 +973,7 @@ void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()
         QTRY_VERIFY(!client->importing());
         QCOMPARE(client->pointDefinitionCount(), 1);
     }
-    QVERIFY(client->connectToServer("127.0.0.1", port, "", 1));
+    QVERIFY(client->connectToServer("127.0.0.1", port));
     QTRY_VERIFY(client->connected());
     QTRY_COMPARE(server->activeClientCount(), 1);
     QTRY_COMPARE(client->totalDataCount(), 1);

@@ -115,13 +115,13 @@ public:
     Q_INVOKABLE bool cancelCommand();
     Q_INVOKABLE bool resetCommand();
 
-    Q_INVOKABLE bool connectToServer(const QString &serverAddress, int serverPort,
-                                     const QString &localAddress,
-                                     int commonAddress);
+    Q_INVOKABLE bool connectToServer(const QString &serverAddress, int serverPort);
     Q_INVOKABLE void disconnectFromServer();
-    Q_INVOKABLE bool saveConfiguration(const QString &serverAddress, int serverPort,
-                                       const QString &localAddress,
-                                       int commonAddress);
+    Q_INVOKABLE bool saveConfiguration(const QString &serverAddress, int serverPort);
+    /// 公共地址与本地绑定 IP 的高级设置：校验后仅写入当前会话，
+    /// 不持久化；返回空串表示成功，否则返回可在弹窗内展示的错误。
+    Q_INVOKABLE QString applyAdvancedSettings(int commonAddress,
+                                              const QString &localAddress);
     /// 发送总召（C_IC_NA_1）：未连接或本地未提交时返回 false 并给出提示，
     /// 提交成功后的最终结果由 generalInterrogationFinished 汇报。
     Q_INVOKABLE bool requestGeneralInterrogation();
@@ -152,9 +152,6 @@ private:
     QString m_importMessage;
     QString m_pointTableName;
     QString m_pendingPointTableName;
-    bool applyConfiguration(const QString &serverAddress, int serverPort,
-                            const QString &localAddress, int commonAddress,
-                            QString *error);
     void setErrorText(const QString &error, bool sessionScoped = true);
     void setRetryPending(bool pending);
     void loadConfiguration();
@@ -206,6 +203,8 @@ private:
     QString m_localAddress;
     int m_commonAddress = 1;
     QString m_typeFilter;
+    bool applyConfiguration(const QString &serverAddress, int serverPort,
+                            QString *error);
     bool m_manualDisconnectRequested = false;
     bool m_retryPending = false;
     quint64 m_bytesSinceLastTick = 0;

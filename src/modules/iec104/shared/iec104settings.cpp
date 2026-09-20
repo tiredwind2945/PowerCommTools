@@ -28,10 +28,8 @@ ClientConnectionSettings loadClientConnectionSettings()
                                           settings.serverAddress).toString();
     settings.serverPort = values.value(QStringLiteral("serverPort"),
                                        settings.serverPort).toInt();
-    settings.localAddress = values.value(QStringLiteral("localAddress"),
-                                         settings.localAddress).toString();
-    settings.commonAddress = values.value(QStringLiteral("commonAddress"),
-                                          settings.commonAddress).toInt();
+    // 历史配置里的 localAddress/commonAddress 键有意忽略：
+    // 这两个参数不再持久化，仅在当前会话内生效。
     return settings;
 }
 
@@ -40,9 +38,7 @@ bool saveClientConnectionSettings(const ClientConnectionSettings &settings)
     return SettingsService::writeVersionedGroup(
         QString::fromLatin1(clientSettingsGroup), settingsSchemaVersion,
         {{QStringLiteral("serverAddress"), settings.serverAddress},
-         {QStringLiteral("serverPort"), settings.serverPort},
-         {QStringLiteral("localAddress"), settings.localAddress},
-         {QStringLiteral("commonAddress"), settings.commonAddress}});
+         {QStringLiteral("serverPort"), settings.serverPort}});
 }
 
 bool hasStoredServerOptions()
