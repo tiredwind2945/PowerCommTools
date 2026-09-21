@@ -8,6 +8,24 @@ import PowerComm.Services
 // 色板由 Theme 单例按 mode 切换；ThemeService 负责 mode 的持久化。
 AppButton {
     id: themeButton
+    property var availableModes: ["standard", "light", "dark"]
+    readonly property var modeItems: [
+        {
+            "modeId": "standard",
+            "name": QT_TR_NOOP("标准模式"),
+            "icon": "palettemenu"
+        },
+        {
+            "modeId": "light",
+            "name": QT_TR_NOOP("浅色模式"),
+            "icon": "sun"
+        },
+        {
+            "modeId": "dark",
+            "name": QT_TR_NOOP("深色模式"),
+            "icon": "moon"
+        }
+    ]
     objectName: "btn_window_theme"
     iconName: "palette"
     modernIcons: true
@@ -54,23 +72,9 @@ AppButton {
 
             Repeater {
                 // 名称传"源文"（QT_TR_NOOP），在委托内按组件上下文翻译。
-                model: [
-                    {
-                        "modeId": "standard",
-                        "name": QT_TR_NOOP("标准模式"),
-                        "icon": "palettemenu"
-                    },
-                    {
-                        "modeId": "light",
-                        "name": QT_TR_NOOP("浅色模式"),
-                        "icon": "sun"
-                    },
-                    {
-                        "modeId": "dark",
-                        "name": QT_TR_NOOP("深色模式"),
-                        "icon": "moon"
-                    }
-                ]
+                model: themeButton.modeItems.filter(function(item) {
+                    return themeButton.availableModes.indexOf(item.modeId) >= 0
+                })
 
                 Button {
                     id: themeItem

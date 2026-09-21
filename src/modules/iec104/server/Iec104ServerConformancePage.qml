@@ -1,0 +1,609 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import PowerComm.Controls
+import PowerComm.Services
+import PowerComm.IEC104
+
+Item {
+    id: root
+
+    readonly property alias controller: controller
+    property bool listenExpanded: true
+    property bool closePending: false
+    property bool submitted: false
+    property int selectedTypeId: 1
+    property string capabilitySearch: ""
+    readonly property string selectedTypeCode:
+        selectedTypeId === 13 ? "M_ME_NC_1" : "M_SP_NA_1"
+    readonly property bool laboratoryActive: controller.activeClientCount > 0
+    signal closeReady()
+
+    readonly property var monitoringTypes: [
+        { "typeId": 1, "code": "M_SP_NA_1", "name": qsTr("单点信息"), "supported": true },
+        { "typeId": 3, "code": "M_DP_NA_1", "name": qsTr("双点信息"), "supported": false },
+        { "typeId": 9, "code": "M_ME_NA_1", "name": qsTr("归一化值"), "supported": false },
+        { "typeId": 11, "code": "M_ME_NB_1", "name": qsTr("标度化值"), "supported": false },
+        { "typeId": 13, "code": "M_ME_NC_1", "name": qsTr("短浮点数"), "supported": true },
+        { "typeId": 30, "code": "M_SP_TB_1", "name": qsTr("带 CP56Time2a 单点"), "supported": false }
+    ]
+
+    function startListening() {
+        // applyAdvancedSettings 会发出 configurationChanged；先快照用户输入，
+        // 避免仍保留绑定的字段在同一调用栈内回填旧端口。
+        const address = listenAddressField.text
+        const port = portField.text
+        const commonAddress = Number(commonAddressField.text)
+        const settingsError = controller.applyAdvancedSettings(
+            address, commonAddress)
+        if (settingsError.length > 0)
+            return
+        if (!controller.prepareManualTestPoint(
+                selectedTypeId, Number(ioaField.text), qsTr("规约测试点")))
+            return
+        submitted = false
+        controller.start(port, "1")
+    }
+
+    function submitTestData() {
+        const value = selectedTypeId === 1
+            ? (statusValueField.currentIndex === 1 ? 1 : 0)
+            : Number(measurementValueField.text)
+        if (controller.submitManualTestPoint(
+                selectedTypeId, Number(ioaField.text), value,
+                invalidField.checked, notTopicalField.checked,
+                substitutedField.checked, blockedField.checked,
+                testField.checked))
+            submitted = true
+    }
+
+    function requestClose() {
+        if (!controller.running && !controller.busy)
+            return true
+        closePending = true
+        controller.stop()
+        return false
+    }
+
+    Iec104ServerController {
+        id: controller
+        objectName: "ctl_104test_server"
+    }
+
+    Connections {
+        target: controller
+        function onActiveClientCountChanged() {
+            if (controller.activeClientCount > 0)
+                root.listenExpanded = false
+        }
+        function onStateChanged() {
+            if (!controller.running && !controller.busy)
+                root.listenExpanded = true
+            if (root.closePending && !controller.running && !controller.busy)
+                root.closeReady()
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 16
+        spacing: 10
+
+        Panel {
+            id: listeningPanel
+            objectName: "pnl_104test_listening"
+            Layout.fillWidth: true
+            Layout.preferredHeight: root.laboratoryActive && !root.listenExpanded ? 56 : 166
+            contentPadding: 12
+
+            Behavior on Layout.preferredHeight { NumberAnimation { duration: 160 } }
+
+            RowLayout {
+                anchors.fill: parent
+                visible: root.laboratoryActive && !root.listenExpanded
+                spacing: 12
+
+                Rectangle {
+                    Layout.preferredWidth: 9
+                    Layout.preferredHeight: 9
+                    radius: 5
+                    color: Theme.success
+                }
+                Label {
+                    text: qsTr("监听中")
+                    color: Theme.primaryText
+                    font.pixelSize: Theme.fontSection
+                    font.weight: Font.Bold
+                }
+                Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 22; color: Theme.divider }
+                Label { text: qsTr("实验室主站已进入传输状态"); color: Theme.successText }
+                Label {
+                    text: "%1:%2 · CA %3".arg(controller.listenAddress)
+                        .arg(controller.listenPort).arg(controller.commonAddress)
+                    color: Theme.secondaryText
+                    font.family: "Consolas"
+                }
+                Item { Layout.fillWidth: true }
+                AppButton {
+                    objectName: "btn_104test_listen_expand"
+                    text: qsTr("展开详情")
+                    iconName: "chevron"
+                    compact: true
+                    onClicked: root.listenExpanded = true
+                }
+            }
+
+            ColumnLayout {
+                anchors.fill: parent
+                visible: !root.laboratoryActive || root.listenExpanded
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Label {
+                        text: qsTr("受检监听")
+                        color: Theme.primaryText
+                        font.pixelSize: Theme.fontSection
+                        font.weight: Font.Bold
+                    }
+                    Iec104StatusPill {
+                        label: controller.busy ? controller.stateText
+                            : root.laboratoryActive ? qsTr("实验室已连接")
+                            : controller.running ? qsTr("等待实验室连接") : qsTr("未开始监听")
+                        dotColor: root.laboratoryActive ? Theme.success
+                            : controller.running ? Theme.warning : Theme.mutedText
+                        labelColor: root.laboratoryActive ? Theme.successText : Theme.secondaryText
+                        fillColor: root.laboratoryActive ? Theme.successSoft : Theme.surfaceMuted
+                        borderColor: root.laboratoryActive ? Theme.successBorder : Theme.border
+                    }
+                    Label {
+                        visible: controller.clientCount > 0
+                        text: controller.activeClientCount > 0
+                            ? qsTr("传输会话 %1").arg(controller.activeClientCount)
+                            : qsTr("已建链，等待 STARTDT")
+                        color: Theme.secondaryText
+                        font.pixelSize: Theme.fontSmall
+                    }
+                    Item { Layout.fillWidth: true }
+                    AppButton {
+                        visible: root.laboratoryActive
+                        text: qsTr("收起")
+                        compact: true
+                        onClicked: root.listenExpanded = false
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    ColumnLayout {
+                        spacing: 3
+                        Label { text: qsTr("监听地址"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                        AppTextField {
+                            id: listenAddressField
+                            objectName: "le_104test_address"
+                            Layout.preferredWidth: 154
+                            text: controller.listenAddress
+                            enabled: !controller.running && !controller.busy
+                        }
+                    }
+                    ColumnLayout {
+                        spacing: 3
+                        Label { text: qsTr("端口"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                        AppTextField {
+                            id: portField
+                            objectName: "le_104test_port"
+                            Layout.preferredWidth: 88
+                            text: String(controller.listenPort)
+                            enabled: !controller.running && !controller.busy
+                            validator: IntValidator { bottom: 1; top: 65535 }
+                        }
+                    }
+                    ColumnLayout {
+                        spacing: 3
+                        Label { text: qsTr("公共地址 CA"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                        AppTextField {
+                            id: commonAddressField
+                            objectName: "le_104test_ca"
+                            Layout.preferredWidth: 88
+                            text: String(controller.commonAddress)
+                            enabled: !controller.running && !controller.busy
+                            validator: IntValidator { bottom: 0; top: 65535 }
+                        }
+                    }
+                    ColumnLayout {
+                        spacing: 3
+                        Label { text: qsTr("规约"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                        AppTextField {
+                            Layout.preferredWidth: 188
+                            text: "DL/T 634.5104"
+                            readOnly: true
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    AppButton {
+                        objectName: "btn_104test_listen"
+                        Layout.alignment: Qt.AlignBottom
+                        Layout.preferredWidth: 116
+                        primary: !controller.running
+                        dangerAction: controller.running
+                        text: controller.busy ? controller.stateText
+                            : controller.running ? qsTr("停止监听") : qsTr("开始监听")
+                        enabled: !controller.busy
+                        onClicked: controller.running ? controller.stop() : root.startListening()
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: controller.errorText.length > 0
+                    text: controller.errorText
+                    color: Theme.danger
+                    font.pixelSize: Theme.fontSmall
+                    elide: Text.ElideRight
+                }
+            }
+        }
+
+        SplitView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            orientation: Qt.Vertical
+            handle: Rectangle {
+                implicitHeight: 8
+                color: SplitHandle.hovered ? Theme.accentSoft : Theme.windowBackground
+            }
+
+            RowLayout {
+                SplitView.fillWidth: true
+                SplitView.preferredHeight: 386
+                SplitView.minimumHeight: 340
+                spacing: 10
+
+                Panel {
+                    objectName: "pnl_104test_capabilities"
+                    Layout.preferredWidth: 300
+                    Layout.fillHeight: true
+                    contentPadding: 0
+                    clip: true
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 0
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.margins: 14
+                            Label {
+                                text: qsTr("测试目录")
+                                color: Theme.primaryText
+                                font.pixelSize: Theme.fontSection
+                                font.weight: Font.Bold
+                            }
+                            Item { Layout.fillWidth: true }
+                            Label { text: qsTr("已实现 2 项"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                        }
+                        AppTextField {
+                            objectName: "le_104test_capability_search"
+                            Layout.fillWidth: true
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            Layout.bottomMargin: 10
+                            placeholderText: qsTr("搜索类型或功能名称")
+                            onTextChanged: root.capabilitySearch = text.toLowerCase()
+                        }
+                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
+                        ScrollView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            contentWidth: availableWidth
+                            clip: true
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: 2
+                                Label {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 14
+                                    Layout.rightMargin: 14
+                                    Layout.topMargin: 10
+                                    Layout.bottomMargin: 4
+                                    text: qsTr("监视方向上送")
+                                    color: Theme.secondaryText
+                                    font.pixelSize: Theme.fontSmall
+                                    font.weight: Font.DemiBold
+                                }
+                                Repeater {
+                                    model: root.monitoringTypes
+                                    delegate: Rectangle {
+                                        required property var modelData
+                                        readonly property bool matches:
+                                            root.capabilitySearch.length === 0
+                                            || (modelData.code + " " + modelData.name)
+                                                .toLowerCase().indexOf(root.capabilitySearch) >= 0
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 8
+                                        Layout.rightMargin: 8
+                                        Layout.preferredHeight: matches ? 42 : 0
+                                        visible: matches
+                                        radius: Theme.radiusSmall
+                                        color: root.selectedTypeId === modelData.typeId
+                                            ? Theme.accentSoft : itemMouse.containsMouse ? Theme.surfaceBlue : "transparent"
+                                        opacity: modelData.supported ? 1 : 0.58
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 10
+                                            anchors.rightMargin: 10
+                                            spacing: 8
+                                            Label {
+                                                text: modelData.code
+                                                color: modelData.supported ? Theme.accentDark : Theme.secondaryText
+                                                font.family: "Consolas"
+                                                font.pixelSize: Theme.fontSmall
+                                                Layout.preferredWidth: 92
+                                            }
+                                            Label { text: modelData.name; color: Theme.primaryText; Layout.fillWidth: true }
+                                            Label {
+                                                text: modelData.supported
+                                                    ? (root.selectedTypeId === modelData.typeId ? qsTr("已选择") : qsTr("可测"))
+                                                    : qsTr("待支持")
+                                                color: modelData.supported ? Theme.successText : Theme.mutedText
+                                                font.pixelSize: Theme.fontSmall
+                                            }
+                                        }
+                                        MouseArea {
+                                            id: itemMouse
+                                            anchors.fill: parent
+                                            enabled: modelData.supported
+                                            hoverEnabled: true
+                                            onClicked: root.selectedTypeId = modelData.typeId
+                                        }
+                                    }
+                                }
+                                Repeater {
+                                    model: [
+                                        qsTr("其他监视类型 · 4 项"),
+                                        qsTr("系统命令响应 · 6 项"),
+                                        qsTr("参数命令 · 4 项"),
+                                        qsTr("文件传输 · 8 项")
+                                    ]
+                                    delegate: Rectangle {
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 8
+                                        Layout.rightMargin: 8
+                                        Layout.preferredHeight: 38
+                                        color: "transparent"
+                                        Label {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: 10
+                                            verticalAlignment: Text.AlignVCenter
+                                            text: modelData
+                                            color: Theme.mutedText
+                                            font.pixelSize: Theme.fontSmall
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    spacing: 10
+
+                    Panel {
+                        objectName: "pnl_104test_submission"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        contentPadding: 14
+
+                        ColumnLayout {
+                            anchors.fill: parent
+                            spacing: 9
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    text: qsTr("数据上送")
+                                    color: Theme.primaryText
+                                    font.pixelSize: Theme.fontSection
+                                    font.weight: Font.Bold
+                                }
+                                Label {
+                                    text: root.selectedTypeCode
+                                    color: Theme.accentDark
+                                    font.family: "Consolas"
+                                    font.weight: Font.DemiBold
+                                }
+                                Item { Layout.fillWidth: true }
+                                Label {
+                                    text: root.submitted ? qsTr("已上送，等待实验室判定")
+                                        : root.laboratoryActive ? qsTr("等待本机上送") : qsTr("实验室连接后可上送")
+                                    color: root.submitted ? Theme.successText : Theme.secondaryText
+                                    font.pixelSize: Theme.fontSmall
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 34
+                                radius: Theme.radiusSmall
+                                color: Theme.surfaceBlue
+                                border.color: Theme.border
+                                Label {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: qsTr("当前按 SQ=0、对象数=1、COT=3（自发）向当前实验室会话上送。")
+                                    color: Theme.secondaryText
+                                    font.pixelSize: Theme.fontSmall
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 4
+                                columnSpacing: 10
+                                rowSpacing: 7
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 3
+                                    Label { text: "Type ID"; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                    AppComboBox {
+                                        objectName: "cmb_104test_type"
+                                        Layout.fillWidth: true
+                                        model: ["M_SP_NA_1", "M_ME_NC_1"]
+                                        currentIndex: root.selectedTypeId === 13 ? 1 : 0
+                                        onActivated: index => root.selectedTypeId = index === 1 ? 13 : 1
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 3
+                                    Label { text: "SQ"; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                    AppTextField { Layout.fillWidth: true; text: "0"; readOnly: true }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 3
+                                    Label { text: qsTr("对象数"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                    AppTextField { Layout.fillWidth: true; text: "1"; readOnly: true }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 3
+                                    Label { text: qsTr("传送原因 COT"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                    AppTextField { Layout.fillWidth: true; text: qsTr("3 · 自发"); readOnly: true }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 3
+                                    Label { text: qsTr("公共地址 CA"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                    AppTextField { Layout.fillWidth: true; text: commonAddressField.text; readOnly: true }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 3
+                                    Label { text: qsTr("信息地址 IOA"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                    AppTextField {
+                                        id: ioaField
+                                        objectName: "le_104test_ioa"
+                                        Layout.fillWidth: true
+                                        text: root.selectedTypeId === 13 ? "4001" : "1001"
+                                        validator: IntValidator { bottom: 1; top: 16777215 }
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 3
+                                    Label { text: root.selectedTypeId === 13 ? qsTr("测量值") : qsTr("单点状态"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                    AppComboBox {
+                                        id: statusValueField
+                                        objectName: "cmb_104test_status_value"
+                                        Layout.fillWidth: true
+                                        visible: root.selectedTypeId === 1
+                                        model: [qsTr("0 · 分"), qsTr("1 · 合")]
+                                        currentIndex: 1
+                                    }
+                                    AppTextField {
+                                        id: measurementValueField
+                                        objectName: "le_104test_measurement_value"
+                                        Layout.fillWidth: true
+                                        visible: root.selectedTypeId === 13
+                                        text: "112.5"
+                                        validator: DoubleValidator {}
+                                    }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true; spacing: 3
+                                    Label { text: "TEST"; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                    AppCheckBox { id: testField; objectName: "chk_104test_test"; text: qsTr("测试位 T=1") }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 12
+                                Label { text: qsTr("品质描述词"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                AppCheckBox { id: invalidField; text: "IV"; ToolTip.visible: hovered; ToolTip.text: qsTr("无效") }
+                                AppCheckBox { id: notTopicalField; text: "NT"; ToolTip.visible: hovered; ToolTip.text: qsTr("非当前值") }
+                                AppCheckBox { id: substitutedField; text: "SB"; ToolTip.visible: hovered; ToolTip.text: qsTr("被替代") }
+                                AppCheckBox { id: blockedField; text: "BL"; ToolTip.visible: hovered; ToolTip.text: qsTr("被封锁") }
+                                Item { Layout.fillWidth: true }
+                                AppButton {
+                                    objectName: "btn_104test_submit"
+                                    primary: true
+                                    iconName: "send"
+                                    text: controller.sending ? qsTr("上送中…")
+                                        : root.submitted ? qsTr("再次上送") : qsTr("向实验室上送")
+                                    enabled: root.laboratoryActive && !controller.sending
+                                    onClicked: root.submitTestData()
+                                }
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                visible: controller.errorText.length > 0 || controller.statusText.length > 0
+                                text: controller.errorText.length > 0 ? controller.errorText : controller.statusText
+                                color: controller.errorText.length > 0 ? Theme.danger : Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+
+                    Panel {
+                        objectName: "pnl_104test_progress"
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 62
+                        contentPadding: 12
+                        RowLayout {
+                            anchors.fill: parent
+                            spacing: 10
+                            Label { text: qsTr("受检进度"); color: Theme.primaryText; font.weight: Font.Bold }
+                            Repeater {
+                                model: [qsTr("启动监听"), qsTr("链路已启动"), qsTr("配置测试项"), qsTr("上送数据"), qsTr("等待判定")]
+                                delegate: RowLayout {
+                                    required property int index
+                                    required property string modelData
+                                    readonly property int currentStep: root.submitted ? 4
+                                        : root.laboratoryActive ? 3 : controller.running ? 2 : 1
+                                    spacing: 5
+                                    Rectangle {
+                                        Layout.preferredWidth: 22; Layout.preferredHeight: 22; radius: 11
+                                        color: index + 1 <= currentStep ? Theme.accent : Theme.surfaceMuted
+                                        border.color: index + 1 <= currentStep ? Theme.accent : Theme.border
+                                        Label {
+                                            anchors.centerIn: parent
+                                            text: String(index + 1)
+                                            color: index + 1 <= parent.parent.currentStep ? "white" : Theme.secondaryText
+                                            font.pixelSize: Theme.fontSmall
+                                        }
+                                    }
+                                    Label {
+                                        text: modelData
+                                        color: index + 1 === currentStep ? Theme.primaryText : Theme.secondaryText
+                                        font.pixelSize: Theme.fontSmall
+                                        font.weight: index + 1 === currentStep ? Font.DemiBold : Font.Normal
+                                    }
+                                    Rectangle {
+                                        visible: index < 4
+                                        Layout.preferredWidth: 14; Layout.preferredHeight: 1
+                                        color: index + 1 < currentStep ? Theme.accent : Theme.divider
+                                    }
+                                }
+                            }
+                            Item { Layout.fillWidth: true }
+                        }
+                    }
+                }
+            }
+
+            CommunicationLogPanel {
+                objectName: "pnl_104test_communicationlog"
+                SplitView.fillWidth: true
+                SplitView.preferredHeight: 286
+                SplitView.minimumHeight: 220
+                logController: controller.logController
+                detailsExpanded: false
+                active: root.visible
+            }
+        }
+    }
+}

@@ -81,15 +81,18 @@ powercommtools/
 
 应用页面由 `src/qml/AppPages.qml` 统一登记稳定页面标识、导航信息和页面组件；首页
 通过页面标识导航，不维护另一套页面序号。尚未接入的功能使用对应占位页面。
-完整工具集入口仍加载该页面登记；`src/app/powercomm104`、`src/app/powercomm61850` 和
-`src/app/powercommmodbus` 是独立可执行程序的薄宿主，分别直接装配已有的
-`Iec104Workspace`、`Iec61850Workspace` 和 `ModbusWorkspace`。三个宿主不得复制协议页面、
+完整工具集入口仍加载该页面登记；`src/app/powercomm104`、`src/app/powercomm104test`、
+`src/app/powercomm61850` 和 `src/app/powercommmodbus` 是独立可执行程序的薄宿主。
+`powercomm104test` 直接装配 IEC104 模块中的规约测试服务端页，其余三个宿主分别装配已有的
+`Iec104Workspace`、`Iec61850Workspace` 和 `ModbusWorkspace`。四个宿主不得复制协议页面、
 Controller 或 Model。
 `src/qml/ProtocolApplicationWindow.qml` 提供协议独立程序共用的窗口框架和关闭编排。
-三个独立程序启动时通过该外壳内的公共模式选择器展示各自可用工作端；选择器只接收入口提供的
+常规协议独立程序启动时通过该外壳内的公共模式选择器展示各自可用工作端；选择器只接收入口提供的
 模式元数据，不依赖具体协议模块。每次启动都必须在选择器中确认一个模式；进入工作区后模式在
 本次进程内保持不变，标题栏只显示当前模式，不提供重新选择入口。
-三个独立程序分别使用 `src/resources/icons/` 下的协议专属 SVG 图标；运行时 PNG 和 Windows
+`powercomm104test` 是单一流程工具，不显示模式选择器，且主题入口只提供浅色和深色模式。
+四个独立程序使用 `src/resources/icons/` 下的协议专属 SVG 图标；`powercomm104test`
+与 `powercomm104` 共用 IEC104 图标。运行时 PNG 和 Windows
 ICO 从同一视觉源导出，完整工具集入口继续使用通用 `app` 图标。
 IEC104 入口在应用导航中按客户端调试、模拟服务端、通信日志分析和故障排查分组；模块内
 `Iec104Workspace.qml` 保持 Client/Server 页面及各自 Controller 常驻，切换子工具时保留
@@ -246,15 +249,16 @@ QML 按依赖边界拆成静态模块：`PowerComm.Controls` 承载主题、稳�
 
 各模块的 `*qmltypes.h` 用 `QML_FOREIGN` 登记库内类型，库通过 `qt_extract_metatypes`
 提供类型元数据。`powercommtools` 链接全部 QML 模块并加载 `PowerCommTools` 根组件；
-`powercomm104` 只链接公共 Controls、Services、AppSupport 和 IEC104 QML 模块，
+`powercomm104` 与 `powercomm104test` 只链接公共 Controls、Services、AppSupport 和 IEC104 QML 模块，
+`powercomm104test` 从同一 IEC104 Server Controller 组装被测服务端的监听、手工测试点上送与通信日志页面，
 `powercomm61850` 对应链接公共模块与 IEC61850 QML 模块，`powercommmodbus` 对应链接公共模块与
-Modbus QML 模块。三个协议独立程序只负责选择根工作区，不链接完整工具集 QML 模块，也不复制
+Modbus QML 模块。四个协议独立程序只负责装配根页面或工作区，不链接完整工具集 QML 模块，也不复制
 页面、Controller 或 Model。
 注册声明不混入业务类，应用入口只负责装配根页面及链接模块。源码和 QML 清单由所属模块或
 服务维护，宿主只消费所属 QML 插件目标，不直接枚举其他目录中的实现文件。
 
 公共 GUI 启动、语言初始化和进程日志生命周期编入 `powercommtools_applicationruntime`；
-四个进程使用相同组织名但不同应用名，因此默认拥有彼此隔离的 `QSettings` 与用户日志目录。
+五个进程使用相同组织名但不同应用名，因此默认拥有彼此隔离的 `QSettings` 与用户日志目录。
 
 ```text
 源码 ──cmake configure/build──> .build/<preset>/

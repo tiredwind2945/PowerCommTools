@@ -7,6 +7,7 @@ set(powercommtools_iec104server_sources
 set(powercommtools_iec104server_qml_types ${CMAKE_CURRENT_LIST_DIR}/iec104serverqmltypes.h)
 set(powercommtools_iec104server_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerPage.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerConformancePage.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerCommandDrawer.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerAssignDialog.qml
 )

@@ -70,6 +70,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         for (int ioa : m_points.ioas())
             m_server.removePoint(ioa);
         m_controlTypes.clear();
+        m_manualTestPointIoa = 0;
         m_points.clear();
         emit pointsChanged();
         clearError();
@@ -696,6 +697,57 @@ bool Iec104ServerController::assignMeasurementValue(int ioa, double value, int q
     return assignPointValue(ioa, coreTypeMeasurement, false, value, quality, spontaneous, test);
 }
 
+bool Iec104ServerController::prepareManualTestPoint(int typeId, int ioa,
+                                                     const QString &name)
+{
+    if (typeId != coreTypeStatus && typeId != coreTypeMeasurement)
+        return fail(tr("当前服务端仅支持 M_SP_NA_1 和 M_ME_NC_1 测试数据。"));
+    if (ioa < Iec104Shared::MinimumIoa || ioa > Iec104Shared::MaximumIoa)
+        return fail(tr("IOA 必须在 1–16777215 之间。"));
+
+    if (m_manualTestPointIoa != 0 && m_manualTestPointIoa != ioa) {
+        m_server.removePoint(m_manualTestPointIoa);
+        m_points.remove(m_manualTestPointIoa);
+    }
+
+    const int productType = typeId == coreTypeStatus ? pointYx : pointYc;
+    const auto *existing = m_points.point(ioa);
+    Iec104ServerPoint point;
+    if (existing && existing->type == productType)
+        point = *existing;
+    point.ioa = ioa;
+    point.type = productType;
+    point.pointNo = -1;
+    point.name = name.trimmed().isEmpty() ? tr("规约测试点") : name.trimmed();
+    point.selected = true;
+    point.pending = false;
+    if (!m_points.upsert(point))
+        return fail(tr("点表已达到 10000 点上限，无法建立测试点。"));
+
+    m_manualTestPointIoa = ioa;
+    m_server.setPointValue(ioa, productType, point.value != 0.0, float(point.value),
+                           point.quality, false);
+    clearError();
+    emit pointsChanged();
+    return true;
+}
+
+bool Iec104ServerController::submitManualTestPoint(int typeId, int ioa, double value,
+                                                    bool invalid, bool notTopical,
+                                                    bool substituted, bool blocked, bool test)
+{
+    if (!prepareManualTestPoint(typeId, ioa, tr("规约测试点")))
+        return false;
+    if (!running() || activeClientCount() == 0)
+        return fail(tr("请先启动监听并等待实验室主站进入传输状态。"));
+
+    const int quality = (invalid ? 0x80 : 0) | (notTopical ? 0x40 : 0)
+        | (substituted ? 0x20 : 0) | (blocked ? 0x10 : 0);
+    return typeId == coreTypeStatus
+        ? assignStatusValue(ioa, value != 0.0, quality, true, test)
+        : assignMeasurementValue(ioa, value, quality, true, test);
+}
+
 bool Iec104ServerController::assignPointValue(int ioa, int coreType, bool yxOn, double ycValue,
                                               int quality, bool spontaneous, bool test)
 {
@@ -706,7 +758,8 @@ bool Iec104ServerController::assignPointValue(int ioa, int coreType, bool yxOn, 
     clearError();
     if (!spontaneous) {
         // 只更新总召数据源：不发报文，主站下次总召才看到该值。
-        m_server.setPointValue(ioa, coreType, yxOn, float(ycValue), quint8(quality), false);
+        const int productType = coreType == coreTypeMeasurement ? pointYc : pointYx;
+        m_server.setPointValue(ioa, productType, yxOn, float(ycValue), quint8(quality), false);
         applyAssignedValue(ioa, yxOn, ycValue, coreType, quint8(quality), false);
         event(tr("IOA %1 已赋值（未上送），下次总召应答返回该值").arg(ioa));
         return true;

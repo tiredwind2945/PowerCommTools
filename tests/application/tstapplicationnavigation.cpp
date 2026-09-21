@@ -1393,6 +1393,36 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QCOMPARE(SettingsService::readGroup(QStringLiteral("interface"))
                   .value(QStringLiteral("themeMode")).toString(),
              QStringLiteral("light"));
+
+    // 单流程独立工具可限制主题集并省略模式选择标题。
+    QVERIFY(themeService->setMode(QStringLiteral("standard")));
+    QQmlComponent restrictedComponent(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/AppSupport/ProtocolApplicationWindow.qml")));
+    QScopedPointer<QObject> restrictedObject(
+        restrictedComponent.createWithInitialProperties({
+            {QStringLiteral("applicationTitle"), QStringLiteral("PowerComm104Test")},
+            {QStringLiteral("themeModes"),
+             QVariantList{QStringLiteral("light"), QStringLiteral("dark")}}
+        }));
+    QVERIFY2(restrictedObject, qPrintable(restrictedComponent.errorString()));
+    auto *restrictedWindow = qobject_cast<QQuickWindow *>(restrictedObject.get());
+    QVERIFY(restrictedWindow);
+    QCOMPARE(restrictedWindow->property("titleBarText").toString(),
+             QStringLiteral("PowerComm104Test"));
+    QTRY_COMPARE(themeService->mode(), QStringLiteral("light"));
+    auto *restrictedButton = restrictedWindow->findChild<QQuickItem *>(
+        QStringLiteral("btn_window_theme"));
+    auto *restrictedMenu = restrictedWindow->findChild<QObject *>(
+        QStringLiteral("mnu_window_theme"));
+    QVERIFY(restrictedButton);
+    QVERIFY(restrictedMenu);
+    QVERIFY(QMetaObject::invokeMethod(restrictedButton, "clicked"));
+    QTRY_VERIFY(restrictedMenu->property("visible").toBool());
+    auto *restrictedContent = restrictedMenu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(restrictedContent);
+    QVERIFY(!findVisualItem(restrictedContent, QStringLiteral("mni_theme_standard")));
+    QVERIFY(findVisualItem(restrictedContent, QStringLiteral("mni_theme_light")));
+    QVERIFY(findVisualItem(restrictedContent, QStringLiteral("mni_theme_dark")));
 }
 
 void ApplicationNavigationTest::themePalettesExposeMatchingTokens()

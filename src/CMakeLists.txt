@@ -172,6 +172,10 @@ if(POWERCOMMTOOLS_BUILD_IEC104_APP)
     add_subdirectory(app/powercomm104)
 endif()
 
+if(POWERCOMMTOOLS_BUILD_IEC104_TEST_APP)
+    add_subdirectory(app/powercomm104test)
+endif()
+
 if(POWERCOMMTOOLS_BUILD_IEC61850_APP)
     add_subdirectory(app/powercomm61850)
 endif()

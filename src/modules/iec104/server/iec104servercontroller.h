@@ -127,6 +127,14 @@ public:
                                        bool spontaneous, bool test);
     Q_INVOKABLE bool assignMeasurementValue(int ioa, double value, int quality,
                                             bool spontaneous, bool test);
+    /// 规约测试页的单点数据入口：建立一个不依赖工程点表的手工测试点。
+    /// 当前 Core 服务端只支持 M_SP_NA_1 (1) 与 M_ME_NC_1 (13)。
+    Q_INVOKABLE bool prepareManualTestPoint(int typeId, int ioa,
+                                            const QString &name = QString());
+    /// 以 COT=3、SQ=0、单对象方式立即上送手工测试点；品质位由控制器组合。
+    Q_INVOKABLE bool submitManualTestPoint(int typeId, int ioa, double value,
+                                           bool invalid, bool notTopical,
+                                           bool substituted, bool blocked, bool test);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void dismissCommand();
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
@@ -193,6 +201,7 @@ private:
     };
     QHash<quint64, PendingAssignment> m_pendingAssignments;
     bool m_testSubmission = false;
+    int m_manualTestPointIoa = 0;
     /// 当前命令的捕获：只有请求帧与紧随其后的一条确认帧带关联号，
     /// 终态只有地址、类型和阶段都一致才计入该命令。
     struct CommandCapture {

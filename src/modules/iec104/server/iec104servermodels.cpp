@@ -105,6 +105,21 @@ bool Iec104ServerPointModel::upsert(const Iec104ServerPoint &p)
     }
     return true;
 }
+bool Iec104ServerPointModel::remove(int ioa)
+{
+    const auto it = m_rows.constFind(ioa);
+    if (it == m_rows.cend()) return false;
+    const int row = it.value();
+    beginRemoveRows({}, row, row);
+    if (m_points.at(row).selected)
+        --m_selectedCount;
+    m_points.removeAt(row);
+    m_rows.remove(ioa);
+    for (int index = row; index < m_points.size(); ++index)
+        m_rows[m_points.at(index).ioa] = index;
+    endRemoveRows();
+    return true;
+}
 void Iec104ServerPointModel::clear()
 {
     if (m_points.isEmpty()) return;

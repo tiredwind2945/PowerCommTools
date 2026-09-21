@@ -18,11 +18,14 @@ ApplicationWindow {
     property bool modeSelectorVisible: false
     property bool modeSelectionInitialized: false
     property bool documentationButtonVisible: false
+    property var themeModes: ["standard", "light", "dark"]
     readonly property string activeModeTitle: modeTitle(activeModeId)
     readonly property string titleBarText:
         activeModeTitle.length > 0
         ? applicationTitle + " · " + activeModeTitle
-        : applicationTitle + " · " + qsTr("选择工作模式")
+        : modeOptions.length > 0
+          ? applicationTitle + " · " + qsTr("选择工作模式")
+          : applicationTitle
 
     signal modeActivated(string modeId)
     signal documentationRequested()
@@ -74,6 +77,11 @@ ApplicationWindow {
         modeSelectionInitialized = true
     }
 
+    function ensureAllowedTheme() {
+        if (themeModes.length > 0 && themeModes.indexOf(ThemeService.mode) < 0)
+            ThemeService.setMode(themeModes[0])
+    }
+
     function activateMode(modeId) {
         if (!hasMode(modeId))
             return
@@ -86,6 +94,7 @@ ApplicationWindow {
     // 主题模式由窗口外壳统一同步：启动读取持久化值，之后跟随 ThemeService 变化，
     // 避免任何通过服务切换模式的路径与 Theme 单例出现状态漂移。
     Component.onCompleted: {
+        ensureAllowedTheme()
         Theme.mode = ThemeService.mode
         Qt.callLater(initializeModeSelection)
     }
@@ -94,6 +103,7 @@ ApplicationWindow {
         function onModeChanged() { Theme.mode = ThemeService.mode }
     }
     onModeOptionsChanged: Qt.callLater(initializeModeSelection)
+    onThemeModesChanged: ensureAllowedTheme()
     onClosing: close => {
         const page = managedPage()
         if (!closeAfterCleanup && page && page.requestClose && !page.requestClose())
@@ -166,6 +176,7 @@ ApplicationWindow {
                     }
                     ThemeMenuButton {
                         id: themeButton
+                        availableModes: window.themeModes
                     }
                     AppButton {
                         id: minimizeButton

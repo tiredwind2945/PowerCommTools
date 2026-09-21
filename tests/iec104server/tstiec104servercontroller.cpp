@@ -30,6 +30,7 @@ private slots:
     void setpointFeedbackKeepsControlType();
     void commandTerminalStatesAndFrameCorrelation();
     void assignsPointValuesAndSendsTestFlag();
+    void preparesAndSubmitsManualTestPoint();
     void malformedFrameDoesNotRewriteDisplayedCommand();
     void masterSentPointUsesNameAndValueText();
     void feedbackTypeMismatchRevokesControlMapping();
@@ -42,6 +43,7 @@ private slots:
     void failureCancelRestartAndRelease();
     void reimportsPointTable();
     void loadsAndOperatesPage();
+    void loadsAndOperatesConformancePage();
 };
 
 static QString freePort()
@@ -211,6 +213,15 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
              QStringLiteral("12.5"));
     QCOMPARE(valueModel.index(2).data(Iec104ServerPointModel::ValueRole).toString(),
              QStringLiteral("分"));
+
+    QVERIFY(valueModel.select(2, true));
+    QCOMPARE(valueModel.selectedCount(), 1);
+    QVERIFY(valueModel.remove(2));
+    QCOMPARE(valueModel.rowCount(), 2);
+    QCOMPARE(valueModel.selectedCount(), 0);
+    QVERIFY(!valueModel.point(2));
+    QCOMPARE(valueModel.point(3)->ioa, 3);
+    QVERIFY(!valueModel.remove(999));
 }
 
 void Iec104ServerControllerTest::languageChangeRefreshesQualityText()
@@ -540,6 +551,77 @@ void Iec104ServerControllerTest::assignsPointValuesAndSendsTestFlag()
 
     client.disconnect();
     c.stop(); QTRY_VERIFY(!c.busy());
+}
+
+void Iec104ServerControllerTest::preparesAndSubmitsManualTestPoint()
+{
+    Iec104ServerController controller;
+    QVERIFY(!controller.prepareManualTestPoint(3, 1001));
+    QVERIFY(controller.errorText().contains(QStringLiteral("M_SP_NA_1")));
+    QVERIFY(!controller.prepareManualTestPoint(1, 0));
+    QVERIFY(controller.errorText().contains(QStringLiteral("IOA")));
+
+    QVERIFY(controller.prepareManualTestPoint(1, 1001, QStringLiteral("single test")));
+    QCOMPARE(controller.pointCount(), 1);
+    QCOMPARE(controller.selectedCount(), 1);
+    auto *model = controller.pointModel();
+    QCOMPARE(model->index(0, 0).data(Iec104ServerPointModel::IoaRole).toInt(), 1001);
+    QCOMPARE(model->index(0, 0).data(Iec104ServerPointModel::TypeRole).toInt(), 1);
+
+    // 修改测试 IOA 时替换上一个手工点，避免总召中夹带旧配置。
+    QVERIFY(controller.prepareManualTestPoint(13, 4001, QStringLiteral("float test")));
+    QCOMPARE(controller.pointCount(), 1);
+    QCOMPARE(model->index(0, 0).data(Iec104ServerPointModel::IoaRole).toInt(), 4001);
+    QCOMPARE(model->index(0, 0).data(Iec104ServerPointModel::TypeRole).toInt(), 2);
+    QVERIFY(!controller.submitManualTestPoint(13, 4001, 12.5,
+                                              false, false, false, false, false));
+    QVERIFY(controller.errorText().contains(QStringLiteral("实验室主站")));
+
+    const QString port = freePort();
+    QVERIFY(!port.isEmpty());
+    QVERIFY2(startServer(controller, "127.0.0.1", port, "1", "1"),
+             qPrintable(controller.errorText()));
+    QTRY_VERIFY(controller.running());
+
+    Iec104Client client;
+    QSignalSpy samples(&client, &Iec104Client::pointSampleReceived);
+    client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
+    QTRY_VERIFY(client.isConnected());
+    QTRY_COMPARE(controller.activeClientCount(), 1);
+
+    // 手工点在首次主动上送前已是总召数据源，且 TypeId 必须是 13。
+    client.sendGeneralInterrogation();
+    const auto sampleFor = [&samples](quint32 ioa) {
+        for (int row = samples.size() - 1; row >= 0; --row) {
+            const auto sample = qvariant_cast<PowerComm::Iec104::PointSample>(
+                samples.at(row).at(0));
+            if (sample.ioa == ioa)
+                return sample;
+        }
+        return PowerComm::Iec104::PointSample{};
+    };
+    QTRY_COMPARE(sampleFor(4001).typeId,
+                 PowerComm::Iec104::toValue(
+                     PowerComm::Iec104::TypeId::ShortFloatMeasured));
+
+    QVERIFY(controller.submitManualTestPoint(13, 4001, 112.5,
+                                              true, true, true, true, true));
+    QTRY_COMPARE(sampleFor(4001).measurement, 112.5);
+    QCOMPARE(sampleFor(4001).quality, quint8(0xf0));
+    QVERIFY(sampleFor(4001).test);
+    QCOMPARE(sampleFor(4001).causeOfTransmission,
+             PowerComm::Iec104::toValue(
+                 PowerComm::Iec104::CauseOfTransmission::Spontaneous));
+
+    QVERIFY(controller.submitManualTestPoint(1, 1002, 1.0,
+                                              false, false, false, false, false));
+    QTRY_VERIFY(sampleFor(1002).value.toBool());
+    QCOMPARE(controller.pointCount(), 1);
+    QCOMPARE(model->index(0, 0).data(Iec104ServerPointModel::IoaRole).toInt(), 1002);
+
+    client.disconnect();
+    controller.stop();
+    QTRY_VERIFY(!controller.busy());
 }
 
 void Iec104ServerControllerTest::malformedFrameDoesNotRewriteDisplayedCommand()
@@ -1132,6 +1214,81 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     commandClient.disconnect();
     QCoreApplication::processEvents();
     QVERIFY2(warnings.isEmpty(), "QML emitted warnings while loading or operating the server page");
+}
+
+void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
+{
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    QQmlComponent component(
+        &engine,
+        QUrl("qrc:/qt/qml/PowerComm/IEC104/Iec104ServerConformancePage.qml"));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+
+    QQuickWindow window;
+    window.resize(1360, 860);
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    QVERIFY(item);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1360, 860));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+
+    auto *controller = page->findChild<Iec104ServerController *>();
+    QVERIFY(controller);
+    auto *address = page->findChild<QObject *>("le_104test_address");
+    auto *port = page->findChild<QObject *>("le_104test_port");
+    auto *listen = page->findChild<QObject *>("btn_104test_listen");
+    auto *submit = page->findChild<QObject *>("btn_104test_submit");
+    auto *log = page->findChild<QObject *>("pnl_104test_communicationlog");
+    QVERIFY(address);
+    QVERIFY(port);
+    QVERIFY(listen);
+    QVERIFY(submit);
+    QVERIFY(log);
+
+    const QString testPort = freePort();
+    QVERIFY(!testPort.isEmpty());
+    address->setProperty("text", QStringLiteral("127.0.0.1"));
+    port->setProperty("text", testPort);
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "startListening"));
+    QTRY_VERIFY(controller->running());
+    QCOMPARE(controller->pointCount(), 1);
+    QVERIFY(page->property("listenExpanded").toBool());
+
+    Iec104Client client;
+    QSignalSpy samples(&client, &Iec104Client::pointSampleReceived);
+    client.connectTo(QStringLiteral("127.0.0.1"), testPort.toInt());
+    QTRY_VERIFY(client.isConnected());
+    QTRY_COMPARE(controller->activeClientCount(), 1);
+    QTRY_VERIFY(!page->property("listenExpanded").toBool());
+
+    QVERIFY(submit->property("enabled").toBool());
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "submitTestData"));
+    QTRY_VERIFY(!samples.isEmpty());
+    const auto sample = qvariant_cast<PowerComm::Iec104::PointSample>(
+        samples.constLast().at(0));
+    QCOMPARE(sample.ioa, quint32(1001));
+    QCOMPARE(sample.typeId,
+             PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SinglePoint));
+    QVERIFY(sample.value.toBool());
+    QVERIFY(page->property("submitted").toBool());
+
+    page->setProperty("listenExpanded", true);
+    QTRY_VERIFY(page->property("listenExpanded").toBool());
+    const QString screenshot = qEnvironmentVariable(
+        "POWERCOMMTOOLS_TEST_CONFORMANCE_SCREENSHOT");
+    if (!screenshot.isEmpty()) {
+        QTest::qWait(250);
+        QVERIFY(window.grabWindow().save(screenshot));
+    }
+    client.disconnect();
+    controller->stop();
+    QTRY_VERIFY(!controller->busy());
+    QCoreApplication::processEvents();
+    QVERIFY2(warnings.isEmpty(),
+             "QML emitted warnings while loading or operating the conformance page");
 }
 
 int main(int argc, char **argv)
