@@ -9,6 +9,14 @@ Item {
     property string currentTool: "iec104-client"
     signal toolRequested(string toolKey)
 
+    function openDocumentation() {
+        engineeringGuideDialog.open()
+    }
+
+    Iec104EngineeringGuideDialog {
+        id: engineeringGuideDialog
+    }
+
     readonly property var toolKeys: [
         "iec104-client",
         "iec104-server",

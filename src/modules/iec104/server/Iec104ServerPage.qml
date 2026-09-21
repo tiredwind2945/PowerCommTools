@@ -8,7 +8,7 @@ import PowerComm.IEC104
 Item {
     id: root
     readonly property alias controller: controller
-    readonly property var columnFractions: [0.06, 0.11, 0.10, 0.23, 0.18, 0.12, 0.20]
+    readonly property var columnFractions: [0.06, 0.06, 0.08, 0.10, 0.09, 0.20, 0.15, 0.11, 0.15]
 
     Iec104ServerController { id: controller }
     Iec104PointImportDialog {
@@ -376,17 +376,17 @@ Item {
                                             objectName: "header_104srv_points"
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: Theme.tableHeaderHeight + 31
-                                            labels: [qsTr("选择"), "IOA", qsTr("类型"), qsTr("名称"), qsTr("当前值"), qsTr("质量"), qsTr("提交时间")]
+                                            labels: [qsTr("选择"), qsTr("序号"), qsTr("点号"), "IOA", qsTr("类型"), qsTr("名称"), qsTr("当前值"), qsTr("质量"), qsTr("提交时间")]
                                             defaultFractions: root.columnFractions
-                                            minimumColumnWidths: [48, 60, 60, 90, 72, 64, 90]
-                                            filterEnabledColumns: [false, true, true, true, true, true, true]
+                                            minimumColumnWidths: [48, 44, 52, 60, 60, 90, 72, 64, 90]
+                                            filterEnabledColumns: [false, false, true, true, true, true, true, true, true]
                                             headerObjectNamePrefix: "header_104srv_points_"
                                             filterObjectNamePrefix: "le_104srv_pointfilter_"
                                             filterPlaceholder: qsTr("过滤")
                                             filterAccessibleName: qsTr("按%1过滤")
-                                            loadColumnState: () => Iec104TableLayout.load("server-points")
+                                            loadColumnState: () => Iec104TableLayout.load("server-points-v2")
                                             saveColumnState: state => Iec104TableLayout.save(
-                                                "server-points", state)
+                                                "server-points-v2", state)
                                             onFilterTextEdited: (column, text) =>
                                                 controller.setPointColumnFilter(column, text)
                                         }
@@ -406,7 +406,8 @@ Item {
                                                 const valueWithUnit = row.unit.length > 0
                                                     ? row.pointValue + " " + row.unit
                                                     : row.pointValue
-                                                return [String(row.ioa),
+                                                const pointNoText = row.pointNo >= 0 ? String(row.pointNo) : "—"
+                                                return [String(row.index + 1), pointNoText, String(row.ioa),
                                                         controller.pointTypeText(row.pointType),
                                                         row.pointName, valueWithUnit,
                                                         row.qualityText,
@@ -443,6 +444,7 @@ Item {
                                                 id: pointRow
                                                 required property int index
                                                 required property int ioa
+                                                required property int pointNo
                                                 required property int pointType
                                                 required property string pointName
                                                 required property string pointValue
@@ -472,7 +474,8 @@ Item {
                                                         Accessible.name: qsTr("选择 IOA %1").arg(ioa)
                                                     }
                                                     Repeater {
-                                                        model: [String(ioa), controller.pointTypeText(pointType), pointName,
+                                                        model: [String(index + 1), pointNo >= 0 ? String(pointNo) : "—",
+                                                                String(ioa), controller.pointTypeText(pointType), pointName,
                                                                 pointValue + (unit.length ? " " + unit : "") + (pending ? " *" : ""),
                                                                 qualityText, submittedTime]
                                                         Label {

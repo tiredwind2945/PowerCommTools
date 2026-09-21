@@ -10,12 +10,22 @@
 #include <QSet>
 #include <QtConcurrentRun>
 
+#include <algorithm>
+
 namespace {
 // 点类型编号与 IOA 规则统一取自共享层的 Core 契约，避免导入逻辑里散落字面量。
 constexpr int TypeYx = int(Iec104Shared::PointType::Yx);
 constexpr int TypeYc = int(Iec104Shared::PointType::Yc);
 constexpr int TypeYk = int(Iec104Shared::PointType::Yk);
 constexpr int TypeYt = int(Iec104Shared::PointType::Yt);
+
+template <typename Points, typename PointNo>
+int inferredPointNoBase(const Points &points, PointNo pointNo)
+{
+    return std::any_of(points.cbegin(), points.cend(),
+                       [pointNo](const auto &point) { return pointNo(point) == 0; })
+        ? 0 : 1;
+}
 }
 
 Iec104PointImporter::Iec104PointImporter(QObject *parent)
@@ -33,30 +43,29 @@ Iec104PointImporter::Iec104PointImporter(QObject *parent)
     });
 }
 
-bool Iec104PointImporter::load(const QUrl &url, AddressRule rule, int pointNoBase,
-                               const QString &encoding, int maximumPoints,
+bool Iec104PointImporter::load(const QUrl &url, const QString &encoding, int maximumPoints,
                                bool uniqueAcrossTypes, bool includeControls)
 {
     if (m_loading) return false;
     m_loading = true;
     // Capture values only. Destroying the owner disconnects completion without
     // waiting for file I/O or leaving worker references to UI objects.
-    m_watcher.setFuture(QtConcurrent::run([url, rule, pointNoBase, encoding, maximumPoints,
+    m_watcher.setFuture(QtConcurrent::run([url, encoding, maximumPoints,
                                            uniqueAcrossTypes, includeControls] {
         if (!url.isLocalFile()) {
             Iec104PointImportResult result;
             result.error = tr("请选择本地 XLS、XLSX、CSV 或 RCD 点表。");
             return result;
         }
-        return read(url.toLocalFile(), rule, pointNoBase, encoding, maximumPoints,
+        return read(url.toLocalFile(), encoding, maximumPoints,
                     uniqueAcrossTypes, includeControls);
     }));
     emit loadingChanged();
     return true;
 }
 
-Iec104PointImportResult Iec104PointImporter::read(const QString &path, AddressRule rule,
-                                                 int pointNoBase, const QString &encoding,
+Iec104PointImportResult Iec104PointImporter::read(const QString &path,
+                                                 const QString &encoding,
                                                  int maximumPoints, bool uniqueAcrossTypes,
                                                  bool includeControls)
 {
@@ -82,33 +91,26 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path, AddressRu
             return output;
         }
         QHash<quint64, int> rows;
-        const auto appendRcdPoint = [&](int pointNo, int type, const QString &description,
+        const auto appendRcdPoint = [&](int pointNo, int pointNoBase, int type,
+                                        const QString &description,
                                         const QString &alias, const QString &reference,
                                         QVector<Iec104PointDefinition> &destination) {
-            int ioa = pointNo;
-            // 工程规则的遥测分段：点号落在 0x4000 段之前时整体后移。
-            if (rule == AddressRule::HeaderRules && type == TypeYc && ioa > 0
-                && ioa < Iec104Shared::AnalogSegmentStart)
-                ioa += Iec104Shared::AnalogSegmentStart;
-            if (rule == AddressRule::FixedSegments) {
-                // 固定分段：IOA = 段基址 + 点号（按基准），越出类型段的点无效，
-                // 跳过并保留地址空洞，不做压缩。
-                ioa = Iec104Shared::fixedSegmentBaseForType(type)
-                    + (pointNoBase == 0 ? pointNo : pointNo - 1);
-                if (pointNo < pointNoBase
-                    || ioa > Iec104Shared::fixedSegmentLimitForType(type)) {
-                    ++output.skippedRows;
-                    return;
-                }
-            }
-            if (ioa < Iec104Shared::MinimumIoa || ioa > Iec104Shared::MaximumIoa)
+            // RCD 没有独立的段起始地址字段，使用四遥默认基址。点号基准按每类
+            // 数据独立判断；地址直接由原始点号计算，跳号自然保留为空洞。
+            const qint64 ioa = qint64(Iec104Shared::fixedSegmentBaseForType(type))
+                + pointNo - pointNoBase;
+            if (pointNo < pointNoBase
+                || ioa < Iec104Shared::MinimumIoa
+                || ioa > Iec104Shared::fixedSegmentLimitForType(type)) {
+                ++output.skippedRows;
                 return;
+            }
             QString name = description.trimmed();
             if (name.isEmpty()) name = alias.trimmed();
             if (name.isEmpty()) name = reference.trimmed();
             if (name.isEmpty()) name = tr("IOA %1").arg(ioa);
             if (name.size() > 80) name.truncate(80);
-            Iec104PointDefinition definition{ioa, type, pointNo, name, {},
+            Iec104PointDefinition definition{int(ioa), type, pointNo, name, {},
                 tr("RCD 点号 %1").arg(pointNo)};
             const quint64 key = (uniqueAcrossTypes ? 0 : quint64(type) << 32) | quint64(ioa);
             const auto existing = rows.constFind(key);
@@ -120,19 +122,27 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path, AddressRu
                 ++output.overwrittenRows;
             }
         };
+        const int yxBase = inferredPointNoBase(parser.yxList(),
+                                               [](const auto &point) { return point.yxNo; });
+        const int ycBase = inferredPointNoBase(parser.ycList(),
+                                               [](const auto &point) { return point.ycNo; });
+        const int ykBase = inferredPointNoBase(parser.ykList(),
+                                               [](const auto &point) { return point.ykNo; });
+        const int ytBase = inferredPointNoBase(parser.ytList(),
+                                               [](const auto &point) { return point.ytNo; });
         for (const auto &point : parser.yxList())
-            appendRcdPoint(point.yxNo, TypeYx, point.des, point.alias, point.reference,
+            appendRcdPoint(point.yxNo, yxBase, TypeYx, point.des, point.alias, point.reference,
                            output.points);
         for (const auto &point : parser.ycList())
-            appendRcdPoint(point.ycNo, TypeYc, point.des, point.alias, point.reference,
+            appendRcdPoint(point.ycNo, ycBase, TypeYc, point.des, point.alias, point.reference,
                            output.points);
         if (includeControls) {
             rows.clear();
             for (const auto &point : parser.ykList())
-                appendRcdPoint(point.ykNo, TypeYk, point.des, {}, point.reference,
+                appendRcdPoint(point.ykNo, ykBase, TypeYk, point.des, {}, point.reference,
                                output.controls);
             for (const auto &point : parser.ytList())
-                appendRcdPoint(point.ytNo, TypeYt, point.des, {}, point.reference,
+                appendRcdPoint(point.ytNo, ytBase, TypeYt, point.des, {}, point.reference,
                                output.controls);
             if (uniqueAcrossTypes && !output.controls.isEmpty()) {
                 QSet<int> controlIoas;
@@ -179,32 +189,31 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path, AddressRu
     const auto append = [&](const QList<XlsxPoint> &points, const XlsxSheetImportInfo &info,
                             int type, QVector<Iec104PointDefinition> &destination) {
         output.skippedRows += info.skippedRowCount();
+        if (!excelFile && !points.isEmpty()
+            && info.pointHeader.trimmed().compare(QStringLiteral("IOA"),
+                                                  Qt::CaseInsensitive) != 0) {
+            output.error = tr("CSV 地址列必须命名为 IOA，不能把“%1”作为绝对地址导入。")
+                .arg(info.pointHeader.trimmed());
+            return false;
+        }
+        const int pointNoBase = inferredPointNoBase(
+            points, [](const XlsxPoint &point) { return point.id; });
         for (const auto &point : points) {
             const QString source = tr("%1，第 %2 行，点号 %3").arg(info.sheetName).arg(point.sourceRow).arg(point.id);
             qint64 ioa = point.id;
-            if (excelFile && rule == AddressRule::FixedSegments) {
-                // 固定分段：IOA = 段基址 + 点号（按基准），忽略表头起始地址；
-                // 越出类型段的点跳过并保留地址空洞，零号点在 0 基下有效。
-                ioa = qint64(Iec104Shared::fixedSegmentBaseForType(type))
-                    + (pointNoBase == 0 ? point.id : point.id - 1);
-                if (point.id < pointNoBase
-                    || ioa > Iec104Shared::fixedSegmentLimitForType(type)) {
+            if (excelFile) {
+                // 表头明确声明的 104 起始地址优先；否则使用四遥默认分段基址。
+                // 同一类型只要包含点号 0 就按 0 基计算，否则按 1 基计算。
+                const bool hasDeclaredBase = point.startIoa > 0;
+                const int baseIoa = hasDeclaredBase ? point.startIoa
+                    : Iec104Shared::fixedSegmentBaseForType(type);
+                ioa = qint64(baseIoa) + point.id - pointNoBase;
+                const int maximumIoa = hasDeclaredBase ? Iec104Shared::MaximumIoa
+                    : Iec104Shared::fixedSegmentLimitForType(type);
+                if (point.id < pointNoBase || ioa > maximumIoa) {
                     ++output.skippedRows;
                     continue;
                 }
-            } else if (excelFile && rule == AddressRule::HeaderRules) {
-                // 工程规则：遥测点号进入 0x4000 段，遥控优先使用表头起始地址。
-                if (type == TypeYc && ioa > 0
-                    && ioa < Iec104Shared::AnalogSegmentStart)
-                    ioa += Iec104Shared::AnalogSegmentStart;
-                else if (type == TypeYk && point.startIoa > 0)
-                    ioa = qint64(point.startIoa) + point.id - 1;
-            }
-            // 现场 Excel 常以 0 为首个序号；参考 104 服务端行为跳过不能形成
-            // 有效 IOA 的零号遥信/遥测，而 CSV 中的显式 IOA=0 仍视为错误。
-            if (excelFile && ioa == 0) {
-                ++output.skippedRows;
-                continue;
             }
             if (ioa < Iec104Shared::MinimumIoa || ioa > Iec104Shared::MaximumIoa
                 || point.signalName.trimmed().isEmpty()
@@ -274,7 +283,7 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path, AddressRu
     } else if (output.points.isEmpty() && output.controls.isEmpty()) {
         output.controls.clear();
         output.error = includeControls
-            ? tr("未找到可导入的遥信、遥测或遥控点。")
+            ? tr("未找到可导入的遥信、遥测、遥控或遥调点。")
             : tr("未找到可导入的遥信或遥测点；遥控点当前不接入。");
     }
     return output;

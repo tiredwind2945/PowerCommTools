@@ -53,6 +53,7 @@ QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
     const auto &p = m_points.at(index.row());
     switch (role) {
     case IoaRole: return p.ioa;
+    case PointNoRole: return p.pointNo;
     case TypeRole: return p.type;
     case NameRole: return p.name.isEmpty() ? tr("未命名点") : p.name;
     case ValueRole: return pointValueText(p.type, p.value);
@@ -69,7 +70,8 @@ QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
 }
 QHash<int, QByteArray> Iec104ServerPointModel::roleNames() const
 {
-    return {{IoaRole, "ioa"}, {TypeRole, "pointType"}, {NameRole, "pointName"},
+    return {{IoaRole, "ioa"}, {PointNoRole, "pointNo"},
+            {TypeRole, "pointType"}, {NameRole, "pointName"},
             {ValueRole, "pointValue"}, {UnitRole, "unit"}, {QualityRole, "quality"},
             {SelectedRole, "pointSelected"}, {PendingRole, "pending"}, {TimeRole, "submittedTime"},
             {QualityTextRole, "qualityText"}, {QualityGoodRole, "qualityGood"},
@@ -153,23 +155,29 @@ bool Iec104ServerPointFilter::filterAcceptsRow(int row, const QModelIndex &paren
     const auto roleMatches = [&idx](int role, const QString &filter) {
         return idx.data(role).toString().contains(filter, Qt::CaseInsensitive);
     };
-    for (int column = 1; column < m_columnFilters.size(); ++column) {
+    for (int column = 2; column < m_columnFilters.size(); ++column) {
         const QString &filter = m_columnFilters.at(column);
         if (filter.isEmpty()) continue;
         bool matched = true;
         switch (column) {
-        case 1: matched = roleMatches(Iec104ServerPointModel::IoaRole, filter); break;
         case 2: {
+            const int pointNo = idx.data(Iec104ServerPointModel::PointNoRole).toInt();
+            matched = pointNo >= 0
+                && QString::number(pointNo).contains(filter, Qt::CaseInsensitive);
+            break;
+        }
+        case 3: matched = roleMatches(Iec104ServerPointModel::IoaRole, filter); break;
+        case 4: {
             const int type = idx.data(Iec104ServerPointModel::TypeRole).toInt();
             matched = Iec104ServerPointModel::pointTypeText(type)
                 .contains(filter, Qt::CaseInsensitive);
             break;
         }
-        case 3: matched = roleMatches(Iec104ServerPointModel::NameRole, filter); break;
-        case 4: matched = roleMatches(Iec104ServerPointModel::ValueRole, filter)
+        case 5: matched = roleMatches(Iec104ServerPointModel::NameRole, filter); break;
+        case 6: matched = roleMatches(Iec104ServerPointModel::ValueRole, filter)
                 || roleMatches(Iec104ServerPointModel::UnitRole, filter); break;
-        case 5: matched = roleMatches(Iec104ServerPointModel::QualityTextRole, filter); break;
-        case 6: matched = roleMatches(Iec104ServerPointModel::TimeRole, filter); break;
+        case 7: matched = roleMatches(Iec104ServerPointModel::QualityTextRole, filter); break;
+        case 8: matched = roleMatches(Iec104ServerPointModel::TimeRole, filter); break;
         }
         if (!matched) return false;
     }

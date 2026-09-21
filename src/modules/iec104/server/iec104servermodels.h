@@ -11,6 +11,8 @@ struct Iec104ServerPoint
 {
     int ioa = 0;
     int type = 1;
+    /// 原始点表点号；-1 表示来源只提供绝对 IOA。
+    int pointNo = -1;
     QString name;
     double value = 0;
     QString unit;
@@ -24,7 +26,7 @@ class Iec104ServerPointModel : public QAbstractListModel
 {
     Q_OBJECT
 public:
-    enum Role { IoaRole = Qt::UserRole + 1, TypeRole, NameRole, ValueRole,
+    enum Role { IoaRole = Qt::UserRole + 1, PointNoRole, TypeRole, NameRole, ValueRole,
                 UnitRole, QualityRole, SelectedRole, PendingRole, TimeRole,
                 QualityTextRole, QualityGoodRole,
                 /// 遥信/遥控行的原始布尔值（其余类型无布尔语义，恒为 false），
@@ -61,7 +63,7 @@ protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
 private:
     int m_type = 0;
-    QStringList m_columnFilters = QStringList(7);
+    QStringList m_columnFilters = QStringList(9);
 };
 
 class Iec104ServerSessionModel : public QAbstractListModel

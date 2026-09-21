@@ -11,7 +11,7 @@ Item {
     readonly property bool connected: controller.connected
     property bool autoScroll: true
 
-    readonly property var columnFractions: [0.05, 0.09, 0.15, 0.25, 0.10, 0.12, 0.24]
+    readonly property var columnFractions: [0.05, 0.07, 0.09, 0.13, 0.23, 0.10, 0.11, 0.22]
 
     // 点详情弹窗里的"字段名 + 值"行。
     component DetailRow : RowLayout {
@@ -49,6 +49,7 @@ Item {
 
         property int detailIoa: 0
         property int detailSequence: 0
+        property int detailPointNo: -1
         property string detailType: ""
         property string detailName: ""
         property string detailValue: ""
@@ -58,7 +59,8 @@ Item {
 
         function fill(row) {
             detailIoa = row.ioa
-            detailSequence = row.typeSequence
+            detailSequence = row.index + 1
+            detailPointNo = row.pointNo
             detailType = row.typeName
             detailName = row.pointName
             detailValue = row.pointUnit.length > 0
@@ -81,6 +83,7 @@ Item {
         function allDetailsText() {
             return [
                 qsTr("序号") + ": " + detailSequence,
+                qsTr("点号") + ": " + (detailPointNo >= 0 ? detailPointNo : "—"),
                 qsTr("信息对象地址") + ": " + detailIoa,
                 qsTr("类型") + ": " + detailType,
                 qsTr("名称") + ": " + detailName,
@@ -98,6 +101,7 @@ Item {
         contentItem: ColumnLayout {
             spacing: 8
             DetailRow { fieldLabel: qsTr("序号"); fieldValue: String(pointDetailDialog.detailSequence) }
+            DetailRow { fieldLabel: qsTr("点号"); fieldValue: pointDetailDialog.detailPointNo >= 0 ? String(pointDetailDialog.detailPointNo) : "—" }
             DetailRow { fieldLabel: qsTr("信息对象地址"); fieldValue: String(pointDetailDialog.detailIoa) }
             DetailRow { fieldLabel: qsTr("类型"); fieldValue: pointDetailDialog.detailType }
             DetailRow { fieldLabel: qsTr("名称"); fieldValue: pointDetailDialog.detailName }
@@ -154,7 +158,7 @@ Item {
         standardButtons: Dialog.Ok | Dialog.Cancel
         contentItem: Label {
             text: qsTr("将清空表格中的 %1 个实时数据点；已导入的点表定义不受影响。")
-                .arg(controller.totalDataCount)
+                .arg(controller.receivedDataCount)
             wrapMode: Text.WordWrap
         }
         onAccepted: controller.clearData()
@@ -310,6 +314,7 @@ Item {
                                     implicitWidth: 32
                                     implicitHeight: 28
                                     enabled: !controller.connecting && !controller.connected
+                                             && !controller.retryPending
                                     Accessible.name: qsTr("高级设置")
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 400
@@ -363,7 +368,7 @@ Item {
                                             disconnectDialog.open()
                                         else if (controller.connecting || controller.retryPending)
                                             controller.disconnectFromServer()
-                                        else if (controller.totalDataCount === 0) {
+                                        else if (controller.pointDefinitionCount === 0) {
                                             importDialog.startAfterImport = true
                                             importDialog.open()
                                         }                                         else {
@@ -431,8 +436,11 @@ Item {
                             Layout.margins: 12
                             Label {
                                 text: controller.visibleDataCount === controller.totalDataCount
-                                    ? qsTr("实时数据（共 %1 点）").arg(controller.totalDataCount)
-                                    : qsTr("实时数据（显示 %1 / %2 点）").arg(controller.visibleDataCount).arg(controller.totalDataCount)
+                                    ? qsTr("数据点（已接收 %1 / 共 %2 点）")
+                                          .arg(controller.receivedDataCount).arg(controller.totalDataCount)
+                                    : qsTr("数据点（显示 %1 / 共 %2 点，已接收 %3 点）")
+                                          .arg(controller.visibleDataCount).arg(controller.totalDataCount)
+                                          .arg(controller.receivedDataCount)
                                 color: Theme.primaryText
                                 font.pixelSize: Theme.fontSection
                                 font.weight: Font.Bold
@@ -481,16 +489,17 @@ Item {
                             objectName: "header_104_client_data"
                             Layout.fillWidth: true
                             Layout.preferredHeight: Theme.tableHeaderHeight + 31
-                            labels: [qsTr("序号"), "IOA", qsTr("类型"), qsTr("名称"), qsTr("值"), qsTr("质量"), qsTr("时间")]
+                            labels: [qsTr("序号"), qsTr("点号"), "IOA", qsTr("类型"), qsTr("名称"), qsTr("值"), qsTr("质量"), qsTr("时间")]
                             defaultFractions: root.columnFractions
-                            minimumColumnWidths: [44, 60, 60, 100, 60, 72, 120]
+                            minimumColumnWidths: [44, 52, 60, 60, 100, 60, 72, 120]
+                            filterEnabledColumns: [false, true, true, true, true, true, true, true]
                             headerObjectNamePrefix: "header_104_client_data_"
                             filterObjectNamePrefix: "le_104_data_column_filter_"
                             filterPlaceholder: qsTr("过滤")
                             filterAccessibleName: qsTr("按%1过滤")
-                            loadColumnState: () => Iec104TableLayout.load("client-data")
+                            loadColumnState: () => Iec104TableLayout.load("client-data-v2")
                             saveColumnState: state => Iec104TableLayout.save(
-                                "client-data", state)
+                                "client-data-v2", state)
                             onFilterTextEdited: (column, text) =>
                                 controller.setDataColumnFilter(column, text)
                         }
@@ -513,7 +522,8 @@ Item {
                                 const valueWithUnit = row.pointUnit.length > 0
                                     ? row.pointValue + " " + row.pointUnit
                                     : row.pointValue
-                                return [String(row.typeSequence), String(row.ioa),
+                                const pointNoText = row.pointNo >= 0 ? String(row.pointNo) : "—"
+                                return [String(row.index + 1), pointNoText, String(row.ioa),
                                         row.typeName, row.pointName, valueWithUnit,
                                         row.qualityText, row.timestampText].join("\t")
                             }
@@ -563,7 +573,7 @@ Item {
                                 AppMenuItem {
                                     text: qsTr("清空实时数据")
                                     iconName: "trash"
-                                    enabled: controller.totalDataCount > 0
+                                    enabled: controller.receivedDataCount > 0
                                     onTriggered: clearDataDialog.open()
                                 }
                             }
@@ -571,7 +581,7 @@ Item {
                             delegate: Rectangle {
                                 id: dataRow
                                 required property int index
-                                required property int typeSequence
+                                required property int pointNo
                                 required property int ioa
                                 required property string typeName
                                 required property string pointKind
@@ -583,7 +593,7 @@ Item {
                                 required property bool qualityGood
                                 required property int qualityRaw
                                 required property string timestampText
-                                readonly property var cells: [typeSequence, ioa, typeName,
+                                readonly property var cells: [index + 1, pointNo >= 0 ? pointNo : "—", ioa, typeName,
                                     pointName, pointValue + (pointUnit.length ? " " + pointUnit : ""), qualityText, timestampText]
 
                                 // 行内容整体暴露给屏幕阅读器；不设 role，

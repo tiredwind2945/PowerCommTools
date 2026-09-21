@@ -84,6 +84,7 @@ void Iec104ClientControllerTest::modelUpsertsAndDescribesQuality()
     Iec104DataModel model;
     model.updateYx(1001, false, 0, {});
     QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(model.receivedDataCount(), 1);
     QCOMPARE(model.data(model.index(0, 0), Iec104DataModel::IoaRole).toUInt(),
              quint32(1001));
     QCOMPARE(model.data(model.index(0), Iec104DataModel::ValueRole).toString(),
@@ -108,6 +109,7 @@ void Iec104ClientControllerTest::modelUpsertsAndDescribesQuality()
 
     model.updateYc(1001, 12.5f, 0, {});
     QCOMPARE(model.rowCount(), 2);
+    QCOMPARE(model.receivedDataCount(), 2);
     QCOMPARE(model.data(model.index(1), Iec104DataModel::TypeSequenceRole).toInt(), 1);
     QCOMPARE(model.data(model.index(1), Iec104DataModel::SequenceRole).toInt(), 2);
 
@@ -117,6 +119,7 @@ void Iec104ClientControllerTest::modelUpsertsAndDescribesQuality()
     QCOMPARE(model.data(model.index(2), Iec104DataModel::SequenceRole).toInt(), 3);
     model.clear();
     QCOMPARE(model.rowCount(), 0);
+    QCOMPARE(model.receivedDataCount(), 0);
 }
 
 void Iec104ClientControllerTest::modelBoundsDistinctPoints()
@@ -126,6 +129,7 @@ void Iec104ClientControllerTest::modelBoundsDistinctPoints()
         model.updateYx(ioa, false, 0, {});
 
     QCOMPARE(model.rowCount(), 45001);
+    QCOMPARE(model.receivedDataCount(), 45001);
     QCOMPARE(model.data(model.index(0), Iec104DataModel::IoaRole).toUInt(),
              quint32(5000));
     // 裁剪后类型内序号必须重编：首个存活行重新从 1 开始。
@@ -140,6 +144,8 @@ void Iec104ClientControllerTest::filterMatchesTypeAndColumn()
     Iec104DataModel source;
     source.updateYx(1001, true, 0, {});
     source.updateYc(2001, 12.5f, 0, {});
+    source.setPointDefinitions({{1001, 1, 0, QStringLiteral("status"), {}, {}},
+                                {2001, 2, 7, QStringLiteral("measurement"), {}, {}}});
 
     Iec104DataFilterModel filter;
     filter.setSourceModel(&source);
@@ -149,14 +155,18 @@ void Iec104ClientControllerTest::filterMatchesTypeAndColumn()
     QCOMPARE(filter.data(filter.index(0, 0), Iec104DataModel::IoaRole).toUInt(),
              quint32(2001));
     filter.setTypeFilter(QString());
-    filter.setColumnFilter(1, QStringLiteral("1001"));
+    filter.setColumnFilter(1, QStringLiteral("7"));
     QCOMPARE(filter.rowCount(), 1);
-    filter.setColumnFilter(2, QStringLiteral("遥测"));
-    QCOMPARE(filter.rowCount(), 0);
+    QCOMPARE(filter.data(filter.index(0, 0), Iec104DataModel::PointNoRole).toInt(), 7);
     filter.setColumnFilter(1, QString());
+    filter.setColumnFilter(2, QStringLiteral("1001"));
     QCOMPARE(filter.rowCount(), 1);
+    filter.setColumnFilter(3, QStringLiteral("遥测"));
+    QCOMPARE(filter.rowCount(), 0);
     filter.setColumnFilter(2, QString());
-    filter.setColumnFilter(4, QStringLiteral("12.5"));
+    QCOMPARE(filter.rowCount(), 1);
+    filter.setColumnFilter(3, QString());
+    filter.setColumnFilter(5, QStringLiteral("12.5"));
     QCOMPARE(filter.rowCount(), 1);
 }
 
@@ -170,8 +180,13 @@ void Iec104ClientControllerTest::formatsPartialTimestampWithoutInventingDate()
     QVERIFY(timestamp.contains(QStringLiteral("07:12.345")));
     QVERIFY(!timestamp.contains(QStringLiteral("2000-01-01")));
 
-    model.setPointDefinitions({{1001, 1, -1, QStringLiteral("switch"), {}, {}}});
-    QCOMPARE(model.pointDefinitionCount(), 1);
+    model.setPointDefinitions({{1001, 1, 7, QStringLiteral("switch"), {}, {}},
+                               {2001, 2, -1, QStringLiteral("measurement"), {}, {}}});
+    QCOMPARE(model.pointDefinitionCount(), 2);
+    QCOMPARE(model.rowCount(), 2);
+    QCOMPARE(model.receivedDataCount(), 1);
+    QCOMPARE(model.index(0).data(Iec104DataModel::PointNoRole).toInt(), 7);
+    QCOMPARE(model.index(1).data(Iec104DataModel::PointNoRole).toInt(), -1);
 }
 
 void Iec104ClientControllerTest::languageChangeRefreshesTranslatedColumns()
@@ -251,6 +266,13 @@ void Iec104ClientControllerTest::savingConfigurationCancelsPendingReconnect()
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), unavailablePort));
     QTRY_VERIFY_WITH_TIMEOUT(controller.retryPending(), 5000);
 
+    const int originalCommonAddress = controller.commonAddress();
+    const QString originalLocalAddress = controller.localAddress();
+    QVERIFY(!controller.applyAdvancedSettings(7, QStringLiteral("127.0.0.1")).isEmpty());
+    QVERIFY(controller.errorText().contains(QStringLiteral("重连")));
+    QCOMPARE(controller.commonAddress(), originalCommonAddress);
+    QCOMPARE(controller.localAddress(), originalLocalAddress);
+
     const int previousEvents = controller.logController()->eventModelObject()->rowCount();
     QVERIFY(!controller.connectToServer(QStringLiteral("bad address"), 2404));
     QTRY_VERIFY(controller.logController()->eventModelObject()->rowCount() > previousEvents);
@@ -291,6 +313,7 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
     QTRY_COMPARE_WITH_TIMEOUT(controller.totalDataCount(), 2, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(controller.receivedDataCount(), 2, 5000);
     QVERIFY(controller.receiveCount() > 0);
     QVERIFY(controller.sendCount() > 0);
 
@@ -321,6 +344,7 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     // clearData() keeps the loaded point-table definitions (no real-data rows
     // remain), so the row count equals the number of definitions we primed.
     QCOMPARE(controller.totalDataCount(), 2);
+    QCOMPARE(controller.receivedDataCount(), 0);
 
     controller.disconnectFromServer();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
@@ -349,8 +373,8 @@ void Iec104ClientControllerTest::connectPersistsLastUsedSettings()
     primeClientPointTable(controller, {{1, QStringLiteral("YX")}});
     // 无需真实对端：点击连接即应把“最后使用”的 IP 与端口写入配置；
     // 公共地址与本地 IP 属会话级高级设置，不再持久化。
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QVERIFY(controller.applyAdvancedSettings(7, QString()).isEmpty());
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QCOMPARE(controller.commonAddress(), 7);
     controller.disconnectFromServer();
 
@@ -675,7 +699,8 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QTRY_VERIFY(!disconnectDialog->property("visible").toBool());
     QVERIFY(controller->connected());
 
-    // 高级设置弹窗：预填当前会话值；校验失败必须保留弹窗就地提示。
+    // 高级设置弹窗：已连接时即使绕过禁用按钮直接调用，Controller 也必须拒绝，
+    // 并保留弹窗就地提示。
     auto *advancedDialog = page->findChild<QObject *>("dlg_104_advanced");
     QVERIFY(advancedDialog);
     QVERIFY(QMetaObject::invokeMethod(advancedDialog, "open"));
@@ -695,7 +720,7 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(advancedCancel);
     QVERIFY(advancedCancel->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(advancedApply, "clicked"));
-    QVERIFY(controller->errorText().contains(QStringLiteral("本地 IP")));
+    QVERIFY(controller->errorText().contains(QStringLiteral("连接")));
     QVERIFY(advancedDialog->property("visible").toBool());
     QVERIFY(advancedApply->property("visible").toBool());
     const QString advancedCapture = qEnvironmentVariable("IEC104_ADVANCED_QA_CAPTURE");
@@ -784,6 +809,11 @@ void Iec104ClientControllerTest::loadsIec104Page()
     // 坐标系必须显式对齐，否则会整体偏移。
     auto *dataHeader = page->findChild<QQuickItem *>(QStringLiteral("header_104_client_data"));
     QVERIFY(dataHeader);
+    const QVariantList dataLabels = dataHeader->property("labels").toList();
+    QCOMPARE(dataLabels.size(), 8);
+    QCOMPARE(dataLabels.at(0).toString(), QStringLiteral("序号"));
+    QCOMPARE(dataLabels.at(1).toString(), QStringLiteral("点号"));
+    QCOMPARE(dataLabels.at(2).toString(), QStringLiteral("IOA"));
     auto *columnMenu = dataHeader->property("columnVisibilityMenu").value<QObject *>();
     QVERIFY(columnMenu);
     const QPoint headerClick(200, 10);
@@ -872,13 +902,13 @@ void Iec104ClientControllerTest::persistsColumnLayout()
         QTest::qWait(100);
         settings.sync();
         persisted = settings.value(
-            QStringLiteral("protocols/iec104/ui/client-data/hidden"))
+            QStringLiteral("protocols/iec104/ui/client-data-v2/hidden"))
                         .toList().contains(2);
     }
     QVERIFY(persisted);
     const QVariantList storedFractions =
-        settings.value(QStringLiteral("protocols/iec104/ui/client-data/fractions")).toList();
-    QCOMPARE(storedFractions.size(), 7);
+        settings.value(QStringLiteral("protocols/iec104/ui/client-data-v2/fractions")).toList();
+    QCOMPARE(storedFractions.size(), 8);
 
     QScopedPointer<QObject> second(createPage());
     QVERIFY2(second, "Iec104Page failed to load");

@@ -125,6 +125,12 @@ Item {
         return ready
     }
 
+    function openCurrentDocumentation() {
+        const page = pageAt(currentIndex)
+        if (page && page.openDocumentation)
+            page.openDocumentation()
+    }
+
     Component {
         id: homePage
         HomePage { onOpenPage: key => root.openPage(key) }

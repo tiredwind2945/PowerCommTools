@@ -32,6 +32,7 @@ class ApplicationNavigationTest : public QObject
 private slots:
     void assemblesPagesAndRoutesHomeLinks();
     void protocolStartupModeSelector();
+    void iec104EngineeringGuide();
     void modbusNavigationRoutesSubPages();
     void modbusRtuLayout();
     void navigationStartsCollapsedOnHome();
@@ -177,6 +178,7 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
         {QStringLiteral("modeSelectorSubtitle"),
          QStringLiteral("选择本次要使用的 IEC 60870-5-104 端")},
         {QStringLiteral("selectedModeId"), QStringLiteral("iec104-client")},
+        {QStringLiteral("helpButtonVisible"), true},
         {QStringLiteral("modeOptions"), options}
     }));
     QVERIFY2(object, qPrintable(component.errorString()));
@@ -195,6 +197,8 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
         QStringLiteral("lbl_application_title"));
     auto *minimizeButton = window->findChild<QQuickItem *>(
         QStringLiteral("btn_window_minimize"));
+    auto *helpButton = window->findChild<QQuickItem *>(
+        QStringLiteral("btn_window_help"));
     auto *maximizeButton = window->findChild<QQuickItem *>(
         QStringLiteral("btn_window_maximize"));
     auto *closeButton = window->findChild<QQuickItem *>(
@@ -204,6 +208,7 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
     QVERIFY(enterButton);
     QVERIFY(titleLabel);
     QVERIFY(minimizeButton);
+    QVERIFY(helpButton);
     QVERIFY(maximizeButton);
     QVERIFY(closeButton);
     QVERIFY(!window->findChild<QObject *>(QStringLiteral("btn_mode_later")));
@@ -216,6 +221,11 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
     QVERIFY(!minimizeButton->property("dangerAction").toBool());
     QVERIFY(!maximizeButton->property("dangerAction").toBool());
     QVERIFY(closeButton->property("dangerAction").toBool());
+    QVERIFY(helpButton->property("visible").toBool());
+    QVERIFY(helpButton->property("windowControlStyle").toBool());
+    QSignalSpy helpRequested(object.get(), SIGNAL(helpRequested()));
+    QVERIFY(QMetaObject::invokeMethod(helpButton, "clicked"));
+    QCOMPARE(helpRequested.count(), 1);
     QVERIFY(panel->width() >= 1000);
     QVERIFY(panel->height() >= 640);
     QCOMPARE(window->property("selectedModeId").toString(),
@@ -276,6 +286,54 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
         QTest::qWait(200);
         QVERIFY(window->grabWindow().save(activeModeScreenshot));
     }
+}
+
+void ApplicationNavigationTest::iec104EngineeringGuide()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/IEC104/Iec104Workspace.qml")));
+    QScopedPointer<QObject> workspace(component.create());
+    QVERIFY2(workspace, qPrintable(component.errorString()));
+
+    QQuickWindow window;
+    window.resize(1200, 760);
+    auto *item = qobject_cast<QQuickItem *>(workspace.get());
+    QVERIFY(item);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1200, 760));
+    window.show();
+
+    auto *dialog = workspace->findChild<QObject *>(
+        QStringLiteral("dlg_104_engineering_guide"));
+    auto *sequenceRule = workspace->findChild<QObject *>(
+        QStringLiteral("lbl_104_guide_sequence_rule"));
+    auto *pointRule = workspace->findChild<QObject *>(
+        QStringLiteral("lbl_104_guide_point_rule"));
+    auto *ioaRule = workspace->findChild<QObject *>(
+        QStringLiteral("lbl_104_guide_ioa_rule"));
+    auto *importRule = workspace->findChild<QObject *>(
+        QStringLiteral("lbl_104_guide_import_rule"));
+    QVERIFY(dialog);
+    QVERIFY(sequenceRule);
+    QVERIFY(pointRule);
+    QVERIFY(ioaRule);
+    QVERIFY(importRule);
+    QVERIFY(sequenceRule->property("text").toString().contains(QStringLiteral("不参与")));
+    QVERIFY(pointRule->property("text").toString().contains(QStringLiteral("原始")));
+    QVERIFY(ioaRule->property("text").toString().contains(QStringLiteral("绝不使用界面序号")));
+    QVERIFY(importRule->property("text").toString().contains(QStringLiteral("0x6001")));
+
+    QVERIFY(QMetaObject::invokeMethod(workspace.get(), "openDocumentation"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    const QString screenshot =
+        qEnvironmentVariable("IEC104_ENGINEERING_GUIDE_SCREENSHOT");
+    if (!screenshot.isEmpty()) {
+        QTest::qWait(200);
+        QVERIFY(window.grabWindow().save(screenshot));
+    }
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
 }
 
 void ApplicationNavigationTest::navigationStartsCollapsedOnHome()

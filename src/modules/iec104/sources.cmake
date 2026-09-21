@@ -1,5 +1,6 @@
 set(powercommtools_iec104_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec104Workspace.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec104EngineeringGuideDialog.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104LogAnalysisPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104TroubleshootingPage.qml
 )

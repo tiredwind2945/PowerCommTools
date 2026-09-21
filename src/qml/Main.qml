@@ -25,7 +25,7 @@ ApplicationWindow {
         titleBarItem: titleBar
         maximizeButtonItem: btn_maximize
         darkFrame: Theme.darkPalette
-        interactiveItems: [btn_theme, btn_notification, btn_minimize, btn_close]
+        interactiveItems: [btn_theme, btn_help, btn_notification, btn_minimize, btn_close]
     }
 
     property int currentPage: 0
@@ -100,6 +100,24 @@ ApplicationWindow {
                     }
                     ThemeMenuButton {
                         id: btn_theme
+                    }
+                    AppButton {
+                        id: btn_help
+                        objectName: "btn_window_help"
+                        visible: window.currentPage === appPages.indexOfPage("iec104")
+                        iconName: "question"
+                        windowControlStyle: true
+                        text: ""
+                        implicitWidth: 40
+                        implicitHeight: 32
+                        subtle: true
+                        leftPadding: 0
+                        rightPadding: 0
+                        Accessible.name: qsTr("查看 IEC104 工程规则")
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: qsTr("查看 IEC104 工程规则")
+                        onClicked: appPages.openCurrentDocumentation()
                     }
                     AppButton {
                         id: btn_notification

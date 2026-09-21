@@ -17,6 +17,7 @@ ApplicationWindow {
     property string activeModeId: ""
     property bool modeSelectorVisible: false
     property bool modeSelectionInitialized: false
+    property bool helpButtonVisible: false
     readonly property string activeModeTitle: modeTitle(activeModeId)
     readonly property string titleBarText:
         activeModeTitle.length > 0
@@ -24,6 +25,7 @@ ApplicationWindow {
         : applicationTitle + " · " + qsTr("选择工作模式")
 
     signal modeActivated(string modeId)
+    signal helpRequested()
 
     width: 1440
     height: 900
@@ -104,7 +106,7 @@ ApplicationWindow {
         titleBarItem: titleBar
         maximizeButtonItem: maximizeButton
         darkFrame: Theme.darkPalette
-        interactiveItems: [themeButton, minimizeButton, closeButton]
+        interactiveItems: [themeButton, helpButton, minimizeButton, closeButton]
     }
 
     Rectangle {
@@ -144,6 +146,24 @@ ApplicationWindow {
                     Item { Layout.fillWidth: true }
                     ThemeMenuButton {
                         id: themeButton
+                    }
+                    AppButton {
+                        id: helpButton
+                        objectName: "btn_window_help"
+                        visible: window.helpButtonVisible
+                        iconName: "question"
+                        windowControlStyle: true
+                        text: ""
+                        implicitWidth: 40
+                        implicitHeight: 32
+                        subtle: true
+                        leftPadding: 0
+                        rightPadding: 0
+                        Accessible.name: qsTr("查看工程规则")
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 400
+                        ToolTip.text: qsTr("查看工程规则")
+                        onClicked: window.helpRequested()
                     }
                     AppButton {
                         id: minimizeButton

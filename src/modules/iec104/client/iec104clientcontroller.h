@@ -31,6 +31,7 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(quint32 sendCount READ sendCount NOTIFY statisticsChanged)
     Q_PROPERTY(QString dataRateText READ dataRateText NOTIFY statisticsChanged)
     Q_PROPERTY(int totalDataCount READ totalDataCount NOTIFY dataCountChanged)
+    Q_PROPERTY(int receivedDataCount READ receivedDataCount NOTIFY dataCountChanged)
     Q_PROPERTY(int visibleDataCount READ visibleDataCount NOTIFY dataCountChanged)
     Q_PROPERTY(int pointDefinitionCount READ pointDefinitionCount NOTIFY dataCountChanged)
     Q_PROPERTY(QAbstractItemModel *realTimeDataModel READ realTimeDataModel CONSTANT)
@@ -65,10 +66,8 @@ public:
     bool importing() const { return m_importer.loading(); }
     QString importMessage() const { return m_importMessage; }
     QString pointTableName() const { return m_pointTableName; }
-    /// addressRule：0 工程规则 / 1 点号直用 / 2 四遥固定分段（pointNoBase 0 基或 1 基）。
-    Q_INVOKABLE bool importPointTable(const QUrl &url, int addressRule = 0,
-                                     const QString &encoding = QStringLiteral("UTF-8"),
-                                     int pointNoBase = 0);
+    Q_INVOKABLE bool importPointTable(
+        const QUrl &url, const QString &encoding = QStringLiteral("UTF-8"));
     explicit Iec104ClientController(QObject *parent = nullptr);
 
     CommunicationLogController *logController() { return &m_log; }
@@ -83,6 +82,7 @@ public:
     quint32 sendCount() const;
     QString dataRateText() const;
     int totalDataCount() const;
+    int receivedDataCount() const;
     int visibleDataCount() const;
     int pointDefinitionCount() const;
     QAbstractItemModel *realTimeDataModel();
@@ -118,7 +118,7 @@ public:
     Q_INVOKABLE bool connectToServer(const QString &serverAddress, int serverPort);
     Q_INVOKABLE void disconnectFromServer();
     Q_INVOKABLE bool saveConfiguration(const QString &serverAddress, int serverPort);
-    /// 公共地址与本地绑定 IP 的高级设置：校验后仅写入当前会话，
+    /// 公共地址与本地绑定 IP 的高级设置：仅允许空闲时修改，校验后写入当前会话，
     /// 不持久化；返回空串表示成功，否则返回可在弹窗内展示的错误。
     Q_INVOKABLE QString applyAdvancedSettings(int commonAddress,
                                               const QString &localAddress);

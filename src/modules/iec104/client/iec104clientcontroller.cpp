@@ -40,7 +40,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             m_importMessage = tr("已导入 %1 个遥信/遥测点、%2 个遥控/遥调点；未回读点显示为待接收。")
                 .arg(result.points.size()).arg(result.controls.size());
             if (result.skippedRows > 0)
-                m_importMessage += tr(" 已跳过 %1 行无效或零号数据。").arg(result.skippedRows);
+                m_importMessage += tr(" 已跳过 %1 行无效数据。").arg(result.skippedRows);
             if (result.overwrittenRows > 0)
                 m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(result.overwrittenRows);
             updateStatusDetail(m_importMessage);
@@ -95,7 +95,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             return;
         }
         setErrorText({});
-        updateStatusDetail(tr("总召完成，实时数据共 %1 点。").arg(totalDataCount()));
+        updateStatusDetail(tr("总召完成，已接收实时数据 %1 点。").arg(receivedDataCount()));
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::eventOccurred,
             this, [this](const QString &message) {
@@ -148,6 +148,8 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     }
     connect(&m_dataModel, &QAbstractItemModel::modelReset,
             this, &Iec104ClientController::dataCountChanged);
+    connect(&m_dataModel, &QAbstractItemModel::dataChanged,
+            this, [this] { emit dataCountChanged(); });
     connect(&m_filterModel, &QAbstractItemModel::modelReset,
             this, &Iec104ClientController::dataCountChanged);
     connect(&m_dataModel, &QAbstractItemModel::rowsInserted,
@@ -229,6 +231,11 @@ QString Iec104ClientController::dataRateText() const
 int Iec104ClientController::totalDataCount() const
 {
     return m_dataModel.rowCount();
+}
+
+int Iec104ClientController::receivedDataCount() const
+{
+    return m_dataModel.receivedDataCount();
 }
 
 int Iec104ClientController::visibleDataCount() const
@@ -622,6 +629,8 @@ QString Iec104ClientController::applyAdvancedSettings(int commonAddress,
         setErrorText(message, false);
         return message;
     };
+    if (connected() || connecting() || retryPending())
+        return reject(tr("连接或重连期间不能修改高级设置。"));
     if (!Iec104Shared::isValidCommonAddress(commonAddress))
         return reject(tr("公共地址必须在 0–65535 之间。"));
     const QString local = localAddress.trimmed();
@@ -774,14 +783,12 @@ void Iec104ClientController::logFrame(const QByteArray &frame, bool sent)
         commandBusy() ? m_commandCorrelationId : QString()));
 }
 
-bool Iec104ClientController::importPointTable(const QUrl &url, int addressRule,
-                                              const QString &encoding, int pointNoBase)
+bool Iec104ClientController::importPointTable(const QUrl &url, const QString &encoding)
 {
     if (importing()) return false;
     m_importMessage = tr("正在解析点表…");
     m_pendingPointTableName = QFileInfo(url.toLocalFile()).fileName();
-    const bool started = m_importer.load(url, AddressRule(addressRule), pointNoBase,
-                                         encoding, 50000, false, true);
+    const bool started = m_importer.load(url, encoding, 50000, false, true);
     if (!started)
         m_pendingPointTableName.clear();
     return started;

@@ -125,10 +125,12 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
     Iec104ServerPointModel qualityModel;
     Iec104ServerPoint qualityPoint;
     qualityPoint.ioa = 1;
+    qualityPoint.pointNo = 0;
     qualityPoint.quality = 0xc0;
     QVERIFY(qualityModel.upsert(qualityPoint));
     QCOMPARE(qualityModel.index(0).data(Iec104ServerPointModel::QualityTextRole).toString(),
              QStringLiteral("无效、非当前值"));
+    QCOMPARE(qualityModel.index(0).data(Iec104ServerPointModel::PointNoRole).toInt(), 0);
     QVERIFY(!qualityModel.index(0).data(Iec104ServerPointModel::QualityGoodRole).toBool());
 
     Iec104ServerController c;
@@ -139,26 +141,26 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
     c.filterPoints(1); QCOMPARE(c.visiblePointCount(), 1);
     c.selectVisible(true); QCOMPARE(c.selectedCount(), 1);
     c.filterPoints(0);
-    c.setPointColumnFilter(3, QStringLiteral("voltage"));
+    c.setPointColumnFilter(5, QStringLiteral("voltage"));
     QCOMPARE(c.visiblePointCount(), 1);
     c.selectVisible(true); QCOMPARE(c.selectedCount(), 2);
-    c.setPointColumnFilter(3, QStringLiteral("no match"));
+    c.setPointColumnFilter(5, QStringLiteral("no match"));
     QCOMPARE(c.visiblePointCount(), 0);
-    c.setPointColumnFilter(3, "");
+    c.setPointColumnFilter(5, "");
     c.filterPoints(2);
-    c.setPointColumnFilter(4, QStringLiteral("kV")); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(6, QStringLiteral("kV")); QCOMPARE(c.visiblePointCount(), 1);
     c.filterPoints(0);
+    c.setPointColumnFilter(6, "");
+    c.setPointColumnFilter(3, "1001"); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(4, QStringLiteral("遥测")); QCOMPARE(c.visiblePointCount(), 0);
+    c.setPointColumnFilter(3, ""); QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(4, "");
-    c.setPointColumnFilter(1, "1001"); QCOMPARE(c.visiblePointCount(), 1);
-    c.setPointColumnFilter(2, QStringLiteral("遥测")); QCOMPARE(c.visiblePointCount(), 0);
-    c.setPointColumnFilter(1, ""); QCOMPARE(c.visiblePointCount(), 1);
-    c.setPointColumnFilter(2, "");
-    c.setPointColumnFilter(4, QStringLiteral("kV")); QCOMPARE(c.visiblePointCount(), 1);
-    c.setPointColumnFilter(4, "");
+    c.setPointColumnFilter(6, QStringLiteral("kV")); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(6, "");
     // 导入点初值为 IV（无效）；叠加剧签筛选后只剩遥信点。
     c.filterPoints(1);
-    c.setPointColumnFilter(5, QStringLiteral("无效")); QCOMPARE(c.visiblePointCount(), 1);
-    c.setPointColumnFilter(5, "");
+    c.setPointColumnFilter(7, QStringLiteral("无效")); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(7, "");
     c.filterPoints(0);
     c.selectVisible(false); QCOMPARE(c.selectedCount(), 0);
     Iec104ServerPointModel model;
@@ -262,8 +264,7 @@ void Iec104ServerControllerTest::setpointFeedbackKeepsControlType()
     Iec104ServerController c;
     QTemporaryDir pointDir;
     QVERIFY(pointDir.isValid());
-    // Excel/CSV 点表当前只提供遥控（见 docs/iec104pointimport.md），
-    // 遥调点必须走 RCD 导入。
+    // 用 RCD 覆盖遥调导入及反馈类型保持行为；点号 1 按 1 基映射到遥调段基址。
     const QString pointPath = pointDir.filePath(QStringLiteral("points.rcd"));
     QFile pointFile(pointPath);
     QVERIFY(pointFile.open(QIODevice::WriteOnly));
@@ -271,11 +272,11 @@ void Iec104ServerControllerTest::setpointFeedbackKeepsControlType()
         "<!Entity=RCD>\n"
         "<遥信转发信息>\n"
         "@ sn yxNo reference des alias type negative timeTag priv\n"
-        "# 1 1001 IED1LD0/GGIO1$ST$Ind1$stVal 开关位置 SW1 YX N true p\n"
+        "# 1 1 IED1LD0/GGIO1$ST$Ind1$stVal 开关位置 SW1 YX N true p\n"
         "</遥信转发信息>\n"
         "<遥调转发信息>\n"
         "@ sn ytNo reference des type factor offset overtime controlMode associatedPoint priv\n"
-        "# 1 6101 IED1LD0/ATCC1$CO$TapChg 分接头设定 YT 1 0 5000 SBO none p\n"
+        "# 1 1 IED1LD0/ATCC1$CO$TapChg 分接头设定 YT 1 0 5000 SBO none p\n"
         "</遥调转发信息>\n");
     QCOMPARE(pointFile.write(rcd), qint64(rcd.size()));
     pointFile.close();
@@ -291,20 +292,21 @@ void Iec104ServerControllerTest::setpointFeedbackKeepsControlType()
     const auto ytRow = [model]() -> QModelIndex {
         for (int row = 0; row < model->rowCount(); ++row) {
             const QModelIndex index = model->index(row, 0);
-            if (index.data(Iec104ServerPointModel::IoaRole).toInt() == 6101)
+            if (index.data(Iec104ServerPointModel::IoaRole).toInt() == 0x6201)
                 return index;
         }
         return {};
     }();
     QVERIFY(ytRow.isValid());
     QCOMPARE(ytRow.data(Iec104ServerPointModel::TypeRole).toInt(), 4);
+    QCOMPARE(ytRow.data(Iec104ServerPointModel::PointNoRole).toInt(), 1);
 
     Iec104Client client;
     client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
     QTRY_VERIFY(client.isConnected());
 
     // 第一次遥调执行：反馈值更新，行类型必须保持遥调（此前被硬编码翻成遥控）。
-    QVERIFY(client.sendSetpoint(6101, 112.5f));
+    QVERIFY(client.sendSetpoint(0x6201, 112.5f));
     QTRY_VERIFY_WITH_TIMEOUT(c.commandApplied(), 5000);
     QCOMPARE(model->index(ytRow.row(), 0).data(Iec104ServerPointModel::TypeRole).toInt(), 4);
     QCOMPARE(model->index(ytRow.row(), 0).data(Iec104ServerPointModel::ValueRole).toString(),
@@ -312,7 +314,7 @@ void Iec104ServerControllerTest::setpointFeedbackKeepsControlType()
 
     // 第二次遥调执行：类型翻转后反馈将不再被识别（旧行为还把行改成遥测），
     // 因此重复执行并验证反馈值继续更新、类型保持不变。
-    QVERIFY(client.sendSetpoint(6101, 113.5f));
+    QVERIFY(client.sendSetpoint(0x6201, 113.5f));
     QTRY_VERIFY_WITH_TIMEOUT(
         model->index(ytRow.row(), 0).data(Iec104ServerPointModel::ValueRole).toString()
             == QStringLiteral("113.5"), 5000);
@@ -524,7 +526,7 @@ void Iec104ServerControllerTest::malformedFrameDoesNotRewriteDisplayedCommand()
     Iec104ServerController c;
     QTemporaryDir pointDir;
     QVERIFY(pointDir.isValid());
-    // 遥调点只能走 RCD 导入（Excel/CSV 点表当前只提供遥控）。
+    // 用 RCD 覆盖遥调命令；点号 1 按 1 基映射到遥调段基址。
     const QString pointPath = pointDir.filePath(QStringLiteral("points.rcd"));
     QFile pointFile(pointPath);
     QVERIFY(pointFile.open(QIODevice::WriteOnly));
@@ -532,11 +534,11 @@ void Iec104ServerControllerTest::malformedFrameDoesNotRewriteDisplayedCommand()
         "<!Entity=RCD>\n"
         "<遥信转发信息>\n"
         "@ sn yxNo reference des alias type negative timeTag priv\n"
-        "# 1 1001 IED1LD0/GGIO1$ST$Ind1$stVal 开关位置 SW1 YX N true p\n"
+        "# 1 1 IED1LD0/GGIO1$ST$Ind1$stVal 开关位置 SW1 YX N true p\n"
         "</遥信转发信息>\n"
         "<遥调转发信息>\n"
         "@ sn ytNo reference des type factor offset overtime controlMode associatedPoint priv\n"
-        "# 1 6101 IED1LD0/ATCC1$CO$TapChg 分接头设定 YT 1 0 5000 SBO none p\n"
+        "# 1 1 IED1LD0/ATCC1$CO$TapChg 分接头设定 YT 1 0 5000 SBO none p\n"
         "</遥调转发信息>\n");
     QCOMPARE(pointFile.write(rcd), qint64(rcd.size()));
     pointFile.close();
@@ -553,14 +555,14 @@ void Iec104ServerControllerTest::malformedFrameDoesNotRewriteDisplayedCommand()
     QTRY_VERIFY(client.isConnected());
 
     // 先用合法预置让抽屉进入“预置确认已返回”。
-    QVERIFY(client.sendSetpointCommand(6101, 112.5f, true));
+    QVERIFY(client.sendSetpointCommand(0x6201, 112.5f, true));
     QTRY_VERIFY_WITH_TIMEOUT(
         c.commandStateText().contains(QStringLiteral("预置确认已返回")), 5000);
 
     // 同一会话改用旧私有布局下发执行：服务端按长度判为载荷非法，不产生
     // “收到命令”事件，其 IOA 只是载荷前缀的猜测，不能改写抽屉中其它命令的状态。
     client.setCommandFormat(Iec104Client::CmdFormatLegacy);
-    QVERIFY(client.sendSetpointCommand(6101, 112.5f, false));
+    QVERIFY(client.sendSetpointCommand(0x6201, 112.5f, false));
     const auto malformedRecorded = [&c]() {
         const auto events = c.logController()->eventModelObject()->visibleRecords();
         for (const auto &event : events) {
@@ -625,11 +627,11 @@ void Iec104ServerControllerTest::masterSentPointUsesNameAndValueText()
     // 遥信合在“当前值”列显示“合”，同一份文本也必须能作为过滤条件命中。
     QCOMPARE(rowFor(7777).data(Iec104ServerPointModel::ValueRole).toString(),
              QStringLiteral("合"));
-    c.setPointColumnFilter(4, QStringLiteral("合"));
+    c.setPointColumnFilter(6, QStringLiteral("合"));
     QCOMPARE(c.visiblePointCount(), 1);
-    c.setPointColumnFilter(4, QStringLiteral("分"));
+    c.setPointColumnFilter(6, QStringLiteral("分"));
     QCOMPARE(c.visiblePointCount(), 1);
-    c.setPointColumnFilter(4, QString());
+    c.setPointColumnFilter(6, QString());
     QCOMPARE(c.visiblePointCount(), 3);
 
     client.disconnect();
@@ -728,9 +730,9 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     QCOMPARE(c.pointModel()->index(1, 0).data(Iec104ServerPointModel::TypeRole).toInt(), 3);
     c.filterPoints(3);
     QCOMPARE(c.visiblePointCount(), 1);
-    c.setPointColumnFilter(2, QStringLiteral("遥控"));
+    c.setPointColumnFilter(4, QStringLiteral("遥控"));
     QCOMPARE(c.visiblePointCount(), 1);
-    c.setPointColumnFilter(2, "");
+    c.setPointColumnFilter(4, "");
     c.filterPoints(0);
     const QString port = freePort(); QVERIFY(!port.isEmpty());
     QVERIFY(startServer(c, "127.0.0.1", port, "1", "2"));
@@ -941,6 +943,13 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     window.show();
     auto *importDialog = page->findChild<QObject *>("dlg_104_point_import");
     QVERIFY(importDialog);
+    auto *pointHeader = page->findChild<QObject *>("header_104srv_points");
+    QVERIFY(pointHeader);
+    const QVariantList pointLabels = pointHeader->property("labels").toList();
+    QCOMPARE(pointLabels.size(), 9);
+    QCOMPARE(pointLabels.at(1).toString(), QStringLiteral("序号"));
+    QCOMPARE(pointLabels.at(2).toString(), QStringLiteral("点号"));
+    QCOMPARE(pointLabels.at(3).toString(), QStringLiteral("IOA"));
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *c = page->findChild<Iec104ServerController *>(); QVERIFY(c);
     auto *listen = page->findChild<QObject *>("btn_104srv_listen"); QVERIFY(listen);
@@ -1083,6 +1092,7 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QVERIFY(commandClient.sendRemoteSelect(901, true));
     QTRY_VERIFY(c->commandVisible());
     QTRY_VERIFY(commandDrawer->property("shown").toBool());
+    QTRY_VERIFY_WITH_TIMEOUT(!commandClient.isCommandBusy(), 5000);
     QVERIFY(commandClient.sendRemoteExecute(901, true));
     QTRY_VERIFY_WITH_TIMEOUT(c->commandApplied(), 5000);
     const QString completedCorrelation = c->commandCorrelationId();

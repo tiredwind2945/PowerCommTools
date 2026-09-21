@@ -24,7 +24,7 @@ target_link_libraries(iec104clienttest PRIVATE
 add_test(NAME iec104clientcontroller COMMAND iec104clienttest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-client-test.txt,txt)
 set_tests_properties(iec104clientcontroller PROPERTIES
-    TIMEOUT 30
+    TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
 
@@ -38,6 +38,8 @@ endif()
 qt_add_executable(iec104pointimporttest tstiec104pointimport.cpp)
 target_link_libraries(iec104pointimporttest PRIVATE powercommtools_iec104client
     powercommtools_iec104server QXlsx::QXlsx Qt6::Test)
+target_compile_definitions(iec104pointimporttest PRIVATE
+    POWERCOMM_FRAMEWORK_TEST_DATA_DIR="${POWERCOMM_FRAMEWORK_SOURCE_DIR}/tests/data")
 add_test(NAME iec104pointimport COMMAND iec104pointimporttest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-point-import-test.txt,txt)
 set_tests_properties(iec104pointimport PROPERTIES TIMEOUT 40

@@ -1,7 +1,7 @@
 add_subdirectory(qml)
 add_subdirectory(services)
-add_subdirectory(modules/iec104/pointtable)
 add_subdirectory(modules/iec104/shared)
+add_subdirectory(modules/iec104/pointtable)
 add_subdirectory(modules/iec104/client)
 add_subdirectory(modules/iec104/server)
 add_subdirectory(modules/iec104)

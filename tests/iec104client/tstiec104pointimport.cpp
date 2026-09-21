@@ -2,11 +2,14 @@
 #include "iec104clientcontroller.h"
 #include "iec104servercontroller.h"
 #include <xlsxdocument.h>
+#include <QDirIterator>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QThreadPool>
 #include <QtTest>
+
+#include <utility>
 
 class Iec104PointImportTest : public QObject
 {
@@ -16,7 +19,8 @@ private slots:
     void validatesWholeFile();
     void importsExcelAddressAndUnit();
     void importsRcdLikeReferenceServer();
-    void importsFixedSegmentRule();
+    void importsAutomaticPointNumberingRule();
+    void importsFrameworkFieldCorpus();
     void importsCsvSetpointRows();
     void retainsClientSamplesAndDefinitions();
     void importsAndServesRealPoints();
@@ -50,19 +54,21 @@ void Iec104PointImportTest::validatesWholeFile_data()
     QTest::newRow("controls-only") << QByteArray("ioa,name,type\n1,s,YK") << true << false;
     QTest::newRow("invalid-type") << QByteArray("ioa,name,type\n1,s,OTHER") << true << false;
     QTest::newRow("invalid-csv") << QByteArray("ioa,name,type\n1,\"s,YX") << true << false;
+    QTest::newRow("raw-point-number-header")
+        << QByteArray("点号,name,type\n1,s,YX\n1,v,YC") << true << false;
 }
 
 void Iec104PointImportTest::validatesWholeFile()
 {
     QFETCH(QByteArray, csv); QFETCH(bool, unique); QFETCH(bool, valid);
     QTemporaryDir dir; QVERIFY(dir.isValid());
-    const auto result = Iec104PointImporter::read(writeFile(dir, csv), AddressRule::HeaderRules, 0, "UTF-8", 10000, unique);
+    const auto result = Iec104PointImporter::read(writeFile(dir, csv), "UTF-8", 10000, unique);
     QCOMPARE(result.error.isEmpty(), valid);
     if (!valid) QVERIFY(result.points.isEmpty());
     if (QByteArray(QTest::currentDataTag()) == "bounds") {
         QCOMPARE(result.points.at(1).unit, QStringLiteral("kV"));
         QVERIFY(result.points.at(1).source.contains(QStringLiteral("3")));
-        QVERIFY(!Iec104PointImporter::read(dir.filePath("points.csv"), AddressRule::HeaderRules, 0, "UTF-8", 1, unique).error.isEmpty());
+        QVERIFY(!Iec104PointImporter::read(dir.filePath("points.csv"), "UTF-8", 1, unique).error.isEmpty());
     }
 }
 
@@ -90,24 +96,19 @@ void Iec104PointImportTest::importsExcelAddressAndUnit()
     book.write(3, 1, 0); book.write(3, 2, QStringLiteral("零号遥控"));
     book.write(4, 1, 1); book.write(4, 2, QStringLiteral("一号遥控"));
     QVERIFY(book.saveAs(path));
-    auto result = Iec104PointImporter::read(path, AddressRule::HeaderRules, 0, "UTF-8", 10000, true);
+    auto result = Iec104PointImporter::read(path, "UTF-8", 10000, true);
     QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
-    QCOMPARE(result.points.size(), 2);
+    QCOMPARE(result.points.size(), 3);
     QCOMPARE(result.points.at(0).ioa, 1);
-    QCOMPARE(result.points.at(1).ioa, 0x4001);
-    QCOMPARE(result.points.at(1).unit, QStringLiteral("kV"));
-    QCOMPARE(result.skippedRows, 2);
-    const auto serverResult = Iec104PointImporter::read(path, AddressRule::HeaderRules, 0, "UTF-8", 10000, true, true);
+    QCOMPARE(result.points.at(1).ioa, 2);
+    QCOMPARE(result.points.at(2).ioa, 0x4001);
+    QCOMPARE(result.points.at(2).unit, QStringLiteral("kV"));
+    QCOMPARE(result.skippedRows, 1);
+    const auto serverResult = Iec104PointImporter::read(path, "UTF-8", 10000, true, true);
     QVERIFY2(serverResult.error.isEmpty(), qPrintable(serverResult.error));
     QCOMPARE(serverResult.controls.size(), 2);
-    QCOMPARE(serverResult.controls.at(0).ioa, 0x6000);
-    QCOMPARE(serverResult.controls.at(1).ioa, 0x6001);
-    const auto direct = Iec104PointImporter::read(path, AddressRule::RawPointNo, 0, "UTF-8", 10000, true, true);
-    QVERIFY2(direct.error.isEmpty(), qPrintable(direct.error));
-    QCOMPARE(direct.points.size(), 0);
-    QCOMPARE(direct.controls.size(), 1);
-    QCOMPARE(direct.controls.first().ioa, 1);
-    QCOMPARE(direct.overwrittenRows, 2);
+    QCOMPARE(serverResult.controls.at(0).ioa, 0x6001);
+    QCOMPARE(serverResult.controls.at(1).ioa, 0x6002);
 }
 
 void Iec104PointImportTest::importsRcdLikeReferenceServer()
@@ -125,18 +126,18 @@ void Iec104PointImportTest::importsRcdLikeReferenceServer()
         "</遥测转发信息>\n"
         "<遥控转发信息>\n"
         "@ sn ykNo reference des type overtime controlMode associatedLockPoint associatedLockState priv\n"
-        "# 1 6001 IED1LD0/CSWI1$CO$Pos 开关控制 YK 5000 SBO none none p\n"
+        "# 1 1 IED1LD0/CSWI1$CO$Pos 开关控制 YK 5000 SBO none none p\n"
         "</遥控转发信息>\n"
         "<遥调转发信息>\n"
         "@ sn ytNo reference des type factor offset overtime controlMode associatedPoint priv\n"
-        "# 1 6101 IED1LD0/ATCC1$CO$TapChg 分接头设定 YT 1 0 5000 SBO none p\n"
+        "# 1 1 IED1LD0/ATCC1$CO$TapChg 分接头设定 YT 1 0 5000 SBO none p\n"
         "</遥调转发信息>\n");
     const QString path = dir.filePath(QStringLiteral("points.rcd"));
     QFile file(path);
     QVERIFY(file.open(QIODevice::WriteOnly));
     QCOMPARE(file.write(rcd), qint64(rcd.size()));
     file.close();
-    const auto result = Iec104PointImporter::read(path, AddressRule::HeaderRules, 0, "UTF-8", 10000, true, true);
+    const auto result = Iec104PointImporter::read(path, "UTF-8", 10000, true, true);
     QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
     QCOMPARE(result.points.size(), 2);
     QCOMPARE(result.points.at(0).ioa, 1);
@@ -145,15 +146,12 @@ void Iec104PointImportTest::importsRcdLikeReferenceServer()
     QCOMPARE(result.points.at(1).name, QStringLiteral("A相电压"));
     QCOMPARE(result.controls.size(), 2);
     QCOMPARE(result.controls.at(0).type, 3);
-    QCOMPARE(result.controls.at(0).ioa, 6001);
+    QCOMPARE(result.controls.at(0).ioa, 0x6001);
     QCOMPARE(result.controls.at(1).type, 4);
-    QCOMPARE(result.controls.at(1).ioa, 6101);
-    const auto direct = Iec104PointImporter::read(path, AddressRule::RawPointNo, 0, "UTF-8", 10000, true, true);
-    QVERIFY2(direct.error.isEmpty(), qPrintable(direct.error));
-    QCOMPARE(direct.points.at(1).ioa, 2);
+    QCOMPARE(result.controls.at(1).ioa, 0x6201);
 }
 
-void Iec104PointImportTest::importsFixedSegmentRule()
+void Iec104PointImportTest::importsAutomaticPointNumberingRule()
 {
     // Excel：0 基固定分段——零号点有效，跳号保留空洞，越段点跳过且不压缩。
     QTemporaryDir dir; QVERIFY(dir.isValid());
@@ -172,8 +170,7 @@ void Iec104PointImportTest::importsFixedSegmentRule()
     book.write(1, 2, QStringLiteral("信号名称"));
     book.write(2, 1, 1); book.write(2, 2, QStringLiteral("一号遥测"));
     QVERIFY(book.saveAs(path));
-    const auto result = Iec104PointImporter::read(path, AddressRule::FixedSegments, 0,
-                                                  "UTF-8", 10000, true);
+    const auto result = Iec104PointImporter::read(path, "UTF-8", 10000, true);
     QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
     QCOMPARE(result.points.size(), 5);
     // 点号 0 → 段基址 0x0001；点号 3/7 → 0x0004/0x0008（空洞保留）；
@@ -184,10 +181,10 @@ void Iec104PointImportTest::importsFixedSegmentRule()
     QCOMPARE(result.points.at(2).ioa, 0x0004);
     QCOMPARE(result.points.at(3).ioa, 0x0008);
     QCOMPARE(result.points.at(4).type, 2);
-    QCOMPARE(result.points.at(4).ioa, 0x4002);
+    QCOMPARE(result.points.at(4).ioa, 0x4001);
     QCOMPARE(result.skippedRows, 1);
 
-    // RCD：四类型固定分段（含遥调段基址 0x6201）与 1 基基准。
+    // RCD：四类型使用默认分段；各分组出现点号 0 时独立判为 0 基。
     const QString rcdPath = dir.filePath(QStringLiteral("points.rcd"));
     QFile rcdFile(rcdPath);
     QVERIFY(rcdFile.open(QIODevice::WriteOnly));
@@ -204,8 +201,7 @@ void Iec104PointImportTest::importsFixedSegmentRule()
         "</遥调转发信息>\n");
     QCOMPARE(rcdFile.write(rcd), qint64(rcd.size()));
     rcdFile.close();
-    const auto zeroBased = Iec104PointImporter::read(rcdPath, AddressRule::FixedSegments, 0,
-                                                     "UTF-8", 10000, true, true);
+    const auto zeroBased = Iec104PointImporter::read(rcdPath, "UTF-8", 10000, true, true);
     QVERIFY2(zeroBased.error.isEmpty(), qPrintable(zeroBased.error));
     QCOMPARE(zeroBased.points.size(), 2);
     QCOMPARE(zeroBased.points.at(0).ioa, 0x0001);
@@ -214,15 +210,65 @@ void Iec104PointImportTest::importsFixedSegmentRule()
     QCOMPARE(zeroBased.controls.at(0).type, 4);
     QCOMPARE(zeroBased.controls.at(0).ioa, 0x6201);
     QCOMPARE(zeroBased.controls.at(0).pointNo, 0);
-    const auto oneBased = Iec104PointImporter::read(rcdPath, AddressRule::FixedSegments, 1,
-                                                    "UTF-8", 10000, true, true);
-    QVERIFY2(oneBased.error.isEmpty(), qPrintable(oneBased.error));
-    // 1 基下点号 0 越出段基址被跳过，点号 1 → 段基址。
-    QCOMPARE(oneBased.points.size(), 1);
-    QCOMPARE(oneBased.points.at(0).ioa, 0x0001);
-    QCOMPARE(oneBased.points.at(0).pointNo, 1);
-    QCOMPARE(oneBased.controls.size(), 0);
-    QCOMPARE(oneBased.skippedRows, 2);
+
+    // 极端 RCD 点号必须在 64 位地址计算后按段上限跳过，不能溢出为负 IOA。
+    const QString overflowPath = dir.filePath(QStringLiteral("overflow.rcd"));
+    QFile overflowFile(overflowPath);
+    QVERIFY(overflowFile.open(QIODevice::WriteOnly));
+    const QByteArray overflowRcd = QByteArrayLiteral(
+        "<!Entity=RCD>\n"
+        "<遥测转发信息>\n"
+        "@ sn ycNo reference des alias type timeTag factor offset threshold priv\n"
+        "# 1 2147483647 IED1/MMXU1$MX$PhV 越界遥测 UA YC false 1 0 0.1 p\n"
+        "</遥测转发信息>\n"
+        "<遥控转发信息>\n"
+        "@ sn ykNo reference des type overtime controlMode associatedLockPoint associatedLockState priv\n"
+        "# 1 2147483647 IED1/CSWI1$CO$Pos 越界遥控 YK 5000 SBO none none p\n"
+        "</遥控转发信息>\n");
+    QCOMPARE(overflowFile.write(overflowRcd), qint64(overflowRcd.size()));
+    overflowFile.close();
+    const auto overflow = Iec104PointImporter::read(
+        overflowPath, "UTF-8", 10000, true, true);
+    QVERIFY(!overflow.error.isEmpty());
+    QVERIFY(overflow.points.isEmpty());
+    QVERIFY(overflow.controls.isEmpty());
+    QCOMPARE(overflow.skippedRows, 2);
+}
+
+void Iec104PointImportTest::importsFrameworkFieldCorpus()
+{
+    const QString corpusPath = QStringLiteral(POWERCOMM_FRAMEWORK_TEST_DATA_DIR);
+    QDirIterator iterator(corpusPath,
+                          {QStringLiteral("*.xls"), QStringLiteral("*.xlsx"),
+                           QStringLiteral("*.rcd")},
+                          QDir::Files, QDirIterator::Subdirectories);
+    QStringList files;
+    while (iterator.hasNext())
+        files.append(iterator.next());
+    QVERIFY2(!files.isEmpty(), qPrintable(QStringLiteral("未找到现场点表：%1").arg(corpusPath)));
+
+    QStringList failures;
+    for (const QString &path : std::as_const(files)) {
+        const auto result = Iec104PointImporter::read(
+            path, QStringLiteral("UTF-8"), 50000, true, true);
+        const int imported = result.points.size() + result.controls.size();
+        if (!result.error.isEmpty() || imported == 0) {
+            failures.append(QStringLiteral("%1：%2")
+                                .arg(QFileInfo(path).fileName(),
+                                     result.error.isEmpty()
+                                         ? QStringLiteral("未导入任何点") : result.error));
+            continue;
+        }
+        for (const auto &point : result.points)
+            QVERIFY(point.ioa >= 1 && point.ioa <= 0xFFFFFF);
+        for (const auto &point : result.controls)
+            QVERIFY(point.ioa >= 1 && point.ioa <= 0xFFFFFF);
+        qInfo().noquote() << QFileInfo(path).fileName()
+                          << "imported" << imported
+                          << "skipped" << result.skippedRows
+                          << "overwritten" << result.overwrittenRows;
+    }
+    QVERIFY2(failures.isEmpty(), qPrintable(failures.join(QLatin1Char('\n'))));
 }
 
 void Iec104PointImportTest::importsCsvSetpointRows()
@@ -230,8 +276,7 @@ void Iec104PointImportTest::importsCsvSetpointRows()
     QTemporaryDir dir; QVERIFY(dir.isValid());
     const QString path = writeFile(dir,
         "ioa,name,type,unit\n1001,breaker,YX,\n2001,voltage,YC,kV\n3001,control,YK,\n4001,setpoint,YT,MW\n");
-    const auto result = Iec104PointImporter::read(path, AddressRule::HeaderRules, 0,
-                                                  "UTF-8", 10000, true, true);
+    const auto result = Iec104PointImporter::read(path, "UTF-8", 10000, true, true);
     QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
     QCOMPARE(result.points.size(), 2);
     QCOMPARE(result.controls.size(), 2);
@@ -241,11 +286,10 @@ void Iec104PointImportTest::importsCsvSetpointRows()
     QCOMPARE(result.controls.at(1).pointNo, -1); // CSV 只有绝对 IOA，无原始点号
     QCOMPARE(result.controls.at(1).unit, QStringLiteral("MW"));
 
-    // 中文类型别名“遥调”同样识别；固定分段规则下 CSV 绝对 IOA 仍优先，不做段基址换算。
+    // 中文类型别名“遥调”同样识别；CSV 绝对 IOA 不做段基址换算。
     QTemporaryDir zhDir; QVERIFY(zhDir.isValid());
     const QString zhPath = writeFile(zhDir, "ioa,name,type\n5001, valve,遥调\n");
-    const auto zh = Iec104PointImporter::read(zhPath, AddressRule::FixedSegments, 0,
-                                              "UTF-8", 10000, true, true);
+    const auto zh = Iec104PointImporter::read(zhPath, "UTF-8", 10000, true, true);
     QVERIFY2(zh.error.isEmpty(), qPrintable(zh.error));
     QCOMPARE(zh.controls.size(), 1);
     QCOMPARE(zh.controls.at(0).type, 4);
@@ -288,7 +332,7 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     Iec104ClientController client;
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));
     QVERIFY(!server.importPointTable(QUrl::fromLocalFile(path)));
-    QVERIFY(!server.start("127.0.0.1", "2404", "1", "2"));
+    QVERIFY(!server.start("2404", "2"));
     QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
     QCOMPARE(server.pointCount(), 3);
     QVERIFY(client.importPointTable(QUrl::fromLocalFile(path)));
@@ -313,7 +357,8 @@ void Iec104PointImportTest::importsAndServesRealPoints()
 
     QTcpServer probe; QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
     const int port = probe.serverPort(); probe.close();
-    QVERIFY(server.start("127.0.0.1", QString::number(port), "1", "2"));
+    QVERIFY(server.applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1).isEmpty());
+    QVERIFY(server.start(QString::number(port), "2"));
     QTRY_VERIFY_WITH_TIMEOUT(server.running(), 5000);
     QVERIFY(!server.importPointTable(QUrl::fromLocalFile(path)));
     QVERIFY(client.connectToServer("127.0.0.1", port));
@@ -346,7 +391,7 @@ void Iec104PointImportTest::commitsBatchesAndRejectsLateInvalidRow()
         if (server.pointCount() > 0 && server.pointCount() < 401) {
             observedIntermediateCommit = true;
             QVERIFY(server.importing());
-            QVERIFY(!server.start("127.0.0.1", "2404", "1", "2"));
+            QVERIFY(!server.start("2404", "2"));
         }
     });
     QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));

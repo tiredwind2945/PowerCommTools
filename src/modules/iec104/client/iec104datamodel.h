@@ -30,9 +30,11 @@ public:
         QualityRawRole,
         /// 遥信/遥控行的原始布尔值（无数据时 false），供命令面板不依赖翻译文本取默认命令值。
         ValueOnRole,
-        /// 四遥类型内序号：同类型内按导入/接收顺序从 1 编号，界面“序号”列显示该值；
-        /// 全局 sequence 保留为底层行标识，不直接展示。
-        TypeSequenceRole
+        /// 源模型内的四遥类型顺序；界面“序号”按代理模型当前行号动态生成，
+        /// 本角色和全局 sequence 都不参与 IOA 计算。
+        TypeSequenceRole,
+        /// 原始点表点号；-1 表示来源只提供绝对 IOA 或该点由通信动态发现。
+        PointNoRole
     };
     Q_ENUM(Role)
 
@@ -51,6 +53,7 @@ public:
     Q_INVOKABLE void clear();
     void setPointDefinitions(const QVector<Iec104PointDefinition> &points);
     int pointDefinitionCount() const { return m_definitions.size(); }
+    int receivedDataCount() const { return m_receivedCount; }
 
     /// 四遥过滤键（yx/yc/yk/yt），供页面按页签索引取值，避免界面硬编码。
     static QStringList pointKindKeys();
@@ -82,6 +85,7 @@ private:
     QHash<quint64, Iec104PointDefinition> m_definitionByKey;
     QHash<quint64, int> m_rowByKey;
     int m_nextSequence = 1;
+    int m_receivedCount = 0;
     /// 各四遥类型已编到的类型内序号（下标为 PointKind 值 1..4）。
     std::array<int, 5> m_typeCounters = {};
 };
@@ -102,5 +106,5 @@ protected:
 
 private:
     QString m_typeFilter;
-    QStringList m_columnFilters = QStringList(7);
+    QStringList m_columnFilters = QStringList(8);
 };

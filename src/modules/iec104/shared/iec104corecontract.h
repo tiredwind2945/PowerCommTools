@@ -31,11 +31,11 @@ QString pointTypeText(int type);
 inline constexpr int MinimumIoa = 1;
 inline constexpr int MaximumIoa = 0xFFFFFF;
 
-/// 工程规则的遥测起始段：0x4000 之前是遥信地址段，遥测点号落在该段之前时
-/// 按工程规则加上这个偏移（点表导入与点校验两处都按此约定）。
+/// 遥测默认分段的历史边界常量；新点表导入统一使用
+/// YcSegmentBase 参与 BaseIOA + rawPointNo 计算。
 inline constexpr int AnalogSegmentStart = 0x4000;
 
-/// 四遥固定分段基址（可选地址规则“固定分段”，现场工程惯例）：
+/// Excel 未声明起始地址以及 RCD 导入时使用的四遥默认分段基址：
 /// IOA = 段基址 + 点号（0 基点号）或 段基址 + 点号 - 1（1 基点号）。
 /// 段区间固定为：遥信 [0x0001,0x4000]、遥测 [0x4001,0x6000]、
 /// 遥控 [0x6001,0x6200]（512 点）、遥调 [0x6201,0xFFFF]；越段的点视为无效。
@@ -55,10 +55,10 @@ inline constexpr int Cp24SentinelHour = 0;
 /// 界面不得把哨兵日期与小时当作装置上送的真实时间展示。
 bool isCp24Timestamp(const QDateTime &timestamp);
 
-/// 四遥类型在固定分段规则下的段基址；非四遥类型返回 0（无固定分段）。
+/// 四遥类型的默认段基址；非四遥类型返回 0。
 int fixedSegmentBaseForType(int pointType);
 
-/// 固定分段规则下该类型允许的最大 IOA（段上限，越段地址无效）。
+/// 使用默认分段时该类型允许的最大 IOA。
 int fixedSegmentLimitForType(int pointType);
 
 }

@@ -46,6 +46,8 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
         return row.sequence;
     case TypeSequenceRole:
         return row.typeSequence;
+    case PointNoRole:
+        return m_definitionByKey.value(pointKey(row.kind, row.ioa)).pointNo;
     case IoaRole:
         return row.ioa;
     case TypeRole:
@@ -101,7 +103,8 @@ QHash<int, QByteArray> Iec104DataModel::roleNames() const
             {UnitRole, "pointUnit"},
             {QualityRawRole, "qualityRaw"},
             {ValueOnRole, "valueOn"},
-            {TypeSequenceRole, "typeSequence"}};
+            {TypeSequenceRole, "typeSequence"},
+            {PointNoRole, "pointNo"}};
 }
 
 void Iec104DataModel::updateYx(quint32 ioa, bool value, quint8 quality,
@@ -132,6 +135,7 @@ void Iec104DataModel::clear()
     m_rows.clear();
     m_rowByKey.clear();
     m_nextSequence = 1;
+    m_receivedCount = 0;
     m_typeCounters = {};
     for (const auto &point : m_definitions) {
         const auto kind = static_cast<PointKind>(point.type);
@@ -153,6 +157,7 @@ void Iec104DataModel::setPointDefinitions(const QVector<Iec104PointDefinition> &
     m_rows.clear();
     m_rowByKey.clear();
     m_nextSequence = 1;
+    m_receivedCount = 0;
     m_typeCounters = {};
     for (const auto &point : points) {
         const auto kind = static_cast<PointKind>(point.type);
@@ -167,6 +172,8 @@ void Iec104DataModel::setPointDefinitions(const QVector<Iec104PointDefinition> &
         }
         m_rowByKey.insert(key, m_rows.size());
         m_rows.append(row);
+        if (row.timestamp.isValid())
+            ++m_receivedCount;
     }
     for (auto row : previousRows) {
         const auto key = pointKey(row.kind, row.ioa);
@@ -175,6 +182,7 @@ void Iec104DataModel::setPointDefinitions(const QVector<Iec104PointDefinition> &
         row.typeSequence = ++m_typeCounters[int(row.kind)];
         m_rowByKey.insert(key, m_rows.size());
         m_rows.append(row);
+        ++m_receivedCount;
     }
     endResetModel();
 }
@@ -194,6 +202,8 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
     const auto existing = m_rowByKey.constFind(key);
     if (existing != m_rowByKey.cend()) {
         Row &row = m_rows[*existing];
+        if (!row.timestamp.isValid())
+            ++m_receivedCount;
         row.value = value;
         row.quality = quality;
         row.timestamp = effectiveTimestamp;
@@ -210,6 +220,7 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
     beginInsertRows({}, rowIndex, rowIndex);
     m_rows.append({m_nextSequence++, ++m_typeCounters[int(kind)], ioa, kind,
                    value, quality, effectiveTimestamp});
+    ++m_receivedCount;
     m_rowByKey.insert(key, rowIndex);
     endInsertRows();
 }
@@ -217,8 +228,11 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
 void Iec104DataModel::trimOldestRows()
 {
     beginRemoveRows({}, 0, TrimRows - 1);
-    for (int i = 0; i < TrimRows; ++i)
+    for (int i = 0; i < TrimRows; ++i) {
+        if (m_rows.at(i).timestamp.isValid())
+            --m_receivedCount;
         m_rowByKey.remove(pointKey(m_rows.at(i).kind, m_rows.at(i).ioa));
+    }
     m_rows.remove(0, TrimRows);
     for (auto it = m_rowByKey.begin(); it != m_rowByKey.end(); ++it)
         it.value() -= TrimRows;
@@ -299,13 +313,19 @@ bool Iec104DataFilterModel::filterAcceptsRow(
         bool matched = true;
         switch (column) {
         case 0: matched = roleMatches(Iec104DataModel::TypeSequenceRole, filter); break;
-        case 1: matched = roleMatches(Iec104DataModel::IoaRole, filter); break;
-        case 2: matched = roleMatches(Iec104DataModel::TypeRole, filter); break;
-        case 3: matched = roleMatches(Iec104DataModel::NameRole, filter); break;
-        case 4: matched = roleMatches(Iec104DataModel::ValueRole, filter)
+        case 1: {
+            const int pointNo = sourceModel()->data(row, Iec104DataModel::PointNoRole).toInt();
+            matched = pointNo >= 0
+                && QString::number(pointNo).contains(filter, Qt::CaseInsensitive);
+            break;
+        }
+        case 2: matched = roleMatches(Iec104DataModel::IoaRole, filter); break;
+        case 3: matched = roleMatches(Iec104DataModel::TypeRole, filter); break;
+        case 4: matched = roleMatches(Iec104DataModel::NameRole, filter); break;
+        case 5: matched = roleMatches(Iec104DataModel::ValueRole, filter)
                 || roleMatches(Iec104DataModel::UnitRole, filter); break;
-        case 5: matched = roleMatches(Iec104DataModel::QualityRole, filter); break;
-        case 6: matched = roleMatches(Iec104DataModel::TimestampRole, filter); break;
+        case 6: matched = roleMatches(Iec104DataModel::QualityRole, filter); break;
+        case 7: matched = roleMatches(Iec104DataModel::TimestampRole, filter); break;
         }
         if (!matched)
             return false;

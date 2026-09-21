@@ -741,8 +741,7 @@ void Iec104ServerController::applyAssignedValue(int ioa, bool yxOn, double ycVal
     emit pointsChanged();
 }
 
-bool Iec104ServerController::importPointTable(const QUrl &url, int addressRule,
-                                              const QString &encoding, int pointNoBase)
+bool Iec104ServerController::importPointTable(const QUrl &url, const QString &encoding)
 {
     if (importing()) return false;
     if (m_phase != Stopped || sending()) {
@@ -752,8 +751,7 @@ bool Iec104ServerController::importPointTable(const QUrl &url, int addressRule,
     }
     m_importMessage = tr("正在解析点表…");
     m_pendingPointTableName = QFileInfo(url.toLocalFile()).fileName();
-    const bool started = m_importer.load(url, AddressRule(addressRule), pointNoBase,
-                                         encoding,
+    const bool started = m_importer.load(url, encoding,
                                          Iec104ServerPointModel::MaximumPoints, true, true);
     if (!started)
         m_pendingPointTableName.clear();
@@ -770,6 +768,7 @@ void Iec104ServerController::applyImportBatch()
             Iec104ServerPoint point;
             point.ioa = definition.ioa;
             point.type = definition.type;
+            point.pointNo = definition.pointNo;
             point.name = definition.name;
             point.unit = definition.unit;
             point.quality = 0x80;
@@ -789,6 +788,7 @@ void Iec104ServerController::applyImportBatch()
             Iec104ServerPoint point;
             point.ioa = definition.ioa;
             point.type = definition.type;
+            point.pointNo = definition.pointNo;
             point.name = definition.name;
             point.unit = definition.unit;
             point.quality = 0x80;
@@ -811,7 +811,7 @@ void Iec104ServerController::applyImportBatch()
     m_importMessage = tr("已替换点表：%1 个遥信/遥测，%2 个遥控/遥调；初值 0、质量 IV。")
         .arg(importedPoints).arg(importedControls);
     if (m_importSkippedRows > 0)
-        m_importMessage += tr(" 已跳过 %1 行无效或零号数据。").arg(m_importSkippedRows);
+        m_importMessage += tr(" 已跳过 %1 行无效数据。").arg(m_importSkippedRows);
     if (m_importOverwrittenRows > 0)
         m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(m_importOverwrittenRows);
     m_importPoints.clear();
