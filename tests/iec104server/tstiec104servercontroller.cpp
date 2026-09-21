@@ -556,8 +556,8 @@ void Iec104ServerControllerTest::assignsPointValuesAndSendsTestFlag()
 void Iec104ServerControllerTest::preparesAndSubmitsManualTestPoint()
 {
     Iec104ServerController controller;
-    QVERIFY(!controller.prepareManualTestPoint(3, 1001));
-    QVERIFY(controller.errorText().contains(QStringLiteral("M_SP_NA_1")));
+    QVERIFY(!controller.prepareManualTestPoint(99, 1001));
+    QVERIFY(controller.errorText().contains(QStringLiteral("不支持")));
     QVERIFY(!controller.prepareManualTestPoint(1, 0));
     QVERIFY(controller.errorText().contains(QStringLiteral("IOA")));
 
@@ -620,6 +620,31 @@ void Iec104ServerControllerTest::preparesAndSubmitsManualTestPoint()
     QTRY_VERIFY(sampleFor(1002).value.toBool());
     QCOMPARE(controller.pointCount(), 1);
     QCOMPARE(model->index(0, 0).data(Iec104ServerPointModel::IoaRole).toInt(), 1002);
+
+    QVERIFY(controller.submitManualTestPoint(3, 1003, 2.0,
+                                              false, false, false, false, false));
+    QTRY_COMPARE(sampleFor(1003).typeId,
+                 PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::DoublePoint));
+    QCOMPARE(sampleFor(1003).doublePoint, quint8(2));
+
+    QVERIFY(controller.submitManualTestPoint(9, 0x4001, 0.5,
+                                              false, false, false, false, false));
+    QTRY_COMPARE(sampleFor(0x4001).typeId,
+                 PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::NormalizedMeasured));
+    QCOMPARE(sampleFor(0x4001).measurement, 0.5);
+
+    QVERIFY(controller.submitManualTestPoint(11, 0x4002, -123.0,
+                                              false, false, false, false, false));
+    QTRY_COMPARE(sampleFor(0x4002).typeId,
+                 PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::ScaledMeasured));
+    QCOMPARE(sampleFor(0x4002).measurement, -123.0);
+
+    QVERIFY(controller.submitManualTestPoint(30, 1004, 1.0,
+                                              false, false, false, false, false));
+    QTRY_COMPARE(sampleFor(1004).typeId,
+                 PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SinglePointWithCp56));
+    QVERIFY(sampleFor(1004).timestamp.date.isValid());
+    QVERIFY(sampleFor(1004).timestamp.time.isValid());
 
     client.disconnect();
     controller.stop();
@@ -1294,6 +1319,25 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
              PowerComm::Iec104::toValue(
                  PowerComm::Iec104::TypeId::ShortFloatMeasured));
     QCOMPARE(measurementSample.value.toFloat(), 112.5f);
+
+    const QList<quint8> remainingTypes{3, 9, 11, 30};
+    for (quint8 typeId : remainingTypes) {
+        page->setProperty("selectedTypeId", typeId);
+        const int previousSampleCount = samples.size();
+        QVERIFY(QMetaObject::invokeMethod(page.get(), "submitTestData"));
+        QTRY_VERIFY(samples.size() > previousSampleCount);
+        const auto submittedSample = qvariant_cast<PowerComm::Iec104::PointSample>(
+            samples.constLast().at(0));
+        QCOMPARE(submittedSample.typeId, typeId);
+        if (typeId == 3)
+            QCOMPARE(submittedSample.doublePoint, quint8(2));
+        if (typeId == 9)
+            QCOMPARE(submittedSample.measurement, 0.5);
+        if (typeId == 11)
+            QCOMPARE(submittedSample.measurement, 100.0);
+        if (typeId == 30)
+            QVERIFY(submittedSample.timestamp.date.isValid());
+    }
 
     page->setProperty("listenExpanded", true);
     QTRY_VERIFY(page->property("listenExpanded").toBool());

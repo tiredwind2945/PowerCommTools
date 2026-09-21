@@ -127,8 +127,8 @@ public:
                                        bool spontaneous, bool test);
     Q_INVOKABLE bool assignMeasurementValue(int ioa, double value, int quality,
                                             bool spontaneous, bool test);
-    /// 规约测试页的单点数据入口：建立一个不依赖工程点表的手工测试点。
-    /// 当前 Core 服务端只支持 M_SP_NA_1 (1) 与 M_ME_NC_1 (13)。
+    /// 规约测试页的数据入口：建立一个不依赖工程点表的手工测试点。
+    /// 支持 TypeId 1、3、9、11、13、30。
     Q_INVOKABLE bool prepareManualTestPoint(int typeId, int ioa,
                                             const QString &name = QString());
     /// 以 COT=3、SQ=0、单对象方式立即上送手工测试点；品质位由控制器组合。

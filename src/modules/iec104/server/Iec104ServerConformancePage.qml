@@ -14,18 +14,22 @@ Item {
     property bool submitted: false
     property int selectedTypeId: 1
     property string capabilitySearch: ""
-    readonly property string selectedTypeCode:
-        selectedTypeId === 13 ? "M_ME_NC_1" : "M_SP_NA_1"
+    readonly property var selectedType: monitoringTypes.find(item => item.typeId === selectedTypeId)
+    readonly property string selectedTypeCode: selectedType ? selectedType.code : ""
+    readonly property bool selectedStatusType: selectedTypeId === 1 || selectedTypeId === 30
+    readonly property bool selectedDoublePoint: selectedTypeId === 3
+    readonly property bool selectedMeasurementType:
+        selectedTypeId === 9 || selectedTypeId === 11 || selectedTypeId === 13
     readonly property bool laboratoryActive: controller.activeClientCount > 0
     signal closeReady()
 
     readonly property var monitoringTypes: [
         { "typeId": 1, "code": "M_SP_NA_1", "name": qsTr("单点信息"), "supported": true },
-        { "typeId": 3, "code": "M_DP_NA_1", "name": qsTr("双点信息"), "supported": false },
-        { "typeId": 9, "code": "M_ME_NA_1", "name": qsTr("归一化值"), "supported": false },
-        { "typeId": 11, "code": "M_ME_NB_1", "name": qsTr("标度化值"), "supported": false },
+        { "typeId": 3, "code": "M_DP_NA_1", "name": qsTr("双点信息"), "supported": true },
+        { "typeId": 9, "code": "M_ME_NA_1", "name": qsTr("归一化值"), "supported": true },
+        { "typeId": 11, "code": "M_ME_NB_1", "name": qsTr("标度化值"), "supported": true },
         { "typeId": 13, "code": "M_ME_NC_1", "name": qsTr("短浮点数"), "supported": true },
-        { "typeId": 30, "code": "M_SP_TB_1", "name": qsTr("带 CP56Time2a 单点"), "supported": false }
+        { "typeId": 30, "code": "M_SP_TB_1", "name": qsTr("带 CP56Time2a 单点"), "supported": true }
     ]
 
     function startListening() {
@@ -46,8 +50,9 @@ Item {
     }
 
     function submitTestData() {
-        const value = selectedTypeId === 1
+        const value = root.selectedStatusType
             ? (statusValueField.currentIndex === 1 ? 1 : 0)
+            : root.selectedDoublePoint ? doublePointValueField.currentIndex
             : Number(measurementValueField.text)
         if (controller.submitManualTestPoint(
                 selectedTypeId, Number(ioaField.text), value,
@@ -280,7 +285,7 @@ Item {
                                 font.weight: Font.Bold
                             }
                             Item { Layout.fillWidth: true }
-                            Label { text: qsTr("已实现 2 项"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                            Label { text: qsTr("已实现 6 项"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
                         }
                         AppTextField {
                             objectName: "le_104test_capability_search"
@@ -454,9 +459,11 @@ Item {
                                     AppComboBox {
                                         objectName: "cmb_104test_type"
                                         Layout.fillWidth: true
-                                        model: ["M_SP_NA_1", "M_ME_NC_1"]
-                                        currentIndex: root.selectedTypeId === 13 ? 1 : 0
-                                        onActivated: index => root.selectedTypeId = index === 1 ? 13 : 1
+                                        model: root.monitoringTypes.map(item => item.code)
+                                        currentIndex: root.monitoringTypes.findIndex(
+                                            item => item.typeId === root.selectedTypeId)
+                                        onActivated: index => root.selectedTypeId =
+                                            root.monitoringTypes[index].typeId
                                     }
                                 }
                                 ColumnLayout {
@@ -486,7 +493,7 @@ Item {
                                         id: ioaField
                                         objectName: "le_104test_ioa"
                                         Layout.fillWidth: true
-                                        text: root.selectedTypeId === 13 ? "0x004001" : "0x000001"
+                                        text: root.selectedMeasurementType ? "0x004001" : "0x000001"
                                         placeholderText: qsTr("十进制或 0x 十六进制")
                                         validator: RegularExpressionValidator {
                                             regularExpression: /(?:0[xX][0-9A-Fa-f]{1,6}|[1-9][0-9]{0,7})/
@@ -495,22 +502,44 @@ Item {
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true; spacing: 3
-                                    Label { text: root.selectedTypeId === 13 ? qsTr("测量值") : qsTr("单点状态"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                    Label {
+                                        text: root.selectedDoublePoint ? qsTr("双点状态")
+                                            : root.selectedMeasurementType ? qsTr("测量值")
+                                            : qsTr("单点状态")
+                                        color: Theme.secondaryText
+                                        font.pixelSize: Theme.fontSmall
+                                    }
                                     AppComboBox {
                                         id: statusValueField
                                         objectName: "cmb_104test_status_value"
                                         Layout.fillWidth: true
-                                        visible: root.selectedTypeId === 1
+                                        visible: root.selectedStatusType
                                         model: [qsTr("0 · 分"), qsTr("1 · 合")]
                                         currentIndex: 1
+                                    }
+                                    AppComboBox {
+                                        id: doublePointValueField
+                                        objectName: "cmb_104test_double_value"
+                                        Layout.fillWidth: true
+                                        visible: root.selectedDoublePoint
+                                        model: [qsTr("0 · 中间态"), qsTr("1 · 分"),
+                                            qsTr("2 · 合"), qsTr("3 · 不确定态")]
+                                        currentIndex: 2
                                     }
                                     AppTextField {
                                         id: measurementValueField
                                         objectName: "le_104test_measurement_value"
                                         Layout.fillWidth: true
-                                        visible: root.selectedTypeId === 13
-                                        text: "112.5"
-                                        validator: DoubleValidator {}
+                                        visible: root.selectedMeasurementType
+                                        text: root.selectedTypeId === 9 ? "0.5"
+                                            : root.selectedTypeId === 11 ? "100" : "112.5"
+                                        validator: DoubleValidator {
+                                            bottom: root.selectedTypeId === 9 ? -1 :
+                                                root.selectedTypeId === 11 ? -32768 : -3.4e38
+                                            top: root.selectedTypeId === 9 ? 0.999969482421875 :
+                                                root.selectedTypeId === 11 ? 32767 : 3.4e38
+                                            decimals: root.selectedTypeId === 11 ? 0 : 8
+                                        }
                                     }
                                 }
                                 ColumnLayout {
@@ -518,6 +547,14 @@ Item {
                                     Label { text: "TEST"; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
                                     AppCheckBox { id: testField; objectName: "chk_104test_test"; text: qsTr("测试位 T=1") }
                                 }
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                visible: root.selectedTypeId === 30
+                                text: qsTr("CP56Time2a 使用点击“向实验室上送”时的本机日期和时间。")
+                                color: Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
                             }
 
                             RowLayout {

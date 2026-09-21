@@ -29,8 +29,28 @@ constexpr int pointYt = Iec104Shared::toValue(Iec104Shared::PointType::Yt);
 // 写回 Core 点快照用的是 104 数据点 TypeId，与产品侧四遥编号不是同一套取值：
 // 遥信 M_SP_NA_1 = 1，遥测 M_ME_NC_1 = 13。
 constexpr quint8 coreTypeStatus = PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SinglePoint);
+constexpr quint8 coreTypeDoubleStatus =
+    PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::DoublePoint);
+constexpr quint8 coreTypeNormalized =
+    PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::NormalizedMeasured);
+constexpr quint8 coreTypeScaled =
+    PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::ScaledMeasured);
 constexpr quint8 coreTypeMeasurement =
     PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::ShortFloatMeasured);
+constexpr quint8 coreTypeTimedStatus =
+    PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SinglePointWithCp56);
+
+bool isManualStatusType(int typeId)
+{
+    return typeId == coreTypeStatus || typeId == coreTypeDoubleStatus
+        || typeId == coreTypeTimedStatus;
+}
+
+bool isManualMeasurementType(int typeId)
+{
+    return typeId == coreTypeNormalized || typeId == coreTypeScaled
+        || typeId == coreTypeMeasurement;
+}
 }
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
@@ -708,8 +728,8 @@ bool Iec104ServerController::assignMeasurementValue(int ioa, double value, int q
 bool Iec104ServerController::prepareManualTestPoint(int typeId, int ioa,
                                                      const QString &name)
 {
-    if (typeId != coreTypeStatus && typeId != coreTypeMeasurement)
-        return fail(tr("当前服务端仅支持 M_SP_NA_1 和 M_ME_NC_1 测试数据。"));
+    if (!isManualStatusType(typeId) && !isManualMeasurementType(typeId))
+        return fail(tr("当前测试类型不支持手工数据上送。"));
     if (ioa < Iec104Shared::MinimumIoa || ioa > Iec104Shared::MaximumIoa)
         return fail(tr("IOA 必须在 1–16777215 之间。"));
 
@@ -718,7 +738,7 @@ bool Iec104ServerController::prepareManualTestPoint(int typeId, int ioa,
         m_points.remove(m_manualTestPointIoa);
     }
 
-    const int productType = typeId == coreTypeStatus ? pointYx : pointYc;
+    const int productType = isManualStatusType(typeId) ? pointYx : pointYc;
     const auto *existing = m_points.point(ioa);
     Iec104ServerPoint point;
     if (existing && existing->type == productType)
@@ -753,18 +773,43 @@ bool Iec104ServerController::submitManualTestPoint(int typeId, int ioa, double v
 
     const int quality = (invalid ? 0x80 : 0) | (notTopical ? 0x40 : 0)
         | (substituted ? 0x20 : 0) | (blocked ? 0x10 : 0);
-    const bool yxOn = typeId == coreTypeStatus && value != 0.0;
-    const double ycValue = typeId == coreTypeMeasurement ? value : 0.0;
-    if (typeId == coreTypeMeasurement && !std::isfinite(float(value)))
-        return fail(tr("点值超出短浮点表示范围。"));
+    if (typeId == coreTypeStatus || typeId == coreTypeMeasurement) {
+        const bool yxOn = typeId == coreTypeStatus && value != 0.0;
+        const double ycValue = typeId == coreTypeMeasurement ? value : 0.0;
+        if (typeId == coreTypeMeasurement && !std::isfinite(float(value)))
+            return fail(tr("点值超出短浮点表示范围。"));
+        // 已验证的工程服务端路径保持不变：先更新点快照，再上送该快照。
+        const int productType = typeId == coreTypeMeasurement ? pointYc : pointYx;
+        m_server.setPointValue(ioa, productType, yxOn, float(ycValue), quint8(quality), false);
+        applyAssignedValue(ioa, yxOn, ycValue, typeId, quint8(quality), false);
+        return submitPointSnapshots({ioa}, 0, test);
+    }
 
-    // 规约测试页与 PowerComm104 服务端页复用完全相同的发送路径：
-    // 先更新 Core 点快照，再调用 sendPoint 向当前所有活动会话提交。
-    // 两次 queued invoke 来自同一 GUI 线程，Core 工作线程按投递顺序执行。
-    const int productType = typeId == coreTypeMeasurement ? pointYc : pointYx;
-    m_server.setPointValue(ioa, productType, yxOn, float(ycValue), quint8(quality), false);
-    applyAssignedValue(ioa, yxOn, ycValue, typeId, quint8(quality), false);
-    return submitPointSnapshots({ioa}, 0, test);
+    PowerComm::Iec104::DataUpdate update;
+    update.ioa = quint32(ioa);
+    update.typeId = quint8(typeId);
+    update.quality = quint8(quality);
+    update.test = test;
+    if (typeId == coreTypeTimedStatus)
+        update.value = value != 0.0;
+    else
+        update.value = value;
+    if (typeId == coreTypeTimedStatus) {
+        const QDateTime now = QDateTime::currentDateTime();
+        update.timestamp.kind = PowerComm::Iec104::TimestampKind::Cp56Time2a;
+        update.timestamp.date = now.date();
+        update.timestamp.time = now.time();
+        update.timestamp.summerTime = now.isDaylightTime();
+    }
+    const quint64 requestId = m_server.requestPointUpdate(update);
+    if (requestId == 0)
+        return fail(tr("测试值不符合所选 Type ID 的取值范围，未上送。"));
+    const bool yxOn = (typeId == coreTypeStatus || typeId == coreTypeTimedStatus)
+        && value != 0.0;
+    m_pendingAssignments.insert(requestId,
+                                {ioa, typeId, yxOn, value, quint8(quality), test});
+    emit pointsChanged();
+    return true;
 }
 
 bool Iec104ServerController::assignPointValue(int ioa, int coreType, bool yxOn, double ycValue,
@@ -803,7 +848,8 @@ void Iec104ServerController::applyAssignedValue(int ioa, bool yxOn, double ycVal
     if (!existing) return;
     Iec104ServerPoint point = *existing;
     // 赋值只改值：遥控/遥调行保留自身类型，不改写控制允许项。
-    point.value = coreType == coreTypeMeasurement ? ycValue : double(yxOn);
+    point.value = isManualMeasurementType(coreType) || coreType == coreTypeDoubleStatus
+        ? ycValue : double(yxOn);
     point.quality = quality;
     if (markSubmitted) {
         point.pending = false;
