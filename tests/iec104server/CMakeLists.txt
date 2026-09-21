@@ -5,10 +5,13 @@ target_link_libraries(iec104servertest PRIVATE powercommtools_iec104server
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
 add_test(NAME iec104servercontroller COMMAND iec104servertest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-server-test.txt,txt)
-set_tests_properties(iec104servercontroller PROPERTIES TIMEOUT 45
+add_test(NAME iec104conformance COMMAND iec104servertest
+    preparesAndSubmitsManualTestPoint conformanceDataValidationAndCache loadsAndOperatesConformancePage
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-conformance-test.txt,txt)
+set_tests_properties(iec104servercontroller iec104conformance PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 if(WIN32)
-    set_property(TEST iec104servercontroller APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=C:/Windows/Fonts")
-    set_tests_properties(iec104servercontroller PROPERTIES ENVIRONMENT_MODIFICATION
+    set_property(TEST iec104servercontroller iec104conformance APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=C:/Windows/Fonts")
+    set_tests_properties(iec104servercontroller iec104conformance PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()

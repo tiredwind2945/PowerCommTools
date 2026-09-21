@@ -31,6 +31,7 @@ private slots:
     void commandTerminalStatesAndFrameCorrelation();
     void assignsPointValuesAndSendsTestFlag();
     void preparesAndSubmitsManualTestPoint();
+    void conformanceDataValidationAndCache();
     void malformedFrameDoesNotRewriteDisplayedCommand();
     void masterSentPointUsesNameAndValueText();
     void feedbackTypeMismatchRevokesControlMapping();
@@ -1320,7 +1321,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
                  PowerComm::Iec104::TypeId::ShortFloatMeasured));
     QCOMPARE(measurementSample.value.toFloat(), 112.5f);
 
-    const QList<quint8> remainingTypes{3, 9, 11, 30};
+    const QList<quint8> remainingTypes{3, 9, 11, 30, 31};
     for (quint8 typeId : remainingTypes) {
         page->setProperty("selectedTypeId", typeId);
         const int previousSampleCount = samples.size();
@@ -1329,13 +1330,13 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
         const auto submittedSample = qvariant_cast<PowerComm::Iec104::PointSample>(
             samples.constLast().at(0));
         QCOMPARE(submittedSample.typeId, typeId);
-        if (typeId == 3)
+        if (typeId == 3 || typeId == 31)
             QCOMPARE(submittedSample.doublePoint, quint8(2));
         if (typeId == 9)
             QCOMPARE(submittedSample.measurement, 0.5);
         if (typeId == 11)
             QCOMPARE(submittedSample.measurement, 100.0);
-        if (typeId == 30)
+        if (typeId == 30 || typeId == 31)
             QVERIFY(submittedSample.timestamp.date.isValid());
     }
 
@@ -1350,9 +1351,74 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     client.disconnect();
     controller->stop();
     QTRY_VERIFY(!controller->busy());
+    // Starting from a system-command page must preserve a configured counter source.
+    QVERIFY(controller->applyManualTestData({{"typeId", 15}, {"ioa", 99}, {"value", 42}}, false));
+    page->setProperty("selectedTypeId", 101);
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "startListening"));
+    QTRY_VERIFY(controller->running());
+    QCOMPARE(controller->pointModel()->index(0, 0).data(Iec104ServerPointModel::IoaRole).toInt(), 99);
+    QCOMPARE(controller->pointCount(), 1);
+    controller->stop(); QTRY_VERIFY(!controller->busy());
     QCoreApplication::processEvents();
     QVERIFY2(warnings.isEmpty(),
              "QML emitted warnings while loading or operating the conformance page");
+}
+
+void Iec104ServerControllerTest::conformanceDataValidationAndCache()
+{
+    Iec104ServerController c;
+    QVariantMap options{{"typeId", 31}, {"ioa", 17}, {"value", 2}, {"quality", 0x10},
+                        {"timestamp", "2026-09-21T12:30:01.234"}};
+    QVERIFY(c.cacheManualTestEvent(options));
+    QCOMPARE(c.cachedTestEventCount(), 1);
+    QVERIFY(!c.sendCachedTestEvents());
+    QCOMPARE(c.cachedTestEventCount(), 1);
+    for (const auto &bad : {QVariantMap{{"ioa", 0}}, QVariantMap{{"ioa", 1.5}},
+         QVariantMap{{"count", 128}}, QVariantMap{{"quality", 256}}, QVariantMap{{"value", 4}},
+         QVariantMap{{"timestamp", "invalid"}}}) {
+        auto invalid = options;
+        for (auto it = bad.cbegin(); it != bad.cend(); ++it) invalid[it.key()] = it.value();
+        QVERIFY(!c.applyManualTestData(invalid, false));
+    }
+    QVERIFY(c.configureConformance());
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY(startServer(c, "127.0.0.1", port, "1", "1")); QTRY_VERIFY(c.running());
+    Iec104Client client;
+    QSignalSpy samples(&client, &Iec104Client::pointSampleReceived);
+    QSignalSpy frames(&client, &Iec104Client::frameReceived);
+    QSignalSpy submitted(&c, &Iec104ServerController::manualTestSubmissionFinished);
+    client.connectTo("127.0.0.1", port.toInt()); QTRY_COMPARE(c.activeClientCount(), 1);
+    QVERIFY(c.sendCachedTestEvents());
+    QTRY_COMPARE(c.cachedTestEventCount(), 0);
+    QTRY_VERIFY(!samples.isEmpty());
+    const auto cached = samples.last()[0].value<PowerComm::Iec104::PointSample>();
+    QCOMPARE(cached.typeId, quint8(31)); QCOMPARE(cached.doublePoint, quint8(2));
+    QCOMPARE(cached.quality, quint8(0x50));
+    QCOMPARE(cached.timestamp.time, QTime(12, 30, 1, 234));
+    QVERIFY(submitted.last()[0].toBool());
+    for (int type : {5, 7, 15, 20, 21, 31}) {
+        options["typeId"] = type; options["value"] = type == 21 ? 0.5 : 2.0;
+        options["count"] = 2; options["sequence"] = true;
+        frames.clear(); const int completions = submitted.size();
+        QVERIFY(c.applyManualTestData(options, true));
+        QTRY_COMPARE(submitted.size(), completions + 1);
+        QVERIFY(submitted.last()[0].toBool());
+        const auto matching = [&] {
+            for (const auto &args : frames) {
+                const QByteArray frame = args[0].toByteArray();
+                if (frame.size() > 7 && !(quint8(frame[2]) & 1) && quint8(frame[6]) == type
+                    && quint8(frame[7]) == 0x82) return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY(matching());
+    }
+    c.stop(); QTRY_VERIFY(!c.busy());
+    options["typeId"] = 30; options["value"] = 1; options["count"] = 1;
+    for (int i = 0; i < 1000; ++i) QVERIFY(c.cacheManualTestEvent(options));
+    QCOMPARE(c.cachedTestEventCount(), 1000);
+    QVERIFY(!c.cacheManualTestEvent(options));
+    c.clearCachedTestEvents(); QCOMPARE(c.cachedTestEventCount(), 0);
 }
 
 int main(int argc, char **argv)

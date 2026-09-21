@@ -18,6 +18,7 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(bool sending READ sending NOTIFY pointsChanged)
+    Q_PROPERTY(int cachedTestEventCount READ cachedTestEventCount NOTIFY cachedTestEventsChanged)
     Q_PROPERTY(QString stateText READ stateText NOTIFY stateChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY messageChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY messageChanged)
@@ -128,19 +129,27 @@ public:
     Q_INVOKABLE bool assignMeasurementValue(int ioa, double value, int quality,
                                             bool spontaneous, bool test);
     /// 规约测试页的数据入口：建立一个不依赖工程点表的手工测试点。
-    /// 支持 TypeId 1、3、9、11、13、30。
+    /// 支持 TypeId 1、3、5、7、9、11、13、15、20、21、30、31。
     Q_INVOKABLE bool prepareManualTestPoint(int typeId, int ioa,
                                             const QString &name = QString());
     /// 以 COT=3、SQ=0、单对象方式立即上送手工测试点；品质位由控制器组合。
     Q_INVOKABLE bool submitManualTestPoint(int typeId, int ioa, double value,
                                            bool invalid, bool notTopical,
                                            bool substituted, bool blocked, bool test);
+    Q_INVOKABLE bool configureConformance(const QUrl &file = QUrl(), int fileIoa = 1, int fileNumber = 1);
+    Q_INVOKABLE bool applyManualTestData(const QVariantMap &options, bool spontaneous);
+    int cachedTestEventCount() const { return m_cachedTestEvents.size(); }
+    Q_INVOKABLE bool cacheManualTestEvent(const QVariantMap &options);
+    Q_INVOKABLE bool sendCachedTestEvents();
+    Q_INVOKABLE void clearCachedTestEvents();
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void dismissCommand();
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
     /// 四遥类型显示文本，与点表模型共用同一份映射。
     Q_INVOKABLE QString pointTypeText(int type) const;
 signals:
+    void manualTestSubmissionFinished(bool success);
+    void cachedTestEventsChanged();
     void importChanged();
     void stateChanged();
     void messageChanged();
@@ -205,6 +214,10 @@ private:
     QHash<quint64, PendingAssignment> m_pendingAssignments;
     bool m_testSubmission = false;
     int m_manualTestPointIoa = 0;
+    int m_manualTestCount = 0;
+    quint64 m_manualRequest = 0;
+    QList<QVariantMap> m_cachedTestEvents;
+    bool m_drainingTestEvents = false;
     /// 当前命令的捕获：只有请求帧与紧随其后的一条确认帧带关联号，
     /// 终态只有地址、类型和阶段都一致才计入该命令。
     struct CommandCapture {
