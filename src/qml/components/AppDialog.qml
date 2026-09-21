@@ -22,13 +22,16 @@ Dialog {
         color: Theme.primaryText
         elide: Text.ElideRight
     }
-    // 追加到 footer 按钮盒的自定义按钮：声明处需带
-    // DialogButtonBox.buttonRole，位置由按钮盒按平台规范排序。
-    //    footerActions: [ AppButton { ... } ]
-    // 只写 DialogButtonBox.buttonRole 却不放进这里，按钮会落进内容层并压住正文。
-    property alias footerActions: buttonBox.data
+    // 自定义 footer 按钮的官方可靠写法：弹窗直接覆盖 footer，按钮声明为
+    // DialogButtonBox 的直接子对象（子对象自动入盒计数并参与布局）。
+    // 不要尝试经包装属性转发按钮数组——列表属性赋值不会建立按钮盒父子
+    // 关系，会出现 count=0、footer 整体隐藏、按钮双不可见的问题。
+    // footer: DialogButtonBox {
+    //     padding: 12; spacing: 8; alignment: Qt.AlignRight
+    //     background: Rectangle { color: "transparent" }
+    //     AppButton { text: qsTr("取消"); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole ... }
+    // }
     footer: DialogButtonBox {
-        id: buttonBox
         visible: count > 0
         padding: 12
         spacing: 8

@@ -688,9 +688,16 @@ void Iec104ClientControllerTest::loadsIec104Page()
     advancedLocal->setProperty("text", QStringLiteral("invalid"));
     auto *advancedApply = page->findChild<QObject *>("btn_104_advanced_apply");
     QVERIFY(advancedApply);
+    // footer 按钮必须真实可见：AppDialog 的 footerActions 曾因未建立按钮盒
+    // 父子关系导致 count=0、footer 整体隐藏，按钮双不可见。
+    QVERIFY(advancedApply->property("visible").toBool());
+    auto *advancedCancel = page->findChild<QObject *>("btn_104_advanced_cancel");
+    QVERIFY(advancedCancel);
+    QVERIFY(advancedCancel->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(advancedApply, "clicked"));
     QVERIFY(controller->errorText().contains(QStringLiteral("本地 IP")));
     QVERIFY(advancedDialog->property("visible").toBool());
+    QVERIFY(advancedApply->property("visible").toBool());
     const QString advancedCapture = qEnvironmentVariable("IEC104_ADVANCED_QA_CAPTURE");
     if (!advancedCapture.isEmpty())
         QVERIFY(window.grabWindow().save(advancedCapture));
@@ -813,10 +820,11 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QTRY_VERIFY(detailContent->height() > 120);
     const qreal contentBottom = detailContent->mapToScene(
         QPointF(0, detailContent->height())).y();
-    const qreal copyTop = copyButton->mapToScene(QPointF()).y();
-    QVERIFY2(copyTop >= contentBottom - 1,
-             qPrintable(QStringLiteral("复制按钮落在正文区域：contentBottom=%1 copyTop=%2")
-                            .arg(contentBottom).arg(copyTop)));
+    // addButton 复制按钮移入按钮盒后需要一个布局周期定位，用 QTRY 等待。
+    QTRY_VERIFY2(copyButton->mapToScene(QPointF()).y() >= contentBottom - 1,
+                 qPrintable(QStringLiteral("复制按钮落在正文区域：contentBottom=%1 copyTop=%2")
+                                .arg(contentBottom)
+                                .arg(copyButton->mapToScene(QPointF()).y())));
     const QString detailCapture = qEnvironmentVariable("IEC104_DETAIL_QA_CAPTURE");
     if (!detailCapture.isEmpty())
         QVERIFY(window.grabWindow().save(detailCapture));

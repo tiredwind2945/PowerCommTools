@@ -108,9 +108,13 @@ Item {
             DetailRow { fieldLabel: qsTr("最后更新"); fieldValue: pointDetailDialog.detailTimestamp }
         }
 
-        // 自定义按钮要放进 footerActions（footer 的按钮盒），
-        // 只写 buttonRole 而留在弹窗直接子级会落进内容层压住字段行。
-        footerActions: [
+        // 自定义按钮直接声明为 footer 按钮盒的子对象（自动入盒计数并布局）；
+        // 经包装属性转发按钮数组不会建立按钮盒父子关系，footer 会整体隐藏。
+        footer: DialogButtonBox {
+            padding: 12
+            spacing: 8
+            alignment: Qt.AlignRight
+            background: Rectangle { color: "transparent" }
             AppButton {
                 objectName: "btn_104_point_detail_copy"
                 text: qsTr("复制全部内容")
@@ -119,7 +123,7 @@ Item {
                 onClicked: controller.copyToClipboard(
                     pointDetailDialog.allDetailsText())
             }
-        ]
+        }
     }
     // 破坏性操作确认：断开连接与清空实时数据都不可撤销，先确认再执行，
     // 与服务端“停止监听 / 断开客户端”的确认行为保持一致。
@@ -202,13 +206,19 @@ Item {
             Iec104ErrorLabel { message: advancedDialog.applyError }
         }
         // 取消与确定都用 ActionRole：同角色按钮按声明顺序排列，
-        // 得到稳定的“取消在左、确定在右”。
-        footerActions: [
+        // 得到稳定的“取消在左、确定在右”。按钮直接声明为 footer 按钮盒
+        // 的子对象（自动入盒计数并布局），不经包装属性转发。
+        footer: DialogButtonBox {
+            padding: 12
+            spacing: 8
+            alignment: Qt.AlignRight
+            background: Rectangle { color: "transparent" }
             AppButton {
+                objectName: "btn_104_advanced_cancel"
                 text: qsTr("取消")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: advancedDialog.close()
-            },
+            }
             AppButton {
                 objectName: "btn_104_advanced_apply"
                 primary: true
@@ -223,7 +233,7 @@ Item {
                         advancedDialog.applyError = message
                 }
             }
-        ]
+        }
         onOpened: {
             applyError = ""
             advancedCommonAddress.text = String(controller.commonAddress)
