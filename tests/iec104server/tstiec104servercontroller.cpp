@@ -1251,7 +1251,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QVERIFY(submit);
     QVERIFY(ioa);
     QVERIFY(log);
-    QCOMPARE(ioa->property("text").toString(), QStringLiteral("1"));
+    QCOMPARE(ioa->property("text").toString(), QStringLiteral("0x000001"));
 
     const QString testPort = freePort();
     QVERIFY(!testPort.isEmpty());
@@ -1279,6 +1279,21 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
              PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SinglePoint));
     QVERIFY(sample.value.toBool());
     QVERIFY(page->property("submitted").toBool());
+
+    // 规约测试页沿用 PowerComm104 的十六进制 IOA 表示。短浮点默认地址
+    // 0x004001 必须按十六进制解析为 16385，不能误发到十进制 4001。
+    page->setProperty("selectedTypeId", 13);
+    QTRY_COMPARE(ioa->property("text").toString(), QStringLiteral("0x004001"));
+    const int singlePointSampleCount = samples.size();
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "submitTestData"));
+    QTRY_VERIFY(samples.size() > singlePointSampleCount);
+    const auto measurementSample = qvariant_cast<PowerComm::Iec104::PointSample>(
+        samples.constLast().at(0));
+    QCOMPARE(measurementSample.ioa, quint32(0x4001));
+    QCOMPARE(measurementSample.typeId,
+             PowerComm::Iec104::toValue(
+                 PowerComm::Iec104::TypeId::ShortFloatMeasured));
+    QCOMPARE(measurementSample.value.toFloat(), 112.5f);
 
     page->setProperty("listenExpanded", true);
     QTRY_VERIFY(page->property("listenExpanded").toBool());

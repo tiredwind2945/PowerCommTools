@@ -486,8 +486,11 @@ Item {
                                         id: ioaField
                                         objectName: "le_104test_ioa"
                                         Layout.fillWidth: true
-                                        text: root.selectedTypeId === 13 ? "4001" : "1"
-                                        validator: IntValidator { bottom: 1; top: 16777215 }
+                                        text: root.selectedTypeId === 13 ? "0x004001" : "0x000001"
+                                        placeholderText: qsTr("十进制或 0x 十六进制")
+                                        validator: RegularExpressionValidator {
+                                            regularExpression: /(?:0[xX][0-9A-Fa-f]{1,6}|[1-9][0-9]{0,7})/
+                                        }
                                     }
                                 }
                                 ColumnLayout {
