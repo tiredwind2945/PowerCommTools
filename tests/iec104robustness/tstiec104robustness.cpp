@@ -252,8 +252,9 @@ void Iec104RobustnessTest::connectsDisconnectsAndReconnects()
     QVERIFY(importPoints(controller, writePointTable(
         dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
 
-    QVERIFY2(controller.connectToServer(QStringLiteral("127.0.0.1"), port.toInt(),
-                                        QString(), 1), qPrintable(controller.errorText()));
+    QVERIFY(controller.applyAdvancedSettings(1, QString()).isEmpty());
+    QVERIFY2(controller.connectToServer(QStringLiteral("127.0.0.1"), port.toInt()),
+             qPrintable(controller.errorText()));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(controller.receiveCount() > 0, 5000);
     QCOMPARE(controller.stateText(), QStringLiteral("已连接"));
@@ -266,8 +267,8 @@ void Iec104RobustnessTest::connectsDisconnectsAndReconnects()
     QCOMPARE(controller.stateText(), QStringLiteral("未连接"));
 
     // 服务端停止属于异常断线：客户端必须进入等待自动重连，而不是停在未连接。
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port.toInt(),
-                                       QString(), 1));
+    QVERIFY(controller.applyAdvancedSettings(1, QString()).isEmpty());
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port.toInt()));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
@@ -347,8 +348,8 @@ void Iec104RobustnessTest::recoversFromPeerAbort()
     Iec104ClientController controller;
     QVERIFY(importPoints(controller, writePointTable(
         dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), int(peer.port()),
-                                       QString(), 1));
+    QVERIFY(controller.applyAdvancedSettings(1, QString()).isEmpty());
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), int(peer.port())));
 
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
     QVERIFY(peer.handshakeCompleted());
@@ -377,8 +378,8 @@ void Iec104RobustnessTest::recoversFromPeerAbort()
     server.start(QStringLiteral("127.0.0.1"), port.toInt(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
 
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port.toInt(),
-                                       QString(), 1));
+    QVERIFY(controller.applyAdvancedSettings(1, QString()).isEmpty());
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port.toInt()));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(controller.receiveCount() > 0, 5000);
 
@@ -400,8 +401,8 @@ void Iec104RobustnessTest::halfOpenConnectionTimesOut()
     Iec104ClientController controller;
     QVERIFY(importPoints(controller, writePointTable(
         dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), int(peer.port()),
-                                       QString(), 1));
+    QVERIFY(controller.applyAdvancedSettings(1, QString()).isEmpty());
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), int(peer.port())));
 
     QTRY_VERIFY_WITH_TIMEOUT(controller.connecting(), 5000);
     QVERIFY(!controller.connected());
@@ -431,8 +432,8 @@ void Iec104RobustnessTest::commandConfirmationTimeout()
     Iec104ClientController controller;
     QVERIFY(importPoints(controller, writePointTable(
         dir, QByteArrayLiteral("ioa,name,type\n6001,breaker command,YK\n"))));
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), int(peer.port()),
-                                       QString(), 1));
+    QVERIFY(controller.applyAdvancedSettings(1, QString()).isEmpty());
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), int(peer.port())));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
     QVERIFY(peer.handshakeCompleted());
 
@@ -480,8 +481,8 @@ void Iec104RobustnessTest::handlesConcurrentSessionsAndTraffic()
     QVERIFY(dir.isValid());
     Iec104ClientController controller;
     QVERIFY(importPoints(controller, writePointTable(dir, csv)));
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port.toInt(),
-                                       QString(), 1));
+    QVERIFY(controller.applyAdvancedSettings(1, QString()).isEmpty());
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port.toInt()));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
 
     QObject extraHolder;
@@ -542,8 +543,9 @@ void Iec104RobustnessTest::restartsServiceAndResumesTraffic()
     Iec104ServerController server;
     QVERIFY(importPoints(server, writePointTable(
         dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
-    QVERIFY2(server.start(QStringLiteral("127.0.0.1"), port, QStringLiteral("1"),
-                          QStringLiteral("4")), qPrintable(server.errorText()));
+    // 监听 IP 属于仅当前会话生效的高级配置，先应用再启动监听。
+    QVERIFY(server.applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1).isEmpty());
+    QVERIFY2(server.start(port, QStringLiteral("4")), qPrintable(server.errorText()));
     QTRY_VERIFY_WITH_TIMEOUT(server.running(), 5000);
 
     Iec104Client client;
@@ -558,8 +560,7 @@ void Iec104RobustnessTest::restartsServiceAndResumesTraffic()
     QCOMPARE(server.clientCount(), 0);
     QTRY_VERIFY_WITH_TIMEOUT(!client.isConnected(), 5000);
 
-    QVERIFY2(server.start(QStringLiteral("127.0.0.1"), port, QStringLiteral("1"),
-                          QStringLiteral("4")), qPrintable(server.errorText()));
+    QVERIFY2(server.start(port, QStringLiteral("4")), qPrintable(server.errorText()));
     QTRY_VERIFY_WITH_TIMEOUT(server.running(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(client.isConnected(), 15000);
     QTRY_COMPARE_WITH_TIMEOUT(server.activeClientCount(), 1, 10000);
@@ -684,8 +685,8 @@ void Iec104RobustnessTest::honoursPointValueOutputContract()
         "2001,voltage,YC,kV\n"
         "2002,current,YC,A\n"
         "6001,breaker command,YK,\n"))));
-    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port.toInt(),
-                                       QString(), 1));
+    QVERIFY(controller.applyAdvancedSettings(1, QString()).isEmpty());
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port.toInt()));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
 
     QAbstractItemModel *model = controller.realTimeDataModel();

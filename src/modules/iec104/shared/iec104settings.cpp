@@ -51,11 +51,9 @@ ServerOptions loadServerOptions()
     const QVariantMap values = readGroup(serverSettingsGroup,
                                          serverLegacySettingsGroup);
     ServerOptions options;
-    options.address = values.value(QStringLiteral("address"),
-                                   options.address).toString();
+    // 历史配置里的 address/ca 键有意忽略：监听 IP 与公共地址属于
+    // 高级配置，仅当前会话生效，不再从持久化配置恢复。
     options.port = values.value(QStringLiteral("port"), options.port).toInt();
-    options.commonAddress = values.value(QStringLiteral("ca"),
-                                         options.commonAddress).toInt();
     options.maximumClients = values.value(QStringLiteral("maximum"),
                                           options.maximumClients).toInt();
     options.automaticInterrogation = values.value(QStringLiteral("interrogation"),
@@ -69,9 +67,7 @@ bool saveServerOptions(const ServerOptions &options)
 {
     return SettingsService::writeVersionedGroup(
         QString::fromLatin1(serverSettingsGroup), settingsSchemaVersion,
-        {{QStringLiteral("address"), options.address},
-         {QStringLiteral("port"), options.port},
-         {QStringLiteral("ca"), options.commonAddress},
+        {{QStringLiteral("port"), options.port},
          {QStringLiteral("maximum"), options.maximumClients},
          {QStringLiteral("interrogation"), options.automaticInterrogation},
          {QStringLiteral("clockSync"), options.clockSync}});

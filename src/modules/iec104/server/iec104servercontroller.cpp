@@ -11,6 +11,8 @@
 #include <QFileInfo>
 #include <QTimer>
 
+#include <cmath>
+
 using PowerComm::Iec104::Iec104Server;
 
 namespace {
@@ -23,6 +25,12 @@ constexpr int pointYx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
 constexpr int pointYc = Iec104Shared::toValue(Iec104Shared::PointType::Yc);
 constexpr int pointYk = Iec104Shared::toValue(Iec104Shared::PointType::Yk);
 constexpr int pointYt = Iec104Shared::toValue(Iec104Shared::PointType::Yt);
+
+// 写回 Core 点快照用的是 104 数据点 TypeId，与产品侧四遥编号不是同一套取值：
+// 遥信 M_SP_NA_1 = 1，遥测 M_ME_NC_1 = 13。
+constexpr quint8 coreTypeStatus = PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SinglePoint);
+constexpr quint8 coreTypeMeasurement =
+    PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::ShortFloatMeasured);
 }
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
@@ -70,10 +78,10 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
     m_commandCaptureClock.start();
     // 无持久化配置时保留成员默认值，不触发一次多余校验。
+    // 监听 IP 与公共地址不持久化：保持默认（0.0.0.0 / CA 1），当前会话内经高级配置修改。
     if (Iec104Shared::hasStoredServerOptions()) {
         const Iec104Shared::ServerOptions options = Iec104Shared::loadServerOptions();
-        applyConfiguration(options.address, QString::number(options.port),
-                           QString::number(options.commonAddress),
+        applyConfiguration(QString::number(options.port),
                            QString::number(options.maximumClients));
         m_interrogation = options.automaticInterrogation;
         m_clockSync = options.clockSync;
@@ -266,6 +274,23 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             event(tr("IOA %1 已提交协议发送队列（不代表对端确认）").arg(ioa));
         }
         emit pointsChanged();
+    });
+    connect(&m_server, &Iec104Server::pointUpdateFinished, this,
+            [this](quint64 requestId, const PowerComm::Error &error) {
+        const auto it = m_pendingAssignments.find(requestId);
+        if (it == m_pendingAssignments.end()) return;
+        const PendingAssignment assignment = it.value();
+        m_pendingAssignments.erase(it);
+        emit pointsChanged();
+        if (error) {
+            fail(tr("IOA %1 赋值上送失败：%2").arg(assignment.ioa).arg(error.message));
+            return;
+        }
+        applyAssignedValue(assignment.ioa, assignment.yxOn, assignment.ycValue,
+                           assignment.coreType, assignment.quality, true);
+        event(assignment.test
+                  ? tr("IOA %1 已赋值并以测试位（T=1）变位上送").arg(assignment.ioa)
+                  : tr("IOA %1 已赋值并立即变位上送").arg(assignment.ioa));
     });
     connect(&m_server, &Iec104Server::pointUpdated, this,
             [this](int ioa, int type, bool on, float value, quint8 quality) {
@@ -488,33 +513,46 @@ void Iec104ServerController::logMessage(const QString &message, const QString &s
         tr("服务端"), message));
     emit messageChanged();
 }
-bool Iec104ServerController::applyConfiguration(const QString &address, const QString &port,
-                                               const QString &ca, const QString &maximum)
+bool Iec104ServerController::applyConfiguration(const QString &port, const QString &maximum)
 {
     if (m_phase != Stopped) return fail(tr("请先停止监听再修改参数"));
-    QHostAddress host;
-    bool portOk = false, caOk = false, maxOk = false;
-    const int nextPort = port.toInt(&portOk), nextCa = ca.toInt(&caOk), nextMax = maximum.toInt(&maxOk);
-    if (!Iec104Shared::parseListenAddress(address, &host))
-        return fail(tr("请输入有效的监听 IPv4 地址"));
+    bool portOk = false, maxOk = false;
+    const int nextPort = port.toInt(&portOk), nextMax = maximum.toInt(&maxOk);
     if (!portOk || !Iec104Shared::isValidPort(nextPort)) return fail(tr("端口必须为 1–65535"));
-    if (!caOk || !Iec104Shared::isValidCommonAddress(nextCa)) return fail(tr("公共地址必须为 0–65535"));
     if (!maxOk || nextMax < 1 || nextMax > 10) return fail(tr("客户端数必须为 1–10"));
-    m_address = host.toString(); m_port = nextPort; m_ca = nextCa; m_maximum = nextMax;
+    m_port = nextPort; m_maximum = nextMax;
     clearError();
     emit configurationChanged();
     return true;
 }
-bool Iec104ServerController::start(const QString &address, const QString &port,
-                                  const QString &ca, const QString &maximum)
+
+QString Iec104ServerController::applyAdvancedSettings(const QString &listenAddress,
+                                                     int commonAddress)
+{
+    // 与客户端高级设置一致：仅当前会话生效、不写入配置；校验失败返回
+    // 可展示的错误文本，成功返回空串。
+    if (m_phase != Stopped) return tr("请先停止监听，再修改高级参数。");
+    QHostAddress host;
+    if (!Iec104Shared::parseListenAddress(listenAddress.trimmed(), &host))
+        return tr("请输入有效的监听 IPv4 地址；0.0.0.0 表示监听全部网卡。");
+    if (!Iec104Shared::isValidCommonAddress(commonAddress))
+        return tr("公共地址必须在 0–65535 之间。");
+    m_address = host.toString();
+    m_ca = commonAddress;
+    clearError();
+    emit configurationChanged();
+    return {};
+}
+
+bool Iec104ServerController::start(const QString &port, const QString &maximum)
 {
     if (m_phase != Stopped || importing()) return false;
-    if (!applyConfiguration(address, port, ca, maximum)) return false;
+    if (!applyConfiguration(port, maximum)) return false;
     if (m_points.rowCount() == 0)
         return fail(tr("请先导入点表，再启动监听"));
-    // 启动监听即持久化“最后使用”的监听参数；写失败不阻断启动，仅记录错误提示。
-    // 保存配置按钮保留，用于不启动监听时预存。
-    if (!Iec104Shared::saveServerOptions({m_address, m_port, m_ca, m_maximum,
+    // 启动监听即持久化“最后使用”的主参数（端口/客户端数/响应开关）；
+    // 写失败不阻断启动，仅记录错误提示。监听 IP 与公共地址不持久化。
+    if (!Iec104Shared::saveServerOptions({m_port, m_maximum,
                                           m_interrogation, m_clockSync}))
         fail(tr("监听参数自动保存失败，请检查配置写入权限。"));
     m_server.setServerOptions(m_maximum, true);
@@ -528,15 +566,15 @@ void Iec104ServerController::stop()
     if (m_phase == Stopped || m_phase == Stopping) return;
     setPhase(Stopping);
     m_pendingSubmissions.clear();
+    m_pendingAssignments.clear();
     m_commandCaptures.clear();
     emit pointsChanged();
     m_server.stop();
 }
-bool Iec104ServerController::saveConfiguration(const QString &address, const QString &port,
-                                              const QString &ca, const QString &maximum)
+bool Iec104ServerController::saveConfiguration(const QString &port, const QString &maximum)
 {
-    if (!applyConfiguration(address, port, ca, maximum)) return false;
-    const Iec104Shared::ServerOptions options{m_address, m_port, m_ca, m_maximum,
+    if (!applyConfiguration(port, maximum)) return false;
+    const Iec104Shared::ServerOptions options{m_port, m_maximum,
                                              m_interrogation, m_clockSync};
     if (!Iec104Shared::saveServerOptions(options)) {
         return fail(tr("配置保存失败，请检查当前用户的配置写入权限。"));
@@ -550,7 +588,7 @@ void Iec104ServerController::setAutomaticInterrogation(bool enabled)
     m_interrogation = enabled;
     m_server.setResponseOptions(m_interrogation, m_clockSync);
     emit configurationChanged();
-    if (!Iec104Shared::saveServerOptions({m_address, m_port, m_ca, m_maximum,
+    if (!Iec104Shared::saveServerOptions({m_port, m_maximum,
                                           m_interrogation, m_clockSync}))
         fail(tr("响应设置保存失败，请检查当前用户的配置写入权限。"));
 }
@@ -560,7 +598,7 @@ void Iec104ServerController::setClockSyncResponse(bool enabled)
     m_clockSync = enabled;
     m_server.setResponseOptions(m_interrogation, m_clockSync);
     emit configurationChanged();
-    if (!Iec104Shared::saveServerOptions({m_address, m_port, m_ca, m_maximum,
+    if (!Iec104Shared::saveServerOptions({m_port, m_maximum,
                                           m_interrogation, m_clockSync}))
         fail(tr("响应设置保存失败，请检查当前用户的配置写入权限。"));
 }
@@ -622,8 +660,85 @@ bool Iec104ServerController::sendSelected(const QString &targetKey)
     clearError();
     for (int ioa : ioas) m_pendingSubmissions.insert(ioa);
     emit pointsChanged();
-    for (int ioa : ioas) m_server.sendPoint(ioa, id);
+    for (int ioa : ioas) m_server.sendPoint(ioa, id, m_testSubmission);
     return true;
+}
+
+void Iec104ServerController::setTestSubmission(bool enabled)
+{
+    if (m_testSubmission == enabled) return;
+    m_testSubmission = enabled;
+    emit submissionOptionsChanged();
+}
+
+bool Iec104ServerController::assignStatusValue(int ioa, bool on, int quality,
+                                               bool spontaneous, bool test)
+{
+    const auto *point = m_points.point(ioa);
+    if (!point) return fail(tr("IOA %1 不在点表中，无法赋值。").arg(ioa));
+    if (point->type != pointYx && point->type != pointYk)
+        return fail(tr("IOA %1 不是遥信或遥控点，不能赋布尔值。").arg(ioa));
+    // 遥控行与同 IOA 的遥信反馈点共用地址：写入的是反馈点，控制允许项不变。
+    return assignPointValue(ioa, coreTypeStatus, on, 0.0, quality, spontaneous, test);
+}
+
+bool Iec104ServerController::assignMeasurementValue(int ioa, double value, int quality,
+                                                    bool spontaneous, bool test)
+{
+    const auto *point = m_points.point(ioa);
+    if (!point) return fail(tr("IOA %1 不在点表中，无法赋值。").arg(ioa));
+    if (point->type != pointYc && point->type != pointYt)
+        return fail(tr("IOA %1 不是遥测或遥调点，不能赋数值。").arg(ioa));
+    // double 有限不代表能装入短浮点：溢出值会被原样编码进 M_ME_NC_1。
+    if (!std::isfinite(float(value)))
+        return fail(tr("点值超出短浮点表示范围。"));
+    // 遥调行写入同 IOA 的遥测反馈点。
+    return assignPointValue(ioa, coreTypeMeasurement, false, value, quality, spontaneous, test);
+}
+
+bool Iec104ServerController::assignPointValue(int ioa, int coreType, bool yxOn, double ycValue,
+                                              int quality, bool spontaneous, bool test)
+{
+    if (quality < 0 || quality > 0xFF)
+        return fail(tr("质量码必须在 0–255 之间。"));
+    if (spontaneous && !running())
+        return fail(tr("请先启动监听，再立即变位上送。"));
+    clearError();
+    if (!spontaneous) {
+        // 只更新总召数据源：不发报文，主站下次总召才看到该值。
+        m_server.setPointValue(ioa, coreType, yxOn, float(ycValue), quint8(quality), false);
+        applyAssignedValue(ioa, yxOn, ycValue, coreType, quint8(quality), false);
+        event(tr("IOA %1 已赋值（未上送），下次总召应答返回该值").arg(ioa));
+        return true;
+    }
+    PowerComm::Iec104::DataUpdate update;
+    update.ioa = quint32(ioa);
+    update.typeId = quint8(coreType);
+    update.value = coreType == coreTypeMeasurement ? QVariant(ycValue) : QVariant(yxOn);
+    update.quality = quint8(quality);
+    update.test = test;
+    const quint64 requestId = m_server.requestPointUpdate(update);
+    if (requestId == 0) return fail(tr("赋值参数非法，未上送。"));
+    m_pendingAssignments.insert(requestId, {ioa, coreType, yxOn, ycValue, quint8(quality), test});
+    emit pointsChanged();
+    return true;
+}
+
+void Iec104ServerController::applyAssignedValue(int ioa, bool yxOn, double ycValue, int coreType,
+                                               quint8 quality, bool markSubmitted)
+{
+    const auto *existing = m_points.point(ioa);
+    if (!existing) return;
+    Iec104ServerPoint point = *existing;
+    // 赋值只改值：遥控/遥调行保留自身类型，不改写控制允许项。
+    point.value = coreType == coreTypeMeasurement ? ycValue : double(yxOn);
+    point.quality = quality;
+    if (markSubmitted) {
+        point.pending = false;
+        point.submittedAt = QDateTime::currentDateTimeUtc();
+    }
+    m_points.upsert(point);
+    emit pointsChanged();
 }
 
 bool Iec104ServerController::importPointTable(const QUrl &url, int addressRule,

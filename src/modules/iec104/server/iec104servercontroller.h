@@ -35,6 +35,7 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged)
     Q_PROPERTY(int visiblePointCount READ visiblePointCount NOTIFY pointsChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY pointsChanged)
+    Q_PROPERTY(bool testSubmission READ testSubmission WRITE setTestSubmission NOTIFY submissionOptionsChanged)
     Q_PROPERTY(quint32 receiveCount READ receiveCount NOTIFY statisticsChanged)
     Q_PROPERTY(quint32 sendCount READ sendCount NOTIFY statisticsChanged)
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
@@ -61,7 +62,10 @@ public:
     explicit Iec104ServerController(QObject *parent = nullptr);
     bool running() const { return m_phase == Listening; }
     bool busy() const { return m_phase == Starting || m_phase == Stopping; }
-    bool sending() const { return !m_pendingSubmissions.isEmpty(); }
+    bool sending() const
+    {
+        return !m_pendingSubmissions.isEmpty() || !m_pendingAssignments.isEmpty();
+    }
     QString stateText() const;
     QString errorText() const { return m_error; }
     QString statusText() const { return m_status; }
@@ -81,6 +85,9 @@ public:
     int pointCount() const { return m_points.rowCount(); }
     int visiblePointCount() const { return m_filter.rowCount(); }
     int selectedCount() const { return m_points.selectedIoas().size(); }
+    /// 本地发起的上送（含赋值的立即变位上送）是否置 COT 的 TEST 位。
+    bool testSubmission() const { return m_testSubmission; }
+    void setTestSubmission(bool enabled);
     /// APDU 计数从本次开始监听起算：Core 的计数是对象级累计值，
     /// 停止后重新监听必须从 0 开始，否则页面显示的是跨会话的累计量。
     quint32 receiveCount() const { return m_server.rxCount() - m_rxBaseline; }
@@ -99,11 +106,15 @@ public:
     bool commandRejected() const { return m_commandRejected; }
     bool commandKnown() const { return m_commandKnown; }
 
-    Q_INVOKABLE bool start(const QString &address, const QString &port,
-                           const QString &ca, const QString &maximum);
+    /// 启动监听：端口与客户端数为持久化的主参数（监听 IP 与公共地址见
+    /// applyAdvancedSettings，仅当前会话生效）。
+    Q_INVOKABLE bool start(const QString &port, const QString &maximum);
     Q_INVOKABLE void stop();
-    Q_INVOKABLE bool saveConfiguration(const QString &address, const QString &port,
-                                       const QString &ca, const QString &maximum);
+    Q_INVOKABLE bool saveConfiguration(const QString &port, const QString &maximum);
+    /// 高级配置：监听 IP 与公共地址校验后仅写入当前会话，不持久化；
+    /// 返回空串表示成功，否则返回可在弹窗内展示的错误。监听中禁止修改。
+    Q_INVOKABLE QString applyAdvancedSettings(const QString &listenAddress,
+                                              int commonAddress);
     Q_INVOKABLE void disconnectClient(const QString &key);
     Q_INVOKABLE void selectPoint(int ioa, bool selected);
     Q_INVOKABLE void selectVisible(bool selected);
@@ -111,6 +122,13 @@ public:
     Q_INVOKABLE void filterPoints(int type);
     Q_INVOKABLE void setPointColumnFilter(int column, const QString &text);
     Q_INVOKABLE bool sendSelected(const QString &targetKey);
+    /// 赋值（模拟装置点值变化）：布尔用于遥信/遥控点，数值用于遥测/遥调点；
+    /// 遥控/遥调行写入同 IOA 的反馈点。spontaneous=true 时立即以 COT=3 上送
+    /// （test 置测试位），false 仅更新总召数据源，不产生报文。
+    Q_INVOKABLE bool assignStatusValue(int ioa, bool on, int quality,
+                                       bool spontaneous, bool test);
+    Q_INVOKABLE bool assignMeasurementValue(int ioa, double value, int quality,
+                                            bool spontaneous, bool test);
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void dismissCommand();
     Q_INVOKABLE void copyToClipboard(const QString &text) const;
@@ -126,6 +144,7 @@ signals:
     void statisticsChanged();
     void commandStateChanged();
     void commandAutoDismissRequested();
+    void submissionOptionsChanged();
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     Iec104PointImporter m_importer;
@@ -141,11 +160,15 @@ private:
     int m_importOverwrittenRows = 0;
     void applyImportBatch();
     enum Phase { Stopped, Starting, Listening, Stopping };
-    bool applyConfiguration(const QString &address, const QString &port,
-                            const QString &ca, const QString &maximum);
+    bool applyConfiguration(const QString &port, const QString &maximum);
     void invalidateControlMappingForFeedback(int feedbackIoa, int actualPointType);
     bool fail(const QString &message);
     void event(const QString &message);
+    /// 赋值公共实现：coreType 决定写入的 Core 点类型（遥控/遥调写同 IOA 反馈点）。
+    bool assignPointValue(int ioa, int coreType, bool yxOn, double ycValue, int quality,
+                          bool spontaneous, bool test);
+    void applyAssignedValue(int ioa, bool yxOn, double ycValue, int coreType, quint8 quality,
+                            bool markSubmitted);
     void logMessage(const QString &message, const QString &severity);
     QString commandFailureText() const;
     QString commandFailureText(PowerComm::Iec104::CommandFailureReason failure,
@@ -161,6 +184,17 @@ private:
     CommunicationLogController m_log;
     QSet<int> m_pendingSubmissions;
     QHash<int, int> m_controlTypes;
+    /// 赋值即上送：Core 异步返回终态后才落模型，避免表中出现未真正发布的值。
+    struct PendingAssignment {
+        int ioa = 0;
+        int coreType = 0;
+        bool yxOn = false;
+        double ycValue = 0;
+        quint8 quality = 0;
+        bool test = false;
+    };
+    QHash<quint64, PendingAssignment> m_pendingAssignments;
+    bool m_testSubmission = false;
     /// 当前命令的捕获：只有请求帧与紧随其后的一条确认帧带关联号，
     /// 终态只有地址、类型和阶段都一致才计入该命令。
     struct CommandCapture {

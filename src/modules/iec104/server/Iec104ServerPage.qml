@@ -20,6 +20,11 @@ Item {
                 startAfterImport = false
         }
     }
+    // 点表赋值入口：双击行或右键“赋值…”打开，模拟装置改变点值。
+    Iec104ServerAssignDialog {
+        id: assignDialog
+        targetController: controller
+    }
     Connections {
         target: controller
         function onImportChanged() {
@@ -29,8 +34,85 @@ Item {
             if (controller.pointCount === 0)
                 return
             importDialog.close()
-            controller.start(addressField.text, portField.text,
-                             caField.text, maximumField.text)
+            controller.start(portField.text, maximumField.text)
+        }
+    }
+    // 高级配置：监听 IP 与公共地址属于少数现场才需要的参数，仅当前会话生效、
+    // 不写入配置；点确定时经控制器校验，失败保留弹窗就地提示。
+    AppDialog {
+        id: advancedDialog
+        objectName: "dlg_104srv_advanced"
+        implicitWidth: 420
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("高级配置")
+        property string applyError: ""
+        contentItem: ColumnLayout {
+            spacing: 8
+            FormField {
+                id: advancedListenAddress
+                objectName: "le_104srv_advanced_address"
+                Layout.fillWidth: true
+                label: qsTr("监听 IP")
+                text: controller.listenAddress
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("仅 IPv4；0.0.0.0 监听全部网卡。仅当前会话生效，不写入配置。")
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
+            FormField {
+                id: advancedCa
+                objectName: "le_104srv_advanced_ca"
+                Layout.fillWidth: true
+                label: qsTr("公共地址 (CA)")
+                text: String(controller.commonAddress)
+                validator: IntValidator { bottom: 0; top: 65535 }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("须与主站侧 ASDU 公共地址一致；不匹配时总召与命令会被拒绝。仅当前会话生效。")
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
+            Iec104ErrorLabel { message: advancedDialog.applyError }
+        }
+        // 取消与确定都用 ActionRole：同角色按钮按声明顺序排列，
+        // 得到稳定的“取消在左、确定在右”。按钮直接声明为 footer 按钮盒的子对象。
+        footer: DialogButtonBox {
+            padding: 12
+            spacing: 8
+            alignment: Qt.AlignRight
+            background: Rectangle { color: "transparent" }
+            AppButton {
+                objectName: "btn_104srv_advanced_cancel"
+                text: qsTr("取消")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: advancedDialog.close()
+            }
+            AppButton {
+                objectName: "btn_104srv_advanced_apply"
+                primary: true
+                text: qsTr("确定")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    const message = controller.applyAdvancedSettings(
+                        advancedListenAddress.text, Number(advancedCa.text))
+                    if (message.length === 0)
+                        advancedDialog.close()
+                    else
+                        advancedDialog.applyError = message
+                }
+            }
+        }
+        onOpened: {
+            applyError = ""
+            advancedListenAddress.text = controller.listenAddress
+            advancedCa.text = String(controller.commonAddress)
         }
     }
     AppDialog {
@@ -102,20 +184,25 @@ Item {
                                     Label { text: qsTr("监听参数"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold }
                                     Item { Layout.fillWidth: true }
                                     AppButton {
+                                        objectName: "btn_104srv_advanced"
+                                        iconName: "settings"
+                                        modernIcons: true
+                                        compact: true
+                                        enabled: !controller.running && !controller.busy
+                                        Accessible.name: qsTr("高级配置")
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: qsTr("高级配置")
+                                        onClicked: advancedDialog.open()
+                                    }
+                                    AppButton {
                                         text: qsTr("保存配置")
                                         iconName: "save"
                                         compact: true
                                         enabled: !controller.running && !controller.busy
-                                        onClicked: controller.saveConfiguration(addressField.text, portField.text, caField.text, maximumField.text)
+                                        onClicked: controller.saveConfiguration(
+                                            portField.text, maximumField.text)
                                     }
-                                }
-                                FormField {
-                                    id: addressField
-                                    objectName: "le_104srv_address"
-                                    Layout.fillWidth: true
-                                    label: qsTr("监听 IP")
-                                    text: controller.listenAddress
-                                    enabled: !controller.running && !controller.busy
                                 }
                                 FormField {
                                     id: portField
@@ -123,15 +210,7 @@ Item {
                                     Layout.fillWidth: true
                                     label: qsTr("端口")
                                     text: String(controller.listenPort)
-                                    enabled: addressField.enabled
-                                }
-                                FormField {
-                                    id: caField
-                                    objectName: "le_104srv_ca"
-                                    Layout.fillWidth: true
-                                    label: qsTr("公共地址 CA")
-                                    text: String(controller.commonAddress)
-                                    enabled: addressField.enabled
+                                    enabled: !controller.running && !controller.busy
                                 }
                                 FormField {
                                     id: maximumField
@@ -139,10 +218,11 @@ Item {
                                     Layout.fillWidth: true
                                     label: qsTr("最大客户端")
                                     text: String(controller.maximumClients)
-                                    enabled: addressField.enabled
+                                    enabled: portField.enabled
                                 }
-                                RowLayout {
+                                ColumnLayout {
                                     Layout.fillWidth: true
+                                    spacing: 4
                                     AppButton {
                                         objectName: "btn_104srv_listen"
                                         Layout.fillWidth: true
@@ -155,10 +235,24 @@ Item {
                                                 importDialog.startAfterImport = true
                                                 importDialog.open()
                                             } else {
-                                                controller.start(addressField.text, portField.text,
-                                                                 caField.text, maximumField.text)
+                                                controller.start(portField.text,
+                                                                 maximumField.text)
                                             }
                                         }
+                                    }
+                                    // 当前生效的监听地址与公共地址：高级参数不在主表单，
+                                    // 这里常驻展示一行小字，便于现场核对。
+                                    Label {
+                                        objectName: "lbl_104srv_effective"
+                                        Layout.fillWidth: true
+                                        text: qsTr("监听 %1:%2 · CA %3")
+                                            .arg(controller.listenAddress)
+                                            .arg(controller.listenPort)
+                                            .arg(controller.commonAddress)
+                                        color: Theme.mutedText
+                                        font.pixelSize: Theme.fontSmall
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideRight
                                     }
                                 }
                                 Iec104ErrorLabel {
@@ -175,13 +269,6 @@ Item {
                                     text: qsTr("应答时钟同步")
                                     checked: controller.clockSyncResponse
                                     onToggled: controller.clockSyncResponse = checked
-                                }
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: qsTr("关闭时返回否定确认；对时应答不修改本机时间。")
-                                    wrapMode: Text.Wrap
-                                    color: Theme.secondaryText
-                                    font.pixelSize: Theme.fontSmall
                                 }
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
                                 RowLayout {
@@ -338,6 +425,12 @@ Item {
                                                 copyHandler: text => controller.copyToClipboard(text)
 
                                                 AppMenuItem {
+                                                    text: qsTr("赋值…")
+                                                    enabled: pointMenu.rightClickedItem !== null
+                                                    onTriggered: assignDialog.openForPoint(
+                                                        pointMenu.rightClickedItem)
+                                                }
+                                                AppMenuItem {
                                                     text: qsTr("全选")
                                                     onTriggered: controller.selectVisible(true)
                                                 }
@@ -359,9 +452,15 @@ Item {
                                                 required property bool pointSelected
                                                 required property bool pending
                                                 required property string submittedTime
+                                                required property bool valueOn
                                                 width: pointView.width
                                                 height: Theme.tableRowHeight
                                                 color: pointSelected ? Theme.accentSoft : index % 2 ? Theme.tableZebra : Theme.surface
+                                                // 双击行进入赋值；单击不拦截，勾选框仍可正常点击。
+                                                TapHandler {
+                                                    acceptedButtons: Qt.LeftButton
+                                                    onDoubleTapped: assignDialog.openForPoint(pointRow)
+                                                }
                                                 Row {
                                                     anchors.fill: parent
                                                     AppCheckBox {
@@ -422,6 +521,17 @@ Item {
                                     textRole: "text"
                                     valueRole: "key"
                                     enabled: controller.activeClientCount > 0 && !controller.sending
+                                }
+                                // 上送与赋值的立即变位共用同一测试位开关：置 COT 的 TEST 位，
+                                // 供现场在不影响装置数据的前提下核对链路。
+                                AppCheckBox {
+                                    objectName: "chk_104srv_testflag"
+                                    text: qsTr("测试位")
+                                    checked: controller.testSubmission
+                                    onToggled: controller.testSubmission = checked
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 400
+                                    ToolTip.text: qsTr("上送时置 COT 的 TEST 位（T=1）")
                                 }
                                 AppButton {
                                     objectName: "btn_104srv_send"

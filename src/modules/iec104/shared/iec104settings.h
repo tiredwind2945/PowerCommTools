@@ -17,11 +17,11 @@ struct ClientConnectionSettings
 ClientConnectionSettings loadClientConnectionSettings();
 bool saveClientConnectionSettings(const ClientConnectionSettings &settings);
 
+/// 服务端只持久化端口、客户端数与响应开关；监听 IP 与公共地址属于高级配置，
+/// 仅当前会话生效，不写入配置（与客户端的高级参数语义一致）。
 struct ServerOptions
 {
-    QString address = QStringLiteral("0.0.0.0");
     int port = 2404;
-    int commonAddress = 1;
     int maximumClients = 5;
     bool automaticInterrogation = true;
     bool clockSync = true;

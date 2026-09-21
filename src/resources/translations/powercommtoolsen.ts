@@ -2913,11 +2913,6 @@ Correlation ID: %8</translation>
         <translation>Respond to clock sync</translation>
     </message>
     <message>
-        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="181"/>
-        <source>关闭时返回否定确认；对时应答不修改本机时间。</source>
-        <translation>When disabled, replies use negative confirmation. Clock sync replies do not change the local clock.</translation>
-    </message>
-    <message>
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="188"/>
         <source>客户端会话</source>
         <translation>Client sessions</translation>

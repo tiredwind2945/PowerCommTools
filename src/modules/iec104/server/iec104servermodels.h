@@ -26,7 +26,10 @@ class Iec104ServerPointModel : public QAbstractListModel
 public:
     enum Role { IoaRole = Qt::UserRole + 1, TypeRole, NameRole, ValueRole,
                 UnitRole, QualityRole, SelectedRole, PendingRole, TimeRole,
-                QualityTextRole, QualityGoodRole };
+                QualityTextRole, QualityGoodRole,
+                /// 遥信/遥控行的原始布尔值（其余类型无布尔语义，恒为 false），
+                /// 供赋值弹窗不依赖显示文本取默认点值。
+                ValueOnRole };
     explicit Iec104ServerPointModel(QObject *parent = nullptr);
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;

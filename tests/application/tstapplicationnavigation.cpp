@@ -956,7 +956,9 @@ void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()
         QTRY_VERIFY(!server->importing());
     }
     server->selectPoint(1001, true);
-    QVERIFY(server->start("127.0.0.1", QString::number(port), "1", "2"));
+    // 监听 IP 与公共地址属于仅当前会话生效的高级配置，先应用再启动监听。
+    QVERIFY(server->applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1).isEmpty());
+    QVERIFY(server->start(QString::number(port), QStringLiteral("2")));
     QTRY_VERIFY(server->running());
     // connectToServer() requires a loaded client point table (guard added in
     // 633dff4). Import a matching YX point so general interrogation yields data.

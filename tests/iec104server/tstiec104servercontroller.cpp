@@ -29,6 +29,7 @@ private slots:
     void mapsStructuredCommandStage();
     void setpointFeedbackKeepsControlType();
     void commandTerminalStatesAndFrameCorrelation();
+    void assignsPointValuesAndSendsTestFlag();
     void malformedFrameDoesNotRewriteDisplayedCommand();
     void masterSentPointUsesNameAndValueText();
     void feedbackTypeMismatchRevokesControlMapping();
@@ -61,6 +62,18 @@ static QString writePointTable(const QTemporaryDir &dir, const QByteArray &csv)
     return path;
 }
 
+// 监听 IP 与公共地址属于仅当前会话生效的高级配置：用例统一先应用高级
+// 配置再启动监听，保持与页面“高级配置弹窗 + 启动监听”同一路径。
+static bool startServer(Iec104ServerController &controller, const QString &address,
+                        const QString &port, const QString &ca, const QString &maximum)
+{
+    bool caOk = false;
+    const int commonAddress = ca.toInt(&caOk);
+    if (!caOk || !controller.applyAdvancedSettings(address, commonAddress).isEmpty())
+        return false;
+    return controller.start(port, maximum);
+}
+
 // 导入是异步任务：fixture 必须等到点表真正落入模型后再继续。
 static bool importPoints(Iec104ServerController &controller, const QString &path)
 {
@@ -76,21 +89,25 @@ static bool importPoints(Iec104ServerController &controller, const QString &path
 void Iec104ServerControllerTest::validatesConfigurationAndPoints()
 {
     Iec104ServerController c;
-    QVERIFY(!c.start("bad", "2404", "1", "5"));
-    QVERIFY(!c.start("::1", "2404", "1", "5"));
-    QVERIFY(!c.start("127.0.0.1", "", "1", "5"));
-    QVERIFY(!c.start("127.0.0.1", "65536", "1", "5"));
-    QVERIFY(!c.start("127.0.0.1", "2404", "", "5"));
-    QVERIFY(!c.start("127.0.0.1", "2404", "-1", "5"));
-    QVERIFY(!c.start("127.0.0.1", "2404", "1", "11"));
-    QVERIFY(!c.start("127.0.0.1", "2404", "1", "5"));
+    // 高级配置校验：监听 IP 仅 IPv4，公共地址 0–65535；失败返回可展示的错误。
+    QVERIFY(!c.applyAdvancedSettings(QStringLiteral("bad"), 1).isEmpty());
+    QVERIFY(!c.applyAdvancedSettings(QStringLiteral("::1"), 1).isEmpty());
+    QVERIFY(!c.applyAdvancedSettings(QStringLiteral("127.0.0.1"), -1).isEmpty());
+    QVERIFY(!c.applyAdvancedSettings(QStringLiteral("127.0.0.1"), 65536).isEmpty());
+    QVERIFY(c.applyAdvancedSettings(QStringLiteral("0.0.0.0"), 1).isEmpty());
+    QVERIFY(!startServer(c, "127.0.0.1", "", "1", "5"));
+    QVERIFY(!startServer(c, "127.0.0.1", "65536", "1", "5"));
+    QVERIFY(!startServer(c, "127.0.0.1", "2404", "1", "11"));
+    QVERIFY(!startServer(c, "127.0.0.1", "2404", "1", "5"));
     QVERIFY(c.errorText().contains(QStringLiteral("点表")));
-    QVERIFY(c.saveConfiguration("127.0.0.1", "1", "0", "1"));
-    QVERIFY(c.saveConfiguration("127.0.0.1", "65535", "65535", "10"));
+    QVERIFY(c.saveConfiguration("1", "1"));
+    QVERIFY(c.saveConfiguration("65535", "10"));
     Iec104ServerController restored;
     QCOMPARE(restored.listenPort(), 65535);
-    QCOMPARE(restored.commonAddress(), 65535);
     QCOMPARE(restored.maximumClients(), 10);
+    // 监听 IP 与公共地址不持久化：新实例回到默认值。
+    QCOMPARE(restored.listenAddress(), QStringLiteral("0.0.0.0"));
+    QCOMPARE(restored.commonAddress(), 1);
     QCOMPARE(Iec104ServerPointModel::MaximumPoints,
              PowerComm::Iec104::Iec104Server::MaximumPointCount);
 
@@ -216,7 +233,7 @@ void Iec104ServerControllerTest::mapsStructuredCommandStage()
     QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
 
     const QString port = freePort(); QVERIFY(!port.isEmpty());
-    QVERIFY(c.start("127.0.0.1", port, "1", "2"));
+    QVERIFY(startServer(c, "127.0.0.1", port, "1", "2"));
     QTRY_VERIFY(c.running());
 
     // 抽屉文案按 Core 的结构化协议阶段切换，不依赖 Core 描述字符串。
@@ -267,7 +284,7 @@ void Iec104ServerControllerTest::setpointFeedbackKeepsControlType()
     QTRY_VERIFY_WITH_TIMEOUT(c.pointCount() == 2, 5000);
 
     const QString port = freePort(); QVERIFY(!port.isEmpty());
-    QVERIFY2(c.start("127.0.0.1", port, "1", "2"), qPrintable(c.errorText()));
+    QVERIFY2(startServer(c, "127.0.0.1", port, "1", "2"), qPrintable(c.errorText()));
     QTRY_VERIFY(c.running());
 
     auto *model = c.pointModel();
@@ -321,7 +338,7 @@ void Iec104ServerControllerTest::commandTerminalStatesAndFrameCorrelation()
     QTRY_VERIFY_WITH_TIMEOUT(!c.importing(), 5000);
 
     const QString port = freePort(); QVERIFY(!port.isEmpty());
-    QVERIFY(c.start("127.0.0.1", port, "1", "2"));
+    QVERIFY(startServer(c, "127.0.0.1", port, "1", "2"));
     QTRY_VERIFY(c.running());
 
     Iec104Client client;
@@ -400,6 +417,108 @@ void Iec104ServerControllerTest::commandTerminalStatesAndFrameCorrelation()
     c.stop(); QTRY_VERIFY(!c.busy());
 }
 
+void Iec104ServerControllerTest::assignsPointValuesAndSendsTestFlag()
+{
+    Iec104ServerController c;
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    QVERIFY(importPoints(c, writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type,unit\n1001,breaker,YX,\n4001,voltage,YC,kV\n"
+                               "6001,breaker command,YK,\n"))));
+    QCOMPARE(c.pointCount(), 3);
+
+    // 未监听时只能更新总召数据源：不产生报文，也不接受“立即上送”。
+    QVERIFY(c.assignStatusValue(1001, true, 0, false, false));
+    QVERIFY(!c.assignStatusValue(1001, true, 0, true, false));
+    QVERIFY(c.errorText().contains(QStringLiteral("启动监听")));
+
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY2(startServer(c, "127.0.0.1", port, "1", "2"), qPrintable(c.errorText()));
+    QTRY_VERIFY(c.running());
+
+    Iec104Client client;
+    QSignalSpy samples(&client, &Iec104Client::pointSampleReceived);
+    client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
+    QTRY_VERIFY(client.isConnected());
+    QTRY_COMPARE(c.activeClientCount(), 1);
+
+    auto *points = c.pointModel();
+    const auto rowFor = [points](int ioa) -> QModelIndex {
+        for (int row = 0; row < points->rowCount(); ++row) {
+            const QModelIndex index = points->index(row, 0);
+            if (index.data(Iec104ServerPointModel::IoaRole).toInt() == ioa)
+                return index;
+        }
+        return {};
+    };
+    // 最近一条该 IOA 的结构化样本：TEST 位只在结构化信号中保留。
+    const auto sampleFor = [&samples](quint32 ioa) {
+        for (int row = samples.size() - 1; row >= 0; --row) {
+            const auto sample = qvariant_cast<PowerComm::Iec104::PointSample>(
+                samples.at(row).at(0));
+            if (sample.ioa == ioa)
+                return sample;
+        }
+        return PowerComm::Iec104::PointSample{};
+    };
+
+    // 遥测赋值并立即变位上送：主站收到 COT=3 自发帧，未置测试位。
+    QVERIFY(c.assignMeasurementValue(4001, 112.5, 0, true, false));
+    QTRY_COMPARE(sampleFor(4001).measurement, 112.5);
+    QCOMPARE(sampleFor(4001).causeOfTransmission,
+             PowerComm::Iec104::toValue(PowerComm::Iec104::CauseOfTransmission::Spontaneous));
+    QVERIFY(!sampleFor(4001).test);
+    QCOMPARE(rowFor(4001).data(Iec104ServerPointModel::ValueRole).toString(),
+             QStringLiteral("112.5"));
+    QTRY_VERIFY(!c.sending());
+
+    // 测试位赋值：帧带 T=1，点值照常更新。
+    QVERIFY(c.assignMeasurementValue(4001, 113.5, 0, true, true));
+    QTRY_COMPARE(sampleFor(4001).measurement, 113.5);
+    QVERIFY(sampleFor(4001).test);
+
+    // 遥控行赋值写的是同 IOA 的遥信反馈点，遥控行类型不得改写。
+    QVERIFY(c.assignStatusValue(6001, true, 0, true, false));
+    QTRY_VERIFY(sampleFor(6001).value.toBool());
+    QCOMPARE(rowFor(6001).data(Iec104ServerPointModel::TypeRole).toInt(), 3);
+    QCOMPARE(rowFor(6001).data(Iec104ServerPointModel::ValueRole).toString(),
+             QStringLiteral("合"));
+
+    // 质量随赋值写入，并在总召应答中读回。
+    QVERIFY(c.assignStatusValue(1001, false, 0x80, false, false));
+    QCOMPARE(rowFor(1001).data(Iec104ServerPointModel::ValueRole).toString(),
+             QStringLiteral("分"));
+    QCOMPARE(rowFor(1001).data(Iec104ServerPointModel::QualityTextRole).toString(),
+             QStringLiteral("无效"));
+    client.sendGeneralInterrogation();
+    QTRY_COMPARE(sampleFor(1001).ioa, quint32(1001));
+    QVERIFY(!sampleFor(1001).value.toBool());
+    QCOMPARE(sampleFor(1001).quality, quint8(0x80));
+
+    // 上送选中沿用同一测试位开关。
+    c.setTestSubmission(true);
+    c.selectPoint(1001, true);
+    const QString key = c.sendTargets()[1].toMap()["key"].toString();
+    QVERIFY(c.sendSelected(key));
+    QTRY_VERIFY(!c.sending());
+    QTRY_VERIFY(sampleFor(1001).test);
+
+    // 校验：类型不符、点值越界、点不存在、质量码越界都必须拒绝并留下提示。
+    QVERIFY(!c.assignStatusValue(4001, true, 0, false, false));
+    QVERIFY(c.errorText().contains(QStringLiteral("不是遥信或遥控点")));
+    QVERIFY(!c.assignMeasurementValue(4001, 1e39, 0, false, false));
+    QVERIFY(c.errorText().contains(QStringLiteral("短浮点")));
+    QVERIFY(!c.assignStatusValue(9999, true, 0, false, false));
+    QVERIFY(c.errorText().contains(QStringLiteral("不在点表")));
+    QVERIFY(!c.assignStatusValue(1001, true, 300, false, false));
+    QVERIFY(c.errorText().contains(QStringLiteral("质量码")));
+    // 被拒绝的赋值不得改动点值。
+    QCOMPARE(rowFor(4001).data(Iec104ServerPointModel::ValueRole).toString(),
+             QStringLiteral("113.5"));
+
+    client.disconnect();
+    c.stop(); QTRY_VERIFY(!c.busy());
+}
+
 void Iec104ServerControllerTest::malformedFrameDoesNotRewriteDisplayedCommand()
 {
     Iec104ServerController c;
@@ -426,7 +545,7 @@ void Iec104ServerControllerTest::malformedFrameDoesNotRewriteDisplayedCommand()
     QCOMPARE(c.pointCount(), 2);
 
     const QString port = freePort(); QVERIFY(!port.isEmpty());
-    QVERIFY2(c.start("127.0.0.1", port, "1", "2"), qPrintable(c.errorText()));
+    QVERIFY2(startServer(c, "127.0.0.1", port, "1", "2"), qPrintable(c.errorText()));
     QTRY_VERIFY(c.running());
 
     Iec104Client client;
@@ -483,7 +602,7 @@ void Iec104ServerControllerTest::masterSentPointUsesNameAndValueText()
     QCOMPARE(c.pointCount(), 2);
 
     const QString port = freePort(); QVERIFY(!port.isEmpty());
-    QVERIFY(c.start("127.0.0.1", port, "1", "2"));
+    QVERIFY(startServer(c, "127.0.0.1", port, "1", "2"));
     QTRY_VERIFY(c.running());
     Iec104Client client;
     client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
@@ -525,7 +644,7 @@ void Iec104ServerControllerTest::feedbackTypeMismatchRevokesControlMapping()
         dir, QByteArrayLiteral("ioa,name,type\n6001,breaker command,YK\n"))));
 
     const QString port = freePort(); QVERIFY(!port.isEmpty());
-    QVERIFY2(c.start("127.0.0.1", port, "1", "2"), qPrintable(c.errorText()));
+    QVERIFY2(startServer(c, "127.0.0.1", port, "1", "2"), qPrintable(c.errorText()));
     QTRY_VERIFY(c.running());
     Iec104Client client;
     client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
@@ -555,7 +674,7 @@ void Iec104ServerControllerTest::statisticsCountPerListeningSession()
         dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
 
     const QString firstPort = freePort(); QVERIFY(!firstPort.isEmpty());
-    QVERIFY(c.start("127.0.0.1", firstPort, "1", "2"));
+    QVERIFY(startServer(c, "127.0.0.1", firstPort, "1", "2"));
     QTRY_VERIFY(c.running());
     {
         Iec104Client client;
@@ -577,7 +696,7 @@ void Iec104ServerControllerTest::statisticsCountPerListeningSession()
 
     // 重新监听：计数从 0 起算，不沿用上一次会话的累计值。
     const QString secondPort = freePort(); QVERIFY(!secondPort.isEmpty());
-    QVERIFY(c.start("127.0.0.1", secondPort, "1", "2"));
+    QVERIFY(startServer(c, "127.0.0.1", secondPort, "1", "2"));
     QTRY_VERIFY(c.running());
     QCOMPARE(c.receiveCount(), quint32(0));
     QCOMPARE(c.sendCount(), quint32(0));
@@ -614,10 +733,10 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     c.setPointColumnFilter(2, "");
     c.filterPoints(0);
     const QString port = freePort(); QVERIFY(!port.isEmpty());
-    QVERIFY(c.start("127.0.0.1", port, "1", "2"));
-    QVERIFY(!c.start("127.0.0.1", port, "1", "2"));
+    QVERIFY(startServer(c, "127.0.0.1", port, "1", "2"));
+    QVERIFY(!startServer(c, "127.0.0.1", port, "1", "2"));
     QTRY_VERIFY(c.running());
-    QVERIFY(!c.saveConfiguration("127.0.0.1", "2404", "1", "2"));
+    QVERIFY(!c.saveConfiguration("2404", "2"));
     Iec104Client client;
     QSignalSpy received(&client, &Iec104Client::yxDataReceived);
     QSignalSpy commands(&client, &Iec104Client::commandFinished);
@@ -668,7 +787,7 @@ void Iec104ServerControllerTest::rejectsOversizedSubmission()
     QCOMPARE(c.pointCount(), 101);
 
     const QString port = freePort(); QVERIFY(!port.isEmpty());
-    QVERIFY(c.start("127.0.0.1", port, "1", "2"));
+    QVERIFY(startServer(c, "127.0.0.1", port, "1", "2"));
     QTRY_VERIFY(c.running());
 
     Iec104Client client;
@@ -710,7 +829,7 @@ void Iec104ServerControllerTest::reportsConfigurationWriteFailure()
     {
         // 手动保存失败必须给出可读提示。
         Iec104ServerController c;
-        QVERIFY(!c.saveConfiguration("127.0.0.1", "2404", "1", "5"));
+        QVERIFY(!c.saveConfiguration("2404", "5"));
         QVERIFY(c.errorText().contains(QStringLiteral("配置保存失败")));
     }
     {
@@ -718,7 +837,7 @@ void Iec104ServerControllerTest::reportsConfigurationWriteFailure()
         Iec104ServerController c;
         QVERIFY(importPoints(c, writePointTable(
             dir, QByteArrayLiteral("ioa,name,type\n1,first,YX\n"))));
-        QVERIFY(c.start("127.0.0.1", freePortValue, "1", "5"));
+        QVERIFY(startServer(c, "127.0.0.1", freePortValue, "1", "5"));
         QTRY_VERIFY(c.running());
         QVERIFY(c.errorText().contains(QStringLiteral("自动保存失败")));
         c.stop(); QTRY_VERIFY(!c.busy());
@@ -741,15 +860,15 @@ void Iec104ServerControllerTest::startPersistsListenOptions()
     Iec104ServerController controller;
     QVERIFY(importPoints(controller, writePointTable(
         dir, QByteArrayLiteral("ioa,name,type\n1,first,YX\n"))));
-    QVERIFY(controller.start("127.0.0.1", port, "3", "4"));
+    QVERIFY(startServer(controller, "127.0.0.1", port, "3", "4"));
     controller.stop(); QTRY_VERIFY(!controller.busy());
 
-    // 重启后监听参数恢复为“最后使用”的值，而非更早的已保存配置。
+    // 端口/客户端数恢复为“最后使用”的值；监听 IP 与公共地址仅当前会话生效。
     Iec104ServerController reloaded;
-    QCOMPARE(reloaded.listenAddress(), QStringLiteral("127.0.0.1"));
     QCOMPARE(reloaded.listenPort(), port.toInt());
-    QCOMPARE(reloaded.commonAddress(), 3);
     QCOMPARE(reloaded.maximumClients(), 4);
+    QCOMPARE(reloaded.listenAddress(), QStringLiteral("0.0.0.0"));
+    QCOMPARE(reloaded.commonAddress(), 1);
     controller.setAutomaticInterrogation(false);
     controller.setClockSyncResponse(false);
     Iec104ServerController responseReloaded;
@@ -767,13 +886,13 @@ void Iec104ServerControllerTest::failureCancelRestartAndRelease()
         Iec104ServerController first, second;
         QVERIFY(importPoints(first, path));
         QVERIFY(importPoints(second, path));
-        QVERIFY(first.start("127.0.0.1", port, "1", "2")); QTRY_VERIFY(first.running());
-        QVERIFY(second.start("127.0.0.1", port, "1", "2"));
+        QVERIFY(startServer(first, "127.0.0.1", port, "1", "2")); QTRY_VERIFY(first.running());
+        QVERIFY(startServer(second, "127.0.0.1", port, "1", "2"));
         QTRY_VERIFY(!second.busy()); QVERIFY(!second.running()); QVERIFY(!second.errorText().isEmpty());
         first.stop(); first.stop(); QTRY_VERIFY(!first.busy());
-        QVERIFY(second.start("127.0.0.1", port, "1", "2"));
+        QVERIFY(startServer(second, "127.0.0.1", port, "1", "2"));
         second.stop(); QTRY_VERIFY(!second.busy()); QVERIFY(!second.running());
-        QVERIFY(second.start("127.0.0.1", port, "1", "2")); QTRY_VERIFY(second.running());
+        QVERIFY(startServer(second, "127.0.0.1", port, "1", "2")); QTRY_VERIFY(second.running());
     }
     QTcpServer probe; QVERIFY(probe.listen(QHostAddress::LocalHost, port.toUShort()));
 }
@@ -840,9 +959,34 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QTRY_VERIFY(findItem(QStringLiteral("le_104srv_pointfilter_1")));
     QTRY_VERIFY(findItem(QStringLiteral("le_104srv_pointfilter_6")));
     QVERIFY(!send->property("enabled").toBool());
-    auto *ip = page->findChild<QObject *>("le_104srv_address"); QVERIFY(ip);
     auto *port = page->findChild<QObject *>("le_104srv_port"); QVERIFY(port);
-    ip->setProperty("text", "127.0.0.1"); port->setProperty("text", freePort());
+    auto *advancedButton = page->findChild<QObject *>("btn_104srv_advanced"); QVERIFY(advancedButton);
+    auto *advancedDialog = page->findChild<QObject *>("dlg_104srv_advanced"); QVERIFY(advancedDialog);
+    // 端口等可编辑字段晚于高级配置再写：applyAdvancedSettings 会发出
+    // configurationChanged，此时端口字段的文本绑定会把尚未应用的输入改回。
+    const QString testPort = freePort();
+    QVERIFY(!testPort.isEmpty());
+    // 监听 IP/CA 经高级配置弹窗设置：footer 按钮必须真实可见，确定后写入当前会话。
+    QVERIFY(QMetaObject::invokeMethod(advancedButton, "clicked"));
+    QTRY_VERIFY(advancedDialog->property("visible").toBool());
+    auto *advancedApply = page->findChild<QObject *>("btn_104srv_advanced_apply");
+    auto *advancedCancel = page->findChild<QObject *>("btn_104srv_advanced_cancel");
+    QVERIFY(advancedApply);
+    QVERIFY(advancedCancel);
+    QVERIFY(advancedApply->property("visible").toBool());
+    QVERIFY(advancedCancel->property("visible").toBool());
+    auto *advancedIp = page->findChild<QObject *>("le_104srv_advanced_address"); QVERIFY(advancedIp);
+    auto *advancedCa = page->findChild<QObject *>("le_104srv_advanced_ca"); QVERIFY(advancedCa);
+    advancedIp->setProperty("text", "127.0.0.1");
+    advancedCa->setProperty("text", "1");
+    QVERIFY(QMetaObject::invokeMethod(advancedApply, "clicked"));
+    QTRY_VERIFY(!advancedDialog->property("visible").toBool());
+    QCOMPARE(c->listenAddress(), QStringLiteral("127.0.0.1"));
+    port->setProperty("text", testPort);
+    // 当前生效的监听地址与 CA 常驻展示在启动按钮下方。
+    auto *effective = page->findChild<QObject *>("lbl_104srv_effective"); QVERIFY(effective);
+    QVERIFY(effective->property("text").toString().contains(QStringLiteral("127.0.0.1")));
+    QVERIFY(effective->property("text").toString().contains(QStringLiteral("CA 1")));
     QVERIFY(QMetaObject::invokeMethod(listen, "clicked"));
     QTRY_VERIFY(importDialog->property("visible").toBool());
     QVERIFY(!c->running());
@@ -859,7 +1003,7 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QTRY_COMPARE(c->pointCount(), 2);
     QTRY_VERIFY(c->running());
     QTRY_VERIFY(!importDialog->property("visible").toBool());
-    QVERIFY(!ip->property("enabled").toBool());
+    QVERIFY(!port->property("enabled").toBool());
 
     // 行勾选框与模型选中状态必须双向一致：真实点击要写入模型，
     // 模型侧的“全选/取消选择”也要回写到勾选框。
@@ -879,6 +1023,51 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QTRY_VERIFY(rowCheck->property("checked").toBool());
     c->selectVisible(false);
     QCOMPARE(c->selectedCount(), 0);
+
+    // 上送的测试位开关是会话级选项：控制器属性驱动勾选框，真实点击回写控制器。
+    auto *testFlag = page->findChild<QObject *>("chk_104srv_testflag"); QVERIFY(testFlag);
+    auto *testFlagItem = qobject_cast<QQuickItem *>(testFlag); QVERIFY(testFlagItem);
+    QVERIFY(!c->testSubmission());
+    QVERIFY(!testFlag->property("checked").toBool());
+    c->setTestSubmission(true);
+    QTRY_VERIFY(testFlag->property("checked").toBool());
+    const QPointF flagCenter = testFlagItem->mapToItem(
+        window.contentItem(), QPointF(testFlagItem->width() / 2, testFlagItem->height() / 2));
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, flagCenter.toPoint());
+    QTRY_VERIFY(!c->testSubmission());
+    QTRY_VERIFY(!testFlag->property("checked").toBool());
+
+    // 双击/右键进入赋值弹窗：上下文取自命中行；不勾选“立即上送”时只更新总召数据源。
+    auto *assignDialog = page->findChild<QObject *>("dlg_104srv_assign"); QVERIFY(assignDialog);
+    auto *rowDelegate = rowCheck->parentItem()->parentItem(); QVERIFY(rowDelegate);
+    const int rowIoa = rowDelegate->property("ioa").toInt();
+    QVERIFY(rowIoa > 0);
+    QVariant assigned;
+    QVERIFY(QMetaObject::invokeMethod(assignDialog, "openForPoint",
+                                      Q_RETURN_ARG(QVariant, assigned),
+                                      Q_ARG(QVariant, QVariant::fromValue(rowDelegate))));
+    QVERIFY(assigned.toBool());
+    QTRY_VERIFY(assignDialog->property("visible").toBool());
+    QCOMPARE(assignDialog->property("pointIoa").toInt(), rowIoa);
+    auto *assignValue = page->findChild<QObject *>("cbb_104srv_assign_value"); QVERIFY(assignValue);
+    auto *assignSpontaneous = page->findChild<QObject *>("chk_104srv_assign_spontaneous");
+    QVERIFY(assignSpontaneous);
+    auto *assignApply = page->findChild<QObject *>("btn_104srv_assign_apply"); QVERIFY(assignApply);
+    assignValue->setProperty("currentIndex", 1);        // 合
+    assignSpontaneous->setProperty("checked", false);   // 只更新总召数据源
+    QVERIFY(QMetaObject::invokeMethod(assignApply, "clicked"));
+    QTRY_VERIFY(!assignDialog->property("visible").toBool());
+    auto *points = c->pointModel();
+    QModelIndex assignedRow;
+    for (int row = 0; row < points->rowCount(); ++row) {
+        const QModelIndex index = points->index(row, 0);
+        if (index.data(Iec104ServerPointModel::IoaRole).toInt() == rowIoa)
+            assignedRow = index;
+    }
+    QVERIFY(assignedRow.isValid());
+    QTRY_COMPARE(assignedRow.data(Iec104ServerPointModel::ValueRole).toString(),
+                 QStringLiteral("合"));
+
     QVERIFY(!page->findChild<QObject *>("btn_104srv_add"));
     QVERIFY(!page->findChild<QObject *>("btn_104srv_edit"));
     QVERIFY(!page->findChild<QObject *>("btn_104srv_control_add"));
@@ -897,6 +1086,8 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QVERIFY(commandClient.sendRemoteExecute(901, true));
     QTRY_VERIFY_WITH_TIMEOUT(c->commandApplied(), 5000);
     const QString completedCorrelation = c->commandCorrelationId();
+    // 上一条执行命令的确认可能仍在回到客户端的路上：等待命令通道空闲再发新命令。
+    QTRY_VERIFY(!commandClient.isCommandBusy());
     QVERIFY(commandClient.sendRemoteSelect(901, false));
     QTRY_VERIFY_WITH_TIMEOUT(c->commandCorrelationId() != completedCorrelation, 5000);
     QTest::qWait(1700);

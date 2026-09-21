@@ -63,6 +63,7 @@ QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
     case TimeRole: return p.submittedAt.isValid() ? p.submittedAt.toLocalTime().toString("HH:mm:ss.zzz") : QStringLiteral("—");
     case QualityTextRole: return Iec104Shared::qualityText(p.quality);
     case QualityGoodRole: return p.quality == 0;
+    case ValueOnRole: return (p.type == pointYx || p.type == pointYk) && p.value == 1;
     default: return {};
     }
 }
@@ -71,7 +72,8 @@ QHash<int, QByteArray> Iec104ServerPointModel::roleNames() const
     return {{IoaRole, "ioa"}, {TypeRole, "pointType"}, {NameRole, "pointName"},
             {ValueRole, "pointValue"}, {UnitRole, "unit"}, {QualityRole, "quality"},
             {SelectedRole, "pointSelected"}, {PendingRole, "pending"}, {TimeRole, "submittedTime"},
-            {QualityTextRole, "qualityText"}, {QualityGoodRole, "qualityGood"}};
+            {QualityTextRole, "qualityText"}, {QualityGoodRole, "qualityGood"},
+            {ValueOnRole, "valueOn"}};
 }
 const Iec104ServerPoint *Iec104ServerPointModel::point(int ioa) const
 {
