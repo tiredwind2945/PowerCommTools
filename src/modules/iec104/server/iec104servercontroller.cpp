@@ -658,10 +658,18 @@ bool Iec104ServerController::sendSelected(const QString &targetKey)
         return fail(tr("没有可传输的目标客户端"));
     const auto ioas = m_points.selectedIoas();
     if (ioas.isEmpty() || ioas.size() > 100) return fail(tr("每次请选择 1–100 点上送"));
+    return submitPointSnapshots(ioas, id, m_testSubmission);
+}
+
+bool Iec104ServerController::submitPointSnapshots(const QList<int> &ioas,
+                                                  quint64 sessionId, bool test)
+{
     clearError();
-    for (int ioa : ioas) m_pendingSubmissions.insert(ioa);
+    for (int ioa : ioas)
+        m_pendingSubmissions.insert(ioa);
     emit pointsChanged();
-    for (int ioa : ioas) m_server.sendPoint(ioa, id, m_testSubmission);
+    for (int ioa : ioas)
+        m_server.sendPoint(ioa, sessionId, test);
     return true;
 }
 
@@ -736,6 +744,8 @@ bool Iec104ServerController::submitManualTestPoint(int typeId, int ioa, double v
                                                     bool invalid, bool notTopical,
                                                     bool substituted, bool blocked, bool test)
 {
+    if (sending())
+        return false;
     if (!prepareManualTestPoint(typeId, ioa, tr("规约测试点")))
         return false;
     if (!running() || activeClientCount() == 0)
@@ -743,9 +753,18 @@ bool Iec104ServerController::submitManualTestPoint(int typeId, int ioa, double v
 
     const int quality = (invalid ? 0x80 : 0) | (notTopical ? 0x40 : 0)
         | (substituted ? 0x20 : 0) | (blocked ? 0x10 : 0);
-    return typeId == coreTypeStatus
-        ? assignStatusValue(ioa, value != 0.0, quality, true, test)
-        : assignMeasurementValue(ioa, value, quality, true, test);
+    const bool yxOn = typeId == coreTypeStatus && value != 0.0;
+    const double ycValue = typeId == coreTypeMeasurement ? value : 0.0;
+    if (typeId == coreTypeMeasurement && !std::isfinite(float(value)))
+        return fail(tr("点值超出短浮点表示范围。"));
+
+    // 规约测试页与 PowerComm104 服务端页复用完全相同的发送路径：
+    // 先更新 Core 点快照，再调用 sendPoint 向当前所有活动会话提交。
+    // 两次 queued invoke 来自同一 GUI 线程，Core 工作线程按投递顺序执行。
+    const int productType = typeId == coreTypeMeasurement ? pointYc : pointYx;
+    m_server.setPointValue(ioa, productType, yxOn, float(ycValue), quint8(quality), false);
+    applyAssignedValue(ioa, yxOn, ycValue, typeId, quint8(quality), false);
+    return submitPointSnapshots({ioa}, 0, test);
 }
 
 bool Iec104ServerController::assignPointValue(int ioa, int coreType, bool yxOn, double ycValue,

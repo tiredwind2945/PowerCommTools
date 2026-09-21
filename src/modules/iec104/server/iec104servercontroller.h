@@ -173,6 +173,9 @@ private:
     /// 赋值公共实现：coreType 决定写入的 Core 点类型（遥控/遥调写同 IOA 反馈点）。
     bool assignPointValue(int ioa, int coreType, bool yxOn, double ycValue, int quality,
                           bool spontaneous, bool test);
+    /// 统一的点快照上送入口：普通服务端页与规约测试页共用 Core 的
+    /// sendPoint 路径，避免同一业务动作走两套会话发送实现。
+    bool submitPointSnapshots(const QList<int> &ioas, quint64 sessionId, bool test);
     void applyAssignedValue(int ioa, bool yxOn, double ycValue, int coreType, quint8 quality,
                             bool markSubmitted);
     void logMessage(const QString &message, const QString &severity);

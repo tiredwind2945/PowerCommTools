@@ -486,7 +486,7 @@ Item {
                                         id: ioaField
                                         objectName: "le_104test_ioa"
                                         Layout.fillWidth: true
-                                        text: root.selectedTypeId === 13 ? "4001" : "1001"
+                                        text: root.selectedTypeId === 13 ? "4001" : "1"
                                         validator: IntValidator { bottom: 1; top: 16777215 }
                                     }
                                 }

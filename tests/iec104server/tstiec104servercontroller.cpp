@@ -607,6 +607,8 @@ void Iec104ServerControllerTest::preparesAndSubmitsManualTestPoint()
     QVERIFY(controller.submitManualTestPoint(13, 4001, 112.5,
                                               true, true, true, true, true));
     QTRY_COMPARE(sampleFor(4001).measurement, 112.5);
+    QTRY_VERIFY(controller.statusText().contains(
+        QStringLiteral("已提交协议发送队列")));
     QCOMPARE(sampleFor(4001).quality, quint8(0xf0));
     QVERIFY(sampleFor(4001).test);
     QCOMPARE(sampleFor(4001).causeOfTransmission,
@@ -1241,12 +1243,15 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     auto *port = page->findChild<QObject *>("le_104test_port");
     auto *listen = page->findChild<QObject *>("btn_104test_listen");
     auto *submit = page->findChild<QObject *>("btn_104test_submit");
+    auto *ioa = page->findChild<QObject *>("le_104test_ioa");
     auto *log = page->findChild<QObject *>("pnl_104test_communicationlog");
     QVERIFY(address);
     QVERIFY(port);
     QVERIFY(listen);
     QVERIFY(submit);
+    QVERIFY(ioa);
     QVERIFY(log);
+    QCOMPARE(ioa->property("text").toString(), QStringLiteral("1"));
 
     const QString testPort = freePort();
     QVERIFY(!testPort.isEmpty());
@@ -1269,7 +1274,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QTRY_VERIFY(!samples.isEmpty());
     const auto sample = qvariant_cast<PowerComm::Iec104::PointSample>(
         samples.constLast().at(0));
-    QCOMPARE(sample.ioa, quint32(1001));
+    QCOMPARE(sample.ioa, quint32(1));
     QCOMPARE(sample.typeId,
              PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SinglePoint));
     QVERIFY(sample.value.toBool());
