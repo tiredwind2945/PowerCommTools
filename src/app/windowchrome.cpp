@@ -204,7 +204,7 @@ void WindowChrome::applyNativeStyle()
                 GetModuleHandleW(L"user32.dll"), "SetWindowCompositionAttribute"));
         if (setWindowCompositionAttribute) {
             // ABGR tint at roughly 85% opacity; tracks Theme windowBackground for the
-            // light theme (#f3f8ff) and the dark palettes (#0a1128 standard). QML
+            // light theme (#f3f8ff) and a representative dark palette tint. QML
             // repaints the window at 95% opacity, so this only tints the remainder.
             AccentPolicy policy{
                 4, 2, m_darkFrame ? 0xD928110Au : 0xD9FFF8F3u, 0};

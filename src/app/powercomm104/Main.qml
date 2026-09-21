@@ -5,8 +5,8 @@ import PowerComm.IEC104
 ProtocolApplicationWindow {
     id: window
     applicationTitle: "PowerComm104"
-    helpButtonVisible: true
-    onHelpRequested: workspace.openDocumentation()
+    documentationButtonVisible: true
+    onDocumentationRequested: workspace.openDocumentation()
     selectedModeId: "iec104-client"
     modeSelectorSubtitle: qsTr("选择本次要使用的 IEC 60870-5-104 端")
     modeOptions: [

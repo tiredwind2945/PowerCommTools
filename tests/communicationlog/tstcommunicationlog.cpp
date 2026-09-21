@@ -618,10 +618,16 @@ void CommunicationLogTest::loadsReusableQmlPanel()
     QVERIFY(controller);
     controller->setPreviewByteLimit(4);
     controller->setBufferingLimits(20, 20, 1);
+    panel->setProperty("active", false);
     QVERIFY(controller->enqueueEvent(eventRecord(1)));
     QVERIFY(controller->enqueueFrame(frameRecord(1)));
     QTRY_COMPARE_WITH_TIMEOUT(controller->eventTotalCount(), 1, 1000);
     QTRY_COMPARE_WITH_TIMEOUT(controller->frameTotalCount(), 1, 1000);
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+    panel->setProperty("active", true);
+    QTRY_COMPARE(controller->newEventCount(), quint64(0));
+    QTRY_COMPARE(controller->newFrameCount(), quint64(0));
 
     // An event without an explicit association must not hide otherwise useful frames.
     QVERIFY(QMetaObject::invokeMethod(panel, "selectEvent", Q_ARG(QVariant, 0), Q_ARG(QVariant, 0)));

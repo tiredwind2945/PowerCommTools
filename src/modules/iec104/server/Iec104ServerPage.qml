@@ -566,6 +566,7 @@ Item {
                 SplitView.minimumHeight: 210
                 logController: controller.logController
                 detailsExpanded: false
+                active: root.visible
             }
         }
     }

@@ -6,6 +6,8 @@
 #include <QCoreApplication>
 #include <QEvent>
 
+#include <algorithm>
+
 namespace {
 // 四遥类型编号取值统一来自共享层的具名常量，不再引用全局 PointType。
 constexpr int pointYx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
@@ -87,6 +89,8 @@ bool Iec104ServerPointModel::upsert(const Iec104ServerPoint &p)
 {
     const auto it = m_rows.constFind(p.ioa);
     if (it != m_rows.cend()) {
+        if (m_points.at(it.value()).selected != p.selected)
+            m_selectedCount += p.selected ? 1 : -1;
         m_points[it.value()] = p;
         emit dataChanged(index(it.value()), index(it.value()));
     } else {
@@ -95,6 +99,8 @@ bool Iec104ServerPointModel::upsert(const Iec104ServerPoint &p)
         beginInsertRows({}, row, row);
         m_rows.insert(p.ioa, row);
         m_points.append(p);
+        if (p.selected)
+            ++m_selectedCount;
         endInsertRows();
     }
     return true;
@@ -105,19 +111,53 @@ void Iec104ServerPointModel::clear()
     beginResetModel();
     m_points.clear();
     m_rows.clear();
+    m_selectedCount = 0;
     endResetModel();
 }
 QList<int> Iec104ServerPointModel::ioas() const
 {
     return m_rows.keys();
 }
-void Iec104ServerPointModel::select(int ioa, bool selected)
+bool Iec104ServerPointModel::select(int ioa, bool selected)
 {
-    if (const auto *p = point(ioa)) {
-        auto updated = *p;
-        updated.selected = selected;
-        upsert(updated);
+    const auto it = m_rows.constFind(ioa);
+    if (it == m_rows.cend() || m_points.at(it.value()).selected == selected)
+        return false;
+    m_points[it.value()].selected = selected;
+    m_selectedCount += selected ? 1 : -1;
+    emit dataChanged(index(it.value()), index(it.value()), {SelectedRole});
+    return true;
+}
+int Iec104ServerPointModel::selectMany(const QList<int> &ioas, bool selected)
+{
+    QList<int> changedRows;
+    changedRows.reserve(ioas.size());
+    for (int ioa : ioas) {
+        const auto it = m_rows.constFind(ioa);
+        if (it == m_rows.cend() || m_points.at(it.value()).selected == selected)
+            continue;
+        m_points[it.value()].selected = selected;
+        m_selectedCount += selected ? 1 : -1;
+        changedRows.append(it.value());
     }
+    if (changedRows.isEmpty())
+        return 0;
+
+    std::sort(changedRows.begin(), changedRows.end());
+    int first = changedRows.constFirst();
+    int last = first;
+    for (qsizetype i = 1; i < changedRows.size(); ++i) {
+        const int row = changedRows.at(i);
+        if (row == last) // 防御重复 IOA，避免重复发出同一行范围。
+            continue;
+        if (row != last + 1) {
+            emit dataChanged(index(first), index(last), {SelectedRole});
+            first = row;
+        }
+        last = row;
+    }
+    emit dataChanged(index(first), index(last), {SelectedRole});
+    return changedRows.size();
 }
 QList<int> Iec104ServerPointModel::selectedIoas() const
 {

@@ -627,16 +627,16 @@ void Iec104ServerController::invalidateControlMappingForFeedback(int feedbackIoa
 }
 void Iec104ServerController::selectPoint(int ioa, bool selected)
 {
-    m_points.select(ioa, selected);
-    emit pointsChanged();
+    if (m_points.select(ioa, selected))
+        emit pointsChanged();
 }
 void Iec104ServerController::selectVisible(bool selected)
 {
     QList<int> ioas;
     for (int row = 0; row < m_filter.rowCount(); ++row)
         ioas.append(m_filter.index(row, 0).data(Iec104ServerPointModel::IoaRole).toInt());
-    for (int ioa : ioas) m_points.select(ioa, selected);
-    emit pointsChanged();
+    if (m_points.selectMany(ioas, selected) > 0)
+        emit pointsChanged();
 }
 void Iec104ServerController::filterPoints(int type)
 {

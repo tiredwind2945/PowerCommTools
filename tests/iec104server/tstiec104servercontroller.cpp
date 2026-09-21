@@ -135,6 +135,24 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
              QStringLiteral("0x000001"));
     QVERIFY(!qualityModel.index(0).data(Iec104ServerPointModel::QualityGoodRole).toBool());
 
+    Iec104ServerPointModel selectionModel;
+    for (int ioa = 1; ioa <= 4; ++ioa) {
+        Iec104ServerPoint selectionPoint;
+        selectionPoint.ioa = ioa;
+        QVERIFY(selectionModel.upsert(selectionPoint));
+    }
+    QSignalSpy selectionChanges(&selectionModel, &QAbstractItemModel::dataChanged);
+    QCOMPARE(selectionModel.selectMany({1, 2, 3, 4}, true), 4);
+    QCOMPARE(selectionModel.selectedCount(), 4);
+    QCOMPARE(selectionChanges.count(), 1); // 连续行合并为一次模型通知。
+    QCOMPARE(selectionModel.selectMany({1, 2, 3, 4}, true), 0);
+    QCOMPARE(selectionChanges.count(), 1);
+    QVERIFY(selectionModel.select(2, false));
+    QCOMPARE(selectionModel.selectedCount(), 3);
+    QVERIFY(!selectionModel.select(2, false));
+    selectionModel.clear();
+    QCOMPARE(selectionModel.selectedCount(), 0);
+
     Iec104ServerController c;
     QTemporaryDir dir; QVERIFY(dir.isValid());
     QVERIFY(importPoints(c, writePointTable(

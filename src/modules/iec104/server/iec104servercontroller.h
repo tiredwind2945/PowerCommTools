@@ -82,7 +82,7 @@ public:
     QAbstractItemModel *pointModel() { return &m_filter; }
     int pointCount() const { return m_points.rowCount(); }
     int visiblePointCount() const { return m_filter.rowCount(); }
-    int selectedCount() const { return m_points.selectedIoas().size(); }
+    int selectedCount() const { return m_points.selectedCount(); }
     /// 本地发起的上送（含赋值的立即变位上送）是否置 COT 的 TEST 位。
     bool testSubmission() const { return m_testSubmission; }
     void setTestSubmission(bool enabled);

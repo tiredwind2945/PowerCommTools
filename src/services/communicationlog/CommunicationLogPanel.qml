@@ -8,6 +8,9 @@ import PowerComm.Services
 Panel {
     id: root
     property CommunicationLogController logController: internalController
+    // 同一日志控制器可能被多个页面展示。只有当前可交互的面板可以
+    // 自动滚动、确认新增计数或响应控制器发出的定位请求。
+    property bool active: true
     property int currentTab: 0
     property bool autoScroll: true
     property bool detailsExpanded: true
@@ -56,6 +59,16 @@ Panel {
     function scrollToLatest() {
         eventList.positionViewAtEnd(); frameList.positionViewAtEnd();
         eventFollowSuspended = false; frameFollowSuspended = false;
+        logController.acknowledgePendingCounts();
+    }
+    function followLatestIfActive() {
+        if (!active || !autoScroll || logController.paused) return;
+        if (!eventFollowSuspended) Qt.callLater(function() {
+            if (root.active) eventList.positionViewAtEnd();
+        });
+        if (!frameFollowSuspended) Qt.callLater(function() {
+            if (root.active) frameList.positionViewAtEnd();
+        });
         logController.acknowledgePendingCounts();
     }
     function resetFilters() { searchDelay.stop(); logController.resetFilters(); }
@@ -303,18 +316,20 @@ Panel {
     }
     Connections {
         target: root.logController
+        enabled: root.active
         function onCountsChanged() {
-            if (!root.autoScroll || root.logController.paused) return;
-            if (!root.eventFollowSuspended) Qt.callLater(function() { eventList.positionViewAtEnd(); });
-            if (!root.frameFollowSuspended) Qt.callLater(function() { frameList.positionViewAtEnd(); });
             // 已经跟随到最新记录：确认新增计数。向上滚动或暂停显示时保留计数用于提示“有 N 条新消息”。
-            root.logController.acknowledgePendingCounts();
+            root.followLatestIfActive();
         }
         function onViewRequested(tabIndex) { root.currentTab = tabIndex; }
         function onEventRowRequested(visibleRow) {
             eventList.currentIndex = visibleRow;
             eventList.positionViewAtIndex(visibleRow, ListView.Center);
         }
+    }
+    onActiveChanged: {
+        if (active)
+            followLatestIfActive();
     }
     FileDialog {
         id: exportDialog

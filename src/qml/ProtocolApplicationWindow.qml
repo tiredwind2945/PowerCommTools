@@ -17,7 +17,7 @@ ApplicationWindow {
     property string activeModeId: ""
     property bool modeSelectorVisible: false
     property bool modeSelectionInitialized: false
-    property bool helpButtonVisible: false
+    property bool documentationButtonVisible: false
     readonly property string activeModeTitle: modeTitle(activeModeId)
     readonly property string titleBarText:
         activeModeTitle.length > 0
@@ -25,7 +25,7 @@ ApplicationWindow {
         : applicationTitle + " · " + qsTr("选择工作模式")
 
     signal modeActivated(string modeId)
-    signal helpRequested()
+    signal documentationRequested()
 
     width: 1440
     height: 900
@@ -106,7 +106,7 @@ ApplicationWindow {
         titleBarItem: titleBar
         maximizeButtonItem: maximizeButton
         darkFrame: Theme.darkPalette
-        interactiveItems: [themeButton, helpButton, minimizeButton, closeButton]
+        interactiveItems: [documentationButton, themeButton, minimizeButton, closeButton]
     }
 
     Rectangle {
@@ -144,26 +144,28 @@ ApplicationWindow {
                         font.weight: Font.Bold
                     }
                     Item { Layout.fillWidth: true }
-                    ThemeMenuButton {
-                        id: themeButton
-                    }
                     AppButton {
-                        id: helpButton
-                        objectName: "btn_window_help"
-                        visible: window.helpButtonVisible
-                        iconName: "question"
+                        id: documentationButton
+                        objectName: "btn_window_documentation"
+                        visible: window.documentationButtonVisible
+                        iconName: "document"
+                        modernIcons: true
                         windowControlStyle: true
+                        windowControlIconSize: 22
                         text: ""
                         implicitWidth: 40
                         implicitHeight: 32
                         subtle: true
                         leftPadding: 0
                         rightPadding: 0
-                        Accessible.name: qsTr("查看工程规则")
+                        Accessible.name: qsTr("查看文档")
                         ToolTip.visible: hovered
                         ToolTip.delay: 400
-                        ToolTip.text: qsTr("查看工程规则")
-                        onClicked: window.helpRequested()
+                        ToolTip.text: qsTr("查看文档")
+                        onClicked: window.documentationRequested()
+                    }
+                    ThemeMenuButton {
+                        id: themeButton
                     }
                     AppButton {
                         id: minimizeButton

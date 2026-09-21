@@ -178,7 +178,7 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
         {QStringLiteral("modeSelectorSubtitle"),
          QStringLiteral("选择本次要使用的 IEC 60870-5-104 端")},
         {QStringLiteral("selectedModeId"), QStringLiteral("iec104-client")},
-        {QStringLiteral("helpButtonVisible"), true},
+        {QStringLiteral("documentationButtonVisible"), true},
         {QStringLiteral("modeOptions"), options}
     }));
     QVERIFY2(object, qPrintable(component.errorString()));
@@ -197,8 +197,8 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
         QStringLiteral("lbl_application_title"));
     auto *minimizeButton = window->findChild<QQuickItem *>(
         QStringLiteral("btn_window_minimize"));
-    auto *helpButton = window->findChild<QQuickItem *>(
-        QStringLiteral("btn_window_help"));
+    auto *documentationButton = window->findChild<QQuickItem *>(
+        QStringLiteral("btn_window_documentation"));
     auto *maximizeButton = window->findChild<QQuickItem *>(
         QStringLiteral("btn_window_maximize"));
     auto *closeButton = window->findChild<QQuickItem *>(
@@ -208,7 +208,7 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
     QVERIFY(enterButton);
     QVERIFY(titleLabel);
     QVERIFY(minimizeButton);
-    QVERIFY(helpButton);
+    QVERIFY(documentationButton);
     QVERIFY(maximizeButton);
     QVERIFY(closeButton);
     QVERIFY(!window->findChild<QObject *>(QStringLiteral("btn_mode_later")));
@@ -221,11 +221,14 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
     QVERIFY(!minimizeButton->property("dangerAction").toBool());
     QVERIFY(!maximizeButton->property("dangerAction").toBool());
     QVERIFY(closeButton->property("dangerAction").toBool());
-    QVERIFY(helpButton->property("visible").toBool());
-    QVERIFY(helpButton->property("windowControlStyle").toBool());
-    QSignalSpy helpRequested(object.get(), SIGNAL(helpRequested()));
-    QVERIFY(QMetaObject::invokeMethod(helpButton, "clicked"));
-    QCOMPARE(helpRequested.count(), 1);
+    QVERIFY(documentationButton->property("visible").toBool());
+    QVERIFY(documentationButton->property("windowControlStyle").toBool());
+    QVERIFY(documentationButton->property("modernIcons").toBool());
+    QCOMPARE(documentationButton->property("iconName").toString(),
+             QStringLiteral("document"));
+    QSignalSpy documentationRequested(object.get(), SIGNAL(documentationRequested()));
+    QVERIFY(QMetaObject::invokeMethod(documentationButton, "clicked"));
+    QCOMPARE(documentationRequested.count(), 1);
     QVERIFY(panel->width() >= 1000);
     QVERIFY(panel->height() >= 640);
     QCOMPARE(window->property("selectedModeId").toString(),
@@ -305,7 +308,7 @@ void ApplicationNavigationTest::iec104EngineeringGuide()
     window.show();
 
     auto *dialog = workspace->findChild<QObject *>(
-        QStringLiteral("dlg_104_engineering_guide"));
+        QStringLiteral("dlg_104_documentation"));
     auto *sequenceRule = workspace->findChild<QObject *>(
         QStringLiteral("lbl_104_guide_sequence_rule"));
     auto *pointRule = workspace->findChild<QObject *>(
@@ -322,10 +325,39 @@ void ApplicationNavigationTest::iec104EngineeringGuide()
     QVERIFY(sequenceRule->property("text").toString().contains(QStringLiteral("不参与")));
     QVERIFY(pointRule->property("text").toString().contains(QStringLiteral("原始")));
     QVERIFY(ioaRule->property("text").toString().contains(QStringLiteral("绝不使用界面序号")));
-    QVERIFY(importRule->property("text").toString().contains(QStringLiteral("0x6001")));
+    QVERIFY(importRule->property("text").toString().contains(QStringLiteral("0 基")));
 
     QVERIFY(QMetaObject::invokeMethod(workspace.get(), "openDocumentation"));
     QTRY_VERIFY(dialog->property("visible").toBool());
+    QQuickItem *documentTree = nullptr;
+    QQuickItem *pointTableButton = nullptr;
+    QQuickItem *pointNumberingButton = nullptr;
+    QQuickItem *importButton = nullptr;
+    QTRY_VERIFY((documentTree = findVisualItem(
+                     window.contentItem(),
+                     QStringLiteral("lsv_104_documentation_tree"))));
+    QTRY_VERIFY((pointTableButton = findVisualItem(
+                     window.contentItem(),
+                     QStringLiteral("btn_104_documentation_pointtable"))));
+    QTRY_VERIFY((pointNumberingButton = findVisualItem(
+                     window.contentItem(),
+                     QStringLiteral("btn_104_documentation_pointnumbering"))));
+    QTRY_VERIFY((importButton = findVisualItem(
+                     window.contentItem(),
+                     QStringLiteral("btn_104_documentation_import"))));
+    QVERIFY(documentTree->isVisible());
+    QVERIFY(pointNumberingButton->isVisible());
+
+    // 目录分组可折叠；重新展开后选择文档会切换右侧正文。
+    QVERIFY(QMetaObject::invokeMethod(pointTableButton, "clicked"));
+    QTRY_VERIFY(!pointNumberingButton->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(pointTableButton, "clicked"));
+    QTRY_VERIFY(pointNumberingButton->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(importButton, "clicked"));
+    QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 1);
+    QVERIFY(QMetaObject::invokeMethod(pointNumberingButton, "clicked"));
+    QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 0);
+
     const QString screenshot =
         qEnvironmentVariable("IEC104_ENGINEERING_GUIDE_SCREENSHOT");
     if (!screenshot.isEmpty()) {
@@ -1345,7 +1377,7 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QVERIFY(QMetaObject::invokeMethod(standardItem, "clicked"));
     QTRY_COMPARE(theme->property("mode").toString(), QStringLiteral("standard"));
     QCOMPARE(theme->property("windowBackground").value<QColor>(),
-             QColor(QStringLiteral("#0a1128")));
+             QColor(QStringLiteral("#172f5d")));
     QVERIFY(theme->property("darkPalette").toBool());
     QVERIFY(windowChromeDarkFrame());
     QVERIFY(!themeService->setMode(QStringLiteral("neon")));

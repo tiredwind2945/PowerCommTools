@@ -40,7 +40,9 @@ public:
     bool upsert(const Iec104ServerPoint &point);
     void clear();
     QList<int> ioas() const;
-    void select(int ioa, bool selected);
+    bool select(int ioa, bool selected);
+    int selectMany(const QList<int> &ioas, bool selected);
+    int selectedCount() const { return m_selectedCount; }
     QList<int> selectedIoas() const;
     void markSubmitted(int ioa);
     /// 四遥类型显示文本：表格过滤与页面复制文本共用同一份映射。
@@ -50,6 +52,7 @@ private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     QList<Iec104ServerPoint> m_points;
     QHash<int, int> m_rows;
+    int m_selectedCount = 0;
 };
 
 class Iec104ServerPointFilter : public QSortFilterProxyModel

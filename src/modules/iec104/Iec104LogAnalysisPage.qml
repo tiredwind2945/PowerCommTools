@@ -48,20 +48,32 @@ Item {
             }
         }
 
-        StackLayout {
+        Loader {
+            id: logPanelLoader
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: sourceSelector.currentIndex
+            active: root.visible
+            sourceComponent: sourceSelector.currentIndex === 0
+                             ? clientLogPanelComponent : serverLogPanelComponent
+        }
 
+        Component {
+            id: clientLogPanelComponent
             CommunicationLogPanel {
                 objectName: "pnl_104_loganalysis_client"
                 logController: root.clientLogController
                 detailsExpanded: true
+                active: root.visible
             }
+        }
+
+        Component {
+            id: serverLogPanelComponent
             CommunicationLogPanel {
                 objectName: "pnl_104_loganalysis_server"
                 logController: root.serverLogController
                 detailsExpanded: true
+                active: root.visible
             }
         }
     }
