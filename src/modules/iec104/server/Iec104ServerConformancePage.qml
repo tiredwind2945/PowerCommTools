@@ -14,6 +14,9 @@ Item {
     property bool submitted: false
     property int selectedTypeId: 1
     property string capabilitySearch: ""
+    property bool monitoringCatalogExpanded: true
+    property bool controlCatalogExpanded: false
+    property bool fileCatalogExpanded: false
     readonly property var selectedType: monitoringTypes.find(item => item.typeId === selectedTypeId)
     readonly property string selectedTypeCode: selectedType ? selectedType.code : ""
     readonly property bool selectedStatusType: selectedTypeId === 1 || selectedTypeId === 30
@@ -31,6 +34,22 @@ Item {
         { "typeId": 13, "code": "M_ME_NC_1", "name": qsTr("短浮点数"), "supported": true },
         { "typeId": 30, "code": "M_SP_TB_1", "name": qsTr("带 CP56Time2a 单点"), "supported": true }
     ]
+    readonly property var statusMonitoringTypes: [
+        monitoringTypes[0], monitoringTypes[1], monitoringTypes[5]
+    ]
+    readonly property var measurementMonitoringTypes: [
+        monitoringTypes[2], monitoringTypes[3], monitoringTypes[4]
+    ]
+
+    function capabilityMatches(item) {
+        if (capabilitySearch.length === 0)
+            return true
+        return (item.code + " " + item.name).toLowerCase().indexOf(capabilitySearch) >= 0
+    }
+
+    function matchingCapabilityCount(items) {
+        return items.filter(item => capabilityMatches(item)).length
+    }
 
     function startListening() {
         // applyAdvancedSettings 会发出 configurationChanged；先快照用户输入，
@@ -68,6 +87,224 @@ Item {
         closePending = true
         controller.stop()
         return false
+    }
+
+    component CatalogSectionHeader: Rectangle {
+        id: sectionHeader
+        required property string titleText
+        required property string descriptionText
+        required property string stateText
+        required property int itemCount
+        required property bool expanded
+        property bool ready: false
+        signal toggled()
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 48
+        color: sectionMouse.containsMouse ? Theme.surfaceMuted : "transparent"
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 6
+            anchors.rightMargin: 6
+            spacing: 7
+
+            AppIcon {
+                name: "chevron"
+                iconSize: 12
+                iconColor: Theme.mutedText
+                rotation: sectionHeader.expanded ? 90 : 0
+                Behavior on rotation { NumberAnimation { duration: 120 } }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+                Label {
+                    Layout.fillWidth: true
+                    text: sectionHeader.titleText
+                    color: Theme.titleText
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: sectionHeader.descriptionText
+                    color: Theme.secondaryText
+                    font.pixelSize: 9
+                    elide: Text.ElideRight
+                }
+            }
+            Rectangle {
+                Layout.preferredWidth: stateLabel.implicitWidth + 12
+                Layout.preferredHeight: 18
+                radius: 9
+                color: sectionHeader.ready ? Theme.successSoft : Theme.surfaceMuted
+                Label {
+                    id: stateLabel
+                    anchors.centerIn: parent
+                    text: sectionHeader.stateText
+                    color: sectionHeader.ready ? Theme.successText : Theme.mutedText
+                    font.pixelSize: 9
+                    font.weight: Font.DemiBold
+                }
+            }
+            Label {
+                Layout.preferredWidth: 22
+                text: String(sectionHeader.itemCount)
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
+                horizontalAlignment: Text.AlignRight
+            }
+        }
+
+        MouseArea {
+            id: sectionMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: sectionHeader.toggled()
+        }
+    }
+
+    component CatalogBranchRow: Rectangle {
+        id: branchRow
+        required property string titleText
+        required property string stateText
+        property bool active: false
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 29
+        radius: Theme.radiusSmall
+        color: active ? Theme.surfaceMuted : "transparent"
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            spacing: 6
+            Label {
+                Layout.fillWidth: true
+                text: branchRow.titleText
+                color: branchRow.active ? Theme.primaryText : Theme.secondaryText
+                font.pixelSize: 10
+                font.weight: branchRow.active ? Font.DemiBold : Font.Normal
+            }
+            Label {
+                text: branchRow.stateText
+                color: branchRow.active ? Theme.successText : Theme.mutedText
+                font.pixelSize: 9
+            }
+        }
+    }
+
+    component CatalogTypeGroup: ColumnLayout {
+        id: typeGroup
+        required property string titleText
+        required property var types
+        readonly property int filteredCount: root.matchingCapabilityCount(types)
+
+        Layout.fillWidth: true
+        visible: filteredCount > 0
+        spacing: 1
+
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 24
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
+            spacing: 7
+            Rectangle {
+                Layout.preferredWidth: 5
+                Layout.preferredHeight: 5
+                radius: 3
+                color: Theme.mutedText
+            }
+            Label {
+                Layout.fillWidth: true
+                text: typeGroup.titleText
+                color: Theme.secondaryText
+                font.pixelSize: 9
+                font.weight: Font.DemiBold
+            }
+            Label {
+                text: String(typeGroup.filteredCount)
+                color: Theme.mutedText
+                font.pixelSize: 9
+            }
+        }
+
+        Repeater {
+            model: typeGroup.types
+            delegate: Rectangle {
+                id: capabilityItem
+                required property var modelData
+                readonly property bool matches: root.capabilityMatches(modelData)
+                readonly property bool selected: root.selectedTypeId === modelData.typeId
+
+                Layout.fillWidth: true
+                Layout.leftMargin: 4
+                Layout.rightMargin: 4
+                Layout.preferredHeight: matches ? 42 : 0
+                visible: matches
+                radius: 7
+                color: selected ? Theme.accentSoft
+                    : itemMouse.containsMouse ? Theme.surfaceMuted : "transparent"
+                border.width: 1
+                border.color: selected ? Theme.accent
+                    : itemMouse.containsMouse ? Theme.divider : "transparent"
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 8
+                    anchors.rightMargin: 8
+                    spacing: 8
+                    Rectangle {
+                        Layout.preferredWidth: 9
+                        Layout.preferredHeight: 9
+                        radius: 5
+                        color: capabilityItem.selected ? Theme.accent : "transparent"
+                        border.width: capabilityItem.selected ? 0 : 1
+                        border.color: Theme.controlBorder
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 1
+                        Label {
+                            Layout.fillWidth: true
+                            text: capabilityItem.modelData.code
+                            color: capabilityItem.selected ? Theme.titleText : Theme.accentDark
+                            font.family: "Consolas"
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: capabilityItem.modelData.name
+                            color: capabilityItem.selected ? Theme.primaryText : Theme.bodyText
+                            font.pixelSize: 9
+                            font.weight: capabilityItem.selected ? Font.DemiBold : Font.Normal
+                            elide: Text.ElideRight
+                        }
+                    }
+                    Label {
+                        visible: !capabilityItem.selected
+                        text: qsTr("可测")
+                        color: Theme.successText
+                        font.pixelSize: 9
+                    }
+                }
+                MouseArea {
+                    id: itemMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.selectedTypeId = capabilityItem.modelData.typeId
+                }
+            }
+        }
     }
 
     Iec104ServerController {
@@ -267,7 +504,7 @@ Item {
 
                 Panel {
                     objectName: "pnl_104test_capabilities"
-                    Layout.preferredWidth: 300
+                    Layout.preferredWidth: 318
                     Layout.fillHeight: true
                     contentPadding: 0
                     clip: true
@@ -285,7 +522,12 @@ Item {
                                 font.weight: Font.Bold
                             }
                             Item { Layout.fillWidth: true }
-                            Label { text: qsTr("已实现 6 项"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                            Label {
+                                text: qsTr("6 项可测")
+                                color: Theme.successText
+                                font.pixelSize: 9
+                                font.weight: Font.DemiBold
+                            }
                         }
                         AppTextField {
                             objectName: "le_104test_capability_search"
@@ -293,10 +535,9 @@ Item {
                             Layout.leftMargin: 12
                             Layout.rightMargin: 12
                             Layout.bottomMargin: 10
-                            placeholderText: qsTr("搜索类型或功能名称")
+                            placeholderText: qsTr("搜索 Type ID 或测试项")
                             onTextChanged: root.capabilitySearch = text.toLowerCase()
                         }
-                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
                         ScrollView {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -304,89 +545,147 @@ Item {
                             clip: true
                             ColumnLayout {
                                 width: parent.width
-                                spacing: 2
-                                Label {
+                                spacing: 0
+
+                                CatalogSectionHeader {
+                                    titleText: qsTr("监视方向")
+                                    descriptionText: qsTr("被测端向实验室主站上送")
+                                    stateText: qsTr("6 可测")
+                                    itemCount: 13
+                                    ready: true
+                                    expanded: root.monitoringCatalogExpanded
+                                        || root.capabilitySearch.length > 0
+                                    onToggled: root.monitoringCatalogExpanded =
+                                        !root.monitoringCatalogExpanded
+                                }
+                                ColumnLayout {
                                     Layout.fillWidth: true
-                                    Layout.leftMargin: 14
-                                    Layout.rightMargin: 14
-                                    Layout.topMargin: 10
-                                    Layout.bottomMargin: 4
-                                    text: qsTr("监视方向上送")
-                                    color: Theme.secondaryText
-                                    font.pixelSize: Theme.fontSmall
-                                    font.weight: Font.DemiBold
-                                }
-                                Repeater {
-                                    model: root.monitoringTypes
-                                    delegate: Rectangle {
-                                        required property var modelData
-                                        readonly property bool matches:
-                                            root.capabilitySearch.length === 0
-                                            || (modelData.code + " " + modelData.name)
-                                                .toLowerCase().indexOf(root.capabilitySearch) >= 0
-                                        Layout.fillWidth: true
+                                    Layout.leftMargin: 18
+                                    Layout.rightMargin: 3
+                                    Layout.bottomMargin: 5
+                                    visible: root.monitoringCatalogExpanded
+                                        || root.capabilitySearch.length > 0
+                                    spacing: 2
+
+                                    CatalogBranchRow {
                                         Layout.leftMargin: 8
+                                        titleText: qsTr("过程信息")
+                                        stateText: qsTr("6/12 可测")
+                                        active: true
+                                    }
+                                    CatalogTypeGroup {
+                                        Layout.leftMargin: 8
+                                        titleText: qsTr("遥信类")
+                                        types: root.statusMonitoringTypes
+                                    }
+                                    CatalogTypeGroup {
+                                        Layout.leftMargin: 8
+                                        titleText: qsTr("遥测类")
+                                        types: root.measurementMonitoringTypes
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 16
                                         Layout.rightMargin: 8
-                                        Layout.preferredHeight: matches ? 42 : 0
-                                        visible: matches
-                                        radius: Theme.radiusSmall
-                                        color: root.selectedTypeId === modelData.typeId
-                                            ? Theme.accentSoft : itemMouse.containsMouse ? Theme.surfaceBlue : "transparent"
-                                        opacity: modelData.supported ? 1 : 0.58
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 10
-                                            anchors.rightMargin: 10
-                                            spacing: 8
-                                            Label {
-                                                text: modelData.code
-                                                color: modelData.supported ? Theme.accentDark : Theme.secondaryText
-                                                font.family: "Consolas"
-                                                font.pixelSize: Theme.fontSmall
-                                                Layout.preferredWidth: 92
-                                            }
-                                            Label { text: modelData.name; color: Theme.primaryText; Layout.fillWidth: true }
-                                            Label {
-                                                text: modelData.supported
-                                                    ? (root.selectedTypeId === modelData.typeId ? qsTr("已选择") : qsTr("可测"))
-                                                    : qsTr("待支持")
-                                                color: modelData.supported ? Theme.successText : Theme.mutedText
-                                                font.pixelSize: Theme.fontSmall
-                                            }
-                                        }
-                                        MouseArea {
-                                            id: itemMouse
-                                            anchors.fill: parent
-                                            enabled: modelData.supported
-                                            hoverEnabled: true
-                                            onClicked: root.selectedTypeId = modelData.typeId
-                                        }
+                                        Layout.topMargin: 8
+                                        Layout.bottomMargin: 8
+                                        visible: root.matchingCapabilityCount(root.monitoringTypes) === 0
+                                        text: qsTr("没有匹配的已实现测试项")
+                                        color: Theme.mutedText
+                                        font.pixelSize: 9
+                                        horizontalAlignment: Text.AlignHCenter
+                                    }
+                                    CatalogBranchRow {
+                                        Layout.leftMargin: 8
+                                        visible: root.capabilitySearch.length === 0
+                                        titleText: qsTr("系统命令")
+                                        stateText: qsTr("1 项 · 待支持")
                                     }
                                 }
-                                Repeater {
-                                    model: [
-                                        qsTr("其他监视类型 · 4 项"),
-                                        qsTr("系统命令响应 · 6 项"),
-                                        qsTr("参数命令 · 4 项"),
-                                        qsTr("文件传输 · 8 项")
-                                    ]
-                                    delegate: Rectangle {
-                                        required property string modelData
-                                        Layout.fillWidth: true
+
+                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
+
+                                CatalogSectionHeader {
+                                    titleText: qsTr("控制方向")
+                                    descriptionText: qsTr("实验室主站向被测端下发")
+                                    stateText: qsTr("待支持")
+                                    itemCount: 10
+                                    expanded: root.controlCatalogExpanded
+                                    onToggled: root.controlCatalogExpanded = !root.controlCatalogExpanded
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 18
+                                    Layout.rightMargin: 3
+                                    Layout.bottomMargin: 5
+                                    visible: root.controlCatalogExpanded
+                                    spacing: 2
+                                    CatalogBranchRow {
                                         Layout.leftMargin: 8
-                                        Layout.rightMargin: 8
-                                        Layout.preferredHeight: 38
-                                        color: "transparent"
-                                        Label {
-                                            anchors.fill: parent
-                                            anchors.leftMargin: 10
-                                            verticalAlignment: Text.AlignVCenter
-                                            text: modelData
-                                            color: Theme.mutedText
-                                            font.pixelSize: Theme.fontSmall
-                                        }
+                                        titleText: qsTr("系统命令")
+                                        stateText: qsTr("6 项 · 待支持")
+                                    }
+                                    CatalogBranchRow {
+                                        Layout.leftMargin: 8
+                                        titleText: qsTr("参数命令")
+                                        stateText: qsTr("4 项 · 待支持")
                                     }
                                 }
+
+                                Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
+
+                                CatalogSectionHeader {
+                                    titleText: qsTr("文件传输")
+                                    descriptionText: qsTr("目录、文件与节段传输")
+                                    stateText: qsTr("待支持")
+                                    itemCount: 8
+                                    expanded: root.fileCatalogExpanded
+                                    onToggled: root.fileCatalogExpanded = !root.fileCatalogExpanded
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    Layout.leftMargin: 18
+                                    Layout.rightMargin: 3
+                                    Layout.bottomMargin: 5
+                                    visible: root.fileCatalogExpanded
+                                    spacing: 2
+                                    CatalogBranchRow {
+                                        Layout.leftMargin: 8
+                                        titleText: qsTr("文件服务")
+                                        stateText: qsTr("8 项 · 待支持")
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 36
+                            Layout.leftMargin: 12
+                            Layout.rightMargin: 12
+                            spacing: 8
+                            Label {
+                                text: qsTr("实现进度")
+                                color: Theme.secondaryText
+                                font.pixelSize: 9
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 4
+                                radius: 2
+                                color: Theme.surfaceMuted
+                                Rectangle {
+                                    width: parent.width * 6 / 31
+                                    height: parent.height
+                                    radius: 2
+                                    color: Theme.success
+                                }
+                            }
+                            Label {
+                                text: "6 / 31"
+                                color: Theme.successText
+                                font.pixelSize: 9
+                                font.weight: Font.DemiBold
                             }
                         }
                     }

@@ -22,24 +22,60 @@ import {
   IconSquareRoundedX,
 } from "@tabler/icons-react";
 
-const groups = [
+const processGroups = [
   {
-    id: "monitor",
-    name: "监视方向上送",
-    count: 6,
+    id: "status",
+    name: "遥信类",
     items: [
       ["M_SP_NA_1", "单点信息"],
       ["M_DP_NA_1", "双点信息"],
-      ["M_ME_NA_1", "归一化值"],
-      ["M_ME_NB_1", "标度化值"],
-      ["M_ME_NC_1", "短浮点数"],
       ["M_SP_TB_1", "带 CP56Time2a 单点"],
     ],
   },
-  { id: "other", name: "其他监视类型", count: 4, items: [] },
-  { id: "system", name: "系统命令响应", count: 6, items: [] },
-  { id: "parameter", name: "参数命令", count: 4, items: [] },
-  { id: "file", name: "文件传输", count: 8, items: [] },
+  {
+    id: "measurement",
+    name: "遥测类",
+    items: [
+      ["M_ME_NA_1", "归一化值"],
+      ["M_ME_NB_1", "标度化值"],
+      ["M_ME_NC_1", "短浮点数"],
+    ],
+  },
+];
+
+const catalogSections = [
+  {
+    id: "monitor",
+    name: "监视方向",
+    description: "被测端向实验室主站上送",
+    count: 13,
+    supported: 6,
+    branches: [
+      { id: "process", name: "过程信息", count: 12, supported: 6 },
+      { id: "monitor-system", name: "系统命令", count: 1, supported: 0 },
+    ],
+  },
+  {
+    id: "control",
+    name: "控制方向",
+    description: "实验室主站向被测端下发",
+    count: 10,
+    supported: 0,
+    branches: [
+      { id: "control-system", name: "系统命令", count: 6, supported: 0 },
+      { id: "parameter", name: "参数命令", count: 4, supported: 0 },
+    ],
+  },
+  {
+    id: "file",
+    name: "文件传输",
+    description: "目录、文件与节段传输",
+    count: 8,
+    supported: 0,
+    branches: [
+      { id: "file-service", name: "文件服务", count: 8, supported: 0 },
+    ],
+  },
 ];
 
 const connectedEvents = [
@@ -183,30 +219,63 @@ function ListeningCard({ state, setState, expanded, setExpanded, announce }) {
 function CapabilityCard({ selected, setSelected }) {
   const [open, setOpen] = useState({ monitor: true });
   const [query, setQuery] = useState("");
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredProcessGroups = processGroups.map((group) => ({
+    ...group,
+    items: group.items.filter(([code, name]) =>
+      `${code} ${name}`.toLowerCase().includes(normalizedQuery)),
+  })).filter((group) => group.items.length > 0);
 
   return (
     <section className="card capability-card">
       <div className="card-heading">
-        <div className="heading-main"><span className="heading-icon"><IconFileDescription size={18} /></span><div><h2>能力声明</h2><p>选择本次配合测试的数据类型</p></div></div>
-        <span className="count">28 项</span>
+        <div className="heading-main"><span className="heading-icon"><IconFileDescription size={18} /></span><div><h2>测试目录</h2><p>按规约方向与业务类别选择测试项</p></div></div>
+        <span className="count available">6 项可测</span>
       </div>
-      <div className="search"><IconSearch size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索类型或功能名称" /></div>
-      <div className="tree">
-        {groups.map((group) => (
-          <div key={group.id}>
-            <button className="group" onClick={() => setOpen((value) => ({ ...value, [group.id]: !value[group.id] }))}>
-              {open[group.id] ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
-              <span>{group.name}</span><b>{group.count}</b>
-            </button>
-            {open[group.id] && group.items.filter(([code, name]) => `${code}${name}`.toLowerCase().includes(query.toLowerCase())).map(([code, name]) => (
-              <button className={`tree-item ${selected === code ? "selected" : ""}`} onClick={() => setSelected(code)} key={code}>
-                <code>{code}</code><span>{name}</span>{selected === code && <em>已选择</em>}
+      <div className="search"><IconSearch size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索 Type ID 或测试项" /></div>
+      <div className="catalog-tree">
+        {catalogSections.map((section) => {
+          const sectionOpen = open[section.id] || (normalizedQuery && section.id === "monitor");
+          return (
+            <div className={`catalog-section ${sectionOpen ? "open" : ""}`} key={section.id}>
+              <button className="catalog-section-head" onClick={() => setOpen((value) => ({ ...value, [section.id]: !value[section.id] }))}>
+                <span className="catalog-chevron">{sectionOpen ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}</span>
+                <span className="catalog-section-copy"><strong>{section.name}</strong><small>{section.description}</small></span>
+                <span className={`catalog-state ${section.supported ? "ready" : "pending"}`}>{section.supported ? `${section.supported} 可测` : "待支持"}</span>
+                <b>{section.count}</b>
               </button>
-            ))}
-          </div>
-        ))}
+              {sectionOpen && (
+                <div className="catalog-section-body">
+                  {section.branches.map((branch) => (
+                    <div className="catalog-branch" key={branch.id}>
+                      <div className={`catalog-branch-head ${branch.id === "process" ? "active" : ""}`}>
+                        <span>{branch.name}</span>
+                        <em>{branch.supported ? `${branch.supported}/${branch.count} 可测` : `${branch.count} 项 · 待支持`}</em>
+                      </div>
+                      {branch.id === "process" && filteredProcessGroups.map((group) => (
+                        <div className="catalog-subgroup" key={group.id}>
+                          <div className="catalog-subgroup-head"><span>{group.name}</span><b>{group.items.length}</b></div>
+                          {group.items.map(([code, name]) => (
+                            <button className={`catalog-item ${selected === code ? "selected" : ""}`} onClick={() => setSelected(code)} key={code}>
+                              <i />
+                              <span><code>{code}</code><small>{name}</small></span>
+                              {selected !== code && <em>可测</em>}
+                            </button>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                  {section.id === "monitor" && normalizedQuery && filteredProcessGroups.length === 0 && (
+                    <div className="catalog-empty">没有匹配的已实现测试项</div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
-      <button className="outline full"><IconFileDescription size={16} />查看完整能力声明</button>
+      <div className="catalog-footer"><span>实现进度</span><i><b /></i><strong>6 / 31</strong></div>
     </section>
   );
 }
