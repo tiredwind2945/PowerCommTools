@@ -87,6 +87,8 @@ void Iec104ClientControllerTest::modelUpsertsAndDescribesQuality()
     QCOMPARE(model.receivedDataCount(), 1);
     QCOMPARE(model.data(model.index(0, 0), Iec104DataModel::IoaRole).toUInt(),
              quint32(1001));
+    QCOMPARE(model.data(model.index(0, 0), Iec104DataModel::IoaTextRole).toString(),
+             QStringLiteral("0x0003E9"));
     QCOMPARE(model.data(model.index(0), Iec104DataModel::ValueRole).toString(),
              QStringLiteral("分"));
     QVERIFY(model.data(model.index(0), Iec104DataModel::QualityGoodRole).toBool());
@@ -161,8 +163,12 @@ void Iec104ClientControllerTest::filterMatchesTypeAndColumn()
     filter.setColumnFilter(1, QString());
     filter.setColumnFilter(2, QStringLiteral("1001"));
     QCOMPARE(filter.rowCount(), 1);
+    filter.setColumnFilter(2, QStringLiteral("0x0007D1"));
+    QCOMPARE(filter.rowCount(), 1);
+    QCOMPARE(filter.data(filter.index(0, 0), Iec104DataModel::IoaRole).toUInt(),
+             quint32(2001));
     filter.setColumnFilter(3, QStringLiteral("遥测"));
-    QCOMPARE(filter.rowCount(), 0);
+    QCOMPARE(filter.rowCount(), 1);
     filter.setColumnFilter(2, QString());
     QCOMPARE(filter.rowCount(), 1);
     filter.setColumnFilter(3, QString());
@@ -813,7 +819,7 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QCOMPARE(dataLabels.size(), 8);
     QCOMPARE(dataLabels.at(0).toString(), QStringLiteral("序号"));
     QCOMPARE(dataLabels.at(1).toString(), QStringLiteral("点号"));
-    QCOMPARE(dataLabels.at(2).toString(), QStringLiteral("IOA"));
+    QCOMPARE(dataLabels.at(2).toString(), QStringLiteral("IOA（HEX）"));
     auto *columnMenu = dataHeader->property("columnVisibilityMenu").value<QObject *>();
     QVERIFY(columnMenu);
     const QPoint headerClick(200, 10);

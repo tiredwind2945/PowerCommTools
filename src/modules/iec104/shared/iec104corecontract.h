@@ -27,6 +27,12 @@ constexpr int toValue(PointType type) { return static_cast<int>(type); }
 /// 四遥类型显示文本；未知编号返回空串。
 QString pointTypeText(int type);
 
+/// IEC 104 IOA 的统一界面格式：24 位、6 位大写十六进制，例如 0x006001。
+QString formatIoa(quint32 ioa);
+
+/// IOA 列筛选同时匹配统一十六进制文本和十进制文本。
+bool ioaMatchesFilter(quint32 ioa, const QString &filter);
+
 /// IOA 有效范围：协议为 24 位地址，0 是保留的无效值。
 inline constexpr int MinimumIoa = 1;
 inline constexpr int MaximumIoa = 0xFFFFFF;

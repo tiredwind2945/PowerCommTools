@@ -53,6 +53,7 @@ QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
     const auto &p = m_points.at(index.row());
     switch (role) {
     case IoaRole: return p.ioa;
+    case IoaTextRole: return Iec104Shared::formatIoa(quint32(p.ioa));
     case PointNoRole: return p.pointNo;
     case TypeRole: return p.type;
     case NameRole: return p.name.isEmpty() ? tr("未命名点") : p.name;
@@ -70,7 +71,7 @@ QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
 }
 QHash<int, QByteArray> Iec104ServerPointModel::roleNames() const
 {
-    return {{IoaRole, "ioa"}, {PointNoRole, "pointNo"},
+    return {{IoaRole, "ioa"}, {IoaTextRole, "ioaText"}, {PointNoRole, "pointNo"},
             {TypeRole, "pointType"}, {NameRole, "pointName"},
             {ValueRole, "pointValue"}, {UnitRole, "unit"}, {QualityRole, "quality"},
             {SelectedRole, "pointSelected"}, {PendingRole, "pending"}, {TimeRole, "submittedTime"},
@@ -166,7 +167,11 @@ bool Iec104ServerPointFilter::filterAcceptsRow(int row, const QModelIndex &paren
                 && QString::number(pointNo).contains(filter, Qt::CaseInsensitive);
             break;
         }
-        case 3: matched = roleMatches(Iec104ServerPointModel::IoaRole, filter); break;
+        case 3: {
+            const quint32 ioa = idx.data(Iec104ServerPointModel::IoaRole).toUInt();
+            matched = Iec104Shared::ioaMatchesFilter(ioa, filter);
+            break;
+        }
         case 4: {
             const int type = idx.data(Iec104ServerPointModel::TypeRole).toInt();
             matched = Iec104ServerPointModel::pointTypeText(type)

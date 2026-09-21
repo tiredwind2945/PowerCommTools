@@ -48,6 +48,7 @@ Item {
         standardButtons: Dialog.Close
 
         property int detailIoa: 0
+        property string detailIoaText: ""
         property int detailSequence: 0
         property int detailPointNo: -1
         property string detailType: ""
@@ -59,6 +60,7 @@ Item {
 
         function fill(row) {
             detailIoa = row.ioa
+            detailIoaText = row.ioaText
             detailSequence = row.index + 1
             detailPointNo = row.pointNo
             detailType = row.typeName
@@ -84,7 +86,8 @@ Item {
             return [
                 qsTr("序号") + ": " + detailSequence,
                 qsTr("点号") + ": " + (detailPointNo >= 0 ? detailPointNo : "—"),
-                qsTr("信息对象地址") + ": " + detailIoa,
+                qsTr("信息对象地址") + ": " + detailIoaText
+                    + qsTr("（十进制 %1）").arg(detailIoa),
                 qsTr("类型") + ": " + detailType,
                 qsTr("名称") + ": " + detailName,
                 qsTr("当前值") + ": " + detailValue,
@@ -102,7 +105,11 @@ Item {
             spacing: 8
             DetailRow { fieldLabel: qsTr("序号"); fieldValue: String(pointDetailDialog.detailSequence) }
             DetailRow { fieldLabel: qsTr("点号"); fieldValue: pointDetailDialog.detailPointNo >= 0 ? String(pointDetailDialog.detailPointNo) : "—" }
-            DetailRow { fieldLabel: qsTr("信息对象地址"); fieldValue: String(pointDetailDialog.detailIoa) }
+            DetailRow {
+                fieldLabel: qsTr("信息对象地址")
+                fieldValue: pointDetailDialog.detailIoaText
+                    + qsTr("（十进制 %1）").arg(pointDetailDialog.detailIoa)
+            }
             DetailRow { fieldLabel: qsTr("类型"); fieldValue: pointDetailDialog.detailType }
             DetailRow { fieldLabel: qsTr("名称"); fieldValue: pointDetailDialog.detailName }
             DetailRow { fieldLabel: qsTr("当前值"); fieldValue: pointDetailDialog.detailValue }
@@ -489,9 +496,9 @@ Item {
                             objectName: "header_104_client_data"
                             Layout.fillWidth: true
                             Layout.preferredHeight: Theme.tableHeaderHeight + 31
-                            labels: [qsTr("序号"), qsTr("点号"), "IOA", qsTr("类型"), qsTr("名称"), qsTr("值"), qsTr("质量"), qsTr("时间")]
+                            labels: [qsTr("序号"), qsTr("点号"), qsTr("IOA（HEX）"), qsTr("类型"), qsTr("名称"), qsTr("值"), qsTr("质量"), qsTr("时间")]
                             defaultFractions: root.columnFractions
-                            minimumColumnWidths: [44, 52, 60, 60, 100, 60, 72, 120]
+                            minimumColumnWidths: [44, 52, 88, 60, 100, 60, 72, 120]
                             filterEnabledColumns: [false, true, true, true, true, true, true, true]
                             headerObjectNamePrefix: "header_104_client_data_"
                             filterObjectNamePrefix: "le_104_data_column_filter_"
@@ -523,7 +530,7 @@ Item {
                                     ? row.pointValue + " " + row.pointUnit
                                     : row.pointValue
                                 const pointNoText = row.pointNo >= 0 ? String(row.pointNo) : "—"
-                                return [String(row.index + 1), pointNoText, String(row.ioa),
+                                return [String(row.index + 1), pointNoText, row.ioaText,
                                         row.typeName, row.pointName, valueWithUnit,
                                         row.qualityText, row.timestampText].join("\t")
                             }
@@ -583,6 +590,7 @@ Item {
                                 required property int index
                                 required property int pointNo
                                 required property int ioa
+                                required property string ioaText
                                 required property string typeName
                                 required property string pointKind
                                 required property string pointName
@@ -593,7 +601,7 @@ Item {
                                 required property bool qualityGood
                                 required property int qualityRaw
                                 required property string timestampText
-                                readonly property var cells: [index + 1, pointNo >= 0 ? pointNo : "—", ioa, typeName,
+                                readonly property var cells: [index + 1, pointNo >= 0 ? pointNo : "—", ioaText, typeName,
                                     pointName, pointValue + (pointUnit.length ? " " + pointUnit : ""), qualityText, timestampText]
 
                                 // 行内容整体暴露给屏幕阅读器；不设 role，

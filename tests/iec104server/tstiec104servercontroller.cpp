@@ -131,6 +131,8 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
     QCOMPARE(qualityModel.index(0).data(Iec104ServerPointModel::QualityTextRole).toString(),
              QStringLiteral("无效、非当前值"));
     QCOMPARE(qualityModel.index(0).data(Iec104ServerPointModel::PointNoRole).toInt(), 0);
+    QCOMPARE(qualityModel.index(0).data(Iec104ServerPointModel::IoaTextRole).toString(),
+             QStringLiteral("0x000001"));
     QVERIFY(!qualityModel.index(0).data(Iec104ServerPointModel::QualityGoodRole).toBool());
 
     Iec104ServerController c;
@@ -152,6 +154,7 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
     c.filterPoints(0);
     c.setPointColumnFilter(6, "");
     c.setPointColumnFilter(3, "1001"); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(3, "0x0003E9"); QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(4, QStringLiteral("遥测")); QCOMPARE(c.visiblePointCount(), 0);
     c.setPointColumnFilter(3, ""); QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(4, "");
@@ -949,7 +952,7 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QCOMPARE(pointLabels.size(), 9);
     QCOMPARE(pointLabels.at(1).toString(), QStringLiteral("序号"));
     QCOMPARE(pointLabels.at(2).toString(), QStringLiteral("点号"));
-    QCOMPARE(pointLabels.at(3).toString(), QStringLiteral("IOA"));
+    QCOMPARE(pointLabels.at(3).toString(), QStringLiteral("IOA（HEX）"));
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *c = page->findChild<Iec104ServerController *>(); QVERIFY(c);
     auto *listen = page->findChild<QObject *>("btn_104srv_listen"); QVERIFY(listen);

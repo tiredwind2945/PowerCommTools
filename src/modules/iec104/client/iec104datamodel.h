@@ -19,6 +19,7 @@ public:
     enum Role {
         SequenceRole = Qt::UserRole + 1,
         IoaRole,
+        IoaTextRole,
         TypeRole,
         PointKindRole,
         NameRole,

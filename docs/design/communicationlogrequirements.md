@@ -619,7 +619,7 @@ CommunicationLogPanel.qml
 
 *   导出提示（路径为空、写入失败、不支持的格式、缺少完整帧或链路类型）与面板、控制器文案一样可翻译，条目位于 `CommunicationLogExporter` 上下文；导出职责已拆分：控制器只做快照、校验与结果消息，编码与写盘由独立的 `CommunicationLogExportCoordinator` 在后台线程执行，剪贴板复制与详情十六进制/ASCII 视图共用 `communicationlogcopytext.h` 中的纯文本格式化助手；
 
-*   IEC104 Client 已在后续接入任务中集成，真实事件、错误与 TX/RX APDU 独立缓冲；详见 `docs/iec104client.md`；
+*   IEC104 Client 已在后续接入任务中集成，真实事件、错误与 TX/RX APDU 独立缓冲；详见 `docs/iec104.md`；
 
 *   IEC61850 两端已补齐会话与关联编号：Client 每次关联尝试建立会话，关联、模型浏览、读取、写入、控制、报告控制与 GI 各自生成关联编号；Server 的 GI 开始/完成事件与期间报文共用同一编号，报文在唯一 association 活跃时归属其会话；
 
@@ -667,4 +667,4 @@ CommunicationLogPanel.qml
 
 *   `communicationlog` 独立专项测试 1/1 通过；未构建或启动主程序。
 
-*   视觉 QA 记录见 [IEC104 通信日志控件原型 Design QA](iec104communicationlogprototype-design-qa.md)。
+*   本文前述原型截图保留为视觉验证记录。

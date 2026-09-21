@@ -19,6 +19,7 @@ AppDialog {
     readonly property var qualityCodes: [0, 128, 64, 32, 16, 1]
 
     property int pointIoa: 0
+    property string pointIoaText: ""
     property int pointType: 1
     property string pointName: ""
     property string pointUnit: ""
@@ -38,6 +39,7 @@ AppDialog {
         if (!row)
             return false
         pointIoa = row.ioa
+        pointIoaText = row.ioaText
         pointType = row.pointType
         pointName = row.pointName
         pointUnit = row.unit
@@ -96,8 +98,9 @@ AppDialog {
         }
         Label {
             Layout.fillWidth: true
-            text: qsTr("IOA %1 · 当前值 %2 · 质量 %3")
-                .arg(root.pointIoa).arg(root.pointValueText).arg(root.pointQualityText)
+            text: qsTr("IOA %1（十进制 %2） · 当前值 %3 · 质量 %4")
+                .arg(root.pointIoaText).arg(root.pointIoa)
+                .arg(root.pointValueText).arg(root.pointQualityText)
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
             elide: Text.ElideRight

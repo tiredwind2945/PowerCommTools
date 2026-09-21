@@ -164,8 +164,8 @@ ctest --test-dir .build/architecturetestsqt610 -C Debug -R "^(iec104servercontro
 Server 测试在 `tests/iec104server` 使用独立 CMake 二进制目录，避免同一 QML URI 的
 宿主覆盖彼此生成的 qmldir 资源。Core 扩展还应在 Core 独立构建中验证协议与安装消费；
 不以主程序构建替代这些测试。
-链路健壮性压力与长稳（1000 次重连、异常链路、高并发、内存长期运行）及消毒器可用性见
-[IEC104 健壮性自动化流程](iec104robustness.md)。
+链路健壮性压力与长稳由 `iec104robustnesstest` 目标和 `iec104robustness` 用例承载；
+测试规模与环境变量以测试源码为准。
 
 ## 独立共享控件测试
 

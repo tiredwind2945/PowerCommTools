@@ -50,6 +50,8 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
         return m_definitionByKey.value(pointKey(row.kind, row.ioa)).pointNo;
     case IoaRole:
         return row.ioa;
+    case IoaTextRole:
+        return Iec104Shared::formatIoa(row.ioa);
     case TypeRole:
         // 四遥名称取共享层映射（PointKind 数值与协议类型编号一致）。
         return Iec104Shared::pointTypeText(static_cast<int>(row.kind));
@@ -93,6 +95,7 @@ QHash<int, QByteArray> Iec104DataModel::roleNames() const
 {
     return {{SequenceRole, "sequence"},
             {IoaRole, "ioa"},
+            {IoaTextRole, "ioaText"},
             {TypeRole, "typeName"},
             {PointKindRole, "pointKind"},
             {NameRole, "pointName"},
@@ -319,7 +322,11 @@ bool Iec104DataFilterModel::filterAcceptsRow(
                 && QString::number(pointNo).contains(filter, Qt::CaseInsensitive);
             break;
         }
-        case 2: matched = roleMatches(Iec104DataModel::IoaRole, filter); break;
+        case 2: {
+            const quint32 ioa = sourceModel()->data(row, Iec104DataModel::IoaRole).toUInt();
+            matched = Iec104Shared::ioaMatchesFilter(ioa, filter);
+            break;
+        }
         case 3: matched = roleMatches(Iec104DataModel::TypeRole, filter); break;
         case 4: matched = roleMatches(Iec104DataModel::NameRole, filter); break;
         case 5: matched = roleMatches(Iec104DataModel::ValueRole, filter)

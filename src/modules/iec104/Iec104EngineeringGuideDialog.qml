@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import PowerComm.Controls
 
-// 面向现场使用的规则摘要。详细设计依据见 docs/iec104pointnumbering.md；
+// 面向现场使用的规则摘要。详细设计依据见 docs/iec104.md；
 // 修改点号或 IOA 契约时，须同步更新这里的用户可见说明。
 AppDialog {
     id: guideDialog

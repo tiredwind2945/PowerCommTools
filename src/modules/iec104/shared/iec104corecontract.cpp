@@ -18,6 +18,21 @@ QString pointTypeText(int type)
     return {};
 }
 
+QString formatIoa(quint32 ioa)
+{
+    const QString digits = QString::number(ioa, 16)
+        .rightJustified(6, QLatin1Char('0')).toUpper();
+    return QStringLiteral("0x") + digits;
+}
+
+bool ioaMatchesFilter(quint32 ioa, const QString &filter)
+{
+    const QString text = filter.trimmed();
+    return text.isEmpty()
+        || formatIoa(ioa).contains(text, Qt::CaseInsensitive)
+        || QString::number(ioa).contains(text, Qt::CaseInsensitive);
+}
+
 bool isCp24Timestamp(const QDateTime &timestamp)
 {
     if (!timestamp.isValid())

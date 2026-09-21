@@ -376,9 +376,9 @@ Item {
                                             objectName: "header_104srv_points"
                                             Layout.fillWidth: true
                                             Layout.preferredHeight: Theme.tableHeaderHeight + 31
-                                            labels: [qsTr("选择"), qsTr("序号"), qsTr("点号"), "IOA", qsTr("类型"), qsTr("名称"), qsTr("当前值"), qsTr("质量"), qsTr("提交时间")]
+                                            labels: [qsTr("选择"), qsTr("序号"), qsTr("点号"), qsTr("IOA（HEX）"), qsTr("类型"), qsTr("名称"), qsTr("当前值"), qsTr("质量"), qsTr("提交时间")]
                                             defaultFractions: root.columnFractions
-                                            minimumColumnWidths: [48, 44, 52, 60, 60, 90, 72, 64, 90]
+                                            minimumColumnWidths: [48, 44, 52, 88, 60, 90, 72, 64, 90]
                                             filterEnabledColumns: [false, false, true, true, true, true, true, true, true]
                                             headerObjectNamePrefix: "header_104srv_points_"
                                             filterObjectNamePrefix: "le_104srv_pointfilter_"
@@ -407,7 +407,7 @@ Item {
                                                     ? row.pointValue + " " + row.unit
                                                     : row.pointValue
                                                 const pointNoText = row.pointNo >= 0 ? String(row.pointNo) : "—"
-                                                return [String(row.index + 1), pointNoText, String(row.ioa),
+                                                return [String(row.index + 1), pointNoText, row.ioaText,
                                                         controller.pointTypeText(row.pointType),
                                                         row.pointName, valueWithUnit,
                                                         row.qualityText,
@@ -444,6 +444,7 @@ Item {
                                                 id: pointRow
                                                 required property int index
                                                 required property int ioa
+                                                required property string ioaText
                                                 required property int pointNo
                                                 required property int pointType
                                                 required property string pointName
@@ -471,11 +472,11 @@ Item {
                                                         height: parent.height
                                                         checked: pointSelected
                                                         onToggled: controller.selectPoint(ioa, checked)
-                                                        Accessible.name: qsTr("选择 IOA %1").arg(ioa)
+                                                        Accessible.name: qsTr("选择 IOA %1").arg(ioaText)
                                                     }
                                                     Repeater {
                                                         model: [String(index + 1), pointNo >= 0 ? String(pointNo) : "—",
-                                                                String(ioa), controller.pointTypeText(pointType), pointName,
+                                                                ioaText, controller.pointTypeText(pointType), pointName,
                                                                 pointValue + (unit.length ? " " + unit : "") + (pending ? " *" : ""),
                                                                 qualityText, submittedTime]
                                                         Label {

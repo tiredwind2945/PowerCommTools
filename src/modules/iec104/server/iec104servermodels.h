@@ -26,7 +26,7 @@ class Iec104ServerPointModel : public QAbstractListModel
 {
     Q_OBJECT
 public:
-    enum Role { IoaRole = Qt::UserRole + 1, PointNoRole, TypeRole, NameRole, ValueRole,
+    enum Role { IoaRole = Qt::UserRole + 1, IoaTextRole, PointNoRole, TypeRole, NameRole, ValueRole,
                 UnitRole, QualityRole, SelectedRole, PendingRole, TimeRole,
                 QualityTextRole, QualityGoodRole,
                 /// 遥信/遥控行的原始布尔值（其余类型无布尔语义，恒为 false），
