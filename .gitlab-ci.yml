@@ -4,7 +4,6 @@ stages:
 
 variables:
   BUILD_IMAGE: "local/qt-builder:6.10.2-cpp17-ubuntu22.04"
-  WINDOWS_BUILD_IMAGE: "local/qt-builder:6.10.2-cpp17-win11"
   NEXTCLOUD_USER: "1"
   NEXTCLOUD_DAV_URL: "http://172.18.87.100/remote.php/dav/files/1/07%20%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/%E5%AF%B9%E7%82%B9/%E5%8E%82%E7%AB%99%E4%BE%A7"
 
@@ -46,37 +45,6 @@ build_linux:
     paths:
       - package/*-x86_64.AppImage
 
-build_windows:
-  stage: build
-  tags:
-    - qt6-win11
-  image:
-    name: $WINDOWS_BUILD_IMAGE
-    pull_policy: if-not-present
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - when: never
-  script:
-    - $ErrorActionPreference = 'Stop'
-    - $version = if ($env:PACKAGE_VERSION) { $env:PACKAGE_VERSION } else { '0.1.0' }
-    - $projectDir = $env:CI_PROJECT_DIR
-    - $serverUrl = ($env:CI_SERVER_URL).TrimEnd('/')
-    - Remove-Item -Recurse -Force build, install, dist -ErrorAction SilentlyContinue
-    - Remove-Item -Recurse -Force (Join-Path $projectDir '..\powercommframework') -ErrorAction SilentlyContinue
-    - |
-      $basic = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes(($env:GITLAB_DEPENDENCY_USER + ':' + $env:GITLAB_DEPENDENCY_PASSWORD)))
-      git -c "http.extraHeader=Authorization: Basic $basic" clone --depth 1 "$serverUrl/jwang3/powercommframework.git" (Join-Path $projectDir '..\powercommframework')
-    - |
-      cmake -S . -B build -G "Visual Studio 17 2022" -A x64 "-DCMAKE_CONFIGURATION_TYPES=Release" "-DPOWERCOMM_FRAMEWORK_SOURCE_DIR=$projectDir/../powercommframework" "-DCMAKE_INSTALL_PREFIX=$projectDir/install"
-      cmake --build build --config Release --parallel
-    - cmake --install build --config Release
-    - powershell.exe -NoProfile -ExecutionPolicy Bypass -File packaging\package_windows.ps1 -InstallDir install -OutputDir dist -Version $version
-  artifacts:
-    when: always
-    expire_in: 7 days
-    paths:
-      - dist/*_windows_x64.zip
-
 publish_to_nextcloud:
   stage: publish
   tags:
@@ -102,30 +70,3 @@ publish_to_nextcloud:
           --upload-file "$appimage" \
           "${NEXTCLOUD_DAV_URL}/$(basename "$appimage")"
       done
-
-publish_to_nextcloud_windows:
-  stage: publish
-  tags:
-    - qt6-win11
-  image:
-    name: $WINDOWS_BUILD_IMAGE
-    pull_policy: if-not-present
-  needs:
-    - job: build_windows
-      artifacts: true
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "main"'
-    - when: never
-  script:
-    - $ErrorActionPreference = 'Stop'
-    - if (-not $env:NEXTCLOUD_PASSWORD) { throw '请在 GitLab CI/CD Variables 中设置 NEXTCLOUD_PASSWORD' }
-    - $auth = $env:NEXTCLOUD_USER + ':' + $env:NEXTCLOUD_PASSWORD
-    - $davUrl = $env:NEXTCLOUD_DAV_URL
-    - |
-      $archives = @(Get-ChildItem -Path dist -Filter '*_windows_x64.zip')
-      if ($archives.Count -eq 0) { throw '未找到 dist/*_windows_x64.zip' }
-      foreach ($archive in $archives) {
-        Write-Host "上传 $($archive.Name) 到 Nextcloud"
-        curl.exe --fail --silent --show-error --retry 3 --user $auth --upload-file $archive.FullName ($davUrl + '/' + $archive.Name)
-        if ($LASTEXITCODE -ne 0) { throw "上传失败：$($archive.Name)" }
-      }
