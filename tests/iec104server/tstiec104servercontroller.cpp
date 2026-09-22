@@ -1435,6 +1435,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     auto *ioaDecimal = page->findChild<QObject *>("btn_104test_ioa_decimal");
     auto *ioaRestore = page->findChild<QObject *>("btn_104test_ioa_restore");
     auto *sequence = page->findChild<QObject *>("cmb_104test_sq");
+    auto *sequenceHelp = page->findChild<QObject *>("lbl_104test_sq_help");
     auto *statusValue = page->findChild<QObject *>("cmb_104test_status_value");
     auto *measurementValue = page->findChild<QObject *>("le_104test_measurement_value");
     auto *objectCount = page->findChild<QObject *>("spb_104test_count");
@@ -1455,6 +1456,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QVERIFY(ioaDecimal);
     QVERIFY(ioaRestore);
     QVERIFY(sequence);
+    QVERIFY(sequenceHelp);
     QVERIFY(statusValue);
     QVERIFY(measurementValue);
     QVERIFY(objectCount);
@@ -1474,6 +1476,20 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QVERIFY(statusValue->property("height").toReal() <= 31.0);
     QVERIFY(objectCount->property("height").toReal() <= 31.0);
     QCOMPARE(ioaRestore->property("text").toString(), QStringLiteral("恢复默认"));
+    QCOMPARE(sequence->property("currentText").toString(),
+             QStringLiteral("0 · 每个对象携带 IOA"));
+    QVERIFY(sequenceHelp->property("text").toString().contains(
+        QStringLiteral("单对象时")));
+    sequence->setProperty("currentIndex", 1);
+    QCOMPARE(sequence->property("currentText").toString(),
+             QStringLiteral("1 · 后续地址连续递增"));
+    objectCount->setProperty("value", 2);
+    QTRY_VERIFY(sequenceHelp->property("text").toString().contains(
+        QStringLiteral("仅首个对象携带 IOA")));
+    sequence->setProperty("currentIndex", 0);
+    QTRY_VERIFY(sequenceHelp->property("text").toString().contains(
+        QStringLiteral("每个对象携带完整 IOA")));
+    objectCount->setProperty("value", 1);
     const QString normalScreenshot = qEnvironmentVariable(
         "POWERCOMMTOOLS_TEST_CONFORMANCE_NORMAL_SCREENSHOT");
     if (!normalScreenshot.isEmpty()) {

@@ -276,7 +276,7 @@ GridLayout {
                 Layout.row: 0
                 Layout.column: 0
                 visible: !root.command
-                text: "SQ"
+                text: qsTr("对象地址编码（SQ）")
                 color: Theme.secondaryText
                 font.pixelSize: Theme.fontSmall
             }
@@ -306,7 +306,8 @@ GridLayout {
                 Layout.maximumWidth: 180
                 Layout.preferredHeight: 31
                 visible: !root.command
-                model: ["0", "1"]
+                model: [qsTr("0 · 每个对象携带 IOA"),
+                        qsTr("1 · 后续地址连续递增")]
                 font.pixelSize: Theme.fontSmall
             }
 
@@ -582,6 +583,20 @@ GridLayout {
                 horizontalAlignment: Text.AlignRight
             }
         }
+    }
+    Label {
+        objectName: "lbl_104test_sq_help"
+        Layout.columnSpan: 4
+        Layout.fillWidth: true
+        visible: !root.command
+        text: count.value === 1
+            ? qsTr("单对象时 SQ=0/1 没有压缩差异，仅用于验证 SQ 标志。")
+            : sequence.currentIndex === 1
+              ? qsTr("SQ=1：仅首个对象携带 IOA，后续对象地址按 IOA + 1 连续递增。")
+              : qsTr("SQ=0：每个对象携带完整 IOA；当前测试点仍按起始 IOA 连续生成。")
+        color: Theme.secondaryText
+        wrapMode: Text.Wrap
+        font.pixelSize: Theme.fontSmall
     }
     Label {
         Layout.columnSpan: 4; Layout.fillWidth: true
