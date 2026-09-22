@@ -1356,6 +1356,15 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     item->setSize(QSizeF(1360, 860));
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto findVisualItem = [](QQuickItem *rootItem, const QString &objectName) {
+        QList<QQuickItem *> pending{rootItem};
+        while (!pending.isEmpty()) {
+            QQuickItem *candidate = pending.takeLast();
+            if (candidate->objectName() == objectName) return candidate;
+            pending.append(candidate->childItems());
+        }
+        return static_cast<QQuickItem *>(nullptr);
+    };
 
     auto *controller = page->findChild<Iec104ServerController *>();
     QVERIFY(controller);
@@ -1364,6 +1373,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     auto *listen = page->findChild<QObject *>("btn_104test_listen");
     auto *submit = page->findChild<QObject *>("btn_104test_submit");
     auto *ioa = page->findChild<QObject *>("le_104test_ioa");
+    auto *capabilitySearch = page->findChild<QObject *>("le_104test_capability_search");
     auto *overflow = page->findChild<QObject *>("chk_104test_overflow");
     auto *log = page->findChild<QObject *>("pnl_104test_communicationlog");
     QVERIFY(address);
@@ -1371,9 +1381,34 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QVERIFY(listen);
     QVERIFY(submit);
     QVERIFY(ioa);
+    QVERIFY(capabilitySearch);
     QVERIFY(overflow);
     QVERIFY(log);
     QCOMPARE(ioa->property("text").toString(), QStringLiteral("0x000001"));
+
+    // 31 项目录按现场语义分组，默认展开当前选择所在分组；搜索必须保留
+    // 匹配项的父分组并自动展开，避免折叠状态隐藏搜索结果。
+    for (const QString &group : {QStringLiteral("signalling"),
+                                 QStringLiteral("measurement"),
+                                 QStringLiteral("state"),
+                                 QStringLiteral("counter"),
+                                 QStringLiteral("system"),
+                                 QStringLiteral("parameter"),
+                                 QStringLiteral("file")}) {
+        QTRY_VERIFY2(findVisualItem(
+                         item, QStringLiteral("btn_104test_group_") + group),
+                     qPrintable(group));
+    }
+    QTRY_VERIFY(findVisualItem(item, QStringLiteral("btn_104test_type_1")));
+    QVERIFY(!findVisualItem(item, QStringLiteral("btn_104test_type_9")));
+    page->setProperty("selectedTypeId", 9);
+    QTRY_VERIFY(findVisualItem(item, QStringLiteral("btn_104test_type_9")));
+    capabilitySearch->setProperty("text", QStringLiteral("遥信"));
+    QTRY_VERIFY(findVisualItem(item, QStringLiteral("btn_104test_type_1")));
+    capabilitySearch->setProperty("text", QStringLiteral("文件目录"));
+    QTRY_VERIFY(findVisualItem(item, QStringLiteral("btn_104test_type_126")));
+    capabilitySearch->setProperty("text", QString());
+    page->setProperty("selectedTypeId", 1);
 
     const QString testPort = freePort();
     QVERIFY(!testPort.isEmpty());

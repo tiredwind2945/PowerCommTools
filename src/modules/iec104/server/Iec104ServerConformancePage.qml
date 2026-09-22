@@ -56,6 +56,16 @@ Item {
         {typeId: 126, code: "F_DR_TA_1", name: qsTr("文件目录")},
         {typeId: 127, code: "F_SC_NB_1", name: qsTr("请求日志文件")}
     ])
+    readonly property var capabilityGroups: [
+        {key: "signalling", name: qsTr("遥信"), types: [1, 3, 20, 30, 31]},
+        {key: "measurement", name: qsTr("遥测"), types: [9, 11, 13, 21]},
+        {key: "state", name: qsTr("状态量/位串"), types: [5, 7]},
+        {key: "counter", name: qsTr("累计量/遥脉"), types: [15]},
+        {key: "system", name: qsTr("系统命令"), types: [70, 100, 101, 102, 103, 105, 107]},
+        {key: "parameter", name: qsTr("参数命令"), types: [110, 111, 112, 113]},
+        {key: "file", name: qsTr("文件传输"), types: [120, 121, 122, 123, 124, 125, 126, 127]}
+    ]
+    property var expandedCapabilityGroups: ({"signalling": true})
     readonly property bool selectedMonitoring: selectedTypeId < 70
 
     function capabilityMatches(item) {
@@ -63,6 +73,53 @@ Item {
             return true
         return (item.typeId + " " + item.code + " " + item.name).toLowerCase().indexOf(capabilitySearch) >= 0
     }
+
+    function capabilityGroupItems(group) {
+        return allTypes.filter(item => group.types.indexOf(item.typeId) >= 0)
+    }
+
+    function capabilityGroupNameMatches(group) {
+        return capabilitySearch.length > 0
+            && group.name.toLowerCase().indexOf(capabilitySearch) >= 0
+    }
+
+    function filteredCapabilityGroupItems(group) {
+        const items = capabilityGroupItems(group)
+        if (capabilitySearch.length === 0 || capabilityGroupNameMatches(group))
+            return items
+        return items.filter(item => capabilityMatches(item))
+    }
+
+    function capabilityGroupVisible(group) {
+        return capabilitySearch.length === 0
+            || capabilityGroupNameMatches(group)
+            || filteredCapabilityGroupItems(group).length > 0
+    }
+
+    function capabilityGroupExpanded(group) {
+        return capabilitySearch.length > 0 && capabilityGroupVisible(group)
+            || expandedCapabilityGroups[group.key] === true
+    }
+
+    function setCapabilityGroupExpanded(key, expanded) {
+        const states = Object.assign({}, expandedCapabilityGroups)
+        states[key] = expanded
+        expandedCapabilityGroups = states
+    }
+
+    function toggleCapabilityGroup(key) {
+        if (capabilitySearch.length > 0)
+            return
+        setCapabilityGroupExpanded(key, expandedCapabilityGroups[key] !== true)
+    }
+
+    function expandSelectedCapabilityGroup() {
+        const group = capabilityGroups.find(entry => entry.types.indexOf(selectedTypeId) >= 0)
+        if (group)
+            setCapabilityGroupExpanded(group.key, true)
+    }
+
+    onSelectedTypeIdChanged: expandSelectedCapabilityGroup()
 
     function startListening() {
         // applyAdvancedSettings 会发出 configurationChanged；先快照用户输入，
@@ -289,7 +346,8 @@ Item {
                 SplitView.minimumHeight: 280
                 spacing: 10
                 Panel {
-                    Layout.preferredWidth: 300
+                    Layout.preferredWidth: 320
+                    Layout.minimumWidth: 280
                     Layout.fillHeight: true
                     contentPadding: 12
                     ColumnLayout {
@@ -298,7 +356,7 @@ Item {
                         AppTextField {
                             objectName: "le_104test_capability_search"
                             Layout.fillWidth: true
-                            placeholderText: qsTr("搜索 Type ID 或名称")
+                            placeholderText: qsTr("搜索 Type ID、名称或分组")
                             onTextChanged: root.capabilitySearch = text.toLowerCase()
                         }
                         ScrollView {
@@ -308,15 +366,154 @@ Item {
                                 width: parent.width
                                 spacing: 2
                                 Repeater {
-                                    model: root.allTypes.filter(item => root.capabilityMatches(item))
-                                    delegate: AppButton {
+                                    model: root.capabilityGroups
+                                    delegate: ColumnLayout {
+                                        id: capabilityGroup
+                                        required property int index
                                         required property var modelData
                                         Layout.fillWidth: true
-                                        text: modelData.typeId + " · " + modelData.code
-                                        primary: root.selectedTypeId === modelData.typeId
-                                        ToolTip.visible: hovered
-                                        ToolTip.text: modelData.name
-                                        onClicked: root.selectedTypeId = modelData.typeId
+                                        Layout.topMargin: index === 0 ? 0 : 3
+                                        spacing: 1
+                                        visible: root.capabilityGroupVisible(modelData)
+
+                                        Button {
+                                            id: capabilityGroupButton
+                                            objectName: "btn_104test_group_" + capabilityGroup.modelData.key
+                                            Layout.fillWidth: true
+                                            implicitHeight: 38
+                                            hoverEnabled: true
+                                            leftPadding: 10
+                                            rightPadding: 10
+                                            readonly property bool groupExpanded:
+                                                root.capabilityGroupExpanded(capabilityGroup.modelData)
+                                            Accessible.name: capabilityGroup.modelData.name
+
+                                            background: Rectangle {
+                                                radius: Theme.radiusSmall
+                                                color: capabilityGroupButton.down ? Theme.accentSoft
+                                                    : capabilityGroupButton.hovered ? Theme.surfaceBlue
+                                                    : capabilityGroupButton.groupExpanded ? Theme.surfaceMuted
+                                                    : "transparent"
+                                                border.width: capabilityGroupButton.visualFocus ? 1 : 0
+                                                border.color: Theme.accent
+                                            }
+
+                                            contentItem: RowLayout {
+                                                spacing: 8
+                                                ModernIcon {
+                                                    Layout.preferredWidth: 16
+                                                    name: "chevron"
+                                                    rotation: capabilityGroupButton.groupExpanded ? 90 : 0
+                                                    iconSize: 12
+                                                    iconColor: capabilityGroupButton.groupExpanded
+                                                        ? Theme.accent : Theme.mutedText
+                                                }
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: capabilityGroup.modelData.name
+                                                    color: Theme.primaryText
+                                                    font.pixelSize: Theme.fontBody
+                                                    font.weight: Font.DemiBold
+                                                    elide: Text.ElideRight
+                                                }
+                                                Rectangle {
+                                                    Layout.preferredWidth: 28
+                                                    Layout.preferredHeight: 20
+                                                    radius: 10
+                                                    color: capabilityGroupButton.groupExpanded
+                                                        ? Theme.accentSoft : Theme.surfaceBlue
+                                                    Label {
+                                                        anchors.centerIn: parent
+                                                        text: root.capabilityGroupItems(
+                                                            capabilityGroup.modelData).length
+                                                        color: capabilityGroupButton.groupExpanded
+                                                            ? Theme.accentDark : Theme.mutedText
+                                                        font.pixelSize: Theme.fontSmall
+                                                        font.weight: Font.DemiBold
+                                                    }
+                                                }
+                                            }
+
+                                            onClicked: root.toggleCapabilityGroup(capabilityGroup.modelData.key)
+                                            Keys.onRightPressed:
+                                                root.setCapabilityGroupExpanded(capabilityGroup.modelData.key, true)
+                                            Keys.onLeftPressed:
+                                                root.setCapabilityGroupExpanded(capabilityGroup.modelData.key, false)
+                                        }
+
+                                        Repeater {
+                                            model: capabilityGroupButton.groupExpanded
+                                                ? root.filteredCapabilityGroupItems(capabilityGroup.modelData) : []
+                                            delegate: Button {
+                                                id: capabilityTypeButton
+                                                required property var modelData
+                                                objectName: "btn_104test_type_" + modelData.typeId
+                                                Layout.fillWidth: true
+                                                Layout.leftMargin: 14
+                                                implicitHeight: 36
+                                                hoverEnabled: true
+                                                leftPadding: 8
+                                                rightPadding: 8
+                                                readonly property bool selected:
+                                                    root.selectedTypeId === modelData.typeId
+                                                Accessible.name: modelData.code + " " + modelData.name
+                                                ToolTip.visible: hovered
+                                                ToolTip.text: modelData.typeId + " · "
+                                                    + modelData.code + " · " + modelData.name
+
+                                                background: Rectangle {
+                                                    radius: Theme.radiusSmall
+                                                    color: capabilityTypeButton.down ? Theme.accentSoft
+                                                        : capabilityTypeButton.selected ? Theme.accentSoft
+                                                        : capabilityTypeButton.hovered ? Theme.surfaceBlue
+                                                        : "transparent"
+                                                    border.width: capabilityTypeButton.visualFocus ? 1 : 0
+                                                    border.color: Theme.accent
+                                                    Rectangle {
+                                                        width: 3
+                                                        height: 18
+                                                        radius: 2
+                                                        anchors.left: parent.left
+                                                        anchors.leftMargin: 3
+                                                        anchors.verticalCenter: parent.verticalCenter
+                                                        color: Theme.accent
+                                                        visible: capabilityTypeButton.selected
+                                                    }
+                                                }
+
+                                                contentItem: RowLayout {
+                                                    spacing: 7
+                                                    Label {
+                                                        Layout.preferredWidth: 24
+                                                        horizontalAlignment: Text.AlignRight
+                                                        text: capabilityTypeButton.modelData.typeId
+                                                        color: capabilityTypeButton.selected
+                                                            ? Theme.accentDark : Theme.mutedText
+                                                        font.pixelSize: Theme.fontSmall
+                                                        font.weight: Font.DemiBold
+                                                    }
+                                                    Label {
+                                                        Layout.preferredWidth: 92
+                                                        text: capabilityTypeButton.modelData.code
+                                                        color: capabilityTypeButton.selected
+                                                            ? Theme.accentDark : Theme.primaryText
+                                                        font.pixelSize: Theme.fontSmall
+                                                        font.weight: Font.DemiBold
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    Label {
+                                                        Layout.fillWidth: true
+                                                        text: capabilityTypeButton.modelData.name
+                                                        color: capabilityTypeButton.selected
+                                                            ? Theme.accentDark : Theme.secondaryText
+                                                        font.pixelSize: Theme.fontSmall
+                                                        elide: Text.ElideRight
+                                                    }
+                                                }
+
+                                                onClicked: root.selectedTypeId = modelData.typeId
+                                            }
+                                        }
                                     }
                                 }
                             }
