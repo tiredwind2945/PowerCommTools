@@ -1372,7 +1372,14 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     auto *port = page->findChild<QObject *>("le_104test_port");
     auto *listen = page->findChild<QObject *>("btn_104test_listen");
     auto *submit = page->findChild<QObject *>("btn_104test_submit");
+    auto *dataEditor = page->findChild<QObject *>("ctl_104test_data_editor");
     auto *ioa = page->findChild<QObject *>("le_104test_ioa");
+    auto *ioaHex = page->findChild<QObject *>("btn_104test_ioa_hex");
+    auto *ioaDecimal = page->findChild<QObject *>("btn_104test_ioa_decimal");
+    auto *ioaRestore = page->findChild<QObject *>("btn_104test_ioa_restore");
+    auto *sequence = page->findChild<QObject *>("cmb_104test_sq");
+    auto *statusValue = page->findChild<QObject *>("cmb_104test_status_value");
+    auto *objectCount = page->findChild<QObject *>("spb_104test_count");
     auto *capabilitySearch = page->findChild<QObject *>("le_104test_capability_search");
     auto *overflow = page->findChild<QObject *>("chk_104test_overflow");
     auto *log = page->findChild<QObject *>("pnl_104test_communicationlog");
@@ -1380,11 +1387,47 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QVERIFY(port);
     QVERIFY(listen);
     QVERIFY(submit);
+    QVERIFY(dataEditor);
     QVERIFY(ioa);
+    QVERIFY(ioaHex);
+    QVERIFY(ioaDecimal);
+    QVERIFY(ioaRestore);
+    QVERIFY(sequence);
+    QVERIFY(statusValue);
+    QVERIFY(objectCount);
     QVERIFY(capabilitySearch);
     QVERIFY(overflow);
     QVERIFY(log);
-    QCOMPARE(ioa->property("text").toString(), QStringLiteral("0x000001"));
+    QCOMPARE(ioa->property("text").toString(), QStringLiteral("000001"));
+    QCOMPARE(dataEditor->property("ioaValue").toInt(), 1);
+    QVERIFY(dataEditor->property("ioaValid").toBool());
+    QTRY_VERIFY(sequence->property("width").toReal() <= 180.0);
+    QTRY_VERIFY(statusValue->property("width").toReal() <= 180.0);
+    QTRY_VERIFY(objectCount->property("width").toReal() <= 180.0);
+    QVERIFY(sequence->property("height").toReal() <= 31.0);
+    QVERIFY(statusValue->property("height").toReal() <= 31.0);
+    QVERIFY(objectCount->property("height").toReal() <= 31.0);
+
+    // IOA 编辑器切换进制时必须保持数值不变，并在连续地址越过 24 位
+    // 上限时阻止监听；恢复默认地址后回到当前类型推荐的十六进制值。
+    QVERIFY(QMetaObject::invokeMethod(ioaDecimal, "click"));
+    QTRY_VERIFY(!dataEditor->property("ioaHex").toBool());
+    QCOMPARE(ioa->property("text").toString(), QStringLiteral("1"));
+    ioa->setProperty("text", QStringLiteral("1001"));
+    QCOMPARE(dataEditor->property("ioaValue").toInt(), 1001);
+    QVERIFY(QMetaObject::invokeMethod(ioaHex, "click"));
+    QTRY_VERIFY(dataEditor->property("ioaHex").toBool());
+    QCOMPARE(ioa->property("text").toString(), QStringLiteral("0003E9"));
+    QVERIFY(QMetaObject::invokeMethod(ioaDecimal, "click"));
+    ioa->setProperty("text", QStringLiteral("16777215"));
+    objectCount->setProperty("value", 2);
+    QVERIFY(!dataEditor->property("ioaValid").toBool());
+    QVERIFY(!listen->property("enabled").toBool());
+    objectCount->setProperty("value", 1);
+    QVERIFY(QMetaObject::invokeMethod(ioaRestore, "click"));
+    QTRY_VERIFY(dataEditor->property("ioaHex").toBool());
+    QCOMPARE(ioa->property("text").toString(), QStringLiteral("000001"));
+    QVERIFY(dataEditor->property("ioaValid").toBool());
 
     // 31 项目录按现场语义分组，默认展开当前选择所在分组；搜索必须保留
     // 匹配项的父分组并自动展开，避免折叠状态隐藏搜索结果。
@@ -1441,7 +1484,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     // 规约测试页沿用 PowerComm104 的十六进制 IOA 表示。短浮点默认地址
     // 0x004001 必须按十六进制解析为 16385，不能误发到十进制 4001。
     page->setProperty("selectedTypeId", 13);
-    QTRY_COMPARE(ioa->property("text").toString(), QStringLiteral("0x004001"));
+    QTRY_COMPARE(ioa->property("text").toString(), QStringLiteral("004001"));
     const int singlePointSampleCount = samples.size();
     QVERIFY(QMetaObject::invokeMethod(page.get(), "submitTestData"));
     QTRY_VERIFY(samples.size() > singlePointSampleCount);

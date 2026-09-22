@@ -57,13 +57,13 @@ Item {
         {typeId: 127, code: "F_SC_NB_1", name: qsTr("请求日志文件")}
     ])
     readonly property var capabilityGroups: [
-        {key: "signalling", name: qsTr("遥信"), types: [1, 3, 20, 30, 31]},
-        {key: "measurement", name: qsTr("遥测"), types: [9, 11, 13, 21]},
-        {key: "state", name: qsTr("状态量/位串"), types: [5, 7]},
-        {key: "counter", name: qsTr("累计量/遥脉"), types: [15]},
-        {key: "system", name: qsTr("系统命令"), types: [70, 100, 101, 102, 103, 105, 107]},
-        {key: "parameter", name: qsTr("参数命令"), types: [110, 111, 112, 113]},
-        {key: "file", name: qsTr("文件传输"), types: [120, 121, 122, 123, 124, 125, 126, 127]}
+        {key: "signalling", name: qsTr("遥信"), description: qsTr("单点、双点与时标状态"), types: [1, 3, 20, 30, 31]},
+        {key: "measurement", name: qsTr("遥测"), description: qsTr("归一化、标度化与短浮点量"), types: [9, 11, 13, 21]},
+        {key: "state", name: qsTr("状态量/位串"), description: qsTr("步位置与 32 位串"), types: [5, 7]},
+        {key: "counter", name: qsTr("累计量/遥脉"), description: qsTr("累计量和电能脉冲数据"), types: [15]},
+        {key: "system", name: qsTr("系统命令"), description: qsTr("初始化、召唤、校时与测试"), types: [70, 100, 101, 102, 103, 105, 107]},
+        {key: "parameter", name: qsTr("参数命令"), description: qsTr("参数读写与激活"), types: [110, 111, 112, 113]},
+        {key: "file", name: qsTr("文件传输"), description: qsTr("目录、文件与节段传输"), types: [120, 121, 122, 123, 124, 125, 126, 127]}
     ]
     property var expandedCapabilityGroups: ({"signalling": true})
     readonly property bool selectedMonitoring: selectedTypeId < 70
@@ -111,6 +111,14 @@ Item {
         if (capabilitySearch.length > 0)
             return
         setCapabilityGroupExpanded(key, expandedCapabilityGroups[key] !== true)
+    }
+
+    function capabilityDirection(item) {
+        if (item.code.indexOf("M_") === 0)
+            return qsTr("上送")
+        if (item.code.indexOf("F_") === 0)
+            return qsTr("文件")
+        return qsTr("下发")
     }
 
     function expandSelectedCapabilityGroup() {
@@ -320,7 +328,8 @@ Item {
                         dangerAction: controller.running
                         text: controller.busy ? controller.stateText
                             : controller.running ? qsTr("停止监听") : qsTr("开始监听")
-                        enabled: !controller.busy
+                        enabled: !controller.busy && (controller.running
+                            || !root.selectedMonitoring || dataEditor.valid)
                         onClicked: controller.running ? controller.stop() : root.startListening()
                     }
                 }
@@ -352,7 +361,30 @@ Item {
                     contentPadding: 12
                     ColumnLayout {
                         anchors.fill: parent
-                        Label { text: qsTr("测试目录 · 31 项"); color: Theme.primaryText; font.bold: true }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("测试目录")
+                                color: Theme.primaryText
+                                font.bold: true
+                            }
+                            Rectangle {
+                                Layout.preferredWidth: 64
+                                Layout.preferredHeight: 22
+                                radius: 11
+                                color: Theme.successSoft
+                                border.width: 1
+                                border.color: Theme.successBorder
+                                Label {
+                                    anchors.centerIn: parent
+                                    text: qsTr("31 项覆盖")
+                                    color: Theme.successText
+                                    font.pixelSize: Theme.fontSmall
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                        }
                         AppTextField {
                             objectName: "le_104test_capability_search"
                             Layout.fillWidth: true
@@ -380,13 +412,14 @@ Item {
                                             id: capabilityGroupButton
                                             objectName: "btn_104test_group_" + capabilityGroup.modelData.key
                                             Layout.fillWidth: true
-                                            implicitHeight: 38
+                                            implicitHeight: 48
                                             hoverEnabled: true
                                             leftPadding: 10
                                             rightPadding: 10
                                             readonly property bool groupExpanded:
                                                 root.capabilityGroupExpanded(capabilityGroup.modelData)
                                             Accessible.name: capabilityGroup.modelData.name
+                                                + " " + capabilityGroup.modelData.description
 
                                             background: Rectangle {
                                                 radius: Theme.radiusSmall
@@ -408,13 +441,24 @@ Item {
                                                     iconColor: capabilityGroupButton.groupExpanded
                                                         ? Theme.accent : Theme.mutedText
                                                 }
-                                                Label {
+                                                ColumnLayout {
                                                     Layout.fillWidth: true
-                                                    text: capabilityGroup.modelData.name
-                                                    color: Theme.primaryText
-                                                    font.pixelSize: Theme.fontBody
-                                                    font.weight: Font.DemiBold
-                                                    elide: Text.ElideRight
+                                                    spacing: 1
+                                                    Label {
+                                                        Layout.fillWidth: true
+                                                        text: capabilityGroup.modelData.name
+                                                        color: Theme.primaryText
+                                                        font.pixelSize: Theme.fontBody
+                                                        font.weight: Font.DemiBold
+                                                        elide: Text.ElideRight
+                                                    }
+                                                    Label {
+                                                        Layout.fillWidth: true
+                                                        text: capabilityGroup.modelData.description
+                                                        color: Theme.secondaryText
+                                                        font.pixelSize: Theme.fontSmall
+                                                        elide: Text.ElideRight
+                                                    }
                                                 }
                                                 Rectangle {
                                                     Layout.preferredWidth: 28
@@ -450,13 +494,21 @@ Item {
                                                 objectName: "btn_104test_type_" + modelData.typeId
                                                 Layout.fillWidth: true
                                                 Layout.leftMargin: 14
-                                                implicitHeight: 36
+                                                implicitHeight: 42
                                                 hoverEnabled: true
                                                 leftPadding: 8
                                                 rightPadding: 8
                                                 readonly property bool selected:
                                                     root.selectedTypeId === modelData.typeId
+                                                readonly property string directionKind:
+                                                    modelData.code.indexOf("M_") === 0
+                                                        ? "upload"
+                                                        : modelData.code.indexOf("F_") === 0
+                                                            ? "file" : "download"
+                                                readonly property string direction:
+                                                    root.capabilityDirection(modelData)
                                                 Accessible.name: modelData.code + " " + modelData.name
+                                                    + " " + direction
                                                 ToolTip.visible: hovered
                                                 ToolTip.text: modelData.typeId + " · "
                                                     + modelData.code + " · " + modelData.name
@@ -492,22 +544,45 @@ Item {
                                                         font.pixelSize: Theme.fontSmall
                                                         font.weight: Font.DemiBold
                                                     }
-                                                    Label {
-                                                        Layout.preferredWidth: 92
-                                                        text: capabilityTypeButton.modelData.code
-                                                        color: capabilityTypeButton.selected
-                                                            ? Theme.accentDark : Theme.primaryText
-                                                        font.pixelSize: Theme.fontSmall
-                                                        font.weight: Font.DemiBold
-                                                        elide: Text.ElideRight
-                                                    }
-                                                    Label {
+                                                    ColumnLayout {
                                                         Layout.fillWidth: true
-                                                        text: capabilityTypeButton.modelData.name
-                                                        color: capabilityTypeButton.selected
-                                                            ? Theme.accentDark : Theme.secondaryText
-                                                        font.pixelSize: Theme.fontSmall
-                                                        elide: Text.ElideRight
+                                                        spacing: 0
+                                                        Label {
+                                                            Layout.fillWidth: true
+                                                            text: capabilityTypeButton.modelData.code
+                                                            color: capabilityTypeButton.selected
+                                                                ? Theme.accentDark : Theme.primaryText
+                                                            font.pixelSize: Theme.fontSmall
+                                                            font.weight: Font.DemiBold
+                                                            elide: Text.ElideRight
+                                                        }
+                                                        Label {
+                                                            Layout.fillWidth: true
+                                                            text: capabilityTypeButton.modelData.name
+                                                            color: capabilityTypeButton.selected
+                                                                ? Theme.accentDark : Theme.secondaryText
+                                                            font.pixelSize: Theme.fontSmall
+                                                            elide: Text.ElideRight
+                                                        }
+                                                    }
+                                                    Rectangle {
+                                                        Layout.preferredWidth: 38
+                                                        Layout.preferredHeight: 20
+                                                        radius: 10
+                                                        color: capabilityTypeButton.directionKind === "upload"
+                                                            ? Theme.successSoft
+                                                            : capabilityTypeButton.directionKind === "file"
+                                                                ? Theme.warningSoft : Theme.accentSoft
+                                                        Label {
+                                                            anchors.centerIn: parent
+                                                            text: capabilityTypeButton.direction
+                                                            color: capabilityTypeButton.directionKind === "upload"
+                                                                ? Theme.successText
+                                                                : capabilityTypeButton.directionKind === "file"
+                                                                    ? Theme.warningText : Theme.accentDark
+                                                            font.pixelSize: Theme.fontSmall
+                                                            font.weight: Font.DemiBold
+                                                        }
                                                     }
                                                 }
 
@@ -516,6 +591,33 @@ Item {
                                         }
                                     }
                                 }
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 24
+                            spacing: 8
+                            Label {
+                                text: qsTr("目录覆盖")
+                                color: Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                            }
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 4
+                                radius: 2
+                                color: Theme.surfaceMuted
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: parent.radius
+                                    color: Theme.success
+                                }
+                            }
+                            Label {
+                                text: qsTr("31 / 31")
+                                color: Theme.successText
+                                font.pixelSize: Theme.fontSmall
+                                font.weight: Font.DemiBold
                             }
                         }
                     }
@@ -599,7 +701,10 @@ Item {
                             visible: root.selectedMonitoring
                             AppButton {
                                 text: qsTr("配置总召/读取数据源")
+                                compact: true
+                                font.pixelSize: Theme.fontSmall
                                 enabled: !controller.sending && !controller.busy
+                                    && dataEditor.valid
                                 onClicked: { root.submitted = false; controller.applyManualTestData(dataEditor.options, false) }
                             }
                             Item { Layout.fillWidth: true }
@@ -607,7 +712,10 @@ Item {
                                 objectName: "btn_104test_submit"
                                 text: controller.sending ? qsTr("上送中…") : qsTr("向实验室上送")
                                 primary: true
+                                compact: true
+                                font.pixelSize: Theme.fontSmall
                                 enabled: root.laboratoryActive && !controller.sending
+                                    && dataEditor.valid
                                 onClicked: root.submitTestData()
                             }
                         }
@@ -616,16 +724,22 @@ Item {
                             visible: [1, 3, 30, 31].indexOf(root.selectedTypeId) >= 0 || controller.cachedTestEventCount > 0
                             AppButton {
                                 text: qsTr("缓存遥信事件")
+                                compact: true
+                                font.pixelSize: Theme.fontSmall
                                 enabled: !controller.sending && [1, 3, 30, 31].indexOf(root.selectedTypeId) >= 0
                                 onClicked: controller.cacheManualTestEvent(dataEditor.options)
                             }
                             AppButton {
                                 text: qsTr("补送缓存 (%1)").arg(controller.cachedTestEventCount)
+                                compact: true
+                                font.pixelSize: Theme.fontSmall
                                 enabled: root.laboratoryActive && !controller.sending && controller.cachedTestEventCount > 0
                                 onClicked: controller.sendCachedTestEvents()
                             }
                             AppButton {
                                 text: qsTr("清空缓存")
+                                compact: true
+                                font.pixelSize: Theme.fontSmall
                                 enabled: !controller.sending && controller.cachedTestEventCount > 0
                                 onClicked: controller.clearCachedTestEvents()
                             }

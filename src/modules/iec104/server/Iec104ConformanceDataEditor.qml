@@ -5,15 +5,25 @@ import PowerComm.Controls
 
 GridLayout {
     id: root
+    objectName: "ctl_104test_data_editor"
     property int typeId: 1
+    property bool ioaHex: true
     readonly property bool singlePoint: typeId === 1 || typeId === 30
     readonly property bool doublePoint: typeId === 3 || typeId === 31
     readonly property bool timed: typeId === 30 || typeId === 31
     readonly property bool measurement: [9, 11, 13, 21].indexOf(typeId) >= 0
     readonly property bool overflowApplicable: !singlePoint && !doublePoint
         && typeId !== 15 && typeId !== 20 && typeId !== 21
+    readonly property int defaultIoa: measurement ? 0x004001 : 0x000001
+    readonly property real ioaValue: parseIoa(ioa.text)
+    readonly property real lastIoa: ioaValue + count.value - 1
+    readonly property bool ioaAddressValid: !isNaN(ioaValue)
+        && ioaValue >= 0 && ioaValue <= 0xFFFFFF
+    readonly property bool ioaValid: ioaAddressValid
+        && count.value >= 1 && count.value <= 127 && lastIoa <= 0xFFFFFF
+    readonly property bool valid: ioaValid
     readonly property var options: ({
-        typeId: typeId, ioa: Number(ioa.text),
+        typeId: typeId, ioa: ioaAddressValid ? ioaValue : -1,
         value: singlePoint ? singleValue.currentIndex : doublePoint ? doubleValue.currentIndex : Number(numberValue.text),
         count: count.value, sequence: sequence.currentIndex === 1,
         quality: typeId === 21 ? 0 : typeId === 15 ? Number(counterQuality.text)
@@ -26,40 +36,327 @@ GridLayout {
     columns: 4
     columnSpacing: 12
     rowSpacing: 10
+
+    function normalizedIoaText(value) {
+        const text = value.trim()
+        return ioaHex && text.toLowerCase().indexOf("0x") === 0
+            ? text.slice(2) : text
+    }
+
+    function parseIoa(value) {
+        const text = normalizedIoaText(value)
+        if (text.length === 0)
+            return NaN
+        const pattern = ioaHex ? /^[0-9a-fA-F]+$/ : /^[0-9]+$/
+        if (!pattern.test(text))
+            return NaN
+        return parseInt(text, ioaHex ? 16 : 10)
+    }
+
+    function formatHex(value) {
+        if (isNaN(value))
+            return "—"
+        return "0x" + ("000000" + Math.floor(value).toString(16).toUpperCase()).slice(-6)
+    }
+
+    function formatDecimal(value) {
+        if (isNaN(value))
+            return "—"
+        return Math.floor(value).toLocaleString(Qt.locale("zh_CN"), "f", 0)
+    }
+
+    function setIoaValue(value) {
+        ioa.text = ioaHex
+            ? ("000000" + Math.floor(value).toString(16).toUpperCase()).slice(-6)
+            : String(Math.floor(value))
+    }
+
+    function switchIoaBase(useHex) {
+        if (ioaHex === useHex)
+            return
+        const value = ioaValue
+        ioaHex = useHex
+        if (!isNaN(value) && value >= 0 && value <= 0xFFFFFF)
+            setIoaValue(value)
+        else
+            ioa.text = ""
+    }
+
+    function restoreDefaultIoa() {
+        ioaHex = true
+        setIoaValue(defaultIoa)
+    }
+
+    function ioaErrorText() {
+        const text = normalizedIoaText(ioa.text)
+        if (text.length === 0)
+            return qsTr("请输入信息对象地址")
+        if (isNaN(ioaValue))
+            return ioaHex ? qsTr("仅支持十六进制字符 0–9、A–F")
+                          : qsTr("仅支持十进制数字 0–9")
+        if (!ioaAddressValid)
+            return qsTr("地址须在 0–16,777,215 之间")
+        return qsTr("连续对象地址超出 24 位范围")
+    }
+
     onTypeIdChanged: {
-        ioa.text = [9, 11, 13, 21].indexOf(typeId) >= 0 ? "0x004001" : "0x000001"
+        const typeDefaultIoa = [9, 11, 13, 21].indexOf(typeId) >= 0
+            ? 0x004001 : 0x000001
+        setIoaValue(typeDefaultIoa)
         numberValue.text = typeId === 9 || typeId === 21 ? "0.5" : typeId === 13 ? "112.5" : typeId === 5 ? "0" : "100"
     }
-    Label { text: qsTr("信息地址 IOA"); color: Theme.secondaryText }
-    AppTextField {
-        id: ioa
-        objectName: "le_104test_ioa"
-        Layout.fillWidth: true
-        text: "0x000001"
-        placeholderText: qsTr("十进制或 0x 十六进制")
-    }
-    Label { text: "SQ"; color: Theme.secondaryText }
-    AppComboBox { id: sequence; objectName: "cmb_104test_sq"; Layout.fillWidth: true; model: ["0", "1"] }
-    Label { text: qsTr("测试值"); color: Theme.secondaryText }
-    ColumnLayout {
-        Layout.fillWidth: true
+
+    GridLayout {
+        Layout.columnSpan: 4
+        columns: 3
+        columnSpacing: 12
+        rowSpacing: 4
+
+        Label {
+            text: "SQ"
+            color: Theme.secondaryText
+            font.pixelSize: Theme.fontSmall
+        }
+        Label {
+            text: qsTr("测试值")
+            color: Theme.secondaryText
+            font.pixelSize: Theme.fontSmall
+        }
+        Label {
+            text: qsTr("对象数")
+            color: Theme.secondaryText
+            font.pixelSize: Theme.fontSmall
+        }
+
         AppComboBox {
-            id: singleValue; objectName: "cmb_104test_status_value"
-            Layout.fillWidth: true; visible: root.singlePoint
-            model: [qsTr("0 · 分"), qsTr("1 · 合")]; currentIndex: 1
+            id: sequence
+            objectName: "cmb_104test_sq"
+            Layout.preferredWidth: 180
+            Layout.maximumWidth: 180
+            Layout.preferredHeight: 31
+            model: ["0", "1"]
+            font.pixelSize: Theme.fontSmall
         }
-        AppComboBox {
-            id: doubleValue; objectName: "cmb_104test_double_value"
-            Layout.fillWidth: true; visible: root.doublePoint
-            model: [qsTr("0 · 中间态"), qsTr("1 · 分"), qsTr("2 · 合"), qsTr("3 · 不确定")]; currentIndex: 2
+        ColumnLayout {
+            Layout.preferredWidth: 180
+            Layout.maximumWidth: 180
+            spacing: 0
+            AppComboBox {
+                id: singleValue; objectName: "cmb_104test_status_value"
+                Layout.fillWidth: true; visible: root.singlePoint
+                Layout.preferredHeight: 31
+                font.pixelSize: Theme.fontSmall
+                model: [qsTr("0 · 分"), qsTr("1 · 合")]; currentIndex: 1
+            }
+            AppComboBox {
+                id: doubleValue; objectName: "cmb_104test_double_value"
+                Layout.fillWidth: true; visible: root.doublePoint
+                Layout.preferredHeight: 31
+                font.pixelSize: Theme.fontSmall
+                model: [qsTr("0 · 中间态"), qsTr("1 · 分"), qsTr("2 · 合"), qsTr("3 · 不确定")]; currentIndex: 2
+            }
+            AppTextField {
+                id: numberValue; objectName: "le_104test_measurement_value"
+                Layout.fillWidth: true; visible: !root.singlePoint && !root.doublePoint; text: "100"
+                Layout.preferredHeight: 31
+                font.pixelSize: Theme.fontSmall
+            }
         }
-        AppTextField {
-            id: numberValue; objectName: "le_104test_measurement_value"
-            Layout.fillWidth: true; visible: !root.singlePoint && !root.doublePoint; text: "100"
+        SpinBox {
+            id: count
+            objectName: "spb_104test_count"
+            Layout.preferredWidth: 180
+            Layout.maximumWidth: 180
+            Layout.preferredHeight: 31
+            implicitHeight: 31
+            from: 1
+            to: 127
+            value: 1
+            editable: true
+            font.pixelSize: Theme.fontSmall
         }
     }
-    Label { text: qsTr("对象数"); color: Theme.secondaryText }
-    SpinBox { id: count; objectName: "spb_104test_count"; Layout.fillWidth: true; from: 1; to: 127; value: 1; editable: true }
+
+    Rectangle {
+        Layout.columnSpan: 4
+        Layout.fillWidth: true
+        Layout.preferredHeight: 120
+        radius: Theme.radiusSmall
+        color: Theme.surfaceMuted
+        border.width: 1
+        border.color: root.ioaValid ? Theme.successBorder : Theme.dangerBorder
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 10
+            spacing: 8
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    text: qsTr("信息对象地址（IOA）")
+                    color: Theme.primaryText
+                    font.weight: Font.DemiBold
+                }
+                Rectangle {
+                    Layout.preferredWidth: 58
+                    Layout.preferredHeight: 20
+                    radius: 10
+                    color: Theme.accentSoft
+                    Label {
+                        anchors.centerIn: parent
+                        text: qsTr("24 位地址")
+                        color: Theme.accentDark
+                        font.pixelSize: Theme.fontSmall
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                AppButton {
+                    objectName: "btn_104test_ioa_restore"
+                    text: qsTr("恢复默认地址")
+                    compact: true
+                    subtle: true
+                    Accessible.name: text
+                    onClicked: root.restoreDefaultIoa()
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                Rectangle {
+                    Layout.preferredWidth: 190
+                    Layout.preferredHeight: Theme.controlHeight
+                    radius: Theme.radiusSmall
+                    color: Theme.surface
+                    border.width: 1
+                    border.color: Theme.controlBorder
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        spacing: 2
+
+                        Button {
+                            objectName: "btn_104test_ioa_hex"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            padding: 0
+                            hoverEnabled: true
+                            Accessible.name: qsTr("使用十六进制输入 IOA")
+                            contentItem: Label {
+                                text: qsTr("十六进制")
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                color: root.ioaHex ? "white" : Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                                font.weight: Font.DemiBold
+                            }
+                            background: Rectangle {
+                                radius: 4
+                                color: root.ioaHex ? Theme.accent
+                                    : parent.hovered ? Theme.surfaceBlue : "transparent"
+                            }
+                            onClicked: root.switchIoaBase(true)
+                        }
+                        Button {
+                            objectName: "btn_104test_ioa_decimal"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            padding: 0
+                            hoverEnabled: true
+                            Accessible.name: qsTr("使用十进制输入 IOA")
+                            contentItem: Label {
+                                text: qsTr("十进制")
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                color: root.ioaHex ? Theme.secondaryText : "white"
+                                font.pixelSize: Theme.fontSmall
+                                font.weight: Font.DemiBold
+                            }
+                            background: Rectangle {
+                                radius: 4
+                                color: !root.ioaHex ? Theme.accent
+                                    : parent.hovered ? Theme.surfaceBlue : "transparent"
+                            }
+                            onClicked: root.switchIoaBase(false)
+                        }
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Theme.controlHeight
+
+                    AppTextField {
+                        id: ioa
+                        objectName: "le_104test_ioa"
+                        anchors.fill: parent
+                        text: "000001"
+                        leftPadding: root.ioaHex ? 32 : 10
+                        placeholderText: root.ioaHex ? qsTr("000000–FFFFFF")
+                                                     : qsTr("0–16777215")
+                        Accessible.name: root.ioaHex ? qsTr("IOA 十六进制地址")
+                                                     : qsTr("IOA 十进制地址")
+                        validator: RegularExpressionValidator {
+                            regularExpression: root.ioaHex
+                                ? /(?:0[xX])?[0-9a-fA-F]{0,6}/
+                                : /[0-9]{0,8}/
+                        }
+                        onEditingFinished: {
+                            if (root.ioaAddressValid)
+                                root.setIoaValue(root.ioaValue)
+                        }
+                    }
+                    Label {
+                        visible: root.ioaHex
+                        anchors.left: parent.left
+                        anchors.leftMargin: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "0x"
+                        color: Theme.secondaryText
+                        font.family: "Consolas"
+                        font.pixelSize: Theme.fontBody
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 18
+                visible: root.ioaValid
+                Label {
+                    text: qsTr("十六进制") + "  " + root.formatHex(root.ioaValue)
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                }
+                Label {
+                    text: qsTr("十进制") + "  " + root.formatDecimal(root.ioaValue)
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("本次占用") + "  "
+                        + (count.value === 1 ? root.formatHex(root.ioaValue)
+                           : root.formatHex(root.ioaValue) + " – " + root.formatHex(root.lastIoa))
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                    elide: Text.ElideRight
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: !root.ioaValid
+                text: root.ioaErrorText()
+                color: Theme.danger
+                font.pixelSize: Theme.fontSmall
+                elide: Text.ElideRight
+            }
+        }
+    }
     Label {
         Layout.columnSpan: 4; Layout.fillWidth: true
         text: root.typeId === 5 ? qsTr("步位置 -64…63；可设置瞬变位。")
@@ -74,32 +371,37 @@ GridLayout {
     Flow {
         Layout.columnSpan: 4; Layout.fillWidth: true
         spacing: 10
-        AppCheckBox { id: iv; text: "IV"; visible: root.typeId !== 21 && root.typeId !== 15 }
-        AppCheckBox { id: nt; text: "NT"; visible: root.typeId !== 21 && root.typeId !== 15 }
-        AppCheckBox { id: sb; text: "SB"; visible: root.typeId !== 21 && root.typeId !== 15 }
-        AppCheckBox { id: bl; text: "BL"; visible: root.typeId !== 21 && root.typeId !== 15 }
+        AppCheckBox { id: iv; text: "IV"; visible: root.typeId !== 21 && root.typeId !== 15; font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
+        AppCheckBox { id: nt; text: "NT"; visible: root.typeId !== 21 && root.typeId !== 15; font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
+        AppCheckBox { id: sb; text: "SB"; visible: root.typeId !== 21 && root.typeId !== 15; font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
+        AppCheckBox { id: bl; text: "BL"; visible: root.typeId !== 21 && root.typeId !== 15; font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
         AppCheckBox {
             id: overflow
             objectName: "chk_104test_overflow"
             text: "OV"
             visible: root.overflowApplicable
+            font.pixelSize: Theme.fontSmall
+            implicitHeight: 28
+            padding: 2
+            spacing: 5
         }
-        AppCheckBox { id: testFlag; objectName: "chk_104test_test"; text: "TEST" }
-        AppCheckBox { id: transientFlag; text: qsTr("瞬变位"); visible: root.typeId === 5 }
-        Label { text: "BCR"; visible: root.typeId === 15; color: Theme.secondaryText }
-        AppTextField { id: counterQuality; width: 100; text: "0"; visible: root.typeId === 15; placeholderText: "0…255" }
-        Label { text: qsTr("电能组"); visible: root.typeId === 15; color: Theme.secondaryText }
-        SpinBox { id: counterGroup; from: 1; to: 4; value: 1; visible: root.typeId === 15 }
+        AppCheckBox { id: testFlag; objectName: "chk_104test_test"; text: "TEST"; font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
+        AppCheckBox { id: transientFlag; text: qsTr("瞬变位"); visible: root.typeId === 5; font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
+        Label { text: "BCR"; visible: root.typeId === 15; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+        AppTextField { id: counterQuality; width: 100; text: "0"; visible: root.typeId === 15; placeholderText: "0…255"; font.pixelSize: Theme.fontSmall }
+        Label { text: qsTr("电能组"); visible: root.typeId === 15; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+        SpinBox { id: counterGroup; from: 1; to: 4; value: 1; visible: root.typeId === 15; implicitHeight: Theme.controlHeight; font.pixelSize: Theme.fontSmall }
     }
-    Label { text: "CP56Time2a"; visible: root.timed; color: Theme.secondaryText }
+    Label { text: "CP56Time2a"; visible: root.timed; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
     AppTextField {
         id: timestamp; Layout.columnSpan: 3; Layout.fillWidth: true; visible: root.timed
         placeholderText: qsTr("留空使用本机时间；或 2026-09-21T12:30:00.000")
+        font.pixelSize: Theme.fontSmall
     }
     RowLayout {
         Layout.columnSpan: 4; visible: root.timed
-        AppCheckBox { id: timeInvalid; text: qsTr("时间无效 IV") }
-        AppCheckBox { id: summerTime; text: qsTr("夏令时 SU") }
+        AppCheckBox { id: timeInvalid; text: qsTr("时间无效 IV"); font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
+        AppCheckBox { id: summerTime; text: qsTr("夏令时 SU"); font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
     }
     Label {
         Layout.columnSpan: 4; Layout.fillWidth: true

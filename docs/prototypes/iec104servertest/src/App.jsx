@@ -22,61 +22,95 @@ import {
   IconSquareRoundedX,
 } from "@tabler/icons-react";
 
-const processGroups = [
+const catalogGroups = [
   {
-    id: "status",
-    name: "遥信类",
+    id: "signalling",
+    name: "遥信",
+    description: "单点、双点与时标状态",
     items: [
-      ["M_SP_NA_1", "单点信息"],
-      ["M_DP_NA_1", "双点信息"],
-      ["M_SP_TB_1", "带 CP56Time2a 单点"],
+      [1, "M_SP_NA_1", "单点信息"],
+      [3, "M_DP_NA_1", "双点信息"],
+      [20, "M_PS_NA_1", "带变位检出的成组单点"],
+      [30, "M_SP_TB_1", "带 CP56Time2a 单点"],
+      [31, "M_DP_TB_1", "带 CP56Time2a 双点"],
     ],
   },
   {
     id: "measurement",
-    name: "遥测类",
+    name: "遥测",
+    description: "归一化、标度化与短浮点量",
     items: [
-      ["M_ME_NA_1", "归一化值"],
-      ["M_ME_NB_1", "标度化值"],
-      ["M_ME_NC_1", "短浮点数"],
-    ],
-  },
-];
-
-const catalogSections = [
-  {
-    id: "monitor",
-    name: "监视方向",
-    description: "被测端向实验室主站上送",
-    count: 13,
-    supported: 6,
-    branches: [
-      { id: "process", name: "过程信息", count: 12, supported: 6 },
-      { id: "monitor-system", name: "系统命令", count: 1, supported: 0 },
+      [9, "M_ME_NA_1", "归一化值"],
+      [11, "M_ME_NB_1", "标度化值"],
+      [13, "M_ME_NC_1", "短浮点数"],
+      [21, "M_ME_ND_1", "不带品质的归一化值"],
     ],
   },
   {
-    id: "control",
-    name: "控制方向",
-    description: "实验室主站向被测端下发",
-    count: 10,
-    supported: 0,
-    branches: [
-      { id: "control-system", name: "系统命令", count: 6, supported: 0 },
-      { id: "parameter", name: "参数命令", count: 4, supported: 0 },
+    id: "state",
+    name: "状态量 / 位串",
+    description: "步位置与 32 位串",
+    items: [
+      [5, "M_ST_NA_1", "步位置信息"],
+      [7, "M_BO_NA_1", "32 位串"],
+    ],
+  },
+  {
+    id: "counter",
+    name: "累计量 / 遥脉",
+    description: "累计量和电能脉冲数据",
+    items: [[15, "M_IT_NA_1", "累计量"]],
+  },
+  {
+    id: "system",
+    name: "系统命令",
+    description: "初始化、召唤、校时与测试",
+    items: [
+      [70, "M_EI_NA_1", "初始化结束"],
+      [100, "C_IC_NA_1", "总召唤"],
+      [101, "C_CI_NA_1", "电能脉冲召唤"],
+      [102, "C_RD_NA_1", "读命令"],
+      [103, "C_CS_NA_1", "时钟同步"],
+      [105, "C_RP_NA_1", "复位进程"],
+      [107, "C_TS_TA_1", "带时标测试命令"],
+    ],
+  },
+  {
+    id: "parameter",
+    name: "参数命令",
+    description: "参数读写与激活",
+    items: [
+      [110, "P_ME_NA_1", "归一化参数"],
+      [111, "P_ME_NB_1", "标度化参数"],
+      [112, "P_ME_NC_1", "短浮点参数"],
+      [113, "P_AC_NA_1", "参数激活"],
     ],
   },
   {
     id: "file",
     name: "文件传输",
     description: "目录、文件与节段传输",
-    count: 8,
-    supported: 0,
-    branches: [
-      { id: "file-service", name: "文件服务", count: 8, supported: 0 },
+    items: [
+      [120, "F_FR_NA_1", "文件准备就绪"],
+      [121, "F_SR_NA_1", "节准备就绪"],
+      [122, "F_SC_NA_1", "目录 / 文件 / 节召唤"],
+      [123, "F_LS_NA_1", "最后的节 / 段"],
+      [124, "F_AF_NA_1", "文件 / 节确认"],
+      [125, "F_SG_NA_1", "文件段"],
+      [126, "F_DR_TA_1", "文件目录"],
+      [127, "F_SC_NB_1", "请求日志文件"],
     ],
   },
 ];
+
+const catalogItems = catalogGroups.flatMap((group) =>
+  group.items.map(([typeId, code, name]) => ({ typeId, code, name, group: group.name })));
+
+function directionFor(code) {
+  if (code.startsWith("M_")) return { label: "上送", tone: "upload" };
+  if (code.startsWith("F_")) return { label: "文件", tone: "file" };
+  return { label: "下发", tone: "download" };
+}
 
 const connectedEvents = [
   { id: 1, time: "10:42:10.214", level: "信息", category: "连接", text: "实验室主站 192.168.1.10:51236 已连接", frames: [1] },
@@ -92,6 +126,95 @@ const connectedFrames = [
 
 function Field({ label, children, wide = false }) {
   return <label className={`field ${wide ? "wide" : ""}`}><span>{label}</span>{children}</label>;
+}
+
+function IoaEditor({ count, onChange }) {
+  const [base, setBase] = useState("hex");
+  const [text, setText] = useState("0003E9");
+  const maxIoa = 0xFFFFFF;
+  const radix = base === "hex" ? 16 : 10;
+  const pattern = base === "hex" ? /^[0-9a-fA-F]+$/ : /^\d+$/;
+  const value = text && pattern.test(text) ? Number.parseInt(text, radix) : Number.NaN;
+  const objectCount = Number(count);
+  const lastValue = value + objectCount - 1;
+  const validCount = Number.isInteger(objectCount) && objectCount >= 1 && objectCount <= 127;
+  const valid = Number.isInteger(value) && value >= 0 && value <= maxIoa && validCount && lastValue <= maxIoa;
+  const formatHex = (number) => `0x${number.toString(16).toUpperCase().padStart(6, "0")}`;
+
+  useEffect(() => {
+    onChange(valid ? value : null);
+  }, [onChange, valid, value]);
+
+  function switchBase(nextBase) {
+    if (nextBase === base) return;
+    if (Number.isInteger(value) && value >= 0 && value <= maxIoa) {
+      setText(nextBase === "hex" ? value.toString(16).toUpperCase().padStart(6, "0") : String(value));
+    }
+    setBase(nextBase);
+  }
+
+  function restoreRequirement() {
+    setBase("hex");
+    setText("0003E9");
+  }
+
+  function handlePaste(event) {
+    const pasted = event.clipboardData.getData("text").trim();
+    if (/^0x[0-9a-f]+$/i.test(pasted)) {
+      event.preventDefault();
+      setBase("hex");
+      setText(pasted.slice(2).toUpperCase());
+    }
+  }
+
+  const error = !text
+    ? "请输入信息对象地址"
+    : !pattern.test(text)
+      ? `仅支持${base === "hex" ? "十六进制字符 0–9、A–F" : "十进制数字 0–9"}`
+      : !Number.isInteger(value) || value < 0 || value > maxIoa
+        ? "地址须在 0–16,777,215 之间"
+        : !validCount
+          ? "对象数须在 1–127 之间"
+          : lastValue > maxIoa
+            ? "连续对象地址超出 24 位范围"
+            : "";
+
+  return (
+    <div className={`ioa-editor ${valid ? "valid" : "invalid"}`}>
+      <div className="ioa-heading">
+        <span>信息对象地址（IOA）</span>
+        <em>24 位地址</em>
+        <button type="button" onClick={restoreRequirement}>使用测试要求 1001</button>
+      </div>
+      <div className="ioa-controls">
+        <div className="ioa-mode" aria-label="IOA 输入进制">
+          <button type="button" className={base === "hex" ? "active" : ""} aria-pressed={base === "hex"} onClick={() => switchBase("hex")}>十六进制</button>
+          <button type="button" className={base === "decimal" ? "active" : ""} aria-pressed={base === "decimal"} onClick={() => switchBase("decimal")}>十进制</button>
+        </div>
+        <label className="ioa-entry">
+          {base === "hex" && <span>0x</span>}
+          <input
+            value={text}
+            aria-label={`IOA ${base === "hex" ? "十六进制" : "十进制"}地址`}
+            aria-invalid={!valid}
+            aria-describedby="ioa-help"
+            inputMode={base === "hex" ? "text" : "numeric"}
+            onChange={(event) => setText(base === "hex" ? event.target.value.toUpperCase() : event.target.value)}
+            onPaste={handlePaste}
+          />
+        </label>
+      </div>
+      <div className="ioa-meta" id="ioa-help">
+        {valid ? (
+          <>
+            <span><b>十六进制</b>{formatHex(value)}</span>
+            <span><b>十进制</b>{value.toLocaleString("zh-CN")}</span>
+            <span className="ioa-range"><b>本次占用</b>{objectCount === 1 ? formatHex(value) : `${formatHex(value)} – ${formatHex(lastValue)}`}</span>
+          </>
+        ) : <span className="ioa-error">{error}</span>}
+      </div>
+    </div>
+  );
 }
 
 function ThemeMenu({ theme, setTheme }) {
@@ -217,72 +340,69 @@ function ListeningCard({ state, setState, expanded, setExpanded, announce }) {
 }
 
 function CapabilityCard({ selected, setSelected }) {
-  const [open, setOpen] = useState({ monitor: true });
+  const [open, setOpen] = useState({ signalling: true });
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
-  const filteredProcessGroups = processGroups.map((group) => ({
-    ...group,
-    items: group.items.filter(([code, name]) =>
-      `${code} ${name}`.toLowerCase().includes(normalizedQuery)),
-  })).filter((group) => group.items.length > 0);
+  const filteredGroups = catalogGroups.map((group) => {
+    const groupMatches = `${group.name} ${group.description}`.toLowerCase().includes(normalizedQuery);
+    return {
+      ...group,
+      items: groupMatches ? group.items : group.items.filter(([typeId, code, name]) =>
+        `${typeId} ${code} ${name}`.toLowerCase().includes(normalizedQuery)),
+    };
+  }).filter((group) => group.items.length > 0);
 
   return (
     <section className="card capability-card">
       <div className="card-heading">
-        <div className="heading-main"><span className="heading-icon"><IconFileDescription size={18} /></span><div><h2>测试目录</h2><p>按规约方向与业务类别选择测试项</p></div></div>
-        <span className="count available">6 项可测</span>
+        <div className="heading-main"><span className="heading-icon"><IconFileDescription size={18} /></span><div><h2>测试目录</h2><p>按规约业务类别选择 Type ID</p></div></div>
+        <span className="count available">31 项覆盖</span>
       </div>
-      <div className="search"><IconSearch size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索 Type ID 或测试项" /></div>
+      <div className="search"><IconSearch size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索 Type ID、名称或分组" /></div>
       <div className="catalog-tree">
-        {catalogSections.map((section) => {
-          const sectionOpen = open[section.id] || (normalizedQuery && section.id === "monitor");
+        {filteredGroups.map((group) => {
+          const groupOpen = open[group.id] || normalizedQuery;
           return (
-            <div className={`catalog-section ${sectionOpen ? "open" : ""}`} key={section.id}>
-              <button className="catalog-section-head" onClick={() => setOpen((value) => ({ ...value, [section.id]: !value[section.id] }))}>
-                <span className="catalog-chevron">{sectionOpen ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}</span>
-                <span className="catalog-section-copy"><strong>{section.name}</strong><small>{section.description}</small></span>
-                <span className={`catalog-state ${section.supported ? "ready" : "pending"}`}>{section.supported ? `${section.supported} 可测` : "待支持"}</span>
-                <b>{section.count}</b>
+            <div className={`catalog-section ${groupOpen ? "open" : ""}`} key={group.id}>
+              <button
+                className="catalog-section-head"
+                aria-expanded={Boolean(groupOpen)}
+                onClick={() => !normalizedQuery && setOpen((value) => ({ ...value, [group.id]: !value[group.id] }))}
+              >
+                <span className="catalog-chevron">{groupOpen ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}</span>
+                <span className="catalog-section-copy"><strong>{group.name}</strong><small>{group.description}</small></span>
+                <b>{group.items.length}</b>
               </button>
-              {sectionOpen && (
+              {groupOpen && (
                 <div className="catalog-section-body">
-                  {section.branches.map((branch) => (
-                    <div className="catalog-branch" key={branch.id}>
-                      <div className={`catalog-branch-head ${branch.id === "process" ? "active" : ""}`}>
-                        <span>{branch.name}</span>
-                        <em>{branch.supported ? `${branch.supported}/${branch.count} 可测` : `${branch.count} 项 · 待支持`}</em>
-                      </div>
-                      {branch.id === "process" && filteredProcessGroups.map((group) => (
-                        <div className="catalog-subgroup" key={group.id}>
-                          <div className="catalog-subgroup-head"><span>{group.name}</span><b>{group.items.length}</b></div>
-                          {group.items.map(([code, name]) => (
-                            <button className={`catalog-item ${selected === code ? "selected" : ""}`} onClick={() => setSelected(code)} key={code}>
-                              <i />
-                              <span><code>{code}</code><small>{name}</small></span>
-                              {selected !== code && <em>可测</em>}
-                            </button>
-                          ))}
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                  {section.id === "monitor" && normalizedQuery && filteredProcessGroups.length === 0 && (
-                    <div className="catalog-empty">没有匹配的已实现测试项</div>
-                  )}
+                  {group.items.map(([typeId, code, name]) => {
+                    const direction = directionFor(code);
+                    return (
+                      <button className={`catalog-item ${selected === code ? "selected" : ""}`} onClick={() => setSelected(code)} key={code}>
+                        <span className="catalog-type">{typeId}</span>
+                        <span><code>{code}</code><small>{name}</small></span>
+                        <em className={`direction ${direction.tone}`}>{direction.label}</em>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
           );
         })}
+        {filteredGroups.length === 0 && <div className="catalog-empty">没有匹配的测试项</div>}
       </div>
-      <div className="catalog-footer"><span>实现进度</span><i><b /></i><strong>6 / 31</strong></div>
+      <div className="catalog-footer"><span>目录覆盖</span><i><b /></i><strong>31 / 31</strong></div>
     </section>
   );
 }
 
 function UploadCard({ selected, connected, sent, onSend }) {
   const [test, setTest] = useState(false);
-  const typeName = selected === "M_DP_NA_1" ? "双点信息" : selected.startsWith("M_ME") ? "测量值" : "单点信息";
+  const [objectCount, setObjectCount] = useState(1);
+  const [ioa, setIoa] = useState(1001);
+  const selectedItem = catalogItems.find((item) => item.code === selected);
+  const typeName = selectedItem?.name ?? "测试项";
 
   return (
     <section className="card upload-card">
@@ -291,22 +411,22 @@ function UploadCard({ selected, connected, sent, onSend }) {
         <button className="link-button"><IconInfoCircle size={16} />测试说明</button>
       </div>
       <div className="test-title"><span>LAB-ITEM-03</span><strong>{selected} {typeName}上送</strong><em className={sent ? "success" : ""}>{sent ? "已上送，等待实验室判定" : "等待本机上送"}</em></div>
-      <div className="request"><IconInfoCircle size={17} />实验室要求：上送 1 个{typeName}，SQ=0，COT=3 自发，IOA=1001，状态由分支为合。</div>
+      <div className="request"><IconInfoCircle size={17} />实验室要求：上送 1 个{typeName}，SQ=0，COT=3 自发，IOA=1001（0x0003E9），状态由分支为合。</div>
       <div className="form-grid">
         <Field label="Type ID"><select value={selected} readOnly><option>{selected}</option></select></Field>
-        <Field label="SQ"><div className="segments"><button className="active">0</button><button>1</button></div></Field>
-        <Field label="对象数"><input type="number" defaultValue="1" /></Field>
+        <Field label="SQ"><div className="segments"><button type="button" className="active">0</button><button type="button">1</button></div></Field>
+        <Field label="对象数"><input type="number" min="1" max="127" value={objectCount} onChange={(event) => setObjectCount(event.target.value)} /></Field>
         <Field label="传送原因 COT"><select defaultValue="3"><option value="3">3 · 自发</option><option value="20">20 · 响应总召唤</option></select></Field>
         <Field label="公共地址 CA"><input type="number" defaultValue="1" /></Field>
-        <Field label="信息地址 IOA"><input type="number" defaultValue="1001" /></Field>
         <Field label={typeName === "双点信息" ? "双点状态" : "单点状态"}><select defaultValue="1"><option value="1">1 · 合</option><option value="0">0 · 分</option></select></Field>
+        <IoaEditor count={objectCount} onChange={setIoa} />
         <Field label="品质 QDS" wide><div className="checks">{["IV", "NT", "SB", "BL"].map((item) => <label key={item}><input type="checkbox" />{item}</label>)}</div></Field>
-        <Field label="TEST"><button className={`switch ${test ? "on" : ""}`} onClick={() => setTest(!test)}><span><i /></span>{test ? "开启" : "关闭"}</button></Field>
+        <Field label="TEST"><button type="button" className={`switch ${test ? "on" : ""}`} onClick={() => setTest(!test)}><span><i /></span>{test ? "开启" : "关闭"}</button></Field>
       </div>
       <div className="send-row">
         <button className="link-button">更多参数 <IconChevronDown size={15} /></button>
-        <button className="primary send" disabled={!connected} onClick={onSend}><IconSend size={18} />{sent ? "再次上送" : "向实验室上送数据"}</button>
-        <small>{connected ? "仅发送至当前实验室会话" : "实验室连接后可上送"}</small>
+        <button className="primary send" disabled={!connected || ioa === null} onClick={() => onSend(ioa)}><IconSend size={18} />{sent ? "再次上送" : "向实验室上送数据"}</button>
+        <small>{ioa === null ? "请先修正 IOA" : connected ? "仅发送至当前实验室会话" : "实验室连接后可上送"}</small>
       </div>
     </section>
   );
@@ -403,13 +523,17 @@ export function App() {
 
   const headerState = useMemo(() => connection === "idle" ? "未监听" : connection === "waiting" ? "等待实验室连接" : "实验室已连接", [connection]);
 
-  function send() {
+  function send(ioa) {
     const now = new Date();
     const time = `${now.toLocaleTimeString("zh-CN", { hour12: false })}.${String(now.getMilliseconds()).padStart(3, "0")}`;
     const frameId = frames.length + 1;
     const eventId = events.length + 1;
-    setFrames((value) => [...value, { id: frameId, time, direction: "TX", type: selectedType, summary: "68 0E 00 00 00 00 01 01 03 00 01 00 E9 03 00 01" }]);
-    setEvents((value) => [...value, { id: eventId, time, level: "信息", category: "受检", text: `已向实验室上送 ${selectedType}，IOA=1001，状态=合`, frames: [frameId] }]);
+    const ioaBytes = [ioa & 0xFF, (ioa >> 8) & 0xFF, (ioa >> 16) & 0xFF]
+      .map((byte) => byte.toString(16).toUpperCase().padStart(2, "0"))
+      .join(" ");
+    setFrames((value) => [...value, { id: frameId, time, direction: "TX", type: selectedType, summary: `68 0E 00 00 00 00 01 01 03 00 01 00 ${ioaBytes} 01` }]);
+    const ioaHex = `0x${ioa.toString(16).toUpperCase().padStart(6, "0")}`;
+    setEvents((value) => [...value, { id: eventId, time, level: "信息", category: "受检", text: `已向实验室上送 ${selectedType}，IOA=${ioa}（${ioaHex}），状态=合`, frames: [frameId] }]);
     setSelectedEvent(eventId);
     setSent(true);
     setStatus("测试数据已上送，等待实验室判定");
