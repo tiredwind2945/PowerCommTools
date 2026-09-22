@@ -119,6 +119,7 @@ private:
     QVariantMap m_pendingRequest;
     QVariantMap m_transactionDetail;
     QString m_pendingCorrelationId;
+    QString m_logSessionId;
     quint64 m_pendingRequestId = 0;
     // 实际收发的完整 ADU；为空表示当前展示的是尚未发送的预览。
     QByteArray m_txFrame;

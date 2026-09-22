@@ -37,7 +37,32 @@ private slots:
     void reportsExceptionResponse();
     void decodesWriteSingleRegisterEcho();
     void remembersRtuConnectionSettings();
+    void reopeningSeparatesLogSessions();
 };
+
+void ModbusRtuControllerTest::reopeningSeparatesLogSessions()
+{
+    ModbusRtuController controller;
+    controller.updateTransportState(true);
+    const QString firstSession = controller.m_logSessionId;
+    QVERIFY(!firstSession.isEmpty());
+    controller.updateTransportState(true);
+    QCOMPARE(controller.m_logSessionId, firstSession);
+    const QByteArray raw = QByteArray::fromHex("010304000a01025a60");
+    controller.appendRequestLog(controller.selectedRequest(), raw, QStringLiteral("request-1"));
+    controller.updateTransportState(false);
+    controller.appendConnectionEvent(QStringLiteral("closed"));
+    controller.updateTransportState(true);
+    QVERIFY(controller.m_logSessionId != firstSession);
+    controller.appendRequestLog(controller.selectedRequest(), raw, QStringLiteral("request-2"));
+    QTRY_COMPARE(controller.logController()->frameTotalCount(), 2);
+    controller.logController()->setSessionFilter(firstSession);
+    QCOMPARE(controller.logController()->frameCount(), 1);
+    const auto frames = controller.logController()->frameModelObject()->visibleRecords();
+    QCOMPARE(frames.first().sessionId, firstSession);
+    QTRY_COMPARE(controller.logController()->eventTotalCount(), 3);
+    QCOMPARE(controller.logController()->eventCount(), 2);
+}
 
 void ModbusRtuControllerTest::startsWithoutFabricatedLiveData()
 {

@@ -10,6 +10,7 @@ set(powercommtools_iec104server_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerConformancePage.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ConformanceDataEditor.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec104ConformanceFeedbackStrip.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerCommandDrawer.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerAssignDialog.qml
 )

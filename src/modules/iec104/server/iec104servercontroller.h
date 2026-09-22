@@ -4,7 +4,6 @@
 #include "communicationlogcontroller.h"
 #include "iec104pointimporter.h"
 #include <powercomm/iec104/iec104server.h>
-#include <QElapsedTimer>
 #include <QHash>
 #include <QSet>
 #include <QTimer>
@@ -52,6 +51,12 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(bool commandApplied READ commandApplied NOTIFY commandStateChanged)
     Q_PROPERTY(bool commandRejected READ commandRejected NOTIFY commandStateChanged)
     Q_PROPERTY(bool commandKnown READ commandKnown NOTIFY commandStateChanged)
+    Q_PROPERTY(bool conformanceFeedbackConfigured READ conformanceFeedbackConfigured NOTIFY conformanceFeedbackChanged)
+    Q_PROPERTY(bool conformanceFeedbackSubmitted READ conformanceFeedbackSubmitted NOTIFY conformanceFeedbackChanged)
+    Q_PROPERTY(int conformanceFeedbackIoa READ conformanceFeedbackIoa NOTIFY conformanceFeedbackChanged)
+    Q_PROPERTY(double conformanceFeedbackValue READ conformanceFeedbackValue NOTIFY conformanceFeedbackChanged)
+    Q_PROPERTY(int conformanceFeedbackQuality READ conformanceFeedbackQuality NOTIFY conformanceFeedbackChanged)
+    Q_PROPERTY(QString conformanceFeedbackUpdatedAt READ conformanceFeedbackUpdatedAt NOTIFY conformanceFeedbackChanged)
 public:
     bool importing() const { return m_importer.loading() || m_importApplying; }
     QString importMessage() const { return m_importMessage; }
@@ -104,6 +109,12 @@ public:
     bool commandApplied() const { return m_commandApplied; }
     bool commandRejected() const { return m_commandRejected; }
     bool commandKnown() const { return m_commandKnown; }
+    bool conformanceFeedbackConfigured() const { return m_conformanceCommandIoa > 0; }
+    bool conformanceFeedbackSubmitted() const { return m_conformanceFeedbackSubmitted; }
+    int conformanceFeedbackIoa() const { return m_conformanceCommandIoa; }
+    double conformanceFeedbackValue() const { return m_conformanceFeedbackValue; }
+    int conformanceFeedbackQuality() const { return m_conformanceFeedbackQuality; }
+    QString conformanceFeedbackUpdatedAt() const { return m_conformanceFeedbackUpdatedAt; }
 
     /// 启动监听：端口与客户端数为持久化的主参数（监听 IP 与公共地址见
     /// applyAdvancedSettings，仅当前会话生效）。
@@ -140,6 +151,10 @@ public:
         const QUrl &file = QUrl(),
         const QString &fileIoa = QStringLiteral("1"),
         int fileNumber = 1);
+    /// 规约测试页的遥控/遥调受检点：命令 IOA 与反馈 IOA 相同，
+    /// TypeId 45 建立遥控→遥信映射，TypeId 50 建立遥调→遥测映射。
+    Q_INVOKABLE bool configureConformanceCommand(int typeId, int ioa,
+                                                 double initialValue = 0.0);
     Q_INVOKABLE bool applyManualTestData(const QVariantMap &options, bool spontaneous);
     int cachedTestEventCount() const { return m_cachedTestEvents.size(); }
     Q_INVOKABLE bool cacheManualTestEvent(const QVariantMap &options);
@@ -162,6 +177,7 @@ signals:
     void statisticsChanged();
     void commandStateChanged();
     void commandAutoDismissRequested();
+    void conformanceFeedbackChanged();
     void submissionOptionsChanged();
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -182,6 +198,7 @@ private:
     void invalidateControlMappingForFeedback(int feedbackIoa, int actualPointType);
     bool fail(const QString &message);
     void event(const QString &message);
+    void logInterrogation(const PowerComm::Iec104::ServerInterrogationEvent &event);
     /// 赋值公共实现：coreType 决定写入的 Core 点类型（遥控/遥调写同 IOA 反馈点）。
     bool assignPointValue(int ioa, int coreType, bool yxOn, double ycValue, int quality,
                           bool spontaneous, bool test);
@@ -218,28 +235,30 @@ private:
     bool m_testSubmission = false;
     /// 仅由 powercomm104test 配置；普通 powercomm104 服务端仍要求先导入点表。
     bool m_conformanceMode = false;
+    int m_conformanceCommandIoa = 0;
+    int m_conformanceCommandType = 0;
+    double m_conformanceFeedbackValue = 0.0;
+    int m_conformanceFeedbackQuality = 0x80;
+    bool m_conformanceFeedbackSubmitted = false;
+    QString m_conformanceFeedbackUpdatedAt;
     int m_manualTestPointIoa = 0;
     int m_manualTestCount = 0;
     quint64 m_manualRequest = 0;
     QList<QVariantMap> m_cachedTestEvents;
     bool m_drainingTestEvents = false;
-    /// 当前命令的捕获：只有请求帧与紧随其后的一条确认帧带关联号，
+    /// 当前命令的捕获：只有 Core 提供原始字节的请求帧带关联号，
     /// 终态只有地址、类型和阶段都一致才计入该命令。
     struct CommandCapture {
         QString correlationId;
-        QByteArray frame; ///< 命令请求帧原始字节，用于精确标记该接收帧
         quint32 ioa = 0;
         quint8 typeId = 0;
         PowerComm::Iec104::CommandStage stage = PowerComm::Iec104::CommandStage::Unknown;
-        qint64 taggingUntilMs = 0; ///< 帧标记窗口；命令终态到达后置 0 停止标记
-        bool confirmationTagged = false; ///< 确认帧只标记一次
     };
     /// 终态/反馈是否属于会话中记录的那条命令：畸形帧不产生“收到命令”事件，
     /// 其 IOA 只是载荷前缀的猜测，不能冒用会话上残留的捕获。
     static bool commandCaptureMatches(
         const CommandCapture &capture,
         const PowerComm::Iec104::ServerCommandResult &result);
-    QElapsedTimer m_commandCaptureClock;
     QHash<quint64, CommandCapture> m_commandCaptures;
     Phase m_phase = Stopped;
     quint32 m_rxBaseline = 0;
@@ -249,6 +268,7 @@ private:
     int m_ca = 1;
     int m_maximum = 5;
     bool m_interrogation = true;
+    bool m_skipLegacyInterrogationNotice = false;
     bool m_clockSync = true;
     QString m_error;
     QString m_status;

@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QRegularExpression>
+#include <QUuid>
 
 #include <cmath>
 #include <cstring>
@@ -186,8 +187,12 @@ ModbusTcpController::ModbusTcpController(QObject *parent)
     m_unitId = settings.unitId;
 
     connect(m_client, &PowerComm::Modbus::TcpClient::stateChanged, this, [this] {
-        if (connecting())
+        if (connecting()) {
+            m_logSessionId.clear();
             m_statusText = tr("正在连接 %1:%2…").arg(m_host).arg(m_port);
+        } else if (connected()) {
+            m_logSessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        }
         emit stateChanged();
     });
     connect(m_client, &PowerComm::Modbus::TcpClient::connected, this, [this] {
@@ -751,7 +756,7 @@ void ModbusTcpController::appendConnectionEvent(const QString &summary,
     CommunicationEventRecord event;
     event.protocol = m_protocolDisplayName;
     event.channelId = channelId();
-    event.sessionId = QStringLiteral("modbus-tcp-live");
+    event.sessionId = m_logSessionId;
     event.localEndpoint = tr("本机 / TCP 客户端");
     event.remoteEndpoint = channelId();
     event.severity = severity;
@@ -778,7 +783,7 @@ void ModbusTcpController::appendRequestLog(const QVariantMap &requestData,
     CommunicationEventRecord event;
     event.protocol = m_protocolDisplayName;
     event.channelId = channelId();
-    event.sessionId = QStringLiteral("modbus-tcp-live");
+    event.sessionId = m_logSessionId;
     event.localEndpoint = tr("本机 / TCP 客户端");
     event.remoteEndpoint = channelId();
     event.severity = QStringLiteral("info");
@@ -792,7 +797,7 @@ void ModbusTcpController::appendRequestLog(const QVariantMap &requestData,
     ProtocolFrameRecord frame;
     frame.protocol = m_protocolDisplayName;
     frame.channelId = channelId();
-    frame.sessionId = QStringLiteral("modbus-tcp-live");
+    frame.sessionId = m_logSessionId;
     frame.localEndpoint = tr("本机 / TCP 客户端");
     frame.remoteEndpoint = channelId();
     frame.direction = QStringLiteral("TX");
@@ -819,7 +824,7 @@ void ModbusTcpController::appendResponseLog(const QByteArray &frameBytes,
         ProtocolFrameRecord frame;
         frame.protocol = m_protocolDisplayName;
         frame.channelId = channelId();
-        frame.sessionId = QStringLiteral("modbus-tcp-live");
+        frame.sessionId = m_logSessionId;
         frame.localEndpoint = tr("本机 / TCP 客户端");
         frame.remoteEndpoint = channelId();
         frame.direction = QStringLiteral("RX");
@@ -841,7 +846,7 @@ void ModbusTcpController::appendResponseLog(const QByteArray &frameBytes,
     CommunicationEventRecord event;
     event.protocol = m_protocolDisplayName;
     event.channelId = channelId();
-    event.sessionId = QStringLiteral("modbus-tcp-live");
+    event.sessionId = m_logSessionId;
     event.localEndpoint = tr("本机 / TCP 客户端");
     event.remoteEndpoint = channelId();
     event.severity = severity;

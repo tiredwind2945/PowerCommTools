@@ -62,6 +62,15 @@ const catalogGroups = [
     items: [[15, "M_IT_NA_1", "累计量"]],
   },
   {
+    id: "control",
+    name: "遥控 / 遥调",
+    description: "预置、执行、撤销与反馈",
+    items: [
+      [45, "C_SC_NA_1", "单点遥控"],
+      [50, "C_SE_NC_1", "短浮点遥调"],
+    ],
+  },
+  {
     id: "system",
     name: "系统命令",
     description: "初始化、召唤、校时与测试",
@@ -116,21 +125,28 @@ const connectedEvents = [
   { id: 1, time: "10:42:10.214", level: "信息", category: "连接", text: "实验室主站 192.168.1.10:51236 已连接", frames: [1] },
   { id: 2, time: "10:42:10.218", level: "信息", category: "链路", text: "收到 STARTDT 激活请求", frames: [1, 2] },
   { id: 3, time: "10:42:10.219", level: "信息", category: "链路", text: "已发送 STARTDT 激活确认", frames: [2] },
-  { id: 4, time: "10:42:18.006", level: "信息", category: "受检", text: "已载入 LAB-ITEM-03，等待本机上送 M_SP_NA_1", frames: [] },
+  { id: 4, time: "14:32:17.908", level: "信息", category: "遥控", text: "收到 C_SC_NA_1 预置：IOA=24577，控合（1）", frames: [3, 4] },
+  { id: 5, time: "14:32:18.301", level: "信息", category: "遥控", text: "收到 C_SC_NA_1 执行：IOA=24577，控合（1）", frames: [5, 6] },
+  { id: 6, time: "14:32:18.326", level: "信息", category: "反馈", text: "遥信已更新为合（1），M_SP_NA_1 已以 COT=3 自发上送", frames: [7] },
 ];
 
 const connectedFrames = [
   { id: 1, time: "10:42:10.218", direction: "RX", type: "STARTDT act", summary: "68 04 07 00 00 00" },
   { id: 2, time: "10:42:10.219", direction: "TX", type: "STARTDT con", summary: "68 04 0B 00 00 00" },
+  { id: 3, time: "14:32:17.908", direction: "RX", type: "C_SC_NA_1 预置", summary: "68 0E 00 00 00 00 2D 01 06 00 01 00 01 60 00 81" },
+  { id: 4, time: "14:32:17.910", direction: "TX", type: "C_SC_NA_1 确认", summary: "68 0E 00 00 00 00 2D 01 07 00 01 00 01 60 00 81" },
+  { id: 5, time: "14:32:18.301", direction: "RX", type: "C_SC_NA_1 执行", summary: "68 0E 02 00 00 00 2D 01 06 00 01 00 01 60 00 01" },
+  { id: 6, time: "14:32:18.303", direction: "TX", type: "C_SC_NA_1 确认", summary: "68 0E 02 00 00 00 2D 01 07 00 01 00 01 60 00 01" },
+  { id: 7, time: "14:32:18.326", direction: "TX", type: "M_SP_NA_1", summary: "68 0E 04 00 00 00 01 01 03 00 01 00 01 60 00 01" },
 ];
 
 function Field({ label, children, wide = false }) {
   return <label className={`field ${wide ? "wide" : ""}`}><span>{label}</span>{children}</label>;
 }
 
-function IoaEditor({ count, onChange }) {
+function IoaEditor({ count, onChange, initialIoa = 1001, requirementLabel = "使用测试要求 1001" }) {
   const [base, setBase] = useState("hex");
-  const [text, setText] = useState("0003E9");
+  const [text, setText] = useState(initialIoa.toString(16).toUpperCase().padStart(6, "0"));
   const maxIoa = 0xFFFFFF;
   const radix = base === "hex" ? 16 : 10;
   const pattern = base === "hex" ? /^[0-9a-fA-F]+$/ : /^\d+$/;
@@ -145,6 +161,11 @@ function IoaEditor({ count, onChange }) {
     onChange(valid ? value : null);
   }, [onChange, valid, value]);
 
+  useEffect(() => {
+    setBase("hex");
+    setText(initialIoa.toString(16).toUpperCase().padStart(6, "0"));
+  }, [initialIoa]);
+
   function switchBase(nextBase) {
     if (nextBase === base) return;
     if (Number.isInteger(value) && value >= 0 && value <= maxIoa) {
@@ -155,7 +176,7 @@ function IoaEditor({ count, onChange }) {
 
   function restoreRequirement() {
     setBase("hex");
-    setText("0003E9");
+    setText(initialIoa.toString(16).toUpperCase().padStart(6, "0"));
   }
 
   function handlePaste(event) {
@@ -184,7 +205,7 @@ function IoaEditor({ count, onChange }) {
       <div className="ioa-heading">
         <span>信息对象地址（IOA）</span>
         <em>24 位地址</em>
-        <button type="button" onClick={restoreRequirement}>使用测试要求 1001</button>
+        <button type="button" onClick={restoreRequirement}>{requirementLabel}</button>
       </div>
       <div className="ioa-controls">
         <div className="ioa-mode" aria-label="IOA 输入进制">
@@ -340,7 +361,7 @@ function ListeningCard({ state, setState, expanded, setExpanded, announce }) {
 }
 
 function CapabilityCard({ selected, setSelected }) {
-  const [open, setOpen] = useState({ signalling: true });
+  const [open, setOpen] = useState({ control: true });
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
   const filteredGroups = catalogGroups.map((group) => {
@@ -356,7 +377,7 @@ function CapabilityCard({ selected, setSelected }) {
     <section className="card capability-card">
       <div className="card-heading">
         <div className="heading-main"><span className="heading-icon"><IconFileDescription size={18} /></span><div><h2>测试目录</h2><p>按规约业务类别选择 Type ID</p></div></div>
-        <span className="count available">31 项覆盖</span>
+        <span className="count available">33 项覆盖</span>
       </div>
       <div className="search"><IconSearch size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索 Type ID、名称或分组" /></div>
       <div className="catalog-tree">
@@ -392,7 +413,76 @@ function CapabilityCard({ selected, setSelected }) {
         })}
         {filteredGroups.length === 0 && <div className="catalog-empty">没有匹配的测试项</div>}
       </div>
-      <div className="catalog-footer"><span>目录覆盖</span><i><b /></i><strong>31 / 31</strong></div>
+      <div className="catalog-footer"><span>目录覆盖</span><i><b /></i><strong>33 / 33</strong></div>
+    </section>
+  );
+}
+
+function ControlCard({ selected, connected }) {
+  const remoteControl = selected === "C_SC_NA_1";
+  const [ioa, setIoa] = useState(remoteControl ? 0x6001 : 0x6201);
+  const selectedItem = catalogItems.find((item) => item.code === selected);
+
+  useEffect(() => {
+    setIoa(remoteControl ? 0x6001 : 0x6201);
+  }, [remoteControl]);
+
+  const ioaText = `0x${(ioa ?? (remoteControl ? 0x6001 : 0x6201)).toString(16).toUpperCase().padStart(6, "0")}`;
+  const feedbackName = remoteControl ? "当前遥信反馈" : "当前遥测反馈";
+  const feedbackValue = remoteControl ? "合" : "37.25";
+  const feedbackCode = remoteControl ? "1" : "37.25";
+  const feedbackType = remoteControl ? "M_SP_NA_1" : "M_ME_NC_1";
+
+  return (
+    <section className="card upload-card control-card">
+      <div className="card-heading">
+        <div className="heading-main"><span className="heading-icon"><IconArrowsExchange size={18} /></span><div><h2>遥控 / 遥调受检</h2><p>将主站命令与同 IOA 反馈闭环展示</p></div></div>
+        <button className="link-button"><IconInfoCircle size={16} />测试说明</button>
+      </div>
+      <div className="test-title">
+        <span>{remoteControl ? "LAB-CTRL-01" : "LAB-SET-01"}</span>
+        <strong>{selected} {selectedItem?.name}</strong>
+        <em className={connected ? "success" : ""}>{connected ? "受检点已启用" : "待启动监听"}</em>
+      </div>
+      <div className="control-config">
+        <IoaEditor
+          count={1}
+          onChange={setIoa}
+          initialIoa={remoteControl ? 0x6001 : 0x6201}
+          requirementLabel={remoteControl ? "使用默认 0x006001" : "使用默认 0x006201"}
+        />
+        <div className="control-config-side">
+          <Field label={remoteControl ? "初始遥信反馈" : "初始遥测反馈"}>
+            {remoteControl
+              ? <select defaultValue="0"><option value="0">分（0）</option><option value="1">合（1）</option></select>
+              : <input defaultValue="0" />}
+          </Field>
+          <p>主站使用同一 IOA 预置、执行或撤销；执行成功后自动更新反馈。</p>
+        </div>
+      </div>
+      <div className={`feedback-strip ${connected ? "applied" : "waiting"}`}>
+        <div className="feedback-current">
+          <span>{feedbackName}</span>
+          <strong>{connected ? feedbackValue : remoteControl ? "分" : "0.00"}</strong>
+          <b>{connected ? feedbackCode : "0"}</b>
+        </div>
+        <i />
+        <div className="feedback-meta"><span className="quality-dot" />{connected ? "品质正常" : "等待命令"}</div>
+        <div className="feedback-meta"><small>IOA</small><code>{ioaText}</code></div>
+        <div className="feedback-meta"><small>上送类型</small><code>{feedbackType} · COT=3</code></div>
+        <div className="feedback-time"><strong>{connected ? "14:32:18.326" : "—"}</strong><small>{connected ? "已自发上送" : "尚未上送"}</small></div>
+      </div>
+      <div className="command-trace">
+        <span>最近{remoteControl ? "遥控" : "遥调"}</span>
+        <strong>{connected ? remoteControl ? "控合（1）" : "37.25" : "暂无"}</strong>
+        <i />
+        <em className={connected ? "done" : ""}>{connected ? "预置确认" : "等待预置"}</em>
+        <IconChevronRight size={13} />
+        <em className={connected ? "done" : ""}>{connected ? "执行成功" : "等待执行"}</em>
+        <IconChevronRight size={13} />
+        <em className={connected ? "done" : ""}>{connected ? "反馈已更新" : "等待反馈"}</em>
+        <button className="link-button">查看关联报文 <IconChevronRight size={14} /></button>
+      </div>
     </section>
   );
 }
@@ -432,12 +522,14 @@ function UploadCard({ selected, connected, sent, onSend }) {
   );
 }
 
-function Progress({ sent }) {
-  const current = sent ? 4 : 3;
-  const steps = ["等待实验室连接", "链路已启动", "配置测试项", "上送测试数据", "等待实验室判定"];
+function Progress({ sent, command = false, connected = false }) {
+  const current = command ? (connected ? 5 : 1) : sent ? 4 : 3;
+  const steps = command
+    ? ["等待实验室连接", "链路已启动", "等待主站命令", "更新并上送反馈", "等待实验室判定"]
+    : ["等待实验室连接", "链路已启动", "配置测试项", "上送测试数据", "等待实验室判定"];
   return (
     <section className="card progress-card">
-      <div className="progress-name"><IconActivity size={18} /><strong>受检进度</strong><small>LAB-ITEM-03</small></div>
+      <div className="progress-name"><IconActivity size={18} /><strong>受检进度</strong><small>{command ? "LAB-CTRL-01" : "LAB-ITEM-03"}</small></div>
       <div className="steps">
         {steps.map((name, index) => {
           const number = index + 1;
@@ -499,15 +591,16 @@ function CommunicationLog({ events, frames, selectedId, setSelectedId }) {
 
 export function App() {
   const [theme, setTheme] = useState(() => localStorage.getItem("iec104-prototype-theme") === "dark" ? "dark" : "light");
-  const [connection, setConnection] = useState("idle");
-  const [expanded, setExpanded] = useState(true);
-  const [selectedType, setSelectedType] = useState("M_SP_NA_1");
+  const [connection, setConnection] = useState("connected");
+  const [expanded, setExpanded] = useState(false);
+  const [selectedType, setSelectedType] = useState("C_SC_NA_1");
   const [sent, setSent] = useState(false);
   const [events, setEvents] = useState([]);
   const [frames, setFrames] = useState([]);
   const [selectedEvent, setSelectedEvent] = useState(0);
-  const [status, setStatus] = useState("请先启动监听，等待实验室连接");
+  const [status, setStatus] = useState("命令已应用，同 IOA 遥信反馈已更新并自发上送");
   const connected = connection === "connected";
+  const selectedCommand = selectedType === "C_SC_NA_1" || selectedType === "C_SE_NC_1";
 
   useEffect(() => {
     localStorage.setItem("iec104-prototype-theme", theme);
@@ -517,7 +610,7 @@ export function App() {
     if (connected && events.length === 0) {
       setEvents(connectedEvents);
       setFrames(connectedFrames);
-      setSelectedEvent(2);
+      setSelectedEvent(6);
     }
   }, [connected, events.length]);
 
@@ -553,7 +646,12 @@ export function App() {
         <ListeningCard state={connection} setState={setConnection} expanded={expanded} setExpanded={setExpanded} announce={setStatus} />
         <div className="main-grid">
           <CapabilityCard selected={selectedType} setSelected={setSelectedType} />
-          <div className="work-column"><UploadCard selected={selectedType} connected={connected} sent={sent} onSend={send} /><Progress sent={sent} /></div>
+          <div className="work-column">
+            {selectedCommand
+              ? <ControlCard selected={selectedType} connected={connected} />
+              : <UploadCard selected={selectedType} connected={connected} sent={sent} onSend={send} />}
+            <Progress sent={sent} command={selectedCommand} connected={connected} />
+          </div>
         </div>
         <CommunicationLog events={events} frames={frames} selectedId={selectedEvent} setSelectedId={setSelectedEvent} />
       </main>

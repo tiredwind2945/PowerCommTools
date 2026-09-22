@@ -253,6 +253,8 @@ void Iec104ClientControllerTest::reportsProtocolActionsWithoutConnection()
         QCOMPARE(record.severity, QStringLiteral("error"));
         QCOMPARE(record.channelId, QStringLiteral("client"));
         QVERIFY(record.sessionId.isEmpty());
+        QVERIFY(!record.sourceText.isEmpty());
+        QVERIFY(!record.metadata.value(QStringLiteral("connectionState")).toString().isEmpty());
     }
 }
 
@@ -450,6 +452,22 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
 
     QVERIFY(controller.prepareCommand(6001, PointType::YK));
     QVERIFY(controller.sendRemoteSelect(true));
+    QVERIFY(controller.commandBusy());
+    auto *coreClient = controller.findChild<PowerComm::Iec104::Iec104Client *>();
+    QVERIFY(coreClient);
+    const QByteArray unrelatedFrame = QByteArray::fromHex("680443000000");
+    coreClient->frameReceived(unrelatedFrame);
+    coreClient->frameSent(unrelatedFrame);
+    const auto unrelatedFramesAreUnlinked = [&controller, &unrelatedFrame]() {
+        int found = 0;
+        for (const auto &frame : controller.logController()->frameModelObject()->visibleRecords()) {
+            if (frame.rawBytes != unrelatedFrame) continue;
+            if (!frame.correlationId.isEmpty()) return false;
+            ++found;
+        }
+        return found >= 2;
+    };
+    QTRY_VERIFY(unrelatedFramesAreUnlinked());
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
     QVERIFY(controller.sendRemoteExecute(true));
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandSucceeded(), 5000);
@@ -473,6 +491,8 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
         if (event.categoryKey == QStringLiteral("command")
             && !event.correlationId.isEmpty()) {
             foundCorrelatedCommand = true;
+            QVERIFY(!event.metadata.value(QStringLiteral("requestParameters")).toString().isEmpty());
+            QVERIFY(!event.metadata.value(QStringLiteral("requestState")).toString().isEmpty());
             break;
         }
     }

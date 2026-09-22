@@ -859,14 +859,18 @@ QVector<ProtocolFrameRecord> ProtocolFrameModel::visibleRecords() const
 }
 
 bool ProtocolFrameModel::attachCorrelationToFrame(const QString &correlationId,
-                                                  const QByteArray &frameBytes)
+                                                  const QByteArray &frameBytes, const QString &protocol,
+                                                  const QString &channelId, const QString &sessionId)
 {
-    if (correlationId.isEmpty() || frameBytes.isEmpty()) return false;
+    if (correlationId.isEmpty() || frameBytes.isEmpty() || protocol.isEmpty()
+        || channelId.isEmpty() || sessionId.isEmpty()) return false;
     for (int row = m_records.size() - 1; row >= 0; --row) {
         const auto &record = m_records.at(row);
-        if (record.rawBytes != frameBytes || record.direction != QStringLiteral("RX"))
+        if (record.rawBytes != frameBytes || record.direction != QStringLiteral("RX")
+            || record.protocol != protocol || record.channelId != channelId || record.sessionId != sessionId)
             continue;
-        // 命中的是最新一条同字节接收帧，即当前命令帧；覆盖旧的窗口残留关联。
+        // 调用方提供结构化事件的原始字节与会话身份，不跨会话匹配相同内容。
+        if (!record.correlationId.isEmpty() && record.correlationId != correlationId) return false;
         m_records[row].correlationId = correlationId;
         const int visibleRow = m_visibleRows.indexOf(row);
         if (visibleRow >= 0)

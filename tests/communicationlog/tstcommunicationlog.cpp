@@ -83,10 +83,171 @@ private slots:
     void rejectsIncompleteRecords();
     void correlatesEventsAndFrames();
     void followsSelectionWithoutLeakingUnrelatedFrames();
+    void evidenceNavigationClearsFiltersAndLocatesFrames();
+    void diagnosticEvidencePreservesUnknownsAndAssociation();
+    void frameAssociationRequiresExactScope();
     void exposesDisplayLabelsWithoutChangingFilterKeys();
     void exportsTextJsonPcapAndPcapNg();
     void loadsReusableQmlPanel();
 };
+
+void CommunicationLogTest::frameAssociationRequiresExactScope()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(50, 50, 1);
+    auto frame = frameRecord(2);
+    QVERIFY(controller.enqueueFrame(frame));
+    frame.sessionId = QStringLiteral("session-2");
+    QVERIFY(controller.enqueueFrame(frame));
+    frame.sessionId = QStringLiteral("session-1");
+    frame.channelId = QStringLiteral("ch-b");
+    QVERIFY(controller.enqueueFrame(frame));
+    QVERIFY(!controller.attachCorrelationToLastFrame("bad", frame.rawBytes, "IEC104", "ch-a", ""));
+    QVERIFY(!controller.attachCorrelationToLastFrame("bad", frame.rawBytes, "other", "ch-a", "session-1"));
+    QVERIFY(controller.attachCorrelationToLastFrame("pending", frame.rawBytes, "IEC104", "ch-a", "session-1"));
+    QVERIFY(!controller.attachCorrelationToLastFrame("conflict", frame.rawBytes, "IEC104", "ch-a", "session-1"));
+    QTRY_COMPARE(controller.frameTotalCount(), 3);
+    auto records = controller.frameModelObject()->visibleRecords();
+    QCOMPARE(records.at(0).correlationId, QStringLiteral("pending"));
+    QVERIFY(records.at(1).correlationId.isEmpty());
+    QVERIFY(records.at(2).correlationId.isEmpty());
+    QVERIFY(controller.attachCorrelationToLastFrame("retained", frame.rawBytes, "IEC104", "ch-a", "session-2"));
+    records = controller.frameModelObject()->visibleRecords();
+    QCOMPARE(records.at(0).correlationId, QStringLiteral("pending"));
+    QCOMPARE(records.at(1).correlationId, QStringLiteral("retained"));
+    QVERIFY(records.at(2).correlationId.isEmpty());
+    QVERIFY(!controller.attachCorrelationToLastFrame("conflict", frame.rawBytes, "IEC104", "ch-a", "session-2"));
+}
+
+void CommunicationLogTest::diagnosticEvidencePreservesUnknownsAndAssociation()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(50, 50, 1);
+    auto event = eventRecord(1, "ch-a", "request");
+    event.metadata.insert(QStringLiteral("errorCode"), 0);
+    QVERIFY(controller.enqueueEvent(event));
+    auto tx = frameRecord(1, -1, "request");
+    QVERIFY(controller.enqueueFrame(tx));
+    auto rx = frameRecord(2, -1, "request");
+    QVERIFY(controller.enqueueFrame(rx));
+    rx.parseState = QStringLiteral("error");
+    rx.parseError = QStringLiteral("invalid response");
+    QVERIFY(controller.enqueueFrame(rx));
+    rx.parseState = QStringLiteral("notParsed");
+    rx.parseError.clear();
+    QVERIFY(controller.enqueueFrame(rx));
+    rx.sessionId = QStringLiteral("another-session");
+    QVERIFY(controller.enqueueFrame(rx));
+    QTRY_COMPARE(controller.frameCount(), 5);
+    controller.selectEventRow(0);
+    auto evidence = controller.selectedEventEvidence();
+    QCOMPARE(evidence.value("associatedTx").toInt(), 1);
+    QCOMPARE(evidence.value("associatedRx").toInt(), 3);
+    QCOMPARE(evidence.value("parsedRx").toInt(), 1);
+    QCOMPARE(evidence.value("parseErrorRx").toInt(), 1);
+    QCOMPARE(evidence.value("unparsedRx").toInt(), 1);
+    const auto fields = evidence.value("contextFields").toList();
+    QCOMPARE(fields.size(), 6);
+    QCOMPARE(fields.last().toMap().value("value").toString(), QStringLiteral("0"));
+    QCOMPARE(fields.at(4).toMap().value("value").toString(), QStringLiteral("未记录"));
+    QCOMPARE(evidence.value("diagnosticFields").toList().size(), 5);
+    // 未知会话不能借用另一个会话的同名请求；缺失字段仍逐项保留。
+    event.sessionId.clear();
+    event.metadata.clear();
+    QVERIFY(controller.enqueueEvent(event));
+    QTRY_COMPARE(controller.eventCount(), 2);
+    controller.selectEventRow(1);
+    evidence = controller.selectedEventEvidence();
+    QCOMPARE(evidence.value("associatedRx").toInt(), 0);
+    QCOMPARE(evidence.value("contextFields").toList().size(), 5);
+    QVERIFY(evidence.value("diagnosticFields").toList().first().toMap()
+        .value("value").toString().contains(QStringLiteral("无法统计")));
+}
+
+void CommunicationLogTest::evidenceNavigationClearsFiltersAndLocatesFrames()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(50, 50, 1);
+    QVERIFY(controller.enqueueEvent(eventRecord(10, "ch-a", "request")));
+    auto noSession = eventRecord(11, "ch-a", "request");
+    noSession.sessionId.clear();
+    QVERIFY(controller.enqueueEvent(noSession));
+    for (int i : {0, 9, 11, 20}) {
+        QVERIFY(controller.enqueueFrame(frameRecord(i, -1, i == 9 ? "request" : "other")));
+    }
+    auto foreign = frameRecord(10, -1, "request");
+    foreign.sessionId = "session-2";
+    QVERIFY(controller.enqueueFrame(foreign));
+    foreign.sessionId = "session-1";
+    foreign.protocol = "Modbus";
+    QVERIFY(controller.enqueueFrame(foreign));
+    QTRY_COMPARE(controller.frameTotalCount(), 6);
+    QTRY_COMPARE(controller.eventTotalCount(), 2);
+    controller.selectEventRow(0);
+    QSignalSpy views(&controller, &CommunicationLogController::viewRequested);
+    QSignalSpy positions(&controller, &CommunicationLogController::frameRowRequested);
+    controller.showRelatedFrames();
+    QCOMPARE(controller.frameCount(), 1);
+    QCOMPARE(controller.eventCount(), 2);
+    QVERIFY(controller.sessionFilter().isEmpty());
+    QVERIFY(controller.channelFilter().isEmpty());
+    QCOMPARE(views.last().at(0).toInt(), 1);
+    QCOMPARE(positions.last().at(0).toInt(), 0);
+    QCOMPARE(controller.selectedFrameSummary(), QStringLiteral("frame-9"));
+    // Repeated navigation must clear filters even when the range is unchanged.
+    controller.setFrameSearchText("missing");
+    controller.setFrameDirectionFilter("RX");
+    controller.showRelatedFrames();
+    QCOMPARE(controller.frameCount(), 1);
+    QCOMPARE(controller.frameSearchText(), QString());
+    QCOMPARE(controller.frameDirectionFilter(), QString());
+    QCOMPARE(positions.count(), 2);
+    controller.showSessionFrames();
+    QCOMPARE(controller.frameCount(), 4);
+    QCOMPARE(positions.last().at(0).toInt(), 1); // Tie: earlier retained row.
+    QCOMPARE(controller.selectedFrameSummary(), QStringLiteral("frame-9"));
+    controller.setFrameSearchText("missing");
+    controller.setEventSearchText("missing");
+    controller.showSessionFrames();
+    QCOMPARE(controller.frameCount(), 4);
+    QCOMPARE(controller.eventSearchText(), QStringLiteral("missing"));
+    QCOMPARE(controller.frameSearchText(), QString());
+    controller.resetEventFilters();
+    QCOMPARE(controller.frameViewScope(), QStringLiteral("session"));
+    QCOMPARE(controller.eventCount(), 2);
+    // 新的无会话遥信/遥测事件不能被报文导航隐藏。
+    noSession.summary = QStringLiteral("遥测上送已提交");
+    QVERIFY(controller.enqueueEvent(noSession));
+    QTRY_COMPARE(controller.eventCount(), 3);
+    controller.setEventCategoryFilter("missing");
+    QCOMPARE(controller.eventCount(), 0);
+    controller.resetEventFilters();
+    QCOMPARE(controller.eventCount(), 3);
+    controller.setFrameViewScope("all");
+    QCOMPARE(controller.frameCount(), 6);
+    controller.showSessionFrames();
+    QCOMPARE(controller.selectedEventEvidence().value("associatedTx").toInt(), 1);
+    controller.setFrameViewScope("received");
+    QCOMPARE(controller.frameViewScope(), QStringLiteral("session")); // Removed scope rejected.
+    controller.selectEventRow(1);
+    const int before = positions.count();
+    controller.showSessionFrames();
+    QCOMPARE(positions.count(), before);
+    QVERIFY(!controller.errorMessage().isEmpty());
+    QCOMPARE(controller.frameCount(), 0);
+    controller.selectEventRow(0);
+    controller.clearFrames();
+    controller.showRelatedFrames();
+    QCOMPARE(controller.frameCount(), 0);
+    QCOMPARE(positions.last().at(0).toInt(), -1);
+    QVERIFY(controller.selectedFrameSummary().isEmpty());
+    QVERIFY(controller.errorMessage().isEmpty());
+    controller.clearEvents();
+    controller.showSessionFrames();
+    QVERIFY(!controller.errorMessage().isEmpty());
+    controller.resetFilters();
+    QCOMPARE(controller.frameViewScope(), QStringLiteral("all"));
+}
 
 void CommunicationLogTest::eventModelFiltersSelectsAndTrims()
 {
@@ -714,6 +875,25 @@ void CommunicationLogTest::loadsReusableQmlPanel()
                       events->mapToScene(QPointF(200, 6 * panel->property("rowHeight").toInt() + 18)).toPoint());
     QVERIFY(controller->followSelectedEvent());
     QCOMPARE(controller->frameCount(), 3);
+    auto *allFrames = panel->findChild<QQuickItem *>(QStringLiteral("btn_communicationlog_allframes"));
+    QVERIFY(allFrames);
+    QTRY_VERIFY(allFrames->isVisible());
+    QTest::qWait(50);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                     allFrames->mapToScene(QPointF(allFrames->width() / 2, allFrames->height() / 2)).toPoint());
+    QTRY_COMPARE(controller->frameViewScope(), QStringLiteral("all"));
+    QVERIFY(!allFrames->isVisible());
+    panel->setProperty("currentTab", 0);
+    controller->setEventCategoryFilter("missing-category");
+    auto *clearEventFilters = panel->findChild<QQuickItem *>(QStringLiteral("btn_communicationlog_cleareventfilters"));
+    QVERIFY(clearEventFilters);
+    QTRY_VERIFY(clearEventFilters->isVisible());
+    QCOMPARE(controller->eventCount(), 0);
+    QTest::qWait(50);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                     clearEventFilters->mapToScene(QPointF(clearEventFilters->width() / 2, clearEventFilters->height() / 2)).toPoint());
+    QTRY_COMPARE(controller->eventCount(), controller->eventTotalCount());
+    QVERIFY(!clearEventFilters->isVisible());
     controller->selectFrameRow(2);
     const QString screenshot = qEnvironmentVariable("POWERCOMMTOOLS_LOG_SCREENSHOT");
     if (!screenshot.isEmpty()) {
@@ -732,6 +912,7 @@ void CommunicationLogTest::loadsReusableQmlPanel()
         QTest::qWait(50);
         QVERIFY(window.grabWindow().save(screenshot + ".compact.png"));
     }
+    window.resize(1100, 720);
     panel->setSize(QSizeF(760, 420));
     panel->setProperty("currentTab", 0);
     QTest::qWait(50);
@@ -748,9 +929,58 @@ void CommunicationLogTest::loadsReusableQmlPanel()
     QVERIFY(QMetaObject::invokeMethod(details, "close"));
     QTRY_VERIFY(!details->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(panel, "showDetails", Q_ARG(QVariant, 0)));
-    QTRY_VERIFY(details->property("visible").toBool());
-    QVERIFY(QMetaObject::invokeMethod(details, "close"));
-    QTRY_VERIFY(!details->property("visible").toBool());
+    auto *evidence = panel->findChild<QQuickItem *>(QStringLiteral("grp_communicationlog_eventevidence"));
+    QVERIFY(evidence);
+    QTRY_VERIFY(evidence->isVisible());
+    QVERIFY(!details->property("visible").toBool());
+    // 详情必须属于选中行，不再位于面板底部；真实点击支持重复展开和收起。
+    auto *eventRow = evidence->parentItem();
+    QVERIFY(eventRow && eventRow != panel);
+    QVERIFY(eventRow->property("focusedEvent").toBool());
+    QVERIFY(evidence->y() >= panel->property("rowHeight").toReal());
+    auto *expandButton = eventRow->findChild<QQuickItem *>(QStringLiteral("btn_communicationlog_eventdetails"));
+    QVERIFY(expandButton);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                         expandButton->mapToScene(QPointF(expandButton->width() / 2, expandButton->height() / 2)).toPoint());
+        QTRY_VERIFY(!evidence->isVisible());
+        QTRY_COMPARE(eventRow->height(), panel->property("rowHeight").toReal());
+        QTest::qWait(50);
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                         expandButton->mapToScene(QPointF(expandButton->width() / 2, expandButton->height() / 2)).toPoint());
+        QTRY_VERIFY(evidence->isVisible());
+        QTest::qWait(50);
+    }
+    auto *sessionButton = evidence->findChild<QQuickItem *>(QStringLiteral("btn_communicationlog_showsession"));
+    auto *relatedButton = evidence->findChild<QQuickItem *>(QStringLiteral("btn_communicationlog_showrelated"));
+    QVERIFY(sessionButton && relatedButton);
+    QTest::qWait(50);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                     sessionButton->mapToScene(QPointF(sessionButton->width() / 2, sessionButton->height() / 2)).toPoint());
+    QTRY_COMPARE(panel->property("currentTab").toInt(), 1);
+    QCOMPARE(controller->frameViewScope(), QStringLiteral("session"));
+    QVERIFY(frames->isVisible());
+    QVERIFY(panel->property("frameFollowSuspended").toBool());
+    QVERIFY(controller->selectedFrameCount() == 1);
+    QVERIFY(QMetaObject::invokeMethod(panel, "showDetails", Q_ARG(QVariant, 0)));
+    QTest::qWait(50);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                     relatedButton->mapToScene(QPointF(relatedButton->width() / 2, relatedButton->height() / 2)).toPoint());
+    QTRY_COMPARE(panel->property("currentTab").toInt(), 1);
+    QCOMPARE(controller->frameViewScope(), QStringLiteral("related"));
+    QCOMPARE(controller->frameCount(), 3);
+    panel->setSize(QSizeF(1100, 420));
+    QVERIFY(QMetaObject::invokeMethod(panel, "showDetails", Q_ARG(QVariant, 0)));
+    QTest::qWait(50);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                     sessionButton->mapToScene(QPointF(sessionButton->width() / 2, sessionButton->height() / 2)).toPoint());
+    QCOMPARE(controller->frameViewScope(), QStringLiteral("session"));
+    QCOMPARE(panel->property("currentTab").toInt(), 0);
+    QVERIFY(evidence->isVisible());
+    QVERIFY(frames->isVisible());
+    panel->setSize(QSizeF(760, 420));
+    panel->setProperty("detailsExpanded", false);
+    QTRY_VERIFY(!evidence->isVisible());
     auto *search = panel->findChild<QQuickItem *>(QStringLiteral("le_communicationlog_search"));
     QVERIFY(search);
     search->forceActiveFocus();
@@ -784,6 +1014,56 @@ void CommunicationLogTest::loadsReusableQmlPanel()
         exportDialog->property("nameFilters").toStringList().join(QLatin1Char(' '));
     QVERIFY(captureFilters.contains(QStringLiteral("PCAP")));
     QVERIFY(captureFilters.contains(QStringLiteral("PCAPNG")));
+    // 稀疏记录仍保留完整诊断字段并明确未知；零值错误码也是有效信息。
+    controller->resetFilters();
+    auto sparse = eventRecord(100);
+    sparse.sessionId.clear();
+    sparse.detail.clear();
+    sparse.summary = QStringLiteral("发送初始化结束 M_EI_NA_1");
+    QVERIFY(controller->enqueueEvent(sparse));
+    QTRY_COMPARE(controller->eventTotalCount(), 9);
+    controller->selectEventRow(8);
+    panel->setSize(QSizeF(1440, 520));
+    QVERIFY(QMetaObject::invokeMethod(panel, "showDetails", Q_ARG(QVariant, 0)));
+    QTest::qWait(50);
+    const auto sparseFields = controller->selectedEventEvidence().value("contextFields").toList();
+    QCOMPARE(sparseFields.size(), 5);
+    for (const auto &field : sparseFields)
+        QCOMPARE(field.toMap().value("value").toString(), QStringLiteral("未记录"));
+    const qreal sparseHeight = evidence->property("preferredContentHeight").toReal();
+    QVERIFY(sparseHeight > 0);
+    QVERIFY(!sessionButton->isEnabled());
+    QVERIFY(!relatedButton->isEnabled());
+    QVERIFY(!sessionButton->isVisible());
+    QVERIFY(!relatedButton->isVisible());
+    QVERIFY(evidence->parentItem()->property("focusedEvent").toBool());
+    if (!screenshot.isEmpty()) {
+        window.resize(1440, 520);
+        QTest::qWait(50);
+        QVERIFY(window.grabWindow().save(screenshot + ".sparse.png"));
+    }
+    sparse.metadata.insert(QStringLiteral("errorCode"), 0);
+    QVERIFY(controller->enqueueEvent(sparse));
+    QTRY_COMPARE(controller->eventTotalCount(), 10);
+    controller->selectEventRow(9);
+    QTest::qWait(50);
+    const auto fieldsWithZero = controller->selectedEventEvidence().value("contextFields").toList();
+    QCOMPARE(fieldsWithZero.size(), 6);
+    QCOMPARE(fieldsWithZero.last().toMap().value("value").toString(), QStringLiteral("0"));
+    // 清空会销毁旧行，详情随后仍能挂到新选中行，且不留下底部占位。
+    controller->clearEvents();
+    QTRY_VERIFY(!evidence->isVisible());
+    sparse.metadata.clear();
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(controller->enqueueEvent(sparse));
+    QTRY_COMPARE(controller->eventTotalCount(), 3);
+    QVERIFY(QMetaObject::invokeMethod(panel, "selectEvent", Q_ARG(QVariant, 2), Q_ARG(QVariant, 0)));
+    QTRY_VERIFY(evidence->isVisible());
+    QVERIFY(evidence->parentItem()->property("focusedEvent").toBool());
+    if (!screenshot.isEmpty()) {
+        QTest::qWait(50);
+        QVERIFY(window.grabWindow().save(screenshot + ".threeevents.png"));
+    }
     QCOMPARE(warnings.count(), 0);
     panel->setParentItem(nullptr);
 }

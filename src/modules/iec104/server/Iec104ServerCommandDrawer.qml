@@ -115,7 +115,7 @@ Item {
                     Label { text: qsTr("命令"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                     Label { Layout.fillWidth: true; text: root.controller.commandDescription; color: Theme.primaryText; font.pixelSize: Theme.fontBody; wrapMode: Text.Wrap }
                     Label { text: qsTr("响应方式"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
-                    Label { text: qsTr("按导入点表自动校验并确认"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap }
+                    Label { text: qsTr("按当前受检点映射自动校验并确认"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; wrapMode: Text.Wrap }
                 }
 
                 Rectangle {

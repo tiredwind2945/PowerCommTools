@@ -220,6 +220,35 @@ h2, p { margin: 0; }
 .send-row { min-height: 48px; display: flex; align-items: center; justify-content: flex-end; gap: 9px; padding: 6px 13px 8px; }
 .send-row .send { min-width: 176px; height: 35px; font-weight: 700; }
 .send-row small { color: var(--muted); font-size: 9px; }
+.control-card .test-title { min-height: 38px; }
+.control-config { display: grid; grid-template-columns: minmax(0,1.5fr) minmax(210px,.7fr); gap: 10px; padding: 0 13px 9px; }
+.control-config .ioa-editor { grid-column: auto; }
+.control-config-side { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 7px; padding: 7px 9px; border-left: 1px solid var(--divider); }
+.control-config-side p { color: var(--secondary); font-size: 9px; line-height: 1.55; }
+.feedback-strip { min-height: 58px; display: grid; grid-template-columns: minmax(190px,1.05fr) 1px minmax(92px,.58fr) minmax(132px,.72fr) minmax(190px,1fr) minmax(112px,.62fr); align-items: center; gap: 12px; margin: 0 13px; padding: 7px 11px; border: 1px solid var(--divider); border-radius: 7px; background: var(--surface-muted); }
+.feedback-strip.applied { border-color: #b9ead9; background: linear-gradient(90deg,var(--green-soft),var(--surface)); }
+.feedback-strip > i { width: 1px; height: 28px; background: var(--divider); }
+.feedback-current { min-width: 0; display: grid; grid-template-columns: auto auto 24px; align-items: center; justify-content: start; gap: 8px; }
+.feedback-current span { color: var(--secondary); font-size: 9px; }
+.feedback-current strong { color: var(--green-dark); font-size: 15px; line-height: 1; }
+.feedback-strip.waiting .feedback-current strong { color: var(--secondary); }
+.feedback-current b { width: 22px; height: 22px; display: grid; place-items: center; border-radius: 11px; color: var(--green-dark); background: var(--surface); font-size: 10px; }
+.feedback-meta { min-width: 0; display: flex; align-items: center; gap: 5px; color: var(--body); font-size: 9px; white-space: nowrap; }
+.feedback-meta small { color: var(--secondary); font-size: 8px; }
+.feedback-meta code { overflow: hidden; color: var(--text); font-family: Consolas,monospace; font-size: 9px; text-overflow: ellipsis; }
+.quality-dot { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(18,185,129,.1); }
+.feedback-strip.waiting .quality-dot { background: #9aa9bc; box-shadow: none; }
+.feedback-time { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.feedback-time strong { color: var(--text); font-family: Consolas,monospace; font-size: 9px; }
+.feedback-time small { color: var(--green-dark); font-size: 8px; }
+.feedback-strip.waiting .feedback-time small { color: var(--muted); }
+.command-trace { min-height: 42px; display: flex; align-items: center; gap: 7px; padding: 4px 13px 7px; color: var(--secondary); font-size: 9px; }
+.command-trace > strong { color: var(--title-color); font-size: 11px; }
+.command-trace > i { width: 1px; height: 15px; margin: 0 2px; background: var(--divider); }
+.command-trace > em { color: var(--secondary); font-size: 9px; font-style: normal; }
+.command-trace > em.done { color: var(--green-dark); font-weight: 600; }
+.command-trace > svg { color: var(--muted); }
+.command-trace > .link-button { margin-left: auto; }
 .progress-card { min-height: 96px; display: flex; }
 .progress-name { width: 120px; flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border-right: 1px solid var(--divider); color: var(--blue); }
 .progress-name strong { color: var(--text); font-size: 12px; }
@@ -283,6 +312,10 @@ h2, p { margin: 0; }
   .listen-fields { grid-template-columns: repeat(2,1fr); }
   .form-grid { grid-template-columns: repeat(4,1fr); }
   .ioa-editor { grid-column: span 4; }
+  .control-config { grid-template-columns: minmax(0,1fr) 210px; }
+  .control-config .ioa-editor { grid-column: auto; }
+  .feedback-strip { grid-template-columns: minmax(170px,1fr) 1px minmax(82px,.5fr) minmax(118px,.65fr) minmax(170px,.9fr); }
+  .feedback-time { display: none; }
   .log-toolbar > label { display: none; }
   .log-search { width: 175px; }
 }

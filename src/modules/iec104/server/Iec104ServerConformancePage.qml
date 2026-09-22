@@ -36,6 +36,8 @@ Item {
         {typeId: 31, code: "M_DP_TB_1", name: qsTr("带 CP56Time2a 双点")}
     ]
     readonly property var allTypes: monitoringTypes.concat([
+        {typeId: 45, code: "C_SC_NA_1", name: qsTr("单点遥控")},
+        {typeId: 50, code: "C_SE_NC_1", name: qsTr("短浮点遥调")},
         {typeId: 70, code: "M_EI_NA_1", name: qsTr("初始化结束")},
         {typeId: 100, code: "C_IC_NA_1", name: qsTr("总召唤")},
         {typeId: 101, code: "C_CI_NA_1", name: qsTr("电能脉冲召唤")},
@@ -61,12 +63,15 @@ Item {
         {key: "measurement", name: qsTr("遥测"), description: qsTr("归一化、标度化与短浮点量"), types: [9, 11, 13, 21]},
         {key: "state", name: qsTr("状态量/位串"), description: qsTr("步位置与 32 位串"), types: [5, 7]},
         {key: "counter", name: qsTr("累计量/遥脉"), description: qsTr("累计量和电能脉冲数据"), types: [15]},
+        {key: "control", name: qsTr("遥控 / 遥调"), description: qsTr("预置、执行、撤销与反馈"), types: [45, 50]},
         {key: "system", name: qsTr("系统命令"), description: qsTr("初始化、召唤、校时与测试"), types: [70, 100, 101, 102, 103, 105, 107]},
         {key: "parameter", name: qsTr("参数命令"), description: qsTr("参数读写与激活"), types: [110, 111, 112, 113]},
         {key: "file", name: qsTr("文件传输"), description: qsTr("目录、文件与节段传输"), types: [120, 121, 122, 123, 124, 125, 126, 127]}
     ]
     property var expandedCapabilityGroups: ({"signalling": true})
-    readonly property bool selectedMonitoring: selectedTypeId < 70
+    readonly property bool selectedMonitoring:
+        monitoringTypes.some(item => item.typeId === selectedTypeId)
+    readonly property bool selectedCommand: selectedTypeId === 45 || selectedTypeId === 50
 
     function capabilityMatches(item) {
         if (capabilitySearch.length === 0)
@@ -142,6 +147,10 @@ Item {
         if (!controller.configureConformance(root.testFile, fileIoa.text, fileNumber.value))
             return
         if (root.selectedMonitoring && !controller.applyManualTestData(dataEditor.options, false))
+            return
+        if (root.selectedCommand
+                && !controller.configureConformanceCommand(
+                    root.selectedTypeId, dataEditor.options.ioa, dataEditor.options.value))
             return
         submitted = false
         controller.start(port, "1")
@@ -329,7 +338,8 @@ Item {
                         text: controller.busy ? controller.stateText
                             : controller.running ? qsTr("停止监听") : qsTr("开始监听")
                         enabled: !controller.busy && (controller.running
-                            || !root.selectedMonitoring || dataEditor.valid)
+                            || (!root.selectedMonitoring && !root.selectedCommand)
+                            || dataEditor.valid)
                         onClicked: controller.running ? controller.stop() : root.startListening()
                     }
                 }
@@ -378,7 +388,7 @@ Item {
                                 border.color: Theme.successBorder
                                 Label {
                                     anchors.centerIn: parent
-                                    text: qsTr("31 项覆盖")
+                                    text: qsTr("33 项覆盖")
                                     color: Theme.successText
                                     font.pixelSize: Theme.fontSmall
                                     font.weight: Font.DemiBold
@@ -614,7 +624,7 @@ Item {
                                 }
                             }
                             Label {
-                                text: qsTr("31 / 31")
+                                text: qsTr("33 / 33")
                                 color: Theme.successText
                                 font.pixelSize: Theme.fontSmall
                                 font.weight: Font.DemiBold
@@ -647,12 +657,12 @@ Item {
                                 Iec104ConformanceDataEditor {
                                     id: dataEditor
                                     Layout.fillWidth: true
-                                    visible: root.selectedMonitoring
-                                    typeId: root.selectedMonitoring ? root.selectedTypeId : 1
+                                    visible: root.selectedMonitoring || root.selectedCommand
+                                    typeId: visible ? root.selectedTypeId : 1
                                 }
                                 Label {
                                     Layout.fillWidth: true
-                                    visible: !root.selectedMonitoring
+                                    visible: !root.selectedMonitoring && !root.selectedCommand
                                     wrapMode: Text.Wrap
                                     color: Theme.bodyText
                                     text: root.selectedTypeId === 70 ? qsTr("主站 STARTDT 后自动上送初始化结束；模拟复位后再次上送。")
@@ -664,6 +674,23 @@ Item {
                                         : root.selectedTypeId === 107 ? qsTr("主站下发带 CP56Time2a 的测试命令，检查地址、时标和传送原因后回显确认。")
                                         : root.selectedTypeId < 120 ? qsTr("主站下发参数并由服务端保存，支持归一化、标度化、短浮点参数及参数激活/撤销。详细参数和值记录在通信日志；非法参数否定确认。")
                                         : qsTr("选择一个本地文件作为被测端提供的文件。实验室主站可查询目录、选择/召唤文件、召唤节、接收段并确认；日志文件请求按文件修改时间匹配查询时间范围。")
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    visible: root.selectedCommand
+                                    wrapMode: Text.Wrap
+                                    color: Theme.bodyText
+                                    text: root.selectedTypeId === 45
+                                        ? qsTr("实验室主站下发单点遥控。服务端校验预置、执行和撤销，执行成功后更新同 IOA 遥信反馈并以 COT=3 自发上送。")
+                                        : qsTr("实验室主站下发短浮点遥调。服务端校验预置、执行和撤销，执行成功后更新同 IOA 遥测反馈并以 COT=3 自发上送。")
+                                }
+                                Iec104ConformanceFeedbackStrip {
+                                    Layout.fillWidth: true
+                                    visible: root.selectedCommand
+                                    controller: controller
+                                    typeId: root.selectedTypeId
+                                    initialIoa: dataEditor.options.ioa
+                                    initialValue: dataEditor.options.value
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
@@ -750,6 +777,11 @@ Item {
                             color: controller.errorText.length ? Theme.danger : Theme.secondaryText
                             font.pixelSize: Theme.fontSmall
                         }
+                    }
+                    Iec104ServerCommandDrawer {
+                        anchors.top: parent.top
+                        anchors.bottom: parent.bottom
+                        controller: controller
                     }
                 }
             }

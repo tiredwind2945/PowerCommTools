@@ -1,4 +1,5 @@
 #include "iec104servercontroller.h"
+#include "iec104corecontract.h"
 #include <QDateTime>
 #include <cmath>
 
@@ -29,7 +30,92 @@ bool Iec104ServerController::configureConformance(
         return fail(tr("文件 IOA 必须是 1–16777215 的十进制数或 0x 十六进制数。"));
     if (!m_server.setConformanceOptions(true, file.toLocalFile(), ioa, number))
         return fail(tr("文件 IOA 必须在 1–16777215，文件编号必须在 1–255。"));
+    // 每次开始一项新的规约测试都撤销上一项手工命令映射；若当前仍选择
+    // 遥控/遥调，页面会紧接着按当前编辑值重新建立映射。
+    if (m_conformanceCommandIoa > 0) {
+        m_server.removeCommandMapping(m_conformanceCommandIoa, m_conformanceCommandType);
+        m_controlTypes.remove(m_conformanceCommandIoa);
+        m_server.removePoint(m_conformanceCommandIoa);
+        m_points.remove(m_conformanceCommandIoa);
+        m_conformanceCommandIoa = 0;
+        m_conformanceCommandType = 0;
+        m_conformanceFeedbackValue = 0.0;
+        m_conformanceFeedbackQuality = 0x80;
+        m_conformanceFeedbackSubmitted = false;
+        m_conformanceFeedbackUpdatedAt.clear();
+        emit pointsChanged();
+        emit conformanceFeedbackChanged();
+    }
     m_conformanceMode = true;
+    return true;
+}
+
+bool Iec104ServerController::configureConformanceCommand(int typeId, int ioa,
+                                                          double initialValue)
+{
+    using namespace PowerComm::Iec104;
+    const int singleCommand = toValue(TypeId::SingleCommand);
+    const int shortFloatSetpoint = toValue(TypeId::ShortFloatSetpoint);
+    const int productYx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
+    const int productYc = Iec104Shared::toValue(Iec104Shared::PointType::Yc);
+    const int productYk = Iec104Shared::toValue(Iec104Shared::PointType::Yk);
+    const int productYt = Iec104Shared::toValue(Iec104Shared::PointType::Yt);
+    if (!m_conformanceMode)
+        return fail(tr("请先启用规约测试配置。"));
+    if (running() || busy())
+        return fail(tr("请先停止监听再配置遥控/遥调受检点。"));
+    if (typeId != singleCommand && typeId != shortFloatSetpoint)
+        return fail(tr("当前仅支持单点遥控 C_SC_NA_1 和短浮点遥调 C_SE_NC_1。"));
+    if (ioa < Iec104Shared::MinimumIoa || ioa > Iec104Shared::MaximumIoa)
+        return fail(tr("命令 IOA 必须在 1–16777215 之间。"));
+
+    const float feedbackValue = float(initialValue);
+    if (!std::isfinite(initialValue) || !std::isfinite(feedbackValue))
+        return fail(tr("初始反馈值必须是短浮点可表示的有限数值。"));
+    if (typeId == singleCommand && initialValue != 0.0 && initialValue != 1.0)
+        return fail(tr("遥控初始反馈值必须为分或合。"));
+
+    const int commandType = typeId == shortFloatSetpoint ? productYt : productYk;
+    const int feedbackType = commandType == productYt ? productYc : productYx;
+    const bool replacingCurrent = m_conformanceCommandIoa == ioa;
+    if (m_points.point(ioa) && !replacingCurrent)
+        return fail(tr("IOA %1 已被其它测试数据占用。请更换命令地址。").arg(ioa));
+
+    if (m_conformanceCommandIoa > 0
+        && (m_conformanceCommandIoa != ioa || m_conformanceCommandType != commandType)) {
+        m_server.removeCommandMapping(m_conformanceCommandIoa, m_conformanceCommandType);
+        m_controlTypes.remove(m_conformanceCommandIoa);
+        m_server.removePoint(m_conformanceCommandIoa);
+        m_points.remove(m_conformanceCommandIoa);
+    }
+
+    Iec104ServerPoint point;
+    point.ioa = ioa;
+    point.type = commandType;
+    point.name = commandType == productYt ? tr("规约测试遥调点") : tr("规约测试遥控点");
+    point.value = typeId == singleCommand ? (initialValue != 0.0 ? 1.0 : 0.0)
+                                          : double(feedbackValue);
+    point.quality = 0x80;
+    point.selected = true;
+    if (!m_points.upsert(point))
+        return fail(tr("点表已达到 10000 点上限，无法配置受检点。"));
+
+    m_server.setPointValue(ioa, feedbackType, initialValue != 0.0,
+                           feedbackValue, 0x80, false);
+    m_controlTypes.insert(ioa, commandType);
+    m_server.setCommandMapping(ioa, commandType, ioa);
+    m_conformanceCommandIoa = ioa;
+    m_conformanceCommandType = commandType;
+    m_conformanceFeedbackValue = point.value;
+    m_conformanceFeedbackQuality = point.quality;
+    m_conformanceFeedbackSubmitted = false;
+    m_conformanceFeedbackUpdatedAt.clear();
+    clearError();
+    event(commandType == productYt
+              ? tr("已配置遥调受检点 IOA %1；等待主站预置、执行或撤销。").arg(ioa)
+              : tr("已配置遥控受检点 IOA %1；等待主站预置、执行或撤销。").arg(ioa));
+    emit pointsChanged();
+    emit conformanceFeedbackChanged();
     return true;
 }
 

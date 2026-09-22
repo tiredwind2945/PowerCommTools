@@ -16,10 +16,6 @@
 using PowerComm::Iec104::Iec104Server;
 
 namespace {
-/// 命令请求帧的关联标记窗口：只覆盖从收到命令到确认帧发出的这一小段往返，
-/// 窗口内其它报文（总召应答、自发上送、心跳）不属于该命令，不参与关联。
-constexpr int commandCaptureWindowMs = 2000;
-
 // 四遥类型编号在控制器内以 int 参与比较，取值统一来自共享层的具名常量。
 constexpr int pointYx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
 constexpr int pointYc = Iec104Shared::toValue(Iec104Shared::PointType::Yc);
@@ -79,7 +75,6 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         applyImportBatch();
     });
     m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
-    m_commandCaptureClock.start();
     // 无持久化配置时保留成员默认值，不触发一次多余校验。
     // 监听 IP 与公共地址不持久化：保持默认（0.0.0.0 / CA 1），当前会话内经高级配置修改。
     if (Iec104Shared::hasStoredServerOptions()) {
@@ -123,31 +118,19 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         emit sessionsChanged();
     });
     connect(&m_server, &Iec104Server::eventOccurred, this, &Iec104ServerController::event);
+    connect(&m_server, &Iec104Server::interrogationEvent, this, &Iec104ServerController::logInterrogation);
     connect(&m_server, &Iec104Server::frameSent, this, [this] { emit statisticsChanged(); });
     connect(&m_server, &Iec104Server::frameReceived, this, [this] { emit statisticsChanged(); });
     connect(&m_server, &Iec104Server::frameObserved, this,
             [this](quint64 id, const QString &endpoint, const QByteArray &raw, bool sent) {
-        QString correlationId;
-        auto capture = m_commandCaptures.find(id);
-        if (capture != m_commandCaptures.end()
-            && capture->taggingUntilMs >= m_commandCaptureClock.elapsed()) {
-            // 只标记本条命令的请求帧和紧随其后的一条确认帧：捕获窗口内同样会有
-            // 总召应答、自发上送和心跳，它们不属于该命令，不能带上关联号。
-            if (!sent) {
-                if (!capture->frame.isEmpty() && capture->frame == raw)
-                    correlationId = capture->correlationId;
-            } else if (!capture->confirmationTagged) {
-                capture->confirmationTagged = true;
-                correlationId = capture->correlationId;
-            }
-        }
+        // 原始发送回调没有命令身份，不能把“下一帧”当作命令确认。
+        // 请求帧只在结构化命令事件到达后按会话及原始字节补关联。
         m_log.enqueueFrame(Iec104Shared::makeRawFrameRecord(
             Iec104Shared::LogEndpoint::server(
                 QString::number(id), endpoint,
                 QStringLiteral("%1:%2").arg(m_address).arg(m_port)),
             raw, sent, tr("原始报文"),
-            tr("%1 · %2 字节").arg(endpoint).arg(raw.size()),
-            correlationId));
+            tr("%1 · %2 字节").arg(endpoint).arg(raw.size())));
     });
     connect(&m_server, &Iec104Server::commandReceivedDetailed, this,
             [this](const PowerComm::Iec104::ServerCommand &command) {
@@ -183,17 +166,24 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             .arg(++m_commandSequence);
         m_commandCaptures.insert(
             command.sessionId,
-            {m_commandCorrelationId, command.frame, command.ioa, command.typeId, command.stage,
-             m_commandCaptureClock.elapsed() + commandCaptureWindowMs, false});
+            {m_commandCorrelationId, command.ioa, command.typeId, command.stage});
         const auto endpoint = Iec104Shared::LogEndpoint::server(
             QString::number(command.sessionId), command.endpoint,
             QStringLiteral("%1:%2").arg(m_address).arg(m_port));
-        m_log.enqueueEvent(Iec104Shared::makeEventRecord(
+        auto record = Iec104Shared::makeEventRecord(
             endpoint, QStringLiteral("info"),
             QStringLiteral("command"), tr("控制命令"), commandDescription(),
-            m_commandCorrelationId));
+            m_commandCorrelationId);
+        record.sourceText = tr("IEC104 服务端命令回调");
+        record.metadata.insert(QStringLiteral("requestParameters"),
+            tr("IOA %1 · 类型 %2").arg(command.ioa).arg(command.typeId));
+        record.metadata.insert(QStringLiteral("requestState"), tr("收到命令"));
+        record.metadata.insert(QStringLiteral("frameAssociationNote"),
+            tr("仅原始请求帧精确关联；发送帧未提供命令身份"));
+        m_log.enqueueEvent(std::move(record));
         // 命令帧先于本事件入队且当时还没有关联号：按原始字节补挂到该帧上。
-        m_log.attachCorrelationToLastFrame(m_commandCorrelationId, command.frame);
+        m_log.attachCorrelationToLastFrame(m_commandCorrelationId, command.frame,
+            QStringLiteral("IEC104"), endpoint.channelId, endpoint.sessionId);
         emit commandStateChanged();
     });
     connect(&m_server, &Iec104Server::commandCompletedDetailed, this,
@@ -201,14 +191,23 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         auto capture = m_commandCaptures.find(result.sessionId);
         const bool attributable = capture != m_commandCaptures.end()
             && commandCaptureMatches(*capture, result);
-        if (attributable) capture->taggingUntilMs = 0; // 终态已到，后续报文不再打关联号
         const auto endpoint = Iec104Shared::LogEndpoint::server(
             QString::number(result.sessionId), result.endpoint,
             QStringLiteral("%1:%2").arg(m_address).arg(m_port));
-        m_log.enqueueEvent(Iec104Shared::makeEventRecord(
+        auto record = Iec104Shared::makeEventRecord(
             endpoint, result.accepted ? QStringLiteral("info") : QStringLiteral("error"),
             QStringLiteral("command"), tr("控制命令"), commandCompletionText(result),
-            attributable ? capture->correlationId : QString()));
+            attributable ? capture->correlationId : QString());
+        record.sourceText = tr("IEC104 服务端命令结果回调");
+        if (result.failure != PowerComm::Iec104::CommandFailureReason::InvalidCause
+            && result.failure != PowerComm::Iec104::CommandFailureReason::InvalidFrame)
+            record.metadata.insert(QStringLiteral("requestParameters"),
+                tr("IOA %1 · 类型 %2").arg(result.ioa).arg(result.typeId));
+        record.metadata.insert(QStringLiteral("requestState"), result.accepted ? tr("已接受") : tr("已拒绝"));
+        record.metadata.insert(QStringLiteral("frameAssociationNote"),
+            tr("命令结果来自 Core 结构化回调；不推断发送帧归属"));
+        record.detail = result.reason;
+        m_log.enqueueEvent(std::move(record));
         // 长度、公共地址、测试位或传输原因非法的帧不产生“收到命令”事件，
         // 其 IOA 只是载荷前缀的猜测：不得据此改写抽屉中其它命令的状态。
         if (result.failure == PowerComm::Iec104::CommandFailureReason::InvalidCause
@@ -259,6 +258,13 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             endpoint, QStringLiteral("info"), QStringLiteral("command"),
             tr("控制命令"), tr("命令已应用，反馈值已更新"), correlationId));
         if (attributable) m_commandCaptures.erase(capture); // 命令闭环，捕获结束
+        if (result.stage == PowerComm::Iec104::CommandStage::Execute
+            && result.ioa == quint32(m_conformanceCommandIoa)) {
+            m_conformanceFeedbackSubmitted = true;
+            m_conformanceFeedbackUpdatedAt = QDateTime::currentDateTime()
+                                                 .toString(QStringLiteral("HH:mm:ss.zzz"));
+            emit conformanceFeedbackChanged();
+        }
         if (!m_commandVisible || result.sessionId != m_commandSessionId
             || result.ioa != quint32(m_commandIoa)
             || result.stage != PowerComm::Iec104::CommandStage::Execute)
@@ -315,6 +321,12 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         const bool controlFeedback = existing && m_controlTypes.contains(ioa)
             && ((existing->type == pointYk && type == pointYx)
                 || (existing->type == pointYt && type == pointYc));
+        if (controlFeedback && ioa == m_conformanceCommandIoa) {
+            m_conformanceFeedbackValue = type == pointYc ? double(value) : (on ? 1.0 : 0.0);
+            m_conformanceFeedbackQuality = quality;
+            m_conformanceFeedbackSubmitted = false;
+            emit conformanceFeedbackChanged();
+        }
         // Core must not send YK-typed pointUpdated for feedback IOAs;
         // doing so would strip the YK type and break command mapping.
         Q_ASSERT(!m_controlTypes.contains(ioa)
@@ -425,7 +437,9 @@ bool Iec104ServerController::commandCaptureMatches(
 {
     // 会话上最多只保留一条捕获，因此终态必须同时命中地址、类型和阶段，
     // 才能认为是这条命令的结果。
-    return capture.ioa == result.ioa && capture.typeId == result.typeId
+    return result.failure != PowerComm::Iec104::CommandFailureReason::InvalidFrame
+        && result.failure != PowerComm::Iec104::CommandFailureReason::InvalidCause
+        && capture.ioa == result.ioa && capture.typeId == result.typeId
         && capture.stage == result.stage;
 }
 
@@ -517,17 +531,73 @@ QString Iec104ServerController::pointTypeText(int type) const
 
 void Iec104ServerController::event(const QString &message)
 {
+    // Core 保留给旧消费者的兼容日志；本页面已接入对应结构化通知。
+    // 这里只去重，不从文本提取会话、参数或结果。
+    if (m_skipLegacyInterrogationNotice && (message == QStringLiteral("104 总召应答已全部提交")
+        || message.startsWith(QStringLiteral("104 总召发送超时，剩余帧=")))) {
+        m_skipLegacyInterrogationNotice = false;
+        return;
+    }
     // Core 自己描述的事件按信息记录；产品侧判定的失败统一经 fail() 记为错误级别，
     // 不再用"文本等于当前错误"反推级别。
     logMessage(message, QStringLiteral("info"));
 }
 
+void Iec104ServerController::logInterrogation(const PowerComm::Iec104::ServerInterrogationEvent &event)
+{
+    using Stage = PowerComm::Iec104::InterrogationStage;
+    if (event.stage == Stage::Submitted || event.stage == Stage::TimedOut)
+        m_skipLegacyInterrogationNotice = true;
+    QString state;
+    switch (event.stage) {
+    case Stage::Received: state = tr("收到总召请求"); break;
+    case Stage::Accepted: state = tr("总召请求已接受"); break;
+    case Stage::Progress: state = tr("总召应答提交中"); break;
+    case Stage::Submitted: state = tr("总召应答已全部提交（不代表对端已收到）"); break;
+    case Stage::Rejected: state = tr("总召请求被拒绝"); break;
+    case Stage::TimedOut: state = tr("总召应答提交超时"); break;
+    case Stage::Aborted: state = tr("总召过程已中断"); break;
+    }
+    const bool failed = event.stage == Stage::Rejected || event.stage == Stage::TimedOut || event.stage == Stage::Aborted;
+    const auto endpoint = Iec104Shared::LogEndpoint::server(event.sessionId ? QString::number(event.sessionId) : QString(), event.endpoint,
+        tr("配置监听 %1:%2").arg(m_address).arg(m_port));
+    const QString correlation = QStringLiteral("GI-%1-%2").arg(event.sessionId).arg(event.requestId);
+    auto record = Iec104Shared::makeEventRecord(endpoint, failed ? QStringLiteral("warning") : QStringLiteral("info"),
+        QStringLiteral("interrogation"), tr("总召"), state, correlation);
+    record.sourceText = tr("IEC104 Core 总召过程");
+    record.detail = event.reason;
+    record.metadata.insert(QStringLiteral("requestParameters"),
+        tr("CA %1 · QOI %2 · COT %3 · TEST %4 · PN %5")
+            .arg(event.commonAddress).arg(event.qoi).arg(event.cause).arg(event.test ? 1 : 0).arg(event.negative ? 1 : 0));
+    record.metadata.insert(QStringLiteral("requestState"), state);
+    record.metadata.insert(QStringLiteral("elapsedMs"), event.elapsedMs);
+    if (event.plannedAsdus > 0) {
+        record.metadata.insert(QStringLiteral("submissionProgress"),
+            tr("%1 / %2 ASDU（含确认与结束，非网络送达）").arg(event.submittedAsdus).arg(event.plannedAsdus));
+        record.metadata.insert(QStringLiteral("pointCount"), event.pointCount);
+    }
+    if (failed) record.metadata.insert(QStringLiteral("errorSource"), tr("Core 总召处理：%1").arg(event.reason));
+    record.metadata.insert(QStringLiteral("frameAssociationNote"),
+        tr("仅请求原始帧可精确关联；应答数量来自 Core 提交队列，不等于 TX 抓包数量"));
+    if (event.stage == Stage::Received)
+        m_log.attachCorrelationToLastFrame(correlation, event.requestFrame,
+            QStringLiteral("IEC104"), endpoint.channelId, endpoint.sessionId);
+    m_log.enqueueEvent(std::move(record));
+    m_status = state;
+    emit messageChanged();
+}
+
 void Iec104ServerController::logMessage(const QString &message, const QString &severity)
 {
     m_status = message;
-    m_log.enqueueEvent(Iec104Shared::makeEventRecord(
-        Iec104Shared::LogEndpoint::server(), severity, QStringLiteral("server"),
-        tr("服务端"), message));
+    auto record = Iec104Shared::makeEventRecord(
+        Iec104Shared::LogEndpoint::server({}, {},
+            tr("配置监听 %1:%2").arg(m_address).arg(m_port)), severity, QStringLiteral("server"),
+        tr("服务端"), message);
+    record.sourceText = tr("IEC104 服务端");
+    record.metadata.insert(QStringLiteral("connectionState"),
+        tr("监听状态：%1（事件时刻，非客户端连接状态）").arg(stateText()));
+    m_log.enqueueEvent(std::move(record));
     emit messageChanged();
 }
 bool Iec104ServerController::applyConfiguration(const QString &port, const QString &maximum)

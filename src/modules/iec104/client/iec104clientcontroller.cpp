@@ -769,8 +769,20 @@ void Iec104ClientController::logEvent(const QString &summary, const QString &sev
               m_logSession ? QString::number(m_logSession) : QString(),
               m_logRemoteEndpoint, m_logLocalEndpoint)
         : Iec104Shared::LogEndpoint::client();
-    m_log.enqueueEvent(Iec104Shared::makeEventRecord(
-        endpoint, severity, categoryKey, categoryLabel, summary, correlationId));
+    auto record = Iec104Shared::makeEventRecord(
+        endpoint, severity, categoryKey, categoryLabel, summary, correlationId);
+    record.sourceText = tr("IEC104 客户端");
+    record.metadata.insert(QStringLiteral("connectionState"), stateText() + tr("（事件时刻）"));
+    if (categoryKey == QStringLiteral("command") && !correlationId.isEmpty()
+        && correlationId == m_commandCorrelationId) {
+        record.metadata.insert(QStringLiteral("requestParameters"),
+            tr("公共地址 %1 · IOA %2").arg(m_commonAddress).arg(m_commandIoa));
+        record.metadata.insert(QStringLiteral("requestState"), commandStateText());
+        record.metadata.insert(QStringLiteral("frameAssociationNote"),
+            tr("Core 未提供帧级命令身份；收发帧仅作为同会话上下文"));
+        if (!m_commandFailureDetail.isEmpty()) record.detail = m_commandFailureDetail;
+    }
+    m_log.enqueueEvent(std::move(record));
 }
 
 void Iec104ClientController::logFrame(const QByteArray &frame, bool sent)
@@ -779,8 +791,7 @@ void Iec104ClientController::logFrame(const QByteArray &frame, bool sent)
         Iec104Shared::LogEndpoint::client(QString::number(m_logSession),
                                           m_logRemoteEndpoint, m_logLocalEndpoint),
         frame, sent, tr("原始报文"),
-        tr("%1 · %2 字节").arg(m_logRemoteEndpoint).arg(frame.size()),
-        commandBusy() ? m_commandCorrelationId : QString()));
+        tr("%1 · %2 字节").arg(m_logRemoteEndpoint).arg(frame.size())));
 }
 
 bool Iec104ClientController::importPointTable(const QUrl &url, const QString &encoding)

@@ -91,6 +91,7 @@ private:
     void createDefaultRequests();
     // 串口参数变化或连接成功后刷新日志用的通道/端点快照，避免首次连接日志缺字段。
     void syncEndpoints();
+    void updateTransportState(bool open);
     bool buildRequest(const QVariantMap &requestData,
                       PowerComm::Modbus::RtuRequest *request,
                       QByteArray *encoded, QString *errorText) const;
@@ -117,6 +118,7 @@ private:
     QVariantMap m_pendingRequest;
     QVariantMap m_pollingRequest;
     QString m_pendingCorrelationId;
+    QString m_logSessionId;
     CommunicationLogController m_log;
     ModbusRtuSerialAdapter m_serial;
     PowerComm::Modbus::RtuStreamParser m_streamParser;

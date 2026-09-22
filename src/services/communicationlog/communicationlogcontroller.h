@@ -38,6 +38,8 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(QString frameFunctionFilter READ frameFunctionFilter WRITE setFrameFunctionFilter NOTIFY frameFilterChanged)
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY pausedChanged)
     Q_PROPERTY(bool followSelectedEvent READ followSelectedEvent WRITE setFollowSelectedEvent NOTIFY followSelectedEventChanged)
+    Q_PROPERTY(QString frameViewScope READ frameViewScope WRITE setFrameViewScope NOTIFY frameFilterChanged)
+    Q_PROPERTY(QVariantMap selectedEventEvidence READ selectedEventEvidence NOTIFY evidenceChanged)
     Q_PROPERTY(bool relatedEventsOnly READ relatedEventsOnly NOTIFY eventFilterChanged)
     Q_PROPERTY(int previewByteLimit READ previewByteLimit WRITE setPreviewByteLimit NOTIFY previewByteLimitChanged)
     Q_PROPERTY(int eventCount READ eventCount NOTIFY countsChanged)
@@ -123,6 +125,9 @@ public:
 
     bool paused() const { return m_paused; }
     bool followSelectedEvent() const { return m_followSelectedEvent; }
+    QString frameViewScope() const { return m_frameViewScope; }
+    void setFrameViewScope(const QString &scope);
+    QVariantMap selectedEventEvidence() const;
     bool relatedEventsOnly() const { return !m_eventCorrelationFilter.isEmpty(); }
     void setFollowSelectedEvent(bool enabled);
     void setPaused(bool paused);
@@ -168,11 +173,11 @@ public:
 
     bool enqueueEvent(CommunicationEventRecord record);
     bool enqueueFrame(ProtocolFrameRecord record);
-    /// 给最近的入队接收帧补挂关联号：命令帧在其“收到命令”事件入队之前先落
-    /// 待刷新队列（或已被批量刷新进模型），只能事后按原始字节匹配并覆盖——
-    /// 旧关联只可能是上一命令捕获窗口的残留。未找到匹配帧时返回 false。
+    /// 结构化事件回填先前入队的 RX：要求协议、通道、会话、原始字节均匹配。
+    /// 作用于待刷新队列及保留模型；缺失身份或无匹配时返回 false，不跨会话猜测。
     bool attachCorrelationToLastFrame(const QString &correlationId,
-                                      const QByteArray &frameBytes);
+                                      const QByteArray &frameBytes, const QString &protocol,
+                                      const QString &channelId, const QString &sessionId);
     void setBufferingLimits(int pendingLimit, int batchSize, int refreshIntervalMs);
 
     Q_INVOKABLE void selectEventRow(int visibleRow, int selectionMode = 0);
@@ -184,7 +189,9 @@ public:
     Q_INVOKABLE void clearEvents();
     Q_INVOKABLE void clearFrames();
     Q_INVOKABLE void resetFilters();
+    Q_INVOKABLE void resetEventFilters();
     Q_INVOKABLE void showRelatedFrames();
+    Q_INVOKABLE void showSessionFrames();
     Q_INVOKABLE void showRelatedEvents();
     Q_INVOKABLE void clearCorrelationFilter();
     Q_INVOKABLE void acknowledgePendingCounts();
@@ -206,11 +213,13 @@ signals:
     void selectionChanged();
     void pendingStateChanged();
     void selectedEventChanged();
+    void evidenceChanged();
     void selectedFrameChanged();
     void statusMessageChanged();
     void errorMessageChanged();
     void viewRequested(int tabIndex);
     void eventRowRequested(int visibleRow);
+    void frameRowRequested(int visibleRow);
     void exportingChanged();
 
 private:
@@ -218,6 +227,7 @@ private:
     void flushPending();
     void updateScopeFilters();
     void updateRelatedFrameFilter();
+    void navigateEventFrames(const QString &scope);
     void setStatusMessage(const QString &message);
     void setErrorMessage(const QString &message);
     bool validateEvent(const CommunicationEventRecord &record, QString *error) const;
@@ -237,6 +247,7 @@ private:
     int m_batchSize = 64;
     bool m_paused = false;
     bool m_followSelectedEvent = false;
+    QString m_frameViewScope = QStringLiteral("all");
     quint64 m_nextEventSequence = 1;
     quint64 m_nextFrameSequence = 1;
     quint64 m_queueOmittedEvents = 0;

@@ -33,7 +33,7 @@ struct CommunicationEventRecord
     QString categoryLabel;
     QString summary;
     QString detail;
-    // 记录来源说明。当前接入的适配器尚未提供，界面显示为空。
+    // 接入方提供的记录来源说明；缺失时不推断错误来源。
     QString sourceText;
     QString correlationId;
     QVector<quint64> relatedFrameIds;

@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QRegularExpression>
+#include <QUuid>
 
 namespace {
 
@@ -202,17 +203,7 @@ ModbusRtuController::ModbusRtuController(QObject *parent)
     m_responseTimer.setInterval(1000);
 
     connect(&m_serial, &ModbusRtuSerialAdapter::stateChanged, this, [this] {
-        const bool open = m_serial.isOpen();
-        if (m_connected == open)
-            return;
-        m_connected = open;
-        if (!m_connected) {
-            m_responseTimer.stop();
-            m_sending = false;
-            m_pendingRequest.clear();
-            m_streamParser.clear();
-        }
-        emit stateChanged();
+        updateTransportState(m_serial.isOpen());
     });
     connect(&m_serial, &ModbusRtuSerialAdapter::portsChanged, this, [this] {
         emit portsChanged();
@@ -370,6 +361,7 @@ void ModbusRtuController::toggleConnection()
         return;
     }
 
+    m_logSessionId.clear();
     if (m_serial.availablePorts().isEmpty()) {
         m_statusText = tr("未发现可用串口，请连接设备后刷新");
         appendConnectionEvent(m_statusText, QStringLiteral("warning"));
@@ -377,7 +369,7 @@ void ModbusRtuController::toggleConnection()
         return;
     }
     if (m_serial.openPort()) {
-        m_connected = true;
+        updateTransportState(true);
         m_streamParser.clear();
         syncEndpoints();
         // 只有真正打开成功的串口参数才值得记住，避免把打不开的配置持久化。
@@ -391,6 +383,23 @@ void ModbusRtuController::toggleConnection()
         appendConnectionEvent(tr("串口 %1 已连接").arg(m_serial.portName()));
     } else {
         m_connected = false;
+    }
+    emit stateChanged();
+}
+
+void ModbusRtuController::updateTransportState(bool open)
+{
+    if (m_connected == open) return;
+    m_connected = open;
+    if (open) {
+        m_logSessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    } else {
+        // 保留关闭会话身份给断开事件；下次打开成功创建新身份。
+        m_responseTimer.stop();
+        m_sending = false;
+        m_pendingRequest.clear();
+        m_pendingCorrelationId.clear();
+        m_streamParser.clear();
     }
     emit stateChanged();
 }
@@ -847,7 +856,7 @@ void ModbusRtuController::appendConnectionEvent(
     event.observedAtUtc = QDateTime::currentDateTimeUtc();
     event.protocol = m_protocolDisplayName;
     event.channelId = m_channelId;
-    event.sessionId = QStringLiteral("modbus-rtu-live");
+    event.sessionId = m_logSessionId;
     event.localEndpoint = m_localEndpoint;
     event.remoteEndpoint = m_remoteEndpoint;
     event.severity = severity;
@@ -873,7 +882,7 @@ void ModbusRtuController::appendRequestLog(
     event.observedAtUtc = QDateTime::currentDateTimeUtc();
     event.protocol = m_protocolDisplayName;
     event.channelId = m_channelId;
-    event.sessionId = QStringLiteral("modbus-rtu-live");
+    event.sessionId = m_logSessionId;
     event.localEndpoint = m_localEndpoint;
     event.remoteEndpoint = tr("从站 %1")
         .arg(requestData.value(QStringLiteral("slave")).toInt());
@@ -890,7 +899,7 @@ void ModbusRtuController::appendRequestLog(
     frame.observedAtUtc = QDateTime::currentDateTimeUtc();
     frame.protocol = m_protocolDisplayName;
     frame.channelId = m_channelId;
-    frame.sessionId = QStringLiteral("modbus-rtu-live");
+    frame.sessionId = m_logSessionId;
     frame.localEndpoint = m_localEndpoint;
     frame.remoteEndpoint = tr("从站 %1")
         .arg(requestData.value(QStringLiteral("slave")).toInt());
@@ -917,7 +926,7 @@ void ModbusRtuController::appendResponseLog(
     frame.observedAtUtc = QDateTime::currentDateTimeUtc();
     frame.protocol = m_protocolDisplayName;
     frame.channelId = m_channelId;
-    frame.sessionId = QStringLiteral("modbus-rtu-live");
+    frame.sessionId = m_logSessionId;
     frame.localEndpoint = m_localEndpoint;
     frame.remoteEndpoint = m_remoteEndpoint;
     frame.direction = QStringLiteral("RX");
@@ -939,7 +948,7 @@ void ModbusRtuController::appendResponseLog(
     event.observedAtUtc = QDateTime::currentDateTimeUtc();
     event.protocol = m_protocolDisplayName;
     event.channelId = m_channelId;
-    event.sessionId = QStringLiteral("modbus-rtu-live");
+    event.sessionId = m_logSessionId;
     event.localEndpoint = m_localEndpoint;
     event.remoteEndpoint = m_remoteEndpoint;
     event.severity = severity;

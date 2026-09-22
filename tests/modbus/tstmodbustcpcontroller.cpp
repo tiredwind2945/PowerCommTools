@@ -243,6 +243,37 @@ void ModbusTcpControllerTest::exchangesReadRequestsWithServer()
     QVERIFY(controller.statusText().contains(QStringLiteral("响应")));
     QTRY_COMPARE_WITH_TIMEOUT(controller.logController()->frameTotalCount(), 2, 1000);
     QVERIFY(controller.logController()->eventTotalCount() >= 3);
+    const QString firstSession = controller.logController()->frameModelObject()->visibleRecords().first().sessionId;
+    QVERIFY(!firstSession.isEmpty());
+    controller.toggleConnection();
+    QTRY_VERIFY(!controller.connected());
+    controller.toggleConnection();
+    QTRY_VERIFY(controller.connected());
+    controller.sendRequest();
+    QTRY_VERIFY(!controller.sending());
+    QTRY_COMPARE(controller.logController()->frameTotalCount(), 4);
+    const auto frames = controller.logController()->frameModelObject()->visibleRecords();
+    QCOMPARE(frames.at(1).sessionId, firstSession);
+    QVERIFY(!frames.at(2).sessionId.isEmpty());
+    QVERIFY(frames.at(2).sessionId != firstSession);
+    QCOMPARE(frames.at(2).sessionId, frames.at(3).sessionId);
+    controller.logController()->setSessionFilter(firstSession);
+    QCOMPARE(controller.logController()->frameCount(), 2);
+    controller.logController()->setSessionFilter({});
+    // 远端掉线后的自动重连同样必须创建新会话，而不是仅覆盖手动开关路径。
+    const QString secondSession = frames.at(2).sessionId;
+    slave.stop();
+    QTRY_VERIFY(!controller.connected());
+    QVERIFY(slave.start(port));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+    controller.sendRequest();
+    QTRY_VERIFY(!controller.sending());
+    QTRY_COMPARE(controller.logController()->frameTotalCount(), 6);
+    const auto reconnectedFrames = controller.logController()->frameModelObject()->visibleRecords();
+    QVERIFY(reconnectedFrames.last().sessionId != firstSession);
+    QVERIFY(reconnectedFrames.last().sessionId != secondSession);
+    controller.logController()->setSessionFilter(secondSession);
+    QCOMPARE(controller.logController()->frameCount(), 2);
 }
 
 void ModbusTcpControllerTest::exchangesWriteRequestAndRejectsPolling()

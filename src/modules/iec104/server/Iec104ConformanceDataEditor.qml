@@ -8,24 +8,28 @@ GridLayout {
     objectName: "ctl_104test_data_editor"
     property int typeId: 1
     property bool ioaHex: true
-    readonly property bool singlePoint: typeId === 1 || typeId === 30
+    readonly property bool command: typeId === 45 || typeId === 50
+    readonly property bool singlePoint: typeId === 1 || typeId === 30 || typeId === 45
     readonly property bool doublePoint: typeId === 3 || typeId === 31
     readonly property bool timed: typeId === 30 || typeId === 31
     readonly property bool measurement: [9, 11, 13, 21].indexOf(typeId) >= 0
     readonly property bool overflowApplicable: !singlePoint && !doublePoint
         && typeId !== 15 && typeId !== 20 && typeId !== 21
-    readonly property int defaultIoa: measurement ? 0x004001 : 0x000001
+    readonly property int defaultIoa: defaultIoaForType(typeId)
     readonly property real ioaValue: parseIoa(ioa.text)
     readonly property real lastIoa: ioaValue + count.value - 1
     readonly property bool ioaAddressValid: !isNaN(ioaValue)
         && ioaValue >= 0 && ioaValue <= 0xFFFFFF
     readonly property bool ioaValid: ioaAddressValid
         && count.value >= 1 && count.value <= 127 && lastIoa <= 0xFFFFFF
-    readonly property bool valid: ioaValid
+    readonly property bool commandValueValid: !command || typeId === 45
+        || (numberValue.text.trim().length > 0
+            && !isNaN(Number(numberValue.text)) && isFinite(Number(numberValue.text)))
+    readonly property bool valid: ioaValid && commandValueValid
     readonly property var options: ({
         typeId: typeId, ioa: ioaAddressValid ? ioaValue : -1,
         value: singlePoint ? singleValue.currentIndex : doublePoint ? doubleValue.currentIndex : Number(numberValue.text),
-        count: count.value, sequence: sequence.currentIndex === 1,
+        count: command ? 1 : count.value, sequence: command ? false : sequence.currentIndex === 1,
         quality: typeId === 21 ? 0 : typeId === 15 ? Number(counterQuality.text)
             : (iv.checked ? 128 : 0) | (nt.checked ? 64 : 0) | (sb.checked ? 32 : 0)
                 | (bl.checked ? 16 : 0) | (overflowApplicable && overflow.checked ? 1 : 0),
@@ -41,6 +45,12 @@ GridLayout {
         const text = value.trim()
         return ioaHex && text.toLowerCase().indexOf("0x") === 0
             ? text.slice(2) : text
+    }
+
+    function defaultIoaForType(value) {
+        return value === 45 ? 0x006001
+            : value === 50 ? 0x006201
+            : [9, 11, 13, 21].indexOf(value) >= 0 ? 0x004001 : 0x000001
     }
 
     function parseIoa(value) {
@@ -100,30 +110,33 @@ GridLayout {
     }
 
     onTypeIdChanged: {
-        const typeDefaultIoa = [9, 11, 13, 21].indexOf(typeId) >= 0
-            ? 0x004001 : 0x000001
-        setIoaValue(typeDefaultIoa)
-        numberValue.text = typeId === 9 || typeId === 21 ? "0.5" : typeId === 13 ? "112.5" : typeId === 5 ? "0" : "100"
+        // 直接按新的 typeId 计算，避免依赖属性在同一变更通知内仍保留旧值。
+        setIoaValue(defaultIoaForType(typeId))
+        singleValue.currentIndex = typeId === 45 ? 0 : 1
+        numberValue.text = typeId === 9 || typeId === 21 ? "0.5"
+            : typeId === 13 ? "112.5" : typeId === 5 || typeId === 50 ? "0" : "100"
     }
 
     GridLayout {
         Layout.columnSpan: 4
-        columns: 3
+        columns: root.command ? 2 : 3
         columnSpacing: 12
         rowSpacing: 4
 
         Label {
             text: "SQ"
+            visible: !root.command
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
         }
         Label {
-            text: qsTr("测试值")
+            text: root.command ? qsTr("初始反馈值") : qsTr("测试值")
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
         }
         Label {
             text: qsTr("对象数")
+            visible: !root.command
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
         }
@@ -134,6 +147,7 @@ GridLayout {
             Layout.preferredWidth: 180
             Layout.maximumWidth: 180
             Layout.preferredHeight: 31
+            visible: !root.command
             model: ["0", "1"]
             font.pixelSize: Theme.fontSmall
         }
@@ -169,6 +183,7 @@ GridLayout {
             Layout.maximumWidth: 180
             Layout.preferredHeight: 31
             implicitHeight: 31
+            visible: !root.command
             from: 1
             to: 127
             value: 1
@@ -365,11 +380,14 @@ GridLayout {
             : root.typeId === 20 ? qsTr("成组单点：低 16 位为状态，高 16 位为变位检出。")
             : root.typeId === 9 || root.typeId === 21 ? qsTr("归一化值范围：-1…0.999969482421875。")
             : root.typeId === 11 ? qsTr("标度化值范围：-32768…32767（整数）。")
+            : root.typeId === 45 ? qsTr("单点遥控：主站使用同一 IOA 预置、执行或撤销；初始反馈可设为分或合。")
+            : root.typeId === 50 ? qsTr("短浮点遥调：主站使用同一 IOA 预置、执行或撤销；初始反馈为短浮点值。")
             : qsTr("自发上送 COT=3；总召返回已配置的类型、值、品质和时标。")
         color: Theme.secondaryText; wrapMode: Text.Wrap; font.pixelSize: Theme.fontSmall
     }
     Flow {
         Layout.columnSpan: 4; Layout.fillWidth: true
+        visible: !root.command
         spacing: 10
         AppCheckBox { id: iv; text: "IV"; visible: root.typeId !== 21 && root.typeId !== 15; font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
         AppCheckBox { id: nt; text: "NT"; visible: root.typeId !== 21 && root.typeId !== 15; font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
@@ -405,7 +423,9 @@ GridLayout {
     }
     Label {
         Layout.columnSpan: 4; Layout.fillWidth: true
-        text: qsTr("多对象使用连续 IOA 和相同值；单帧最大 249 字节。缓存遥信事件可选择原事件时标并设置 NT=1 后上送。")
+        text: root.command
+            ? qsTr("启动监听后由实验室主站发起命令。预置有效期 30 秒；执行必须匹配同一会话、类型、IOA、值和限定词。成功执行后以 COT=3 自发上送反馈。")
+            : qsTr("多对象使用连续 IOA 和相同值；单帧最大 249 字节。缓存遥信事件可选择原事件时标并设置 NT=1 后上送。")
         color: Theme.secondaryText; wrapMode: Text.Wrap; font.pixelSize: Theme.fontSmall
     }
 }

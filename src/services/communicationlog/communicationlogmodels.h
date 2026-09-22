@@ -168,6 +168,7 @@ public:
     void setPreviewByteLimit(int bytes);
     void setScopeFilter(const QString &channelId, const QString &sessionId);
     void setAssociationScope(const QString &protocol, const QString &channel, const QString &session);
+    const QVector<ProtocolFrameRecord> &retainedRecords() const { return m_records; }
     void setSearchText(const QString &text);
     void setDirectionFilter(const QString &direction);
     void setLayerFilter(const QString &layerKey);
@@ -187,7 +188,8 @@ public:
     /// 按原始字节从后往前查找接收帧并覆盖其关联号（命令帧先入队、后知情，
     /// 旧关联可能是上一命令捕获窗口的残留）。未找到匹配帧时返回 false。
     bool attachCorrelationToFrame(const QString &correlationId,
-                                  const QByteArray &frameBytes);
+                                  const QByteArray &frameBytes, const QString &protocol,
+                                  const QString &channelId, const QString &sessionId);
     QStringList channelOptions() const;
     QStringList sessionOptions(const QString &channelId = {}) const;
     QStringList directionOptions() const;

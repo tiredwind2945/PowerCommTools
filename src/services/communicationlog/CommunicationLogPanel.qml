@@ -13,7 +13,8 @@ Panel {
     property bool active: true
     property int currentTab: 0
     property bool autoScroll: true
-    property bool detailsExpanded: true
+    property bool detailsExpanded: false
+    property Item eventDetailHost: null
     property bool searchExpanded: false
     property bool eventFollowSuspended: false
     property bool frameFollowSuspended: false
@@ -43,13 +44,26 @@ Panel {
         logController.selectEventRow(row, selectionMode(modifiers));
         // Only enter linked-frame mode when the adapter supplied an explicit association.
         // Otherwise selecting an event must not hide otherwise useful protocol frames.
-        logController.followSelectedEvent = logController.selectedEventHasRelatedFrames;
+        if (logController.frameViewScope === "all" || logController.frameViewScope === "related")
+            logController.followSelectedEvent = logController.selectedEventHasRelatedFrames;
+        detailsExpanded = true;
+        eventFollowSuspended = true;
+        revealEventDetails();
+    }
+    function revealEventDetails() {
+        Qt.callLater(function() {
+            if (root.active && root.eventDetailHost && root.detailsExpanded) {
+                eventList.forceLayout();
+                eventList.positionViewAtIndex(root.eventDetailHost.index, ListView.Beginning);
+            }
+        });
     }
     function selectionMode(modifiers) { return modifiers & Qt.ShiftModifier ? 2 : modifiers & Qt.ControlModifier ? 1 : 0; }
     function showDetails(tab) {
         currentTab = tab;
-        if (!compact) detailsExpanded = true;
+        if (tab === 0 || !compact) detailsExpanded = true;
         else detailDialog.open();
+        if (tab === 0) { eventFollowSuspended = true; revealEventDetails(); }
     }
     function beginExport(tab) {
         exportTab = tab;
@@ -64,10 +78,10 @@ Panel {
     function followLatestIfActive() {
         if (!active || !autoScroll || logController.paused) return;
         if (!eventFollowSuspended) Qt.callLater(function() {
-            if (root.active) eventList.positionViewAtEnd();
+            if (root.active && !root.eventFollowSuspended) eventList.positionViewAtEnd();
         });
         if (!frameFollowSuspended) Qt.callLater(function() {
-            if (root.active) frameList.positionViewAtEnd();
+            if (root.active && !root.frameFollowSuspended) frameList.positionViewAtEnd();
         });
         logController.acknowledgePendingCounts();
     }
@@ -79,6 +93,16 @@ Panel {
         return micros < 0 ? "—" : qsTr("%1 ms").arg((micros / 1000).toFixed(2));
     }
     CommunicationLogController { id: internalController }
+    EventDetails {
+        id: eventDetailsPanel
+        objectName: "grp_communicationlog_eventevidence"
+        parent: root.eventDetailHost || root
+        visible: root.eventDetailHost !== null && root.detailsExpanded
+        x: root.tableGutter
+        y: root.rowHeight + 10
+        width: Math.max(0, parent.width - root.tableGutter * 2)
+        height: Math.min(preferredContentHeight, Math.max(80, eventList.height - root.rowHeight - 20))
+    }
 
     component Cell: Label {
         Layout.minimumWidth: 0
@@ -185,27 +209,121 @@ Panel {
     component EventDetails: ColumnLayout {
         id: eventDetails
         readonly property var record: root.logController.selectedEventData
-        spacing: 0
-        DetailRows {
-            Layout.fillWidth: true; Layout.fillHeight: true; Layout.minimumHeight: 0
-            rows: root.logController.selectedEventSummary ? [
-                [qsTr("所属连接："), (eventDetails.record.remoteEndpoint || eventDetails.record.session) + (eventDetails.record.localEndpoint ? qsTr(" （本端 %1）").arg(eventDetails.record.localEndpoint) : "")],
-                [qsTr("触发时间："), eventDetails.record.timestamp],
-                [qsTr("类别说明："), eventDetails.record.category],
-                [qsTr("事件内容："), eventDetails.record.summary],
-                [qsTr("说明："), eventDetails.record.detail]
-            ] : [[qsTr("事件详情："), qsTr("请选择一条通信事件")]]
-        }
-        Action {
-            Layout.alignment: Qt.AlignRight
-            implicitHeight: 24
-            accent: true
-            text: root.logController.followSelectedEvent ? qsTr("查看全部报文") : qsTr("查看关联报文")
-            enabled: root.logController.followSelectedEvent || root.logController.selectedEventHasRelatedFrames
-            onClicked: {
-                if (root.logController.followSelectedEvent) root.logController.followSelectedEvent = false;
-                else root.logController.showRelatedFrames();
+        readonly property var evidence: root.logController.selectedEventEvidence
+        readonly property var contextFields: evidence.contextFields || []
+        readonly property real preferredContentHeight: evidenceContent.implicitHeight + (actionRow.visible ? actionRow.implicitHeight + spacing : 0)
+        spacing: 6
+        ScrollView {
+            id: evidenceScroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            clip: true
+            contentWidth: availableWidth
+            ColumnLayout {
+                id: evidenceContent
+                width: evidenceScroll.availableWidth
+                spacing: 7
+                Label {
+                    Layout.fillWidth: true
+                    text: eventDetails.record.summary || qsTr("事件详情")
+                    wrapMode: Text.Wrap
+                    color: root.ink
+                    font.pixelSize: root.bodySize
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("请求 / 关联号：%1    会话：%2").arg(eventDetails.record.correlationId || qsTr("未记录")).arg(eventDetails.record.session || qsTr("未记录"))
+                    wrapMode: Text.WrapAnywhere
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: eventDetails.width >= 560 ? 2 : 1
+                    columnSpacing: 20
+                    rowSpacing: 10
+                    Repeater {
+                        model: [eventDetails.contextFields, eventDetails.evidence.diagnosticFields || []]
+                        ColumnLayout {
+                            required property var modelData
+                            required property int index
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.minimumWidth: 0
+                            Layout.alignment: Qt.AlignTop
+                            spacing: 6
+                            Label {
+                                text: index === 0 ? qsTr("事件上下文") : qsTr("通信证据")
+                                color: Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                            }
+                            Rectangle { Layout.fillWidth: true; height: 1; color: root.ruleColor }
+                            Repeater {
+                                model: modelData
+                                RowLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 10
+                                    Label {
+                                        text: modelData.label
+                                        Layout.preferredWidth: 62
+                                        Layout.alignment: Qt.AlignTop
+                                        color: Theme.secondaryText
+                                        font.pixelSize: Theme.fontSmall
+                                    }
+                                    TextEdit {
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: modelData.value
+                                        readOnly: true
+                                        selectByMouse: true
+                                        wrapMode: TextEdit.WrapAnywhere
+                                        color: root.ink
+                                        font.pixelSize: Theme.fontSmall
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("协议 TX 记录不等于链路已发送；关联 RX 不等于业务应答成功。")
+                    wrapMode: Text.Wrap
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                }
+                TextEdit {
+                    Layout.fillWidth: true
+                    visible: text.length > 0
+                    text: eventDetails.record.detail && eventDetails.record.detail !== eventDetails.record.summary
+                        ? eventDetails.record.detail : ""
+                    readOnly: true
+                    selectByMouse: true
+                    wrapMode: TextEdit.Wrap
+                    color: root.ink
+                    font.pixelSize: root.bodySize
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: eventDetails.evidence.retentionLimited === true || eventDetails.evidence.pending > 0
+                    text: (eventDetails.evidence.retentionLimited ? qsTr("部分日志已省略或裁剪") : "")
+                        + (eventDetails.evidence.pending > 0 ? qsTr("  待刷新 %1 条").arg(eventDetails.evidence.pending) : "")
+                    wrapMode: Text.Wrap
+                    color: Theme.warningText
+                    font.pixelSize: Theme.fontSmall
+                }
             }
+        }
+        RowLayout {
+            id: actionRow
+            Layout.fillWidth: true
+            visible: eventDetails.evidence.sessionAvailable === true
+            spacing: 8
+            Action { objectName: "btn_communicationlog_showrelated"; text: qsTr("查看关联报文"); visible: root.logController.selectedEventHasRelatedFrames; accent: true; outlined: root.logController.frameViewScope === "related"; implicitHeight: 24; enabled: root.logController.selectedEventHasRelatedFrames && eventDetails.evidence.sessionAvailable === true; onClicked: { searchDelay.stop(); root.logController.showRelatedFrames(); } }
+            Action { objectName: "btn_communicationlog_showsession"; text: qsTr("同会话上下文"); accent: true; outlined: root.logController.frameViewScope === "session"; implicitHeight: 24; enabled: eventDetails.evidence.sessionAvailable === true; onClicked: { searchDelay.stop(); root.logController.showSessionFrames(); } }
+            Item { Layout.fillWidth: true }
         }
     }
     component FrameDetails: ColumnLayout {
@@ -321,7 +439,15 @@ Panel {
             // 已经跟随到最新记录：确认新增计数。向上滚动或暂停显示时保留计数用于提示“有 N 条新消息”。
             root.followLatestIfActive();
         }
-        function onViewRequested(tabIndex) { root.currentTab = tabIndex; }
+        function onViewRequested(tabIndex) { if (!root.sideBySide) root.currentTab = tabIndex; }
+        function onFrameRowRequested(visibleRow) {
+            root.frameFollowSuspended = true;
+            frameList.currentIndex = visibleRow;
+            Qt.callLater(function() {
+                if (root.active && visibleRow >= 0 && visibleRow < frameList.count)
+                    frameList.positionViewAtIndex(visibleRow, ListView.Center);
+            });
+        }
         function onEventRowRequested(visibleRow) {
             eventList.currentIndex = visibleRow;
             eventList.positionViewAtIndex(visibleRow, ListView.Center);
@@ -549,6 +675,7 @@ Panel {
         SplitView {
             id: panes
             Layout.fillWidth: true; Layout.fillHeight: true
+            Layout.minimumHeight: 70
             orientation: Qt.Horizontal
             clip: true
             handle: Rectangle {
@@ -579,6 +706,20 @@ Panel {
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
                 }
+                RowLayout {
+                    objectName: "grp_communicationlog_eventfilter"
+                    Layout.fillWidth: true
+                    Layout.leftMargin: root.gutter
+                    Layout.rightMargin: root.gutter
+                    visible: root.logController.eventSearchText !== ""
+                        || root.logController.eventSeverityFilter !== ""
+                        || root.logController.eventCategoryFilter !== ""
+                        || root.logController.channelFilter !== ""
+                        || root.logController.sessionFilter !== ""
+                        || root.logController.relatedEventsOnly
+                    Cell { text: qsTr("已筛选 %1 / %2 条").arg(root.logController.eventCount).arg(root.logController.eventTotalCount); Layout.fillWidth: true; color: Theme.secondaryText }
+                    Action { objectName: "btn_communicationlog_cleareventfilters"; text: qsTr("清除事件筛选"); implicitHeight: 26; onClicked: { searchDelay.stop(); root.logController.resetEventFilters(); } }
+                }
                 Rectangle {
                     visible: !root.compact
                     Layout.fillWidth: true; Layout.preferredHeight: 32
@@ -607,41 +748,55 @@ ListView {
                     Keys.onReturnPressed: root.showDetails(0)
                     ScrollBar.vertical: AppScrollBar {}
                     onMovementStarted: root.eventFollowSuspended = true
+                    onHeightChanged: root.revealEventDetails()
                     EmptyHint { visible: eventList.count === 0; text: root.logController.eventTotalCount ? qsTr("无匹配事件，请调整筛选") : qsTr("暂无通信事件") }
                     delegate: Rectangle {
+                        id: eventDelegate
                         required property int index
+                        required property var sequence
                         required property string timestampText
                         required property string severity
                         required property string categoryLabel
                         required property string summary
                         required property bool selected
+                        readonly property bool focusedEvent: String(sequence) === String(root.logController.selectedEventData.sequence || "")
+                        readonly property bool expanded: focusedEvent && root.detailsExpanded
+                        onFocusedEventChanged: {
+                            if (focusedEvent) root.eventDetailHost = eventDelegate;
+                            else if (root.eventDetailHost === eventDelegate) root.eventDetailHost = null;
+                        }
+                        Component.onCompleted: { if (focusedEvent) root.eventDetailHost = eventDelegate; }
+                        Component.onDestruction: { if (root.eventDetailHost === eventDelegate) root.eventDetailHost = null; }
                         width: eventList.width
-                        height: root.rowHeight
-                        color: selected ? Theme.accentSoft : (index % 2 ? Theme.tableZebra : Theme.surface)
+                        height: root.rowHeight + (expanded ? eventDetailsPanel.height + 20 : 0)
+                        color: expanded ? Theme.surfaceMuted : (index % 2 ? Theme.tableZebra : Theme.surface)
+                        Rectangle { width: parent.width; height: root.rowHeight; color: selected ? Theme.accentSoft : "transparent" }
  Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
  Rectangle { visible: selected; width: 3; height: parent.height; color: Theme.accent }
                         RowLayout {
-                            anchors.fill: parent; anchors.leftMargin: root.tableGutter; anchors.rightMargin: root.tableGutter; spacing: 8
+                            width: parent.width - root.tableGutter * 2; x: root.tableGutter; height: root.rowHeight; spacing: 8
                             Cell { text: timestampText; Layout.preferredWidth: root.timeWidth; color: Theme.secondaryText; font.pixelSize: root.compact ? 10 : root.bodySize }
                             Cell { text: root.severityText(severity); Layout.preferredWidth: root.directionWidth; color: severity === "error" ? Theme.danger : severity === "warning" ? Theme.warningText : (severity === "info" ? Theme.accent : root.ink) }
                             Cell { text: categoryLabel; Layout.preferredWidth: root.categoryWidth; color: Theme.secondaryText }
                             Cell { text: summary; Layout.fillWidth: true; color: Theme.secondaryText }
+                            Action {
+                                id: expandEventButton
+                                objectName: eventDelegate.focusedEvent ? "btn_communicationlog_eventdetails" : ""
+                                text: eventDelegate.expanded ? qsTr("收起 −") : qsTr("详情 +")
+                                implicitHeight: 24
+                                onClicked: {
+                                    if (!eventDelegate.focusedEvent) root.selectEvent(index, 0);
+                                    else { root.detailsExpanded = !root.detailsExpanded; root.revealEventDetails(); }
+                                }
+                            }
                         }
                         MouseArea {
-                            anchors.fill: parent
+                            width: parent.width - root.tableGutter - expandEventButton.width
+                            height: root.rowHeight
                             onClicked: mouse => { eventList.forceActiveFocus(); eventList.currentIndex = index; root.selectEvent(index, mouse.modifiers); }
                             onDoubleClicked: root.showDetails(0)
                         }
                     }
-                }
-                Rule { visible: root.inlineDetails }
-                EventDetails {
-                    visible: root.inlineDetails
-                    Layout.fillWidth: true
-                    Layout.minimumHeight: 0
-                    Layout.preferredHeight: Math.min(154, root.height * 0.214)
-                    Layout.maximumHeight: Math.min(154, root.height * 0.214)
-                    Layout.leftMargin: root.gutter; Layout.rightMargin: root.gutter; Layout.topMargin: 8; Layout.bottomMargin: 2
                 }
             }
             ColumnLayout {
@@ -655,19 +810,40 @@ ListView {
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: 24
                         Cell { text: (root.logController.followSelectedEvent ? qsTr("关联报文  %1") : qsTr("协议报文  %1")).arg(root.logController.frameCount); font.pixelSize: root.compact ? Theme.fontSmall : Theme.fontSection; font.weight: Font.Bold; color: Theme.primaryText; Layout.preferredWidth: root.compact ? 104 : 164 }
-                        Action {
-                            objectName: "btn_communicationlog_related"
-                            outlined: root.logController.followSelectedEvent || hovered || activeFocus; accent: true
-                            text: root.logController.followSelectedEvent ? qsTr("仅显示所选事件的关联报文") : qsTr("联动所选事件")
-                            font.pixelSize: root.compact ? 12 : 13
-                            implicitHeight: 26
-                            rightPadding: root.logController.followSelectedEvent ? 28 : 10
-                            onClicked: root.logController.followSelectedEvent = !root.logController.followSelectedEvent
-                            AppIcon { visible: root.logController.followSelectedEvent; name: "close"; iconSize: 10; iconColor: Theme.accent; anchors.right: parent.right; anchors.rightMargin: 9; anchors.verticalCenter: parent.verticalCenter }
+                        FilterBox {
+                            objectName: "cmb_communicationlog_framescope"
+                            caption: qsTr("全部报文")
+                            choices: ["related", "session"]
+                            labels: ({"related": qsTr("关联请求 / 事件"), "session": qsTr("同会话上下文")})
+                            filterValue: root.logController.frameViewScope === "all" ? "" : root.logController.frameViewScope
+                            Layout.preferredWidth: 160
+                            onChosen: value => {
+                                searchDelay.stop();
+                                if (value === "related") root.logController.showRelatedFrames();
+                                else if (value === "session") root.logController.showSessionFrames();
+                                else root.logController.frameViewScope = "all";
+                            }
                         }
                         Item { Layout.fillWidth: true }
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: root.gutter
+                    Layout.rightMargin: root.gutter
+                    visible: root.logController.frameViewScope !== "all"
+                    Cell {
+                    objectName: "lbl_communicationlog_framescope"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: visible ? 22 : 0
+                    font.pixelSize: Theme.fontSmall
+                    color: Theme.secondaryText
+                    text: root.logController.frameViewScope === "session"
+                            ? qsTr("同会话上下文 · %1").arg(root.logController.selectedEventData.sessionId || qsTr("未记录"))
+                            : qsTr("关联报文 · %1").arg(root.logController.selectedEventData.correlationId || qsTr("所选事件"))
+                    }
+                    Action { objectName: "btn_communicationlog_allframes"; text: qsTr("× 返回全部"); implicitHeight: 26; onClicked: { searchDelay.stop(); root.logController.frameViewScope = "all"; } }
                 }
                 Rectangle {
                     visible: !root.compact
@@ -699,7 +875,9 @@ ListView {
                     onMovementStarted: root.frameFollowSuspended = true
                     EmptyHint {
                         visible: frameList.count === 0
-                        text: root.logController.followSelectedEvent
+                        text: root.logController.frameViewScope === "session" && !root.logController.selectedEventEvidence.sessionAvailable
+                            ? qsTr("会话身份未记录，无法查看上下文")
+                            : root.logController.followSelectedEvent
                             ? (root.logController.selectedEventSummary ? root.logController.selectedEventHasRelatedFrames ? qsTr("当前筛选下暂无关联报文") : qsTr("此事件未提供关联信息，可切换全部报文") : qsTr("选择左侧事件，或切换全部报文"))
                             : root.logController.frameTotalCount ? qsTr("无匹配报文，请调整筛选") : qsTr("暂无协议报文")
                     }
@@ -731,9 +909,9 @@ ListView {
                         }
                     }
                 }
-                Rule { visible: root.inlineDetails }
+                Rule { visible: root.inlineDetails && root.currentTab === 1 }
                 FrameDetails {
-                    visible: root.inlineDetails
+                    visible: root.inlineDetails && root.currentTab === 1
                     Layout.fillWidth: true
                     Layout.minimumHeight: 0
                     Layout.preferredHeight: Math.min(278, root.height * 0.386)
@@ -753,6 +931,7 @@ ListView {
                     text: root.logController.followSelectedEvent ? qsTr("当前关联条件：所选事件") : root.logController.relatedEventsOnly ? qsTr("当前关联条件：所选报文") : qsTr("事件 %1/%2 · 报文 %3/%4").arg(root.logController.eventCount).arg(root.logController.eventTotalCount).arg(root.logController.frameCount).arg(root.logController.frameTotalCount)
                     color: Theme.secondaryText
                 }
+                Cell { text: qsTr("协议日志 · 不代表网络交付"); color: Theme.secondaryText }
                 Cell {
                     visible: root.logController.errorMessage.length > 0
                     text: root.logController.errorMessage

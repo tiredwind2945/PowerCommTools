@@ -7,6 +7,7 @@ add_test(NAME iec104servercontroller COMMAND iec104servertest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-server-test.txt,txt)
 add_test(NAME iec104conformance COMMAND iec104servertest
     preparesAndSubmitsManualTestPoint conformanceDataValidationAndCache
+    conformanceControlAndSetpointCatalog
     conformanceSystemAndParameterCatalog conformanceFileCatalog loadsAndOperatesConformancePage
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-conformance-test.txt,txt)
 set_tests_properties(iec104servercontroller iec104conformance PROPERTIES TIMEOUT 60
