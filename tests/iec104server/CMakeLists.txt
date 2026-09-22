@@ -6,7 +6,8 @@ target_link_libraries(iec104servertest PRIVATE powercommtools_iec104server
 add_test(NAME iec104servercontroller COMMAND iec104servertest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-server-test.txt,txt)
 add_test(NAME iec104conformance COMMAND iec104servertest
-    preparesAndSubmitsManualTestPoint conformanceDataValidationAndCache loadsAndOperatesConformancePage
+    preparesAndSubmitsManualTestPoint conformanceDataValidationAndCache
+    conformanceSystemAndParameterCatalog conformanceFileCatalog loadsAndOperatesConformancePage
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-conformance-test.txt,txt)
 set_tests_properties(iec104servercontroller iec104conformance PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

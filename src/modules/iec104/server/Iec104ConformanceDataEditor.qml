@@ -10,13 +10,15 @@ GridLayout {
     readonly property bool doublePoint: typeId === 3 || typeId === 31
     readonly property bool timed: typeId === 30 || typeId === 31
     readonly property bool measurement: [9, 11, 13, 21].indexOf(typeId) >= 0
+    readonly property bool overflowApplicable: !singlePoint && !doublePoint
+        && typeId !== 15 && typeId !== 20 && typeId !== 21
     readonly property var options: ({
         typeId: typeId, ioa: Number(ioa.text),
         value: singlePoint ? singleValue.currentIndex : doublePoint ? doubleValue.currentIndex : Number(numberValue.text),
         count: count.value, sequence: sequence.currentIndex === 1,
         quality: typeId === 21 ? 0 : typeId === 15 ? Number(counterQuality.text)
             : (iv.checked ? 128 : 0) | (nt.checked ? 64 : 0) | (sb.checked ? 32 : 0)
-                | (bl.checked ? 16 : 0) | (overflow.checked && !singlePoint && !doublePoint ? 1 : 0),
+                | (bl.checked ? 16 : 0) | (overflowApplicable && overflow.checked ? 1 : 0),
         test: testFlag.checked, "transient": transientFlag.checked,
         counterGroup: counterGroup.value,
         timestamp: timestamp.text, timeInvalid: timeInvalid.checked, summerTime: summerTime.checked
@@ -76,7 +78,12 @@ GridLayout {
         AppCheckBox { id: nt; text: "NT"; visible: root.typeId !== 21 && root.typeId !== 15 }
         AppCheckBox { id: sb; text: "SB"; visible: root.typeId !== 21 && root.typeId !== 15 }
         AppCheckBox { id: bl; text: "BL"; visible: root.typeId !== 21 && root.typeId !== 15 }
-        AppCheckBox { id: overflow; text: "OV"; visible: !root.singlePoint && !root.doublePoint && root.typeId !== 21 && root.typeId !== 15 && root.typeId !== 20 }
+        AppCheckBox {
+            id: overflow
+            objectName: "chk_104test_overflow"
+            text: "OV"
+            visible: root.overflowApplicable
+        }
         AppCheckBox { id: testFlag; objectName: "chk_104test_test"; text: "TEST" }
         AppCheckBox { id: transientFlag; text: qsTr("瞬变位"); visible: root.typeId === 5 }
         Label { text: "BCR"; visible: root.typeId === 15; color: Theme.secondaryText }

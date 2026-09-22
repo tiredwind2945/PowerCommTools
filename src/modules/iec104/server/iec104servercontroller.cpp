@@ -565,7 +565,7 @@ bool Iec104ServerController::start(const QString &port, const QString &maximum)
 {
     if (m_phase != Stopped || importing()) return false;
     if (!applyConfiguration(port, maximum)) return false;
-    if (m_points.rowCount() == 0)
+    if (!m_conformanceMode && m_points.rowCount() == 0)
         return fail(tr("请先导入点表，再启动监听"));
     // 启动监听即持久化“最后使用”的主参数（端口/客户端数/响应开关）；
     // 写失败不阻断启动，仅记录错误提示。监听 IP 与公共地址不持久化。

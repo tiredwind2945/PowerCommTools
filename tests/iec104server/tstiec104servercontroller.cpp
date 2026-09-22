@@ -14,10 +14,102 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QTcpServer>
+#include <QTcpSocket>
 #include <QtTest>
 
 using PowerComm::Iec104::Iec104Client;
+
+namespace {
+QByteArray protocolHex(const char *value)
+{
+    return QByteArray::fromHex(value);
+}
+
+// 规约服务没有对应的高层 Client API。测试对端只处理 APCI 握手、序号和确认，
+// ASDU 请求与期望值保持为独立字节串，避免客户端与服务端共用编码器造成同错假阳性。
+class Iec104ConformancePeer : public QObject
+{
+public:
+    QTcpSocket socket;
+    QList<QByteArray> received;
+    bool active = false;
+
+    Iec104ConformancePeer()
+    {
+        connect(&socket, &QTcpSocket::connected, this, [this] {
+            socket.write(protocolHex("680407000000"));
+        });
+        connect(&socket, &QTcpSocket::readyRead, this, [this] {
+            m_buffer += socket.readAll();
+            while (m_buffer.size() >= 2
+                   && m_buffer.size() >= quint8(m_buffer[1]) + 2) {
+                const QByteArray frame = m_buffer.left(quint8(m_buffer[1]) + 2);
+                m_buffer.remove(0, frame.size());
+                if (frame.size() < 6) continue;
+                if (frame[2] == char(0x0b)) active = true;
+                if (frame[2] == char(0x43))
+                    socket.write(protocolHex("680483000000"));
+                if (!(quint8(frame[2]) & 1)) {
+                    m_rx = quint16(((quint8(frame[2])
+                        | quint16(quint8(frame[3])) << 8) >> 1) + 1);
+                    received.append(frame.mid(6));
+                    sendAck();
+                }
+            }
+        });
+    }
+
+    void clear() { received.clear(); }
+
+    void send(const QByteArray &asdu)
+    {
+        QByteArray frame = protocolHex("680000000000");
+        frame[1] = char(asdu.size() + 4);
+        frame[2] = char(m_tx << 1);
+        frame[3] = char(m_tx >> 7);
+        ++m_tx;
+        frame[4] = char(m_rx << 1);
+        frame[5] = char(m_rx >> 7);
+        socket.write(frame + asdu);
+    }
+
+    int count(int type, int cause = -1) const
+    {
+        int result = 0;
+        for (const QByteArray &asdu : received) {
+            if (asdu.size() < 3 || quint8(asdu[0]) != type) continue;
+            if (cause >= 0 && (quint8(asdu[2]) & 0x3f) != cause) continue;
+            ++result;
+        }
+        return result;
+    }
+
+    QByteArray first(int type, int cause = -1) const
+    {
+        for (const QByteArray &asdu : received) {
+            if (asdu.size() < 3 || quint8(asdu[0]) != type) continue;
+            if (cause >= 0 && (quint8(asdu[2]) & 0x3f) != cause) continue;
+            return asdu;
+        }
+        return {};
+    }
+
+private:
+    void sendAck()
+    {
+        QByteArray frame = protocolHex("680401000000");
+        frame[4] = char(m_rx << 1);
+        frame[5] = char(m_rx >> 7);
+        socket.write(frame);
+    }
+
+    QByteArray m_buffer;
+    quint16 m_tx = 0;
+    quint16 m_rx = 0;
+};
+}
 
 class Iec104ServerControllerTest : public QObject
 {
@@ -32,6 +124,8 @@ private slots:
     void assignsPointValuesAndSendsTestFlag();
     void preparesAndSubmitsManualTestPoint();
     void conformanceDataValidationAndCache();
+    void conformanceSystemAndParameterCatalog();
+    void conformanceFileCatalog();
     void malformedFrameDoesNotRewriteDisplayedCommand();
     void masterSentPointUsesNameAndValueText();
     void feedbackTypeMismatchRevokesControlMapping();
@@ -1270,12 +1364,14 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     auto *listen = page->findChild<QObject *>("btn_104test_listen");
     auto *submit = page->findChild<QObject *>("btn_104test_submit");
     auto *ioa = page->findChild<QObject *>("le_104test_ioa");
+    auto *overflow = page->findChild<QObject *>("chk_104test_overflow");
     auto *log = page->findChild<QObject *>("pnl_104test_communicationlog");
     QVERIFY(address);
     QVERIFY(port);
     QVERIFY(listen);
     QVERIFY(submit);
     QVERIFY(ioa);
+    QVERIFY(overflow);
     QVERIFY(log);
     QCOMPARE(ioa->property("text").toString(), QStringLiteral("0x000001"));
 
@@ -1290,6 +1386,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
 
     Iec104Client client;
     QSignalSpy samples(&client, &Iec104Client::pointSampleReceived);
+    QSignalSpy frames(&client, &Iec104Client::frameReceived);
     client.connectTo(QStringLiteral("127.0.0.1"), testPort.toInt());
     QTRY_VERIFY(client.isConnected());
     QTRY_COMPARE(controller->activeClientCount(), 1);
@@ -1340,6 +1437,26 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
             QVERIFY(submittedSample.timestamp.date.isValid());
     }
 
+    // OV 只适用于编辑器明确支持的类型；切换到隐藏 OV 的 Type 20 后，
+    // 之前勾选的状态不得继续污染协议品质码。
+    page->setProperty("selectedTypeId", 13);
+    QTRY_VERIFY(overflow->property("visible").toBool());
+    overflow->setProperty("checked", true);
+    page->setProperty("selectedTypeId", 20);
+    QTRY_VERIFY(!overflow->property("visible").toBool());
+    frames.clear();
+    QVERIFY(QMetaObject::invokeMethod(page.get(), "submitTestData"));
+    const auto packedStatusQuality = [&]() -> int {
+        for (const auto &args : frames) {
+            const QByteArray frame = args[0].toByteArray();
+            if (frame.size() > 19 && quint8(frame[6])
+                    == PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::PackedStatus))
+                return quint8(frame[19]);
+        }
+        return -1;
+    };
+    QTRY_COMPARE(packedStatusQuality(), 0);
+
     page->setProperty("listenExpanded", true);
     QTRY_VERIFY(page->property("listenExpanded").toBool());
     const QString screenshot = qEnvironmentVariable(
@@ -1367,6 +1484,17 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
 void Iec104ServerControllerTest::conformanceDataValidationAndCache()
 {
     Iec104ServerController c;
+    QVERIFY(!c.configureConformance({}, "1.5", 1));
+    QVERIFY(!c.configureConformance({}, "0x1000000", 1));
+    QVERIFY(c.configureConformance({}, "0x000001", 1));
+    const QString emptyPort = freePort(); QVERIFY(!emptyPort.isEmpty());
+    // powercomm104test 是独立规约流程；系统、参数和文件服务不应继承
+    // powercomm104 普通服务端“点表非空才可监听”的产品约束。
+    QVERIFY(startServer(c, "127.0.0.1", emptyPort, "1", "1"));
+    QTRY_VERIFY(c.running());
+    QCOMPARE(c.pointCount(), 0);
+    c.stop(); QTRY_VERIFY(!c.busy());
+
     QVariantMap options{{"typeId", 31}, {"ioa", 17}, {"value", 2}, {"quality", 0x10},
                         {"timestamp", "2026-09-21T12:30:01.234"}};
     QVERIFY(c.cacheManualTestEvent(options));
@@ -1419,6 +1547,156 @@ void Iec104ServerControllerTest::conformanceDataValidationAndCache()
     QCOMPARE(c.cachedTestEventCount(), 1000);
     QVERIFY(!c.cacheManualTestEvent(options));
     c.clearCachedTestEvents(); QCOMPARE(c.cachedTestEventCount(), 0);
+}
+
+void Iec104ServerControllerTest::conformanceSystemAndParameterCatalog()
+{
+    Iec104ServerController controller;
+    QVERIFY(controller.configureConformance());
+    QVERIFY(controller.applyManualTestData(
+        {{"typeId", 1}, {"ioa", 1}, {"value", 1}}, false));
+    const QString port = freePort();
+    QVERIFY(!port.isEmpty());
+    QVERIFY(startServer(controller, "127.0.0.1", port, "1", "1"));
+    QTRY_VERIFY(controller.running());
+
+    Iec104ConformancePeer peer;
+    peer.socket.connectToHost("127.0.0.1", port.toInt());
+    QTRY_VERIFY(peer.active);
+    QTRY_COMPARE(peer.count(70, 4), 1); // M_EI_NA_1 初始化结束
+
+    // C_IC_NA_1：激活确认、已配置点、激活终止必须形成完整总召闭环。
+    peer.clear();
+    peer.send(protocolHex("64010600010000000014"));
+    QTRY_VERIFY(peer.count(100, 7) == 1 && peer.count(1, 20) == 1
+                && peer.count(100, 10) == 1);
+
+    const auto exchange = [&peer](const QByteArray &request, const QByteArray &expected) {
+        peer.clear();
+        peer.send(request);
+        QTRY_COMPARE(peer.received.size(), 1);
+        QCOMPARE(peer.received.first(), expected);
+    };
+
+    // C_RD_NA_1 读取当前点值。
+    exchange(protocolHex("660105000100010000"),
+             protocolHex("01010500010001000001"));
+    // C_CS_NA_1 只确认有效时标，不修改系统时间。
+    exchange(protocolHex("6701060001000000000000000001011a"),
+             protocolHex("6701070001000000000000000001011a"));
+    // C_TS_TA_1 回显带时标测试命令。
+    exchange(protocolHex("6b010600010000000001003930070efe081a"),
+             protocolHex("6b010700010000000001003930070efe081a"));
+
+    // P_ME_NA_1 / P_ME_NB_1 / P_ME_NC_1 与 P_AC_NA_1 激活、撤销。
+    for (const QByteArray &request : {
+             protocolHex("6e0106000100070000004001"),
+             protocolHex("6f010600010007000085ff01"),
+             protocolHex("7001060001000700000000a03f01"),
+             protocolHex("71010600010007000001"),
+             protocolHex("71010800010007000001")}) {
+        QByteArray expected = request;
+        expected[2] = request[2] == 8 ? char(9) : char(7);
+        exchange(request, expected);
+    }
+
+    // C_RP_NA_1：确认、终止并重新发送初始化结束，点配置保持不变。
+    peer.clear();
+    peer.send(protocolHex("69010600010000000001"));
+    QTRY_VERIFY(peer.count(105, 7) == 1 && peer.count(105, 10) == 1
+                && peer.count(70, 4) == 1);
+    QCOMPARE(controller.pointCount(), 1);
+
+    peer.socket.disconnectFromHost();
+    QTRY_COMPARE(controller.activeClientCount(), 0);
+    controller.stop();
+    QTRY_VERIFY(!controller.busy());
+
+    // C_CI_NA_1 单独使用累计量数据源，验证冻结并复位的确认、数据和终止。
+    Iec104ServerController counterController;
+    QVERIFY(counterController.configureConformance());
+    QVERIFY(counterController.applyManualTestData(
+        {{"typeId", 15}, {"ioa", 1}, {"value", 123}, {"counterGroup", 1}}, false));
+    const QString counterPort = freePort();
+    QVERIFY(!counterPort.isEmpty());
+    QVERIFY(startServer(counterController, "127.0.0.1", counterPort, "1", "1"));
+    QTRY_VERIFY(counterController.running());
+    Iec104ConformancePeer counterPeer;
+    counterPeer.socket.connectToHost("127.0.0.1", counterPort.toInt());
+    QTRY_VERIFY(counterPeer.active);
+    QTRY_COMPARE(counterPeer.count(70, 4), 1);
+    counterPeer.clear();
+    counterPeer.send(protocolHex("65010600010000000085"));
+    QTRY_VERIFY(counterPeer.count(101, 7) == 1 && counterPeer.count(15, 37) == 1
+                && counterPeer.count(101, 10) == 1);
+    QCOMPARE(counterPeer.first(15, 37).mid(9, 4), protocolHex("7b000000"));
+    counterController.stop();
+    QTRY_VERIFY(!counterController.busy());
+}
+
+void Iec104ServerControllerTest::conformanceFileCatalog()
+{
+    QTemporaryFile file;
+    QVERIFY(file.open());
+    const QByteArray contents = protocolHex("010203");
+    QCOMPARE(file.write(contents), qint64(contents.size()));
+    QVERIFY(file.flush());
+
+    Iec104ServerController controller;
+    QVERIFY(controller.configureConformance(
+        QUrl::fromLocalFile(file.fileName()), QStringLiteral("0x000001"), 1));
+    const QString port = freePort();
+    QVERIFY(!port.isEmpty());
+    QVERIFY(startServer(controller, "127.0.0.1", port, "1", "1"));
+    QTRY_VERIFY(controller.running());
+
+    Iec104ConformancePeer peer;
+    peer.socket.connectToHost("127.0.0.1", port.toInt());
+    QTRY_VERIFY(peer.active);
+    QTRY_COMPARE(peer.count(70, 4), 1);
+
+    // F_SC_NA_1 目录召唤 -> F_DR_TA_1 文件目录。
+    peer.clear();
+    peer.send(protocolHex("7a010500010000000000000000"));
+    QTRY_COMPARE(peer.count(126, 5), 1);
+    QByteArray expectedDirectory = protocolHex("7e0105000100010000010000000020");
+    expectedDirectory[11] = char(contents.size());
+    QCOMPARE(peer.first(126, 5).left(15), expectedDirectory);
+
+    // F_SC_NA_1 选择文件 -> F_FR_NA_1 文件准备就绪。
+    peer.clear();
+    peer.send(protocolHex("7a010d00010001000001000001"));
+    QTRY_COMPARE(peer.count(120, 13), 1);
+    QByteArray expectedReady = protocolHex("78010d000100010000010000000000");
+    expectedReady[11] = char(contents.size());
+    QCOMPARE(peer.first(120, 13), expectedReady);
+
+    // F_SC_NA_1 召唤节 -> F_SR_NA_1 节准备就绪。
+    peer.clear();
+    peer.send(protocolHex("7a010d00010001000001000002"));
+    QTRY_COMPARE(peer.count(121, 13), 1);
+
+    // 召唤第一节后必须发送 F_SG_NA_1 数据段和 F_LS_NA_1 节结束。
+    peer.clear();
+    peer.send(protocolHex("7a010d00010001000001000106"));
+    QTRY_VERIFY(peer.count(125, 13) >= 1 && peer.count(123, 13) == 1);
+    QCOMPARE(peer.first(125, 13).mid(13), contents);
+    QCOMPARE(quint8(peer.first(123, 13).back()), quint8(6));
+
+    // F_AF_NA_1 节确认后，服务端以 F_LS_NA_1 宣告文件结束。
+    peer.clear();
+    peer.send(protocolHex("7c010d00010001000001000103"));
+    QTRY_COMPARE(peer.count(123, 13), 1);
+    QCOMPARE(quint8(peer.first(123, 13).back()), quint8(6));
+    peer.send(protocolHex("7c010d00010001000001000001"));
+
+    // F_SC_NB_1 日志文件请求按时间范围重新选中同一文件并返回 F_FR_NA_1。
+    peer.clear();
+    peer.send(protocolHex("7f0105000100010000010000000000210100000000003f0c63"));
+    QTRY_COMPARE(peer.count(120, 13), 1);
+
+    controller.stop();
+    QTRY_VERIFY(!controller.busy());
 }
 
 int main(int argc, char **argv)

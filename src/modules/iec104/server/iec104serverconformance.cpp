@@ -2,12 +2,34 @@
 #include <QDateTime>
 #include <cmath>
 
-bool Iec104ServerController::configureConformance(const QUrl &file, int ioa, int number)
+namespace {
+bool parseFileIoa(const QString &text, int *ioa)
+{
+    QString digits = text.trimmed();
+    int base = 10;
+    if (digits.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) {
+        digits.remove(0, 2);
+        base = 16;
+    }
+    bool ok = false;
+    const qlonglong value = digits.toLongLong(&ok, base);
+    if (!ok || value < 1 || value > 0xffffff) return false;
+    *ioa = int(value);
+    return true;
+}
+}
+
+bool Iec104ServerController::configureConformance(
+    const QUrl &file, const QString &fileIoa, int number)
 {
     if (running() || busy()) return fail(tr("请先停止监听再配置文件服务。"));
     if (!file.isEmpty() && !file.isLocalFile()) return fail(tr("请选择本地测试文件。"));
+    int ioa = 0;
+    if (!parseFileIoa(fileIoa, &ioa))
+        return fail(tr("文件 IOA 必须是 1–16777215 的十进制数或 0x 十六进制数。"));
     if (!m_server.setConformanceOptions(true, file.toLocalFile(), ioa, number))
         return fail(tr("文件 IOA 必须在 1–16777215，文件编号必须在 1–255。"));
+    m_conformanceMode = true;
     return true;
 }
 

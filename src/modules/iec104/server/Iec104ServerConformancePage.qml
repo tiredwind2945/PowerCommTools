@@ -74,7 +74,7 @@ Item {
             address, commonAddress)
         if (settingsError.length > 0)
             return
-        if (!controller.configureConformance(root.testFile, Number(fileIoa.text), fileNumber.value))
+        if (!controller.configureConformance(root.testFile, fileIoa.text, fileNumber.value))
             return
         if (root.selectedMonitoring && !controller.applyManualTestData(dataEditor.options, false))
             return

@@ -136,7 +136,10 @@ public:
     Q_INVOKABLE bool submitManualTestPoint(int typeId, int ioa, double value,
                                            bool invalid, bool notTopical,
                                            bool substituted, bool blocked, bool test);
-    Q_INVOKABLE bool configureConformance(const QUrl &file = QUrl(), int fileIoa = 1, int fileNumber = 1);
+    Q_INVOKABLE bool configureConformance(
+        const QUrl &file = QUrl(),
+        const QString &fileIoa = QStringLiteral("1"),
+        int fileNumber = 1);
     Q_INVOKABLE bool applyManualTestData(const QVariantMap &options, bool spontaneous);
     int cachedTestEventCount() const { return m_cachedTestEvents.size(); }
     Q_INVOKABLE bool cacheManualTestEvent(const QVariantMap &options);
@@ -213,6 +216,8 @@ private:
     };
     QHash<quint64, PendingAssignment> m_pendingAssignments;
     bool m_testSubmission = false;
+    /// 仅由 powercomm104test 配置；普通 powercomm104 服务端仍要求先导入点表。
+    bool m_conformanceMode = false;
     int m_manualTestPointIoa = 0;
     int m_manualTestCount = 0;
     quint64 m_manualRequest = 0;
