@@ -150,7 +150,8 @@ Item {
             return
         if (root.selectedCommand
                 && !controller.configureConformanceCommand(
-                    root.selectedTypeId, dataEditor.options.ioa, dataEditor.options.value))
+                    root.selectedTypeId, dataEditor.options.ioa,
+                    dataEditor.options.feedbackIoa, dataEditor.options.value))
             return
         submitted = false
         controller.start(port, "1")
@@ -681,15 +682,16 @@ Item {
                                     wrapMode: Text.Wrap
                                     color: Theme.bodyText
                                     text: root.selectedTypeId === 45
-                                        ? qsTr("实验室主站下发单点遥控。服务端校验预置、执行和撤销，执行成功后更新同 IOA 遥信反馈并以 COT=3 自发上送。")
-                                        : qsTr("实验室主站下发短浮点遥调。服务端校验预置、执行和撤销，执行成功后更新同 IOA 遥测反馈并以 COT=3 自发上送。")
+                                        ? qsTr("实验室主站向命令 IOA 下发单点遥控。服务端校验预置、执行和撤销，执行成功后更新关联遥信 IOA 并以 COT=3 自发上送。")
+                                        : qsTr("实验室主站向命令 IOA 下发短浮点遥调。服务端校验预置、执行和撤销，执行成功后更新关联遥测 IOA 并以 COT=3 自发上送。")
                                 }
                                 Iec104ConformanceFeedbackStrip {
                                     Layout.fillWidth: true
                                     visible: root.selectedCommand
                                     controller: controller
                                     typeId: root.selectedTypeId
-                                    initialIoa: dataEditor.options.ioa
+                                    commandIoa: dataEditor.options.ioa
+                                    initialFeedbackIoa: dataEditor.options.feedbackIoa
                                     initialValue: dataEditor.options.value
                                 }
                                 ColumnLayout {

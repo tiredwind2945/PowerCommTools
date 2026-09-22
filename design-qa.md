@@ -58,4 +58,53 @@
 - Fix: increased window-control drawing boxes to 24 px, centered them independently of normal button padding, and enabled hover tracking explicitly.
 - Post-fix evidence: the final default and close-hover focused captures show the intended icon proportions, borderless default state, pale-blue interaction treatment, and coral close affordance.
 
+## IEC 104 command/feedback card
+
+- Source visual truth: `http://127.0.0.1:5173/`（已确认的原型）
+- Defect evidence: `C:/Users/15717/AppData/Local/Temp/codex-clipboard-4dd8f9c1-ae68-45de-89e9-358415e2a785.png`
+- Normal-point regression evidence: `C:/Users/15717/AppData/Local/Temp/codex-clipboard-ba395f77-309c-4302-87b2-58a3139e69a2.png`
+- Normal-point spacing evidence: `C:/Users/15717/AppData/Local/Temp/codex-clipboard-6431f29d-3b41-4706-ad68-10bfec60d33e.png`
+- Implementation screenshot: `D:/Code/powercommtools/.build/conformance-command-grid.png`
+- Focused comparison: `D:/Code/powercommtools/.build/conformance-command-grid-comparison.png`
+- Normal-point implementation screenshot: `D:/Code/powercommtools/.build/conformance-normal-spaced.png`
+- Normal-point focused comparison: `D:/Code/powercommtools/.build/conformance-normal-spacing-comparison.png`
+- State: 浅色主题、Type 45 单点遥控、未开始监听
+- Implementation viewport: 1360 × 860 CSS px，device scale factor 1
+- Source evidence size: 1046 × 133 px；implementation full capture: 1360 × 860 px；focused implementation crop: 970 × 111 px
+- Density normalization: 两侧均按 1× 像素密度检查；聚焦对照保留原始尺寸，未进行缩放插值
+
+## Findings
+
+- Earlier P1: 命令、反馈和初始值的标题与输入控件不在统一基线上。
+  - Fix: 将三组字段重构到同一个三列网格，标题、输入和说明分别共享同一网格行。
+  - Post-fix evidence: `conformance-command-grid.png` 中三组标题、输入控件和说明文字分别处于统一水平线。
+- Earlier P2: “恢复默认地址”只恢复命令 IOA，按钮名称和作用域不一致。
+  - Fix: 按钮改为“恢复默认”，同时恢复输入进制、命令 IOA、反馈 IOA和初始反馈值。
+  - Post-fix evidence: 自动化测试覆盖遥控和遥调两种卡片的完整恢复行为。
+- Earlier P1: 统一网格后普通遥信/遥测的 IOA 输入框横向铺满卡片，破坏原有紧凑比例。
+  - Fix: 普通类型的 IOA 编辑器限制为 560 px，并保持左对齐；遥控/遥调仍使用自适应三列网格。
+  - Post-fix evidence: `conformance-normal-spaced.png` 中普通点 IOA 编辑器与上方三个数据控件保持紧凑、均衡的宽度。
+- Earlier P1: 普通点卡片没有独立内边距，右上角按钮贴住右边框，卡片上边框也贴住上一行控件。
+  - Fix: 卡片与上一行保留 4 px 间隔，卡片内部顶部和左右内容使用 10 px 留白；按钮后使用固定占位保证右侧留白。
+  - Post-fix evidence: `conformance-normal-spaced.png` 中按钮与右边框、上边框均清晰分离，左侧标题、输入和说明也保持相同内缩。
+
+## Fidelity Surfaces
+
+- Fonts and typography: 复用现有 Theme 字号与字重；标题层级和原型一致，无新增字体。
+- Spacing and layout rhythm: 标题行、输入行和说明行分别对齐，卡片内间距一致，无横向溢出。
+- Colors and visual tokens: 继续使用 Theme 的蓝色表面、边框和语义色。
+- Image quality and assets: 本区域无图片资产或自定义图标。
+- Copy and content: 按钮文案为“恢复默认”，IOA 和反馈说明保持业务语义一致。
+
+## Comparison History
+
+1. 首次截图发现标题行与输入行错位，且恢复按钮只覆盖命令地址。
+2. 第一轮使用嵌套布局统一行高，仍存在不同布局容器间的基线偏移。
+3. 第二轮改为单一三列网格，并将“恢复默认”独立放在卡片右上角。
+4. 普通点回归截图暴露 IOA 输入框被拉满；为非命令类型恢复紧凑宽度，同时保留命令卡片布局。
+5. 第二张普通点截图暴露按钮及卡片边框留白不足；改为显式外间隔和固定内边距。
+6. 普通点与命令点分别截图复核，确认无剩余 P0/P1/P2 视觉问题；相关自动化测试全部通过。
+
+Focused-region comparison was required because the relevant controls occupy a small portion of the full application window.
+
 final result: passed

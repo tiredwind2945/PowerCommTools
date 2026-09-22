@@ -144,7 +144,7 @@ function Field({ label, children, wide = false }) {
   return <label className={`field ${wide ? "wide" : ""}`}><span>{label}</span>{children}</label>;
 }
 
-function IoaEditor({ count, onChange, initialIoa = 1001, requirementLabel = "使用测试要求 1001" }) {
+function IoaEditor({ count, onChange, initialIoa = 1001, requirementLabel = "使用测试要求 1001", title = "信息对象地址（IOA）" }) {
   const [base, setBase] = useState("hex");
   const [text, setText] = useState(initialIoa.toString(16).toUpperCase().padStart(6, "0"));
   const maxIoa = 0xFFFFFF;
@@ -203,7 +203,7 @@ function IoaEditor({ count, onChange, initialIoa = 1001, requirementLabel = "使
   return (
     <div className={`ioa-editor ${valid ? "valid" : "invalid"}`}>
       <div className="ioa-heading">
-        <span>信息对象地址（IOA）</span>
+        <span>{title}</span>
         <em>24 位地址</em>
         <button type="button" onClick={restoreRequirement}>{requirementLabel}</button>
       </div>
@@ -420,14 +420,25 @@ function CapabilityCard({ selected, setSelected }) {
 
 function ControlCard({ selected, connected }) {
   const remoteControl = selected === "C_SC_NA_1";
-  const [ioa, setIoa] = useState(remoteControl ? 0x6001 : 0x6201);
+  const defaultIoa = remoteControl ? 0x6001 : 0x6201;
+  const defaultFeedbackIoa = remoteControl ? 0x0001 : 0x4001;
+  const [ioa, setIoa] = useState(defaultIoa);
+  const [feedbackIoaInput, setFeedbackIoaInput] = useState(defaultFeedbackIoa.toString(16).toUpperCase().padStart(6, "0"));
   const selectedItem = catalogItems.find((item) => item.code === selected);
 
   useEffect(() => {
-    setIoa(remoteControl ? 0x6001 : 0x6201);
+    setIoa(defaultIoa);
+    setFeedbackIoaInput(defaultFeedbackIoa.toString(16).toUpperCase().padStart(6, "0"));
   }, [remoteControl]);
 
-  const ioaText = `0x${(ioa ?? (remoteControl ? 0x6001 : 0x6201)).toString(16).toUpperCase().padStart(6, "0")}`;
+  const feedbackIoaValid = /^[0-9A-Fa-f]{1,6}$/.test(feedbackIoaInput);
+  const feedbackIoa = feedbackIoaValid ? Number.parseInt(feedbackIoaInput, 16) : null;
+  const commandIoaText = Number.isInteger(ioa)
+    ? `0x${ioa.toString(16).toUpperCase().padStart(6, "0")}`
+    : "—";
+  const feedbackIoaText = Number.isInteger(feedbackIoa)
+    ? `0x${feedbackIoa.toString(16).toUpperCase().padStart(6, "0")}`
+    : "地址无效";
   const feedbackName = remoteControl ? "当前遥信反馈" : "当前遥测反馈";
   const feedbackValue = remoteControl ? "合" : "37.25";
   const feedbackCode = remoteControl ? "1" : "37.25";
@@ -436,7 +447,7 @@ function ControlCard({ selected, connected }) {
   return (
     <section className="card upload-card control-card">
       <div className="card-heading">
-        <div className="heading-main"><span className="heading-icon"><IconArrowsExchange size={18} /></span><div><h2>遥控 / 遥调受检</h2><p>将主站命令与同 IOA 反馈闭环展示</p></div></div>
+        <div className="heading-main"><span className="heading-icon"><IconArrowsExchange size={18} /></span><div><h2>遥控 / 遥调受检</h2><p>将主站命令与关联反馈点闭环展示</p></div></div>
         <button className="link-button"><IconInfoCircle size={16} />测试说明</button>
       </div>
       <div className="test-title">
@@ -450,14 +461,36 @@ function ControlCard({ selected, connected }) {
           onChange={setIoa}
           initialIoa={remoteControl ? 0x6001 : 0x6201}
           requirementLabel={remoteControl ? "使用默认 0x006001" : "使用默认 0x006201"}
+          title={remoteControl ? "遥控命令 IOA" : "遥调命令 IOA"}
         />
         <div className="control-config-side">
+          <div className="feedback-ioa-setting">
+            <div className="feedback-ioa-heading">
+              <strong>{remoteControl ? "遥信反馈 IOA" : "遥测反馈 IOA"}</strong>
+              <em>必填 · 独立配置</em>
+            </div>
+            <label className={`feedback-ioa-entry ${!feedbackIoaValid ? "invalid" : ""}`}>
+              <span>0x</span>
+              <input
+                aria-label={remoteControl ? "遥信反馈 IOA" : "遥测反馈 IOA"}
+                value={feedbackIoaInput}
+                maxLength={6}
+                onChange={(event) => setFeedbackIoaInput(event.target.value.toUpperCase())}
+              />
+            </label>
+            <div className="feedback-ioa-meta">
+              <span>反馈类型 <code>{feedbackType}</code></span>
+              <span className={!feedbackIoaValid ? "invalid" : ""}>
+                {feedbackIoaValid ? `十进制 ${Number.parseInt(feedbackIoaInput, 16)}` : "请输入 000000–FFFFFF"}
+              </span>
+            </div>
+          </div>
           <Field label={remoteControl ? "初始遥信反馈" : "初始遥测反馈"}>
             {remoteControl
               ? <select defaultValue="0"><option value="0">分（0）</option><option value="1">合（1）</option></select>
               : <input defaultValue="0" />}
           </Field>
-          <p>主站使用同一 IOA 预置、执行或撤销；执行成功后自动更新反馈。</p>
+          <p>执行成功后按上述映射更新反馈，并以 COT=3 自发上送。</p>
         </div>
       </div>
       <div className={`feedback-strip ${connected ? "applied" : "waiting"}`}>
@@ -468,13 +501,16 @@ function ControlCard({ selected, connected }) {
         </div>
         <i />
         <div className="feedback-meta"><span className="quality-dot" />{connected ? "品质正常" : "等待命令"}</div>
-        <div className="feedback-meta"><small>IOA</small><code>{ioaText}</code></div>
+        <div className="feedback-meta"><small>IOA</small><code>{feedbackIoaText}</code></div>
         <div className="feedback-meta"><small>上送类型</small><code>{feedbackType} · COT=3</code></div>
         <div className="feedback-time"><strong>{connected ? "14:32:18.326" : "—"}</strong><small>{connected ? "已自发上送" : "尚未上送"}</small></div>
       </div>
       <div className="command-trace">
         <span>最近{remoteControl ? "遥控" : "遥调"}</span>
         <strong>{connected ? remoteControl ? "控合（1）" : "37.25" : "暂无"}</strong>
+        <i />
+        <span>映射</span>
+        <code>{commandIoaText} → {feedbackIoaText}</code>
         <i />
         <em className={connected ? "done" : ""}>{connected ? "预置确认" : "等待预置"}</em>
         <IconChevronRight size={13} />
@@ -598,7 +634,7 @@ export function App() {
   const [events, setEvents] = useState([]);
   const [frames, setFrames] = useState([]);
   const [selectedEvent, setSelectedEvent] = useState(0);
-  const [status, setStatus] = useState("命令已应用，同 IOA 遥信反馈已更新并自发上送");
+  const [status, setStatus] = useState("命令已应用，关联遥信反馈已更新并自发上送");
   const connected = connection === "connected";
   const selectedCommand = selectedType === "C_SC_NA_1" || selectedType === "C_SE_NC_1";
 

@@ -21,13 +21,19 @@ GridLayout {
     readonly property bool ioaAddressValid: !isNaN(ioaValue)
         && ioaValue >= 0 && ioaValue <= 0xFFFFFF
     readonly property bool ioaValid: ioaAddressValid
+        && (!command || ioaValue >= 1)
         && count.value >= 1 && count.value <= 127 && lastIoa <= 0xFFFFFF
+    readonly property real feedbackIoaValue: parseHexIoa(feedbackIoa.text)
+    readonly property bool feedbackIoaValid: !command
+        || (!isNaN(feedbackIoaValue) && feedbackIoaValue >= 1
+            && feedbackIoaValue <= 0xFFFFFF && feedbackIoaValue !== ioaValue)
     readonly property bool commandValueValid: !command || typeId === 45
         || (numberValue.text.trim().length > 0
             && !isNaN(Number(numberValue.text)) && isFinite(Number(numberValue.text)))
-    readonly property bool valid: ioaValid && commandValueValid
+    readonly property bool valid: ioaValid && feedbackIoaValid && commandValueValid
     readonly property var options: ({
         typeId: typeId, ioa: ioaAddressValid ? ioaValue : -1,
+        feedbackIoa: feedbackIoaValid ? feedbackIoaValue : -1,
         value: singlePoint ? singleValue.currentIndex : doublePoint ? doubleValue.currentIndex : Number(numberValue.text),
         count: command ? 1 : count.value, sequence: command ? false : sequence.currentIndex === 1,
         quality: typeId === 21 ? 0 : typeId === 15 ? Number(counterQuality.text)
@@ -61,6 +67,15 @@ GridLayout {
         if (!pattern.test(text))
             return NaN
         return parseInt(text, ioaHex ? 16 : 10)
+    }
+
+    function parseHexIoa(value) {
+        let text = value.trim()
+        if (text.toLowerCase().indexOf("0x") === 0)
+            text = text.slice(2)
+        if (text.length === 0 || !/^[0-9a-fA-F]+$/.test(text))
+            return NaN
+        return parseInt(text, 16)
     }
 
     function formatHex(value) {
@@ -97,6 +112,22 @@ GridLayout {
         setIoaValue(defaultIoa)
     }
 
+    function restoreCommandDefaults() {
+        ioaHex = true
+        setIoaValue(defaultIoaForType(typeId))
+        setFeedbackIoaValue(defaultFeedbackIoaForType(typeId))
+        singleValue.currentIndex = 0
+        numberValue.text = "0"
+    }
+
+    function defaultFeedbackIoaForType(value) {
+        return value === 50 ? 0x004001 : 0x000001
+    }
+
+    function setFeedbackIoaValue(value) {
+        feedbackIoa.text = ("000000" + Math.floor(value).toString(16).toUpperCase()).slice(-6)
+    }
+
     function ioaErrorText() {
         const text = normalizedIoaText(ioa.text)
         if (text.length === 0)
@@ -112,107 +143,68 @@ GridLayout {
     onTypeIdChanged: {
         // 直接按新的 typeId 计算，避免依赖属性在同一变更通知内仍保留旧值。
         setIoaValue(defaultIoaForType(typeId))
+        setFeedbackIoaValue(defaultFeedbackIoaForType(typeId))
         singleValue.currentIndex = typeId === 45 ? 0 : 1
         numberValue.text = typeId === 9 || typeId === 21 ? "0.5"
             : typeId === 13 ? "112.5" : typeId === 5 || typeId === 50 ? "0" : "100"
     }
 
-    GridLayout {
-        Layout.columnSpan: 4
-        columns: root.command ? 2 : 3
-        columnSpacing: 12
-        rowSpacing: 4
-
-        Label {
-            text: "SQ"
-            visible: !root.command
-            color: Theme.secondaryText
-            font.pixelSize: Theme.fontSmall
-        }
-        Label {
-            text: root.command ? qsTr("初始反馈值") : qsTr("测试值")
-            color: Theme.secondaryText
-            font.pixelSize: Theme.fontSmall
-        }
-        Label {
-            text: qsTr("对象数")
-            visible: !root.command
-            color: Theme.secondaryText
-            font.pixelSize: Theme.fontSmall
-        }
-
-        AppComboBox {
-            id: sequence
-            objectName: "cmb_104test_sq"
-            Layout.preferredWidth: 180
-            Layout.maximumWidth: 180
-            Layout.preferredHeight: 31
-            visible: !root.command
-            model: ["0", "1"]
-            font.pixelSize: Theme.fontSmall
-        }
-        ColumnLayout {
-            Layout.preferredWidth: 180
-            Layout.maximumWidth: 180
-            spacing: 0
-            AppComboBox {
-                id: singleValue; objectName: "cmb_104test_status_value"
-                Layout.fillWidth: true; visible: root.singlePoint
-                Layout.preferredHeight: 31
-                font.pixelSize: Theme.fontSmall
-                model: [qsTr("0 · 分"), qsTr("1 · 合")]; currentIndex: 1
-            }
-            AppComboBox {
-                id: doubleValue; objectName: "cmb_104test_double_value"
-                Layout.fillWidth: true; visible: root.doublePoint
-                Layout.preferredHeight: 31
-                font.pixelSize: Theme.fontSmall
-                model: [qsTr("0 · 中间态"), qsTr("1 · 分"), qsTr("2 · 合"), qsTr("3 · 不确定")]; currentIndex: 2
-            }
-            AppTextField {
-                id: numberValue; objectName: "le_104test_measurement_value"
-                Layout.fillWidth: true; visible: !root.singlePoint && !root.doublePoint; text: "100"
-                Layout.preferredHeight: 31
-                font.pixelSize: Theme.fontSmall
-            }
-        }
-        SpinBox {
-            id: count
-            objectName: "spb_104test_count"
-            Layout.preferredWidth: 180
-            Layout.maximumWidth: 180
-            Layout.preferredHeight: 31
-            implicitHeight: 31
-            visible: !root.command
-            from: 1
-            to: 127
-            value: 1
-            editable: true
-            font.pixelSize: Theme.fontSmall
-        }
-    }
-
-    Rectangle {
+    Item {
         Layout.columnSpan: 4
         Layout.fillWidth: true
-        Layout.preferredHeight: 120
-        radius: Theme.radiusSmall
-        color: Theme.surfaceMuted
-        border.width: 1
-        border.color: root.ioaValid ? Theme.successBorder : Theme.dangerBorder
+        implicitHeight: configurationLayout.implicitHeight + (root.command ? 20 : 10)
 
-        ColumnLayout {
+        Rectangle {
             anchors.fill: parent
-            anchors.margins: 10
-            spacing: 8
+            visible: root.command
+            radius: Theme.radiusSmall
+            color: Theme.surfaceBlue
+            border.width: 1
+            border.color: root.valid ? Theme.accent : Theme.dangerBorder
+        }
+
+        Rectangle {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            y: configurationLayout.y + ioaHeader.y - 10
+            height: parent.height - y
+            visible: !root.command
+            radius: Theme.radiusSmall
+            color: Theme.surfaceMuted
+            border.width: 1
+            border.color: root.ioaValid ? Theme.successBorder : Theme.dangerBorder
+        }
+
+        GridLayout {
+            id: configurationLayout
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.margins: root.command ? 10 : 0
+            columns: 3
+            columnSpacing: 12
+            rowSpacing: root.command ? 4 : 10
 
             RowLayout {
+                id: ioaHeader
+                Layout.row: root.command ? 0 : 2
+                Layout.column: 0
+                Layout.columnSpan: root.command ? 1 : 2
                 Layout.fillWidth: true
+                Layout.preferredWidth: root.command ? 540 : -1
+                Layout.preferredHeight: Theme.controlHeight
+                Layout.leftMargin: root.command ? 0 : 10
+                Layout.topMargin: root.command ? 0 : 4
                 spacing: 8
+
                 Label {
-                    text: qsTr("信息对象地址（IOA）")
+                    text: root.command
+                        ? (root.typeId === 45 ? qsTr("遥控命令 IOA") : qsTr("遥调命令 IOA"))
+                        : qsTr("信息对象地址（IOA）")
                     color: Theme.primaryText
+                    font.pixelSize: Theme.fontSmall
                     font.weight: Font.DemiBold
+                    verticalAlignment: Text.AlignVCenter
                 }
                 Rectangle {
                     Layout.preferredWidth: 58
@@ -227,23 +219,112 @@ GridLayout {
                     }
                 }
                 Item { Layout.fillWidth: true }
-                AppButton {
-                    objectName: "btn_104test_ioa_restore"
-                    text: qsTr("恢复默认地址")
-                    compact: true
-                    subtle: true
-                    Accessible.name: text
-                    onClicked: root.restoreDefaultIoa()
-                }
+            }
+
+            Label {
+                Layout.row: 0
+                Layout.column: 1
+                Layout.fillWidth: true
+                Layout.preferredWidth: 180
+                Layout.preferredHeight: Theme.controlHeight
+                Layout.topMargin: root.command ? 0 : 4
+                visible: root.command
+                text: root.typeId === 45 ? qsTr("遥信反馈 IOA") : qsTr("遥测反馈 IOA")
+                color: Theme.primaryText
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
+                verticalAlignment: Text.AlignVCenter
             }
 
             RowLayout {
+                Layout.row: root.command ? 0 : 2
+                Layout.column: 2
                 Layout.fillWidth: true
+                Layout.preferredWidth: 180
+                Layout.preferredHeight: Theme.controlHeight
+                spacing: 8
+
+                Label {
+                    visible: root.command
+                    text: qsTr("初始反馈值")
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                    verticalAlignment: Text.AlignVCenter
+                }
+                Item { Layout.fillWidth: true }
+                AppButton {
+                    objectName: "btn_104test_ioa_restore"
+                    text: qsTr("恢复默认")
+                    compact: true
+                    subtle: true
+                    Accessible.name: qsTr("恢复当前卡片默认值")
+                    onClicked: {
+                        if (root.command)
+                            root.restoreCommandDefaults()
+                        else
+                            root.restoreDefaultIoa()
+                    }
+                }
+                Item {
+                    visible: !root.command
+                    Layout.preferredWidth: 10
+                    Layout.fillHeight: true
+                }
+            }
+
+            Label {
+                Layout.row: 0
+                Layout.column: 0
+                visible: !root.command
+                text: "SQ"
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+            }
+            Label {
+                Layout.row: 0
+                Layout.column: 1
+                visible: !root.command
+                text: qsTr("测试值")
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+            }
+            Label {
+                Layout.row: 0
+                Layout.column: 2
+                visible: !root.command
+                text: qsTr("对象数")
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+            }
+
+            AppComboBox {
+                id: sequence
+                objectName: "cmb_104test_sq"
+                Layout.row: 1
+                Layout.column: 0
+                Layout.preferredWidth: 180
+                Layout.maximumWidth: 180
+                Layout.preferredHeight: 31
+                visible: !root.command
+                model: ["0", "1"]
+                font.pixelSize: Theme.fontSmall
+            }
+
+            RowLayout {
+                Layout.row: root.command ? 1 : 3
+                Layout.column: 0
+                Layout.columnSpan: root.command ? 1 : 3
+                Layout.fillWidth: root.command
+                Layout.preferredWidth: root.command ? 540 : 560
+                Layout.maximumWidth: root.command ? 1000000 : 560
+                Layout.preferredHeight: Theme.controlHeight
+                Layout.alignment: Qt.AlignLeft
+                Layout.leftMargin: root.command ? 0 : 10
                 spacing: 8
 
                 Rectangle {
                     Layout.preferredWidth: 190
-                    Layout.preferredHeight: Theme.controlHeight
+                    Layout.fillHeight: true
                     radius: Theme.radiusSmall
                     color: Theme.surface
                     border.width: 1
@@ -303,7 +384,7 @@ GridLayout {
 
                 Item {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Theme.controlHeight
+                    Layout.fillHeight: true
 
                     AppTextField {
                         id: ioa
@@ -338,10 +419,108 @@ GridLayout {
                 }
             }
 
-            RowLayout {
+            Item {
+                Layout.row: 1
+                Layout.column: 1
                 Layout.fillWidth: true
-                spacing: 18
+                Layout.preferredWidth: 180
+                Layout.preferredHeight: Theme.controlHeight
+                visible: root.command
+
+                AppTextField {
+                    id: feedbackIoa
+                    objectName: "le_104test_feedback_ioa"
+                    anchors.fill: parent
+                    text: "000001"
+                    leftPadding: 32
+                    placeholderText: qsTr("000000–FFFFFF")
+                    Accessible.name: root.typeId === 45 ? qsTr("遥信反馈 IOA")
+                                                         : qsTr("遥测反馈 IOA")
+                    validator: RegularExpressionValidator {
+                        regularExpression: /(?:0[xX])?[0-9a-fA-F]{0,6}/
+                    }
+                    onEditingFinished: {
+                        if (!isNaN(root.feedbackIoaValue)
+                                && root.feedbackIoaValue >= 0
+                                && root.feedbackIoaValue <= 0xFFFFFF)
+                            root.setFeedbackIoaValue(root.feedbackIoaValue)
+                    }
+                }
+                Label {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "0x"
+                    color: Theme.secondaryText
+                    font.family: "Consolas"
+                    font.pixelSize: Theme.fontSmall
+                }
+            }
+
+            ColumnLayout {
+                Layout.row: 1
+                Layout.column: root.command ? 2 : 1
+                Layout.fillWidth: root.command
+                Layout.preferredWidth: 180
+                Layout.maximumWidth: 180
+                Layout.preferredHeight: root.command ? Theme.controlHeight : 31
+                spacing: 0
+                AppComboBox {
+                    id: singleValue
+                    objectName: "cmb_104test_status_value"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.singlePoint
+                    font.pixelSize: Theme.fontSmall
+                    model: [qsTr("0 · 分"), qsTr("1 · 合")]
+                    currentIndex: 1
+                }
+                AppComboBox {
+                    id: doubleValue
+                    objectName: "cmb_104test_double_value"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: root.doublePoint
+                    font.pixelSize: Theme.fontSmall
+                    model: [qsTr("0 · 中间态"), qsTr("1 · 分"), qsTr("2 · 合"), qsTr("3 · 不确定")]
+                    currentIndex: 2
+                }
+                AppTextField {
+                    id: numberValue
+                    objectName: "le_104test_measurement_value"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: !root.singlePoint && !root.doublePoint
+                    text: "100"
+                    font.pixelSize: Theme.fontSmall
+                }
+            }
+
+            SpinBox {
+                id: count
+                objectName: "spb_104test_count"
+                Layout.row: 1
+                Layout.column: 2
+                Layout.preferredWidth: 180
+                Layout.maximumWidth: 180
+                Layout.preferredHeight: 31
+                implicitHeight: 31
+                visible: !root.command
+                from: 1
+                to: 127
+                value: 1
+                editable: true
+                font.pixelSize: Theme.fontSmall
+            }
+
+            RowLayout {
+                Layout.row: root.command ? 2 : 4
+                Layout.column: 0
+                Layout.columnSpan: root.command ? 1 : 3
+                Layout.fillWidth: true
+                Layout.leftMargin: root.command ? 0 : 10
                 visible: root.ioaValid
+                spacing: 18
                 Label {
                     text: qsTr("十六进制") + "  " + root.formatHex(root.ioaValue)
                     color: Theme.secondaryText
@@ -362,13 +541,45 @@ GridLayout {
                     elide: Text.ElideRight
                 }
             }
+
             Label {
+                Layout.row: root.command ? 2 : 4
+                Layout.column: 0
+                Layout.columnSpan: root.command ? 1 : 3
                 Layout.fillWidth: true
+                Layout.leftMargin: root.command ? 0 : 10
                 visible: !root.ioaValid
                 text: root.ioaErrorText()
                 color: Theme.danger
                 font.pixelSize: Theme.fontSmall
                 elide: Text.ElideRight
+            }
+
+            Label {
+                Layout.row: 2
+                Layout.column: 1
+                Layout.fillWidth: true
+                visible: root.command
+                text: root.feedbackIoaValid
+                    ? (qsTr("反馈类型") + "  " + (root.typeId === 45 ? "M_SP_NA_1" : "M_ME_NC_1")
+                       + "    " + qsTr("十进制") + "  " + root.formatDecimal(root.feedbackIoaValue))
+                    : (root.feedbackIoaValue === root.ioaValue
+                       ? qsTr("反馈 IOA 不能与命令 IOA 相同")
+                       : qsTr("反馈 IOA 必须在 1–16,777,215 之间"))
+                color: root.feedbackIoaValid ? Theme.secondaryText : Theme.danger
+                font.pixelSize: Theme.fontSmall
+                elide: Text.ElideRight
+            }
+
+            Label {
+                Layout.row: 2
+                Layout.column: 2
+                Layout.fillWidth: true
+                visible: root.command
+                text: qsTr("必填 · 独立配置")
+                color: Theme.accentDark
+                font.pixelSize: Theme.fontSmall
+                horizontalAlignment: Text.AlignRight
             }
         }
     }
@@ -380,8 +591,8 @@ GridLayout {
             : root.typeId === 20 ? qsTr("成组单点：低 16 位为状态，高 16 位为变位检出。")
             : root.typeId === 9 || root.typeId === 21 ? qsTr("归一化值范围：-1…0.999969482421875。")
             : root.typeId === 11 ? qsTr("标度化值范围：-32768…32767（整数）。")
-            : root.typeId === 45 ? qsTr("单点遥控：主站使用同一 IOA 预置、执行或撤销；初始反馈可设为分或合。")
-            : root.typeId === 50 ? qsTr("短浮点遥调：主站使用同一 IOA 预置、执行或撤销；初始反馈为短浮点值。")
+            : root.typeId === 45 ? qsTr("单点遥控：主站向命令 IOA 预置、执行或撤销；成功执行后更新关联的遥信反馈 IOA。")
+            : root.typeId === 50 ? qsTr("短浮点遥调：主站向命令 IOA 预置、执行或撤销；成功执行后更新关联的遥测反馈 IOA。")
             : qsTr("自发上送 COT=3；总召返回已配置的类型、值、品质和时标。")
         color: Theme.secondaryText; wrapMode: Text.Wrap; font.pixelSize: Theme.fontSmall
     }

@@ -9,7 +9,8 @@ ColumnLayout {
 
     required property var controller
     property int typeId: 45
-    property real initialIoa: 0
+    property real commandIoa: 0
+    property real initialFeedbackIoa: 0
     property real initialValue: 0
 
     objectName: "pnl_104test_feedback"
@@ -17,14 +18,14 @@ ColumnLayout {
 
     readonly property bool remoteControl: typeId === 45
     readonly property bool configured: controller.conformanceFeedbackConfigured
-        && controller.conformanceFeedbackIoa === Math.round(initialIoa)
+        && controller.conformanceFeedbackIoa === Math.round(initialFeedbackIoa)
     readonly property bool submitted: configured && controller.conformanceFeedbackSubmitted
     readonly property real feedbackValue: configured
         ? controller.conformanceFeedbackValue : initialValue
     readonly property int feedbackQuality: configured
         ? controller.conformanceFeedbackQuality : 0x80
     readonly property int feedbackIoa: configured
-        ? controller.conformanceFeedbackIoa : Math.round(initialIoa)
+        ? controller.conformanceFeedbackIoa : Math.round(initialFeedbackIoa)
 
     function ioaText(value) {
         const number = Math.max(0, Math.round(Number(value)))
@@ -178,6 +179,14 @@ ColumnLayout {
             color: root.submitted ? Theme.primaryText : Theme.mutedText
             font.pixelSize: Theme.fontSmall
             font.weight: root.submitted ? Font.DemiBold : Font.Normal
+        }
+        Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 14; color: Theme.divider }
+        Label { text: qsTr("映射"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+        Label {
+            text: root.ioaText(root.commandIoa) + " → " + root.ioaText(root.feedbackIoa)
+            color: Theme.primaryText
+            font.pixelSize: Theme.fontSmall
+            font.family: "Consolas"
         }
         Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 14; color: Theme.divider }
         Repeater {

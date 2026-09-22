@@ -37,7 +37,12 @@ bool Iec104ServerController::configureConformance(
         m_controlTypes.remove(m_conformanceCommandIoa);
         m_server.removePoint(m_conformanceCommandIoa);
         m_points.remove(m_conformanceCommandIoa);
+        if (m_conformanceFeedbackIoa != m_conformanceCommandIoa) {
+            m_server.removePoint(m_conformanceFeedbackIoa);
+            m_points.remove(m_conformanceFeedbackIoa);
+        }
         m_conformanceCommandIoa = 0;
+        m_conformanceFeedbackIoa = 0;
         m_conformanceCommandType = 0;
         m_conformanceFeedbackValue = 0.0;
         m_conformanceFeedbackQuality = 0x80;
@@ -50,7 +55,8 @@ bool Iec104ServerController::configureConformance(
     return true;
 }
 
-bool Iec104ServerController::configureConformanceCommand(int typeId, int ioa,
+bool Iec104ServerController::configureConformanceCommand(int typeId, int commandIoa,
+                                                          int feedbackIoa,
                                                           double initialValue)
 {
     using namespace PowerComm::Iec104;
@@ -66,8 +72,12 @@ bool Iec104ServerController::configureConformanceCommand(int typeId, int ioa,
         return fail(tr("请先停止监听再配置遥控/遥调受检点。"));
     if (typeId != singleCommand && typeId != shortFloatSetpoint)
         return fail(tr("当前仅支持单点遥控 C_SC_NA_1 和短浮点遥调 C_SE_NC_1。"));
-    if (ioa < Iec104Shared::MinimumIoa || ioa > Iec104Shared::MaximumIoa)
+    if (commandIoa < Iec104Shared::MinimumIoa || commandIoa > Iec104Shared::MaximumIoa)
         return fail(tr("命令 IOA 必须在 1–16777215 之间。"));
+    if (feedbackIoa < Iec104Shared::MinimumIoa || feedbackIoa > Iec104Shared::MaximumIoa)
+        return fail(tr("反馈 IOA 必须在 1–16777215 之间。"));
+    if (commandIoa == feedbackIoa)
+        return fail(tr("命令 IOA 与反馈 IOA 必须使用不同地址。"));
 
     const float feedbackValue = float(initialValue);
     if (!std::isfinite(initialValue) || !std::isfinite(feedbackValue))
@@ -77,43 +87,88 @@ bool Iec104ServerController::configureConformanceCommand(int typeId, int ioa,
 
     const int commandType = typeId == shortFloatSetpoint ? productYt : productYk;
     const int feedbackType = commandType == productYt ? productYc : productYx;
-    const bool replacingCurrent = m_conformanceCommandIoa == ioa;
-    if (m_points.point(ioa) && !replacingCurrent)
-        return fail(tr("IOA %1 已被其它测试数据占用。请更换命令地址。").arg(ioa));
+    const bool replacingCurrent = m_conformanceCommandIoa == commandIoa
+        && m_conformanceFeedbackIoa == feedbackIoa
+        && m_conformanceCommandType == commandType;
+    const bool commandBelongsToCurrent = m_conformanceCommandIoa == commandIoa
+        && m_conformanceCommandType == commandType;
+    const bool replacesManualSource = m_manualTestCount > 0
+        && feedbackIoa >= m_manualTestPointIoa
+        && feedbackIoa < m_manualTestPointIoa + m_manualTestCount;
+    const auto *existingCommandPoint = m_points.point(commandIoa);
+    if (existingCommandPoint && !commandBelongsToCurrent)
+        return fail(tr("命令 IOA %1 已被其它测试数据占用。请更换地址。").arg(commandIoa));
+    const auto *existingFeedbackPoint = m_points.point(feedbackIoa);
+    if (existingFeedbackPoint && existingFeedbackPoint->type != feedbackType
+        && !replacesManualSource
+        && (!replacingCurrent || feedbackIoa != m_conformanceFeedbackIoa))
+        return fail(tr("反馈 IOA %1 已被其它类型的测试数据占用。请更换地址。")
+                        .arg(feedbackIoa));
+    const QString existingFeedbackName = existingFeedbackPoint
+        ? existingFeedbackPoint->name : QString();
 
     if (m_conformanceCommandIoa > 0
-        && (m_conformanceCommandIoa != ioa || m_conformanceCommandType != commandType)) {
+        && !replacingCurrent) {
         m_server.removeCommandMapping(m_conformanceCommandIoa, m_conformanceCommandType);
         m_controlTypes.remove(m_conformanceCommandIoa);
         m_server.removePoint(m_conformanceCommandIoa);
         m_points.remove(m_conformanceCommandIoa);
+        if (m_conformanceFeedbackIoa != m_conformanceCommandIoa) {
+            m_server.removePoint(m_conformanceFeedbackIoa);
+            m_points.remove(m_conformanceFeedbackIoa);
+        }
+    }
+    if (replacesManualSource) {
+        for (int index = 0; index < m_manualTestCount; ++index)
+            m_server.removePoint(m_manualTestPointIoa + index);
+        m_points.remove(m_manualTestPointIoa);
+        m_manualTestPointIoa = 0;
+        m_manualTestCount = 0;
     }
 
-    Iec104ServerPoint point;
-    point.ioa = ioa;
-    point.type = commandType;
-    point.name = commandType == productYt ? tr("规约测试遥调点") : tr("规约测试遥控点");
-    point.value = typeId == singleCommand ? (initialValue != 0.0 ? 1.0 : 0.0)
-                                          : double(feedbackValue);
-    point.quality = 0x80;
-    point.selected = true;
-    if (!m_points.upsert(point))
+    Iec104ServerPoint commandPoint;
+    commandPoint.ioa = commandIoa;
+    commandPoint.type = commandType;
+    commandPoint.name = commandType == productYt ? tr("规约测试遥调点") : tr("规约测试遥控点");
+    commandPoint.value = typeId == singleCommand ? (initialValue != 0.0 ? 1.0 : 0.0)
+                                                 : double(feedbackValue);
+    commandPoint.quality = 0x80;
+    commandPoint.selected = true;
+    if (!m_points.upsert(commandPoint))
         return fail(tr("点表已达到 10000 点上限，无法配置受检点。"));
 
-    m_server.setPointValue(ioa, feedbackType, initialValue != 0.0,
+    Iec104ServerPoint feedbackPoint;
+    feedbackPoint.ioa = feedbackIoa;
+    feedbackPoint.type = feedbackType;
+    feedbackPoint.name = !existingFeedbackName.isEmpty()
+        ? existingFeedbackName
+        : commandType == productYt ? tr("规约测试遥测反馈点")
+                                   : tr("规约测试遥信反馈点");
+    feedbackPoint.value = commandPoint.value;
+    feedbackPoint.quality = 0x80;
+    feedbackPoint.selected = true;
+    if (!m_points.upsert(feedbackPoint)) {
+        m_points.remove(commandIoa);
+        return fail(tr("点表已达到 10000 点上限，无法配置反馈点。"));
+    }
+
+    m_server.setPointValue(feedbackIoa, feedbackType, initialValue != 0.0,
                            feedbackValue, 0x80, false);
-    m_controlTypes.insert(ioa, commandType);
-    m_server.setCommandMapping(ioa, commandType, ioa);
-    m_conformanceCommandIoa = ioa;
+    m_controlTypes.insert(commandIoa, commandType);
+    m_server.setCommandMapping(commandIoa, commandType, feedbackIoa);
+    m_conformanceCommandIoa = commandIoa;
+    m_conformanceFeedbackIoa = feedbackIoa;
     m_conformanceCommandType = commandType;
-    m_conformanceFeedbackValue = point.value;
-    m_conformanceFeedbackQuality = point.quality;
+    m_conformanceFeedbackValue = feedbackPoint.value;
+    m_conformanceFeedbackQuality = feedbackPoint.quality;
     m_conformanceFeedbackSubmitted = false;
     m_conformanceFeedbackUpdatedAt.clear();
     clearError();
     event(commandType == productYt
-              ? tr("已配置遥调受检点 IOA %1；等待主站预置、执行或撤销。").arg(ioa)
-              : tr("已配置遥控受检点 IOA %1；等待主站预置、执行或撤销。").arg(ioa));
+              ? tr("已配置遥调命令 IOA %1 → 遥测反馈 IOA %2；等待主站预置、执行或撤销。")
+                    .arg(commandIoa).arg(feedbackIoa)
+              : tr("已配置遥控命令 IOA %1 → 遥信反馈 IOA %2；等待主站预置、执行或撤销。")
+                    .arg(commandIoa).arg(feedbackIoa));
     emit pointsChanged();
     emit conformanceFeedbackChanged();
     return true;

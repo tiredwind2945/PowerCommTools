@@ -109,9 +109,12 @@ public:
     bool commandApplied() const { return m_commandApplied; }
     bool commandRejected() const { return m_commandRejected; }
     bool commandKnown() const { return m_commandKnown; }
-    bool conformanceFeedbackConfigured() const { return m_conformanceCommandIoa > 0; }
+    bool conformanceFeedbackConfigured() const
+    {
+        return m_conformanceCommandIoa > 0 && m_conformanceFeedbackIoa > 0;
+    }
     bool conformanceFeedbackSubmitted() const { return m_conformanceFeedbackSubmitted; }
-    int conformanceFeedbackIoa() const { return m_conformanceCommandIoa; }
+    int conformanceFeedbackIoa() const { return m_conformanceFeedbackIoa; }
     double conformanceFeedbackValue() const { return m_conformanceFeedbackValue; }
     int conformanceFeedbackQuality() const { return m_conformanceFeedbackQuality; }
     QString conformanceFeedbackUpdatedAt() const { return m_conformanceFeedbackUpdatedAt; }
@@ -151,9 +154,10 @@ public:
         const QUrl &file = QUrl(),
         const QString &fileIoa = QStringLiteral("1"),
         int fileNumber = 1);
-    /// 规约测试页的遥控/遥调受检点：命令 IOA 与反馈 IOA 相同，
+    /// 规约测试页的遥控/遥调受检点：命令与反馈使用独立 IOA，
     /// TypeId 45 建立遥控→遥信映射，TypeId 50 建立遥调→遥测映射。
-    Q_INVOKABLE bool configureConformanceCommand(int typeId, int ioa,
+    Q_INVOKABLE bool configureConformanceCommand(int typeId, int commandIoa,
+                                                 int feedbackIoa,
                                                  double initialValue = 0.0);
     Q_INVOKABLE bool applyManualTestData(const QVariantMap &options, bool spontaneous);
     int cachedTestEventCount() const { return m_cachedTestEvents.size(); }
@@ -236,6 +240,7 @@ private:
     /// 仅由 powercomm104test 配置；普通 powercomm104 服务端仍要求先导入点表。
     bool m_conformanceMode = false;
     int m_conformanceCommandIoa = 0;
+    int m_conformanceFeedbackIoa = 0;
     int m_conformanceCommandType = 0;
     double m_conformanceFeedbackValue = 0.0;
     int m_conformanceFeedbackQuality = 0x80;

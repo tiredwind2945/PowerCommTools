@@ -1430,11 +1430,13 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     auto *submit = page->findChild<QObject *>("btn_104test_submit");
     auto *dataEditor = page->findChild<QObject *>("ctl_104test_data_editor");
     auto *ioa = page->findChild<QObject *>("le_104test_ioa");
+    auto *feedbackIoa = page->findChild<QObject *>("le_104test_feedback_ioa");
     auto *ioaHex = page->findChild<QObject *>("btn_104test_ioa_hex");
     auto *ioaDecimal = page->findChild<QObject *>("btn_104test_ioa_decimal");
     auto *ioaRestore = page->findChild<QObject *>("btn_104test_ioa_restore");
     auto *sequence = page->findChild<QObject *>("cmb_104test_sq");
     auto *statusValue = page->findChild<QObject *>("cmb_104test_status_value");
+    auto *measurementValue = page->findChild<QObject *>("le_104test_measurement_value");
     auto *objectCount = page->findChild<QObject *>("spb_104test_count");
     auto *capabilitySearch = page->findChild<QObject *>("le_104test_capability_search");
     auto *overflow = page->findChild<QObject *>("chk_104test_overflow");
@@ -1448,11 +1450,13 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QVERIFY(submit);
     QVERIFY(dataEditor);
     QVERIFY(ioa);
+    QVERIFY(feedbackIoa);
     QVERIFY(ioaHex);
     QVERIFY(ioaDecimal);
     QVERIFY(ioaRestore);
     QVERIFY(sequence);
     QVERIFY(statusValue);
+    QVERIFY(measurementValue);
     QVERIFY(objectCount);
     QVERIFY(capabilitySearch);
     QVERIFY(overflow);
@@ -1469,6 +1473,13 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QVERIFY(sequence->property("height").toReal() <= 31.0);
     QVERIFY(statusValue->property("height").toReal() <= 31.0);
     QVERIFY(objectCount->property("height").toReal() <= 31.0);
+    QCOMPARE(ioaRestore->property("text").toString(), QStringLiteral("恢复默认"));
+    const QString normalScreenshot = qEnvironmentVariable(
+        "POWERCOMMTOOLS_TEST_CONFORMANCE_NORMAL_SCREENSHOT");
+    if (!normalScreenshot.isEmpty()) {
+        QTest::qWait(250);
+        QVERIFY(window.grabWindow().save(normalScreenshot));
+    }
 
     // IOA 编辑器切换进制时必须保持数值不变，并在连续地址越过 24 位
     // 上限时阻止监听；恢复默认地址后回到当前类型推荐的十六进制值。
@@ -1518,15 +1529,40 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     page->setProperty("selectedTypeId", 45);
     QTRY_VERIFY(findVisualItem(item, QStringLiteral("btn_104test_type_45")));
     QTRY_COMPARE(ioa->property("text").toString(), QStringLiteral("006001"));
+    QTRY_COMPARE(feedbackIoa->property("text").toString(), QStringLiteral("000001"));
     QVERIFY(dataEditor->property("command").toBool());
+    QVERIFY(dataEditor->property("feedbackIoaValid").toBool());
     QVERIFY(feedbackPanel->property("visible").toBool());
     QCOMPARE(feedbackValue->property("text").toString(), QStringLiteral("分"));
     QVERIFY(!sequence->property("visible").toBool());
     QVERIFY(!objectCount->property("visible").toBool());
+    QCOMPARE(ioaRestore->property("text").toString(), QStringLiteral("恢复默认"));
+    QVERIFY(QMetaObject::invokeMethod(ioaDecimal, "click"));
+    ioa->setProperty("text", QStringLiteral("24580"));
+    feedbackIoa->setProperty("text", QStringLiteral("000002"));
+    statusValue->setProperty("currentIndex", 1);
+    QVERIFY(QMetaObject::invokeMethod(ioaRestore, "click"));
+    QTRY_VERIFY(dataEditor->property("ioaHex").toBool());
+    QCOMPARE(ioa->property("text").toString(), QStringLiteral("006001"));
+    QCOMPARE(feedbackIoa->property("text").toString(), QStringLiteral("000001"));
+    QCOMPARE(statusValue->property("currentIndex").toInt(), 0);
+    feedbackIoa->setProperty("text", QStringLiteral("006001"));
+    QVERIFY(!dataEditor->property("feedbackIoaValid").toBool());
+    QVERIFY(!listen->property("enabled").toBool());
+    feedbackIoa->setProperty("text", QStringLiteral("000001"));
+    QVERIFY(dataEditor->property("feedbackIoaValid").toBool());
     page->setProperty("selectedTypeId", 50);
     QTRY_VERIFY(findVisualItem(item, QStringLiteral("btn_104test_type_50")));
     QTRY_COMPARE(ioa->property("text").toString(), QStringLiteral("006201"));
+    QTRY_COMPARE(feedbackIoa->property("text").toString(), QStringLiteral("004001"));
     QVERIFY(dataEditor->property("command").toBool());
+    ioa->setProperty("text", QStringLiteral("006202"));
+    feedbackIoa->setProperty("text", QStringLiteral("004002"));
+    measurementValue->setProperty("text", QStringLiteral("12.5"));
+    QVERIFY(QMetaObject::invokeMethod(ioaRestore, "click"));
+    QCOMPARE(ioa->property("text").toString(), QStringLiteral("006201"));
+    QCOMPARE(feedbackIoa->property("text").toString(), QStringLiteral("004001"));
+    QCOMPARE(measurementValue->property("text").toString(), QStringLiteral("0"));
     page->setProperty("selectedTypeId", 1);
 
     const QString testPort = freePort();
@@ -1613,12 +1649,6 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
 
     page->setProperty("listenExpanded", true);
     QTRY_VERIFY(page->property("listenExpanded").toBool());
-    const QString screenshot = qEnvironmentVariable(
-        "POWERCOMMTOOLS_TEST_CONFORMANCE_SCREENSHOT");
-    if (!screenshot.isEmpty()) {
-        QTest::qWait(250);
-        QVERIFY(window.grabWindow().save(screenshot));
-    }
     client.disconnect();
     controller->stop();
     QTRY_VERIFY(!controller->busy());
@@ -1626,11 +1656,20 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     // 遥控目录必须走测试页自己的受检点配置，而不是依赖普通服务端导入点表。
     page->setProperty("selectedTypeId", 45);
     QTRY_COMPARE(ioa->property("text").toString(), QStringLiteral("006001"));
+    QTRY_COMPARE(feedbackIoa->property("text").toString(), QStringLiteral("000001"));
+    const QString screenshot = qEnvironmentVariable(
+        "POWERCOMMTOOLS_TEST_CONFORMANCE_SCREENSHOT");
+    if (!screenshot.isEmpty()) {
+        QTest::qWait(250);
+        QVERIFY(window.grabWindow().save(screenshot));
+    }
     const QString commandPort = freePort();
     QVERIFY(!commandPort.isEmpty());
     port->setProperty("text", commandPort);
     QVERIFY(QMetaObject::invokeMethod(page.get(), "startListening"));
-    QTRY_VERIFY(controller->running());
+    QTRY_VERIFY_WITH_TIMEOUT(controller->running()
+                                 || !controller->errorText().isEmpty(), 5000);
+    QVERIFY2(controller->running(), qPrintable(controller->errorText()));
     Iec104Client commandClient;
     commandClient.connectTo(QStringLiteral("127.0.0.1"), commandPort.toInt());
     QTRY_VERIFY(commandClient.isConnected());
@@ -1730,22 +1769,27 @@ void Iec104ServerControllerTest::conformanceControlAndSetpointCatalog()
     using PowerComm::Iec104::TypeId;
 
     Iec104ServerController controlController;
-    QVERIFY(!controlController.configureConformanceCommand(45, 0x6001, 0));
+    QVERIFY(!controlController.configureConformanceCommand(45, 0x6001, 1, 0));
     QVERIFY(controlController.configureConformance());
-    QVERIFY(!controlController.configureConformanceCommand(46, 0x6001, 0));
-    QVERIFY(!controlController.configureConformanceCommand(45, 0, 0));
-    QVERIFY(!controlController.configureConformanceCommand(45, 0x6001, 2));
-    QVERIFY(controlController.configureConformanceCommand(45, 0x6001, 0));
-    QCOMPARE(controlController.pointCount(), 1);
+    QVERIFY(!controlController.configureConformanceCommand(46, 0x6001, 1, 0));
+    QVERIFY(!controlController.configureConformanceCommand(45, 0, 1, 0));
+    QVERIFY(!controlController.configureConformanceCommand(45, 0x6001, 0, 0));
+    QVERIFY(!controlController.configureConformanceCommand(45, 0x6001, 0x6001, 0));
+    QVERIFY(!controlController.configureConformanceCommand(45, 0x6001, 1, 2));
+    QVERIFY(controlController.configureConformanceCommand(45, 0x6001, 1, 0));
+    QCOMPARE(controlController.pointCount(), 2);
     QVERIFY(controlController.conformanceFeedbackConfigured());
     QVERIFY(!controlController.conformanceFeedbackSubmitted());
-    QCOMPARE(controlController.conformanceFeedbackIoa(), 0x6001);
+    QCOMPARE(controlController.conformanceFeedbackIoa(), 1);
     QCOMPARE(controlController.conformanceFeedbackValue(), 0.0);
     QCOMPARE(controlController.conformanceFeedbackQuality(), 0x80);
     QVERIFY(controlController.conformanceFeedbackUpdatedAt().isEmpty());
     QCOMPARE(controlController.pointModel()->index(0, 0)
                  .data(Iec104ServerPointModel::TypeRole).toInt(),
              Iec104Shared::toValue(Iec104Shared::PointType::Yk));
+    QCOMPARE(controlController.pointModel()->index(1, 0)
+                 .data(Iec104ServerPointModel::TypeRole).toInt(),
+             Iec104Shared::toValue(Iec104Shared::PointType::Yx));
 
     const QString controlPort = freePort();
     QVERIFY(!controlPort.isEmpty());
@@ -1764,7 +1808,7 @@ void Iec104ServerControllerTest::conformanceControlAndSetpointCatalog()
     QTRY_VERIFY_WITH_TIMEOUT(!controlSamples.isEmpty(), 5000);
     const auto controlFeedback = qvariant_cast<PointSample>(controlSamples.constLast().at(0));
     QCOMPARE(controlFeedback.typeId, PowerComm::Iec104::toValue(TypeId::SinglePoint));
-    QCOMPARE(controlFeedback.ioa, quint32(0x6001));
+    QCOMPARE(controlFeedback.ioa, quint32(1));
     QVERIFY(controlFeedback.value.toBool());
     controlClient.disconnect();
     controlController.stop();
@@ -1772,14 +1816,17 @@ void Iec104ServerControllerTest::conformanceControlAndSetpointCatalog()
 
     Iec104ServerController setpointController;
     QVERIFY(setpointController.configureConformance());
-    QVERIFY(setpointController.configureConformanceCommand(50, 0x6201, -12.5));
-    QCOMPARE(setpointController.pointCount(), 1);
-    QCOMPARE(setpointController.conformanceFeedbackIoa(), 0x6201);
+    QVERIFY(setpointController.configureConformanceCommand(50, 0x6201, 0x4001, -12.5));
+    QCOMPARE(setpointController.pointCount(), 2);
+    QCOMPARE(setpointController.conformanceFeedbackIoa(), 0x4001);
     QCOMPARE(setpointController.conformanceFeedbackValue(), -12.5);
     QCOMPARE(setpointController.conformanceFeedbackQuality(), 0x80);
     QCOMPARE(setpointController.pointModel()->index(0, 0)
                  .data(Iec104ServerPointModel::TypeRole).toInt(),
              Iec104Shared::toValue(Iec104Shared::PointType::Yt));
+    QCOMPARE(setpointController.pointModel()->index(1, 0)
+                 .data(Iec104ServerPointModel::TypeRole).toInt(),
+             Iec104Shared::toValue(Iec104Shared::PointType::Yc));
 
     const QString setpointPort = freePort();
     QVERIFY(!setpointPort.isEmpty());
@@ -1798,7 +1845,7 @@ void Iec104ServerControllerTest::conformanceControlAndSetpointCatalog()
     const auto setpointFeedback = qvariant_cast<PointSample>(setpointSamples.constLast().at(0));
     QCOMPARE(setpointFeedback.typeId,
              PowerComm::Iec104::toValue(TypeId::ShortFloatMeasured));
-    QCOMPARE(setpointFeedback.ioa, quint32(0x6201));
+    QCOMPARE(setpointFeedback.ioa, quint32(0x4001));
     QCOMPARE(setpointFeedback.value.toFloat(), 37.25f);
     setpointClient.disconnect();
     setpointController.stop();

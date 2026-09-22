@@ -318,10 +318,14 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::pointUpdated, this,
             [this](int ioa, int type, bool on, float value, quint8 quality) {
         const auto *existing = m_points.point(ioa);
-        const bool controlFeedback = existing && m_controlTypes.contains(ioa)
+        const bool sameAddressControlFeedback = existing && m_controlTypes.contains(ioa)
             && ((existing->type == pointYk && type == pointYx)
                 || (existing->type == pointYt && type == pointYc));
-        if (controlFeedback && ioa == m_conformanceCommandIoa) {
+        const bool conformanceFeedback = m_conformanceFeedbackIoa > 0
+            && ioa == m_conformanceFeedbackIoa
+            && ((m_conformanceCommandType == pointYk && type == pointYx)
+                || (m_conformanceCommandType == pointYt && type == pointYc));
+        if (conformanceFeedback) {
             m_conformanceFeedbackValue = type == pointYc ? double(value) : (on ? 1.0 : 0.0);
             m_conformanceFeedbackQuality = quality;
             m_conformanceFeedbackSubmitted = false;
@@ -331,13 +335,14 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         // doing so would strip the YK type and break command mapping.
         Q_ASSERT(!m_controlTypes.contains(ioa)
                  || (type != pointYk && type != pointYt));
-        if (existing && existing->type != type && !controlFeedback)
+        if (existing && existing->type != type && !sameAddressControlFeedback
+            && !conformanceFeedback)
             invalidateControlMappingForFeedback(ioa, type);
         auto point = existing ? *existing : Iec104ServerPoint{};
         point.ioa = ioa;
         // 反馈更新只是改值：控制点类型必须保留（YK 行仍为遥控、YT 行仍为遥调），
         // 否则遥调执行一次后行类型翻成遥控，第二次执行的反馈不再被识别。
-        point.type = controlFeedback ? existing->type : type;
+        point.type = sameAddressControlFeedback ? existing->type : type;
         point.value = type == pointYc ? double(value) : double(on);
         point.quality = quality;
         point.pending = true;
@@ -700,18 +705,23 @@ void Iec104ServerController::disconnectClient(const QString &key)
 void Iec104ServerController::invalidateControlMappingForFeedback(int feedbackIoa,
                                                                  int actualPointType)
 {
-    const auto it = m_controlTypes.constFind(feedbackIoa);
-    if (it == m_controlTypes.cend()) return;
-    const int commandType = it.value();
+    int commandIoa = feedbackIoa;
+    int commandType = m_controlTypes.value(commandIoa, 0);
+    if (feedbackIoa == m_conformanceFeedbackIoa && m_conformanceCommandIoa > 0) {
+        commandIoa = m_conformanceCommandIoa;
+        commandType = m_conformanceCommandType;
+    }
+    if (commandType == 0) return;
     const int requiredFeedbackType = commandType == pointYt ? pointYc : pointYx;
     if (actualPointType == requiredFeedbackType) return;
-    m_server.removeCommandMapping(feedbackIoa, commandType);
-    m_controlTypes.remove(feedbackIoa);
+    m_server.removeCommandMapping(commandIoa, commandType);
+    m_controlTypes.remove(commandIoa);
     // 撤销必须留痕：否则现场只能看到遥控点悄悄变成遥信/遥测，
     // 主站随后下发会被判为“控制地址未配置”，却查不到原因。
-    event(tr("IOA %1 的反馈点类型为%2，与%3要求不符：已撤销该控制允许项")
+    event(tr("反馈 IOA %1 的点类型为%2，与命令 IOA %3 的%4要求不符：已撤销该控制允许项")
               .arg(feedbackIoa)
               .arg(Iec104ServerPointModel::pointTypeText(actualPointType))
+              .arg(commandIoa)
               .arg(commandType == pointYt ? tr("遥调") : tr("遥控")));
 }
 void Iec104ServerController::selectPoint(int ioa, bool selected)
