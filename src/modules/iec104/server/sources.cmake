@@ -2,6 +2,8 @@ set(powercommtools_iec104server_sources
     ${CMAKE_CURRENT_LIST_DIR}/iec104servercontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104servercontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104serverconformance.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/iec104conformancematrix.h
+    ${CMAKE_CURRENT_LIST_DIR}/iec104conformancematrix.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104servermodels.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104servermodels.cpp
 )

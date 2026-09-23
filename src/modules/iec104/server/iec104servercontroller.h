@@ -1,6 +1,7 @@
 #pragma once
 
 #include "iec104servermodels.h"
+#include "iec104conformancematrix.h"
 #include "communicationlogcontroller.h"
 #include "iec104pointimporter.h"
 #include <powercomm/iec104/iec104server.h>
@@ -39,6 +40,7 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(quint32 receiveCount READ receiveCount NOTIFY statisticsChanged)
     Q_PROPERTY(quint32 sendCount READ sendCount NOTIFY statisticsChanged)
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
+    Q_PROPERTY(Iec104ConformanceMatrix *conformanceMatrix READ conformanceMatrix CONSTANT)
     Q_PROPERTY(bool commandVisible READ commandVisible NOTIFY commandStateChanged)
     Q_PROPERTY(int commandIoa READ commandIoa NOTIFY commandStateChanged)
     Q_PROPERTY(QString commandTypeText READ commandTypeText NOTIFY commandStateChanged)
@@ -98,6 +100,7 @@ public:
     quint32 receiveCount() const { return m_server.rxCount() - m_rxBaseline; }
     quint32 sendCount() const { return m_server.txCount() - m_txBaseline; }
     CommunicationLogController *logController() { return &m_log; }
+    Iec104ConformanceMatrix *conformanceMatrix() { return &m_conformanceMatrix; }
     bool commandVisible() const { return m_commandVisible; }
     int commandIoa() const { return m_commandIoa; }
     QString commandTypeText() const;
@@ -131,6 +134,8 @@ public:
     Q_INVOKABLE QString applyAdvancedSettings(const QString &listenAddress,
                                               int commonAddress);
     Q_INVOKABLE void disconnectClient(const QString &key);
+    /// 规约测试页的受控断链：-1 为 STARTDT 前断链，-2 为活动会话断链并验证重连。
+    Q_INVOKABLE bool triggerConformanceLinkFault(int caseTypeId, int timeoutSeconds = 10);
     Q_INVOKABLE void selectPoint(int ioa, bool selected);
     Q_INVOKABLE void selectVisible(bool selected);
     /// 四遥页签筛选：0 = 全部，1..4 = 遥信/遥测/遥控/遥调。
@@ -228,6 +233,7 @@ private:
     Iec104ServerPointFilter m_filter;
     Iec104ServerSessionModel m_sessions;
     CommunicationLogController m_log;
+    Iec104ConformanceMatrix m_conformanceMatrix;
     QSet<int> m_pendingSubmissions;
     QHash<int, int> m_controlTypes;
     /// 赋值即上送：Core 异步返回终态后才落模型，避免表中出现未真正发布的值。

@@ -2,8 +2,10 @@
 #include "iec104corecontract.h"
 #include <powercomm/iec104/iec104client.h>
 #include <QCoreApplication>
+#include <QDir>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QJsonDocument>
 #include <QFontDatabase>
 #include <QFile>
 #include <QQmlComponent>
@@ -129,6 +131,7 @@ private slots:
     void conformanceControlAndSetpointCatalog();
     void conformanceSystemAndParameterCatalog();
     void conformanceFileCatalog();
+    void conformanceLinkFaults();
     void malformedFrameDoesNotRewriteDisplayedCommand();
     void masterSentPointUsesNameAndValueText();
     void feedbackTypeMismatchRevokesControlMapping();
@@ -1447,6 +1450,13 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     auto *commandDrawer = page->findChild<QObject *>("drawer_104_server_command");
     auto *feedbackPanel = page->findChild<QObject *>("pnl_104test_feedback");
     auto *feedbackValue = page->findChild<QObject *>("lbl_104test_feedback_value");
+    auto *matrixButton = page->findChild<QObject *>("btn_104test_matrix");
+    auto *verdictLabel = page->findChild<QObject *>("lbl_104test_verdict");
+    auto *exportButton = page->findChild<QObject *>("btn_104test_export_evidence");
+    auto *linkFaultPanel = page->findChild<QObject *>("pnl_104test_link_fault");
+    auto *beforeStartButton = page->findChild<QObject *>("btn_104test_link_before_start");
+    auto *reconnectButton = page->findChild<QObject *>("btn_104test_link_reconnect");
+    auto *linkTimeout = page->findChild<QObject *>("spb_104test_link_timeout");
     QVERIFY(address);
     QVERIFY(port);
     QVERIFY(listen);
@@ -1470,6 +1480,19 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QVERIFY(commandDrawer);
     QVERIFY(feedbackPanel);
     QVERIFY(feedbackValue);
+    QVERIFY(matrixButton);
+    QVERIFY(verdictLabel);
+    QVERIFY(exportButton);
+    QVERIFY(linkFaultPanel);
+    QVERIFY(beforeStartButton);
+    QVERIFY(reconnectButton);
+    QVERIFY(linkTimeout);
+    QCOMPARE(linkTimeout->property("value").toInt(), 10);
+    QVERIFY(!beforeStartButton->property("enabled").toBool());
+    QVERIFY(!reconnectButton->property("enabled").toBool());
+    QCOMPARE(controller->conformanceMatrix()->cases().size(), 47);
+    QVERIFY(verdictLabel->property("text").toString().contains(QStringLiteral("未运行")));
+    QVERIFY(!exportButton->property("enabled").toBool());
     QCOMPARE(ioa->property("text").toString(), QStringLiteral("000001"));
     QCOMPARE(dataEditor->property("ioaValue").toInt(), 1);
     QVERIFY(dataEditor->property("ioaValid").toBool());
@@ -1616,6 +1639,8 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
              PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SinglePoint));
     QVERIFY(sample.value.toBool());
     QVERIFY(page->property("submitted").toBool());
+    QTRY_COMPARE(controller->conformanceMatrix()->caseFor(1).value(QStringLiteral("status")).toString(),
+                 QStringLiteral("local_pass"));
 
     // 规约测试页沿用 PowerComm104 的十六进制 IOA 表示。短浮点默认地址
     // 0x004001 必须按十六进制解析为 16385，不能误发到十进制 4001。
@@ -1701,6 +1726,8 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QTRY_VERIFY_WITH_TIMEOUT(commandDrawer->property("shown").toBool(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(controller->commandApplied(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(controller->conformanceFeedbackSubmitted(), 5000);
+    QTRY_COMPARE(controller->conformanceMatrix()->caseFor(45).value(QStringLiteral("status")).toString(),
+                 QStringLiteral("local_pass"));
     QCOMPARE(feedbackValue->property("text").toString(), QStringLiteral("分"));
     commandClient.disconnect();
     controller->stop();
@@ -1717,6 +1744,61 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QCoreApplication::processEvents();
     QVERIFY2(warnings.isEmpty(),
              "QML emitted warnings while loading or operating the conformance page");
+}
+
+void Iec104ServerControllerTest::conformanceLinkFaults()
+{
+    Iec104ServerController controller;
+    QVERIFY(controller.configureConformance());
+    const QString port = freePort();
+    QVERIFY(!port.isEmpty());
+    QVERIFY(startServer(controller, QStringLiteral("127.0.0.1"), port,
+                        QStringLiteral("1"), QStringLiteral("1")));
+    QTRY_VERIFY(controller.running());
+    QVERIFY(!controller.triggerConformanceLinkFault(Iec104ConformanceMatrix::LinkReconnect, 5));
+
+    QTcpSocket beforeStart;
+    beforeStart.connectToHost(QHostAddress::LocalHost, port.toUShort());
+    QTRY_COMPARE(controller.clientCount(), 1);
+    QCOMPARE(controller.activeClientCount(), 0);
+    QVERIFY(!controller.triggerConformanceLinkFault(Iec104ConformanceMatrix::LinkBeforeStart, 0));
+    QVERIFY(!controller.triggerConformanceLinkFault(Iec104ConformanceMatrix::LinkBeforeStart, 61));
+    QVERIFY(controller.triggerConformanceLinkFault(Iec104ConformanceMatrix::LinkBeforeStart, 5));
+    QTRY_COMPARE(beforeStart.state(), QAbstractSocket::UnconnectedState);
+    QTRY_COMPARE(controller.conformanceMatrix()->caseFor(Iec104ConformanceMatrix::LinkBeforeStart)
+                     .value(QStringLiteral("status")).toString(), QStringLiteral("local_pass"));
+    QVERIFY(controller.running());
+
+    Iec104ConformancePeer peer;
+    peer.socket.connectToHost(QHostAddress::LocalHost, port.toUShort());
+    QTRY_VERIFY(peer.active);
+    QTRY_COMPARE(controller.activeClientCount(), 1);
+    QVERIFY(!controller.triggerConformanceLinkFault(Iec104ConformanceMatrix::LinkBeforeStart, 5));
+    QVERIFY(controller.triggerConformanceLinkFault(Iec104ConformanceMatrix::LinkReconnect, 5));
+    QTRY_COMPARE(peer.socket.state(), QAbstractSocket::UnconnectedState);
+    QTRY_COMPARE(controller.clientCount(), 0);
+    Iec104ConformancePeer recovered;
+    recovered.socket.connectToHost(QHostAddress::LocalHost, port.toUShort());
+    QTRY_VERIFY(recovered.active);
+    QTRY_COMPARE(controller.conformanceMatrix()->caseFor(Iec104ConformanceMatrix::LinkReconnect)
+                     .value(QStringLiteral("status")).toString(), QStringLiteral("local_pass"));
+    QVERIFY(controller.running());
+
+    QTemporaryDir evidence;
+    QVERIFY(evidence.isValid());
+    QVERIFY(controller.conformanceMatrix()->exportEvidence(QUrl::fromLocalFile(evidence.path())));
+    const QStringList folders = QDir(evidence.path()).entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    QCOMPARE(folders.size(), 1);
+    QFile manifest(QDir(evidence.filePath(folders.first())).filePath(QStringLiteral("manifest.json")));
+    QVERIFY(manifest.open(QIODevice::ReadOnly));
+    QCOMPARE(QJsonDocument::fromJson(manifest.readAll()).object()
+                 .value(QStringLiteral("case")).toObject()
+                 .value(QStringLiteral("caseId")).toString(), QStringLiteral("LINK-02"));
+    QVERIFY(controller.triggerConformanceLinkFault(Iec104ConformanceMatrix::LinkReconnect, 5));
+    controller.stop();
+    QTRY_VERIFY(!controller.busy());
+    QCOMPARE(controller.conformanceMatrix()->caseFor(Iec104ConformanceMatrix::LinkReconnect)
+                 .value(QStringLiteral("status")).toString(), QStringLiteral("incomplete"));
 }
 
 void Iec104ServerControllerTest::conformanceDataValidationAndCache()

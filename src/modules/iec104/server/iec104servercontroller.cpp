@@ -39,7 +39,7 @@ int commandPointTypeForTypeId(int typeId)
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
     : QObject(parent), m_importer(this), m_server(this), m_points(this), m_filter(this),
-      m_sessions(this), m_log(this)
+      m_sessions(this), m_log(this), m_conformanceMatrix(this)
 {
     m_filter.setSourceModel(&m_points);
     QCoreApplication::instance()->installEventFilter(this);
@@ -99,10 +99,12 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         setPhase(Listening);
     });
     connect(&m_server, &Iec104Server::startFailed, this, [this](const PowerComm::Error &error) {
+        m_conformanceMatrix.finishCase();
         setPhase(Stopped);
         fail(error.message);
     });
     connect(&m_server, &Iec104Server::stopped, this, [this] {
+        m_conformanceMatrix.finishCase();
         m_sessions.clear();
         m_pendingSubmissions.clear();
         setPhase(Stopped);
@@ -115,11 +117,14 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         emit sessionsChanged();
     });
     connect(&m_server, &Iec104Server::sessionClosed, this, [this](quint64 id) {
+        m_conformanceMatrix.observeSession(id, false);
+        m_conformanceMatrix.observeSessionClosed(id, running());
         m_sessions.remove(id);
         m_commandCaptures.remove(id);
         emit sessionsChanged();
     });
     connect(&m_server, &Iec104Server::sessionActiveChanged, this, [this](quint64 id, bool active) {
+        m_conformanceMatrix.observeSession(id, active);
         m_sessions.setActive(id, active);
         emit sessionsChanged();
     });
@@ -129,6 +134,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::frameReceived, this, [this] { emit statisticsChanged(); });
     connect(&m_server, &Iec104Server::frameObserved, this,
             [this](quint64 id, const QString &endpoint, const QByteArray &raw, bool sent) {
+        m_conformanceMatrix.observeFrame(id, endpoint, raw, sent);
         // 原始发送回调没有命令身份，不能把“下一帧”当作命令确认。
         // 请求帧只在结构化命令事件到达后按会话及原始字节补关联。
         m_log.enqueueFrame(Iec104Shared::makeRawFrameRecord(
@@ -140,6 +146,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     });
     connect(&m_server, &Iec104Server::commandReceivedDetailed, this,
             [this](const PowerComm::Iec104::ServerCommand &command) {
+        m_conformanceMatrix.observeCommandReceived(command);
         m_commandVisible = true;
         m_commandApplied = false;
         m_commandRejected = false;
@@ -199,6 +206,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     });
     connect(&m_server, &Iec104Server::commandCompletedDetailed, this,
             [this](const PowerComm::Iec104::ServerCommandResult &result) {
+        m_conformanceMatrix.observeCommandCompleted(result);
         auto capture = m_commandCaptures.find(result.sessionId);
         const bool attributable = capture != m_commandCaptures.end()
             && commandCaptureMatches(*capture, result);
@@ -259,6 +267,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     });
     connect(&m_server, &Iec104Server::commandAppliedDetailed, this,
             [this](const PowerComm::Iec104::ServerCommandResult &result) {
+        m_conformanceMatrix.observeCommandApplied(result);
         auto capture = m_commandCaptures.find(result.sessionId);
         const bool attributable = capture != m_commandCaptures.end()
             && commandCaptureMatches(*capture, result);
@@ -311,6 +320,10 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     });
     connect(&m_server, &Iec104Server::pointUpdateFinished, this,
             [this](quint64 requestId, const PowerComm::Error &error) {
+        const auto evidenceAssignment = m_pendingAssignments.constFind(requestId);
+        if (evidenceAssignment != m_pendingAssignments.cend() && requestId == m_manualRequest)
+            m_conformanceMatrix.observeSubmission(evidenceAssignment->coreType,
+                evidenceAssignment->ioa, !error, error.message);
         const bool manual = requestId == m_manualRequest;
         if (manual) {
             m_manualRequest = 0;
@@ -599,6 +612,7 @@ void Iec104ServerController::event(const QString &message)
 
 void Iec104ServerController::logInterrogation(const PowerComm::Iec104::ServerInterrogationEvent &event)
 {
+    m_conformanceMatrix.observeInterrogation(event);
     using Stage = PowerComm::Iec104::InterrogationStage;
     if (event.stage == Stage::Submitted || event.stage == Stage::TimedOut)
         m_skipLegacyInterrogationNotice = true;
@@ -705,6 +719,7 @@ bool Iec104ServerController::start(const QString &port, const QString &maximum)
 void Iec104ServerController::stop()
 {
     if (m_phase == Stopped || m_phase == Stopping) return;
+    m_conformanceMatrix.finishCase();
     setPhase(Stopping);
     m_pendingSubmissions.clear();
     m_pendingAssignments.clear();
@@ -750,6 +765,42 @@ void Iec104ServerController::disconnectClient(const QString &key)
     bool ok = false;
     const quint64 id = key.toULongLong(&ok);
     if (running() && ok && id != 0) m_server.disconnectSession(id);
+}
+bool Iec104ServerController::triggerConformanceLinkFault(int caseTypeId, int timeoutSeconds)
+{
+    if (!m_conformanceMode || !running() || busy() || sending())
+        return fail(tr("请先启动规约测试监听并等待当前发送完成。"));
+    if (caseTypeId != Iec104ConformanceMatrix::LinkBeforeStart
+        && caseTypeId != Iec104ConformanceMatrix::LinkReconnect)
+        return fail(tr("未知的异常链路用例。"));
+    if (timeoutSeconds < 1 || timeoutSeconds > 60)
+        return fail(tr("断链判定时限必须在 1–60 秒之间。"));
+    if (m_sessions.rowCount() != 1)
+        return fail(tr("异常链路测试要求恰好一个主站会话。"));
+    const QModelIndex index = m_sessions.index(0, 0);
+    const quint64 sessionId = index.data(Iec104ServerSessionModel::SessionKeyRole)
+                                  .toString().toULongLong();
+    const bool active = m_sessions.isActive(sessionId);
+    if (!sessionId || (caseTypeId == Iec104ConformanceMatrix::LinkBeforeStart && active)
+        || (caseTypeId == Iec104ConformanceMatrix::LinkReconnect && !active))
+        return fail(tr("当前会话的 STARTDT 状态与所选异常链路用例不符。"));
+    const QVariantMap configuration{
+        {QStringLiteral("sessionId"), QString::number(sessionId)},
+        {QStringLiteral("endpoint"), index.data(Iec104ServerSessionModel::EndpointRole).toString()},
+        {QStringLiteral("listenAddress"), m_address},
+        {QStringLiteral("listenPort"), m_port},
+        {QStringLiteral("commonAddress"), m_ca},
+        {QStringLiteral("timeoutMs"), timeoutSeconds * 1000}
+    };
+    if (!m_conformanceMatrix.beginCase(caseTypeId, configuration)
+        || !m_conformanceMatrix.markLinkFaultRequested(sessionId, timeoutSeconds * 1000))
+        return fail(tr("无法启动异常链路用例。"));
+    clearError();
+    event(tr("异常链路用例 %1：请求断开会话 %2，判定时限 %3 秒。")
+              .arg(m_conformanceMatrix.currentCase().value(QStringLiteral("caseId")).toString())
+              .arg(sessionId).arg(timeoutSeconds));
+    m_server.disconnectSession(sessionId);
+    return true;
 }
 void Iec104ServerController::invalidateControlMappingForFeedback(int feedbackIoa,
                                                                  int actualPointType)

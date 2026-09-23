@@ -14,9 +14,18 @@ Item {
     property bool closePending: false
     property bool submitted: false
     property int selectedTypeId: 1
+    property int selectedLinkCaseId: -2
     property string capabilitySearch: ""
     readonly property var selectedType: allTypes.find(item => item.typeId === selectedTypeId)
     readonly property string selectedTypeCode: selectedType ? selectedType.code : ""
+    readonly property var selectedCase: {
+        controller.conformanceMatrix.cases
+        return controller.conformanceMatrix.caseFor(selectedTypeId)
+    }
+    readonly property bool linkFaultRunning: controller.conformanceMatrix.currentCase.group === "link"
+        && controller.conformanceMatrix.currentCase.status === "running"
+    readonly property var displayedCase: linkFaultRunning
+        ? controller.conformanceMatrix.currentCase : selectedCase
     readonly property bool laboratoryActive: controller.activeClientCount > 0
     signal closeReady()
 
@@ -165,11 +174,38 @@ Item {
                 && !controller.configureConformanceCommandOptions(dataEditor.options))
             return
         submitted = false
+        root.armCase()
         controller.start(port, "1")
+    }
+
+    function caseConfiguration() {
+        const options = root.selectedMonitoring || root.selectedCommand
+            ? Object.assign({}, dataEditor.options) : {}
+        options.commonAddress = Number(commonAddressField.text)
+        options.listenAddress = listenAddressField.text
+        options.listenPort = Number(portField.text)
+        options.file = root.testFile.toString()
+        return options
+    }
+
+    function armCase() {
+        return controller.conformanceMatrix.beginCase(root.selectedTypeId, root.caseConfiguration())
+    }
+
+    function verdictText(status) {
+        switch (status) {
+        case "running": return qsTr("判定中")
+        case "local_pass": return qsTr("本地通过")
+        case "fail": return qsTr("失败")
+        case "needs_review": return qsTr("待外部判定")
+        case "incomplete": return qsTr("证据不足")
+        default: return qsTr("未运行")
+        }
     }
 
     function submitTestData() {
         submitted = false
+        root.armCase()
         controller.applyManualTestData(dataEditor.options, true)
     }
 
@@ -366,6 +402,70 @@ Item {
             }
         }
 
+        Panel {
+            objectName: "pnl_104test_link_fault"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 78
+            contentPadding: 10
+            RowLayout {
+                anchors.fill: parent
+                spacing: 10
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        text: qsTr("可控异常链路")
+                        color: Theme.primaryText
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: controller.conformanceMatrix.currentCase.group === "link"
+                            ? controller.conformanceMatrix.currentCase.caseId + " · "
+                                + root.verdictText(controller.conformanceMatrix.currentCase.status)
+                                + " · " + controller.conformanceMatrix.currentCase.reason
+                            : qsTr("仅断开当前单一会话；服务端继续监听。重连由实验室主站发起。")
+                        color: Theme.secondaryText
+                        font.pixelSize: Theme.fontSmall
+                        elide: Text.ElideRight
+                    }
+                }
+                Label { text: qsTr("时限"); color: Theme.secondaryText }
+                SpinBox {
+                    id: linkTimeoutSeconds
+                    objectName: "spb_104test_link_timeout"
+                    from: 1; to: 60; value: 10
+                    enabled: !root.linkFaultRunning
+                    Layout.preferredWidth: 76
+                }
+                Label { text: qsTr("秒"); color: Theme.secondaryText }
+                AppButton {
+                    objectName: "btn_104test_link_before_start"
+                    text: qsTr("STARTDT 前断链")
+                    compact: true
+                    primary: root.selectedLinkCaseId === -1
+                    enabled: controller.running && controller.clientCount === 1
+                        && controller.activeClientCount === 0 && !controller.sending
+                        && !root.linkFaultRunning
+                    onClicked: {
+                        root.selectedLinkCaseId = -1
+                        controller.triggerConformanceLinkFault(-1, linkTimeoutSeconds.value)
+                    }
+                }
+                AppButton {
+                    objectName: "btn_104test_link_reconnect"
+                    text: qsTr("断链并验证重连")
+                    compact: true
+                    primary: root.selectedLinkCaseId === -2
+                    enabled: controller.running && controller.activeClientCount === 1
+                        && !controller.sending && !root.linkFaultRunning
+                    onClicked: {
+                        root.selectedLinkCaseId = -2
+                        controller.triggerConformanceLinkFault(-2, linkTimeoutSeconds.value)
+                    }
+                }
+            }
+        }
+
         SplitView {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -390,6 +490,12 @@ Item {
                                 text: qsTr("测试目录")
                                 color: Theme.primaryText
                                 font.bold: true
+                            }
+                            AppButton {
+                                objectName: "btn_104test_matrix"
+                                text: qsTr("用例矩阵")
+                                compact: true
+                                onClicked: matrixDialog.open()
                             }
                             Rectangle {
                                 Layout.preferredWidth: 64
@@ -660,6 +766,53 @@ Item {
                                 color: root.submitted ? Theme.successText : Theme.secondaryText
                             }
                         }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                visible: controller.conformanceMatrix.currentCase.caseId !== undefined
+                                text: qsTr("当前记录：") + (controller.conformanceMatrix.currentCase.code || "")
+                                color: Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                            }
+                            Label {
+                                objectName: "lbl_104test_verdict"
+                                text: qsTr("自动判定：") + root.verdictText(root.displayedCase.status)
+                                color: root.displayedCase.status === "fail" ? Theme.danger
+                                    : root.displayedCase.status === "local_pass" ? Theme.successText
+                                    : Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.displayedCase.reason || root.displayedCase.rule || ""
+                                color: Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                                elide: Text.ElideRight
+                            }
+                            AppButton {
+                                objectName: "btn_104test_arm_case"
+                                text: qsTr("开始判定")
+                                compact: true
+                                enabled: controller.running && !controller.busy && !root.linkFaultRunning
+                                    && (!root.selectedCommand || root.selectedTypeId === controller.conformanceMatrix.currentCase.typeId)
+                                onClicked: root.armCase()
+                            }
+                            AppButton {
+                                objectName: "btn_104test_export_evidence"
+                                text: qsTr("导出证据包")
+                                compact: true
+                                enabled: controller.conformanceMatrix.currentCase.caseId !== undefined
+                                onClicked: evidenceFolderDialog.open()
+                            }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: controller.conformanceMatrix.exportMessage.length > 0
+                            text: controller.conformanceMatrix.exportMessage
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                            elide: Text.ElideMiddle
+                        }
                         ScrollView {
                             Layout.fillWidth: true; Layout.fillHeight: true
                             contentWidth: availableWidth; clip: true
@@ -753,7 +906,7 @@ Item {
                                 primary: true
                                 compact: true
                                 font.pixelSize: Theme.fontSmall
-                                enabled: root.laboratoryActive && !controller.sending
+                                enabled: root.laboratoryActive && !controller.sending && !root.linkFaultRunning
                                     && dataEditor.valid
                                 onClicked: root.submitTestData()
                             }
@@ -812,5 +965,62 @@ Item {
         id: testFileDialog
         title: qsTr("选择测试文件")
         onAccepted: root.testFile = selectedFile
+    }
+    FolderDialog {
+        id: evidenceFolderDialog
+        title: qsTr("选择证据包保存位置")
+        onAccepted: controller.conformanceMatrix.exportEvidence(selectedFolder)
+    }
+    Dialog {
+        id: matrixDialog
+        title: qsTr("IEC 60870-5-104 用例矩阵")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 720)
+        height: Math.min(root.height - 32, 620)
+        standardButtons: Dialog.Close
+        ScrollView {
+            anchors.fill: parent
+            contentWidth: availableWidth
+            ColumnLayout {
+                width: parent.width
+                spacing: 4
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: qsTr("自动判定仅覆盖本地可观察行为；本地通过不代表实验室或对端验收通过。")
+                    color: Theme.secondaryText
+                }
+                Repeater {
+                    model: controller.conformanceMatrix.cases
+                    delegate: Button {
+                        required property var modelData
+                        objectName: "btn_104test_case_" + modelData.typeId
+                        Layout.fillWidth: true
+                        implicitHeight: 60
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("前提：%1\n操作：%2\n判据：%3")
+                            .arg(modelData.precondition).arg(modelData.stimulus).arg(modelData.rule)
+                        contentItem: RowLayout {
+                            spacing: 8
+                            ColumnLayout {
+                                Layout.preferredWidth: 150
+                                Label { text: modelData.caseId; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                                Label { text: modelData.code; color: Theme.primaryText }
+                            }
+                            Label { text: modelData.rule; color: Theme.secondaryText; Layout.fillWidth: true; elide: Text.ElideRight }
+                            Label { text: root.verdictText(modelData.status); color: modelData.status === "fail" ? Theme.danger : Theme.secondaryText }
+                        }
+                        onClicked: {
+                            if (modelData.typeId > 0)
+                                root.selectedTypeId = modelData.typeId
+                            else
+                                root.selectedLinkCaseId = modelData.typeId
+                            matrixDialog.close()
+                        }
+                    }
+                }
+            }
+        }
     }
 }

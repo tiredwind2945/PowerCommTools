@@ -1,4 +1,7 @@
 qt_add_executable(iec104servertest tstiec104servercontroller.cpp)
+qt_add_executable(iec104matrixtest tstiec104conformancematrix.cpp)
+target_link_libraries(iec104matrixtest PRIVATE powercommtools_iec104server Qt6::Test)
+add_test(NAME iec104matrix COMMAND iec104matrixtest)
 target_link_libraries(iec104servertest PRIVATE powercommtools_iec104server
     powercommtools_controlsqmlplugin powercommtools_servicesqmlplugin
     powercommtools_iec104qmlplugin
@@ -8,12 +11,13 @@ add_test(NAME iec104servercontroller COMMAND iec104servertest
 add_test(NAME iec104conformance COMMAND iec104servertest
     preparesAndSubmitsManualTestPoint conformanceDataValidationAndCache
     conformanceControlAndSetpointCatalog
-    conformanceSystemAndParameterCatalog conformanceFileCatalog loadsAndOperatesConformancePage
+    conformanceSystemAndParameterCatalog conformanceFileCatalog conformanceLinkFaults
+    loadsAndOperatesConformancePage
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-conformance-test.txt,txt)
-set_tests_properties(iec104servercontroller iec104conformance PROPERTIES TIMEOUT 60
+set_tests_properties(iec104servercontroller iec104conformance iec104matrix PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 if(WIN32)
-    set_property(TEST iec104servercontroller iec104conformance APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=C:/Windows/Fonts")
-    set_tests_properties(iec104servercontroller iec104conformance PROPERTIES ENVIRONMENT_MODIFICATION
+    set_property(TEST iec104servercontroller iec104conformance iec104matrix APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=C:/Windows/Fonts")
+    set_tests_properties(iec104servercontroller iec104conformance iec104matrix PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
