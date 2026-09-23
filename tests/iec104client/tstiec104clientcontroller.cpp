@@ -43,6 +43,7 @@ private slots:
     void cancelCommandRequiresSelectedStage();
     void disconnectDuringCommandFailsStateMachine();
     void loadsIec104Page();
+    void failedImportKeepsAutoConnectDialogOpen();
     void persistsColumnLayout();
 };
 
@@ -897,6 +898,64 @@ void Iec104ClientControllerTest::loadsIec104Page()
     item->setParentItem(nullptr);
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::failedImportKeepsAutoConnectDialogOpen()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/IEC104/Iec104Page.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *controller = page->findChild<Iec104ClientController *>();
+    auto *connectButton = page->findChild<QObject *>(QStringLiteral("btn_104_connect"));
+    auto *importDialog = page->findChild<QObject *>(QStringLiteral("dlg_104_point_import"));
+    QVERIFY(controller);
+    QVERIFY(connectButton);
+    QVERIFY(importDialog);
+    QVERIFY(controller->saveConfiguration(QStringLiteral("127.0.0.1"), portProbe.serverPort()));
+
+    QQuickWindow window;
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(item);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1200, 720));
+    window.resize(1200, 720);
+    window.show();
+
+    QVERIFY(QMetaObject::invokeMethod(connectButton, "clicked"));
+    QTRY_VERIFY(importDialog->property("visible").toBool());
+    QVERIFY(importDialog->property("startAfterImport").toBool());
+
+    // 导入失败必须留在弹窗中展示原始解析错误，并允许用户改选文件重试。
+    QVERIFY(controller->importPointTable(QUrl::fromLocalFile(
+        dir.filePath(QStringLiteral("missing.csv")))));
+    QTRY_VERIFY(!controller->importing());
+    QVERIFY(controller->importMessage().contains(QStringLiteral("文件不存在")));
+    QVERIFY(importDialog->property("visible").toBool());
+    QVERIFY(importDialog->property("startAfterImport").toBool());
+    QCOMPARE(controller->pointDefinitionCount(), 0);
+    QVERIFY(!controller->connecting());
+
+    const QString validPath = dir.filePath(QStringLiteral("points.csv"));
+    QFile validFile(validPath);
+    QVERIFY(validFile.open(QIODevice::WriteOnly));
+    const QByteArray validCsv("ioa,name,type\n1001,status,YX\n");
+    QCOMPARE(validFile.write(validCsv), qint64(validCsv.size()));
+    validFile.close();
+    QVERIFY(controller->importPointTable(QUrl::fromLocalFile(validPath)));
+    QTRY_VERIFY(!controller->importing());
+    QTRY_VERIFY(!importDialog->property("visible").toBool());
+    QCOMPARE(controller->pointDefinitionCount(), 1);
+    QVERIFY(controller->connecting());
+    controller->disconnectFromServer();
+    item->setParentItem(nullptr);
+    portProbe.close();
 }
 
 void Iec104ClientControllerTest::persistsColumnLayout()

@@ -255,7 +255,8 @@ Item {
     Connections {
         target: controller
         function onImportChanged() {
-            if (!importDialog.startAfterImport || controller.importing)
+            if (!importDialog.startAfterImport || controller.importing
+                    || controller.pointDefinitionCount === 0)
                 return
             importDialog.startAfterImport = false
             importDialog.close()
