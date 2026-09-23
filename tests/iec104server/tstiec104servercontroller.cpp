@@ -1450,6 +1450,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     auto *commandDrawer = page->findChild<QObject *>("drawer_104_server_command");
     auto *feedbackPanel = page->findChild<QObject *>("pnl_104test_feedback");
     auto *feedbackValue = page->findChild<QObject *>("lbl_104test_feedback_value");
+    auto *relatedFramesButton = page->findChild<QObject *>("btn_104test_related_frames");
     auto *matrixButton = page->findChild<QObject *>("btn_104test_matrix");
     auto *verdictLabel = page->findChild<QObject *>("lbl_104test_verdict");
     auto *exportButton = page->findChild<QObject *>("btn_104test_export_evidence");
@@ -1480,6 +1481,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QVERIFY(commandDrawer);
     QVERIFY(feedbackPanel);
     QVERIFY(feedbackValue);
+    QVERIFY(relatedFramesButton);
     QVERIFY(matrixButton);
     QVERIFY(verdictLabel);
     QVERIFY(exportButton);
@@ -1726,6 +1728,16 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QTRY_VERIFY_WITH_TIMEOUT(commandDrawer->property("shown").toBool(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(controller->commandApplied(), 5000);
     QTRY_VERIFY_WITH_TIMEOUT(controller->conformanceFeedbackSubmitted(), 5000);
+    QTRY_VERIFY(relatedFramesButton->property("visible").toBool());
+    QTRY_VERIFY(controller->logController()->eventTotalCount() > 0
+                && controller->logController()->frameTotalCount() > 0);
+    QVERIFY(QMetaObject::invokeMethod(relatedFramesButton, "clicked"));
+    QVERIFY(log->property("eventFollowSuspended").toBool());
+    QVERIFY(log->property("frameFollowSuspended").toBool());
+    QCOMPARE(controller->logController()->frameViewScope(), QStringLiteral("related"));
+    QCOMPARE(controller->logController()->selectedEventCorrelationId(),
+             controller->commandCorrelationId());
+    QVERIFY(controller->logController()->frameCount() > 0);
     QTRY_COMPARE(controller->conformanceMatrix()->caseFor(45).value(QStringLiteral("status")).toString(),
                  QStringLiteral("local_pass"));
     QCOMPARE(feedbackValue->property("text").toString(), QStringLiteral("分"));

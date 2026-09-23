@@ -192,6 +192,9 @@ public:
     Q_INVOKABLE void resetEventFilters();
     Q_INVOKABLE void showRelatedFrames();
     Q_INVOKABLE void showSessionFrames();
+    /// 从业务操作定位明确关联的事件与报文；身份不完整或记录已淘汰时不改变当前筛选。
+    Q_INVOKABLE bool navigateToRelatedFrames(const QString &protocol, const QString &channelId,
+                                             const QString &sessionId, const QString &correlationId);
     Q_INVOKABLE void showRelatedEvents();
     Q_INVOKABLE void clearCorrelationFilter();
     Q_INVOKABLE void acknowledgePendingCounts();

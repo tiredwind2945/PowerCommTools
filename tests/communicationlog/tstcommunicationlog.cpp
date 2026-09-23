@@ -84,6 +84,7 @@ private slots:
     void correlatesEventsAndFrames();
     void followsSelectionWithoutLeakingUnrelatedFrames();
     void evidenceNavigationClearsFiltersAndLocatesFrames();
+    void navigatesFromBusinessCorrelationWithinExactSession();
     void diagnosticEvidencePreservesUnknownsAndAssociation();
     void frameAssociationRequiresExactScope();
     void exposesDisplayLabelsWithoutChangingFilterKeys();
@@ -247,6 +248,45 @@ void CommunicationLogTest::evidenceNavigationClearsFiltersAndLocatesFrames()
     QVERIFY(!controller.errorMessage().isEmpty());
     controller.resetFilters();
     QCOMPARE(controller.frameViewScope(), QStringLiteral("all"));
+}
+
+void CommunicationLogTest::navigatesFromBusinessCorrelationWithinExactSession()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(20, 20, 1);
+    auto otherEvent = eventRecord(1, "ch-a", "same-correlation");
+    auto targetEvent = eventRecord(2, "ch-a", "same-correlation");
+    targetEvent.sessionId = QStringLiteral("session-2");
+    targetEvent.remoteEndpoint = QStringLiteral("10.0.0.2:2404");
+    QVERIFY(controller.enqueueEvent(otherEvent));
+    QVERIFY(controller.enqueueEvent(targetEvent));
+    auto otherFrame = frameRecord(1, -1, "same-correlation");
+    auto targetFrame = frameRecord(2, -1, "same-correlation");
+    targetFrame.sessionId = QStringLiteral("session-2");
+    QVERIFY(controller.enqueueFrame(otherFrame));
+    QVERIFY(controller.enqueueFrame(targetFrame));
+    QTRY_COMPARE(controller.eventTotalCount(), 2);
+    QTRY_COMPARE(controller.frameTotalCount(), 2);
+
+    controller.setEventSearchText(QStringLiteral("missing"));
+    controller.setFrameSearchText(QStringLiteral("missing"));
+    QVERIFY(!controller.navigateToRelatedFrames("IEC104", "ch-a", "session-3", "same-correlation"));
+    QCOMPARE(controller.eventSearchText(), QStringLiteral("missing"));
+    QVERIFY(!controller.navigateToRelatedFrames("IEC104", "ch-a", "", "same-correlation"));
+    QCOMPARE(controller.frameSearchText(), QStringLiteral("missing"));
+
+    QSignalSpy eventPositions(&controller, &CommunicationLogController::eventRowRequested);
+    QSignalSpy framePositions(&controller, &CommunicationLogController::frameRowRequested);
+    QVERIFY(controller.navigateToRelatedFrames("IEC104", "ch-a", "session-2", "same-correlation"));
+    QCOMPARE(controller.sessionFilter(), QStringLiteral("session-2"));
+    QCOMPARE(controller.eventSearchText(), QString());
+    QCOMPARE(controller.frameSearchText(), QString());
+    QCOMPARE(controller.selectedEventData().value("summary").toString(), QStringLiteral("event-2"));
+    QCOMPARE(controller.frameViewScope(), QStringLiteral("related"));
+    QCOMPARE(controller.frameCount(), 1);
+    QCOMPARE(controller.selectedFrameSummary(), QStringLiteral("frame-2"));
+    QCOMPARE(eventPositions.size(), 1);
+    QCOMPARE(framePositions.size(), 1);
 }
 
 void CommunicationLogTest::eventModelFiltersSelectsAndTrims()
@@ -827,6 +867,44 @@ void CommunicationLogTest::loadsReusableQmlPanel()
     QVERIFY(events && frames);
     QVERIFY(events->isVisible() && frames->isVisible());
     QVERIFY(events->width() > 400 && frames->width() > 400);
+    auto secondEvent = eventRecord(2);
+    secondEvent.sessionId = QStringLiteral("session-2");
+    secondEvent.remoteEndpoint = QStringLiteral("10.0.0.2:2404");
+    auto secondFrame = frameRecord(2);
+    secondFrame.sessionId = QStringLiteral("session-2");
+    secondFrame.remoteEndpoint = secondEvent.remoteEndpoint;
+    panel->setProperty("detailsExpanded", false);
+    QVERIFY(controller->enqueueEvent(secondEvent));
+    QVERIFY(controller->enqueueFrame(secondFrame));
+    QTRY_COMPARE(controller->eventTotalCount(), 2);
+    QTRY_VERIFY(panel->property("showSourcePerRow").toBool());
+    auto *scopeLabel = panel->findChild<QQuickItem *>(QStringLiteral("lbl_communicationlog_scope"));
+    QVERIFY(scopeLabel);
+    QVERIFY(scopeLabel->property("text").toString().contains(QStringLiteral("全部")));
+    const auto visibleSourceText = [](QQuickItem *list, const QString &name) {
+        QStringList sources;
+        QList<QQuickItem *> pending{list};
+        while (!pending.isEmpty()) {
+            auto *item = pending.takeLast();
+            if (item->objectName() == name && item->isVisible()) {
+                sources.append(item->property("text").toString());
+            }
+            pending.append(item->childItems());
+        }
+        return sources.join(QLatin1Char(' '));
+    };
+    QTRY_VERIFY(visibleSourceText(events, QStringLiteral("lbl_communicationlog_eventsource"))
+                    .contains(QStringLiteral("session-1"))
+                && visibleSourceText(events, QStringLiteral("lbl_communicationlog_eventsource"))
+                    .contains(QStringLiteral("session-2")));
+    QTRY_VERIFY(visibleSourceText(frames, QStringLiteral("lbl_communicationlog_framesource"))
+                    .contains(QStringLiteral("session-1"))
+                && visibleSourceText(frames, QStringLiteral("lbl_communicationlog_framesource"))
+                    .contains(QStringLiteral("session-2")));
+    controller->setSessionFilter(QStringLiteral("session-2"));
+    QTRY_VERIFY(!panel->property("showSourcePerRow").toBool());
+    QVERIFY(scopeLabel->property("text").toString().contains(QStringLiteral("session-2")));
+    controller->setSessionFilter({});
     auto *pause = panel->findChild<QObject *>(QStringLiteral("btn_communicationlog_pause"));
     QVERIFY(QMetaObject::invokeMethod(pause, "clicked"));
     QVERIFY(controller->paused());

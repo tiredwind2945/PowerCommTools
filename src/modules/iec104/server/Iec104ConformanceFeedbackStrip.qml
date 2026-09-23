@@ -235,8 +235,19 @@ ColumnLayout {
             }
         }
         Item { Layout.fillWidth: true }
+        AppButton {
+            objectName: "btn_104test_related_frames"
+            visible: controller.commandVisible && controller.commandTypeId === root.typeId
+                && controller.commandCorrelationId.length > 0
+            text: qsTr("查看关联报文")
+            compact: true
+            font.pixelSize: Theme.fontSmall
+            onClicked: controller.showCommandRelatedFrames()
+        }
         Label {
-            text: root.submitted ? qsTr("可在通信日志查看关联报文") : qsTr("开始监听时自动配置受检点")
+            visible: !controller.commandVisible || controller.commandTypeId !== root.typeId
+                || controller.commandCorrelationId.length === 0
+            text: qsTr("开始监听时自动配置受检点")
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
         }

@@ -766,6 +766,14 @@ void Iec104ServerController::disconnectClient(const QString &key)
     const quint64 id = key.toULongLong(&ok);
     if (running() && ok && id != 0) m_server.disconnectSession(id);
 }
+
+bool Iec104ServerController::showCommandRelatedFrames()
+{
+    return m_log.navigateToRelatedFrames(
+        QStringLiteral("IEC104"), QString::fromLatin1(Iec104Shared::ServerChannelId),
+        commandSessionKey(), m_commandCorrelationId);
+}
+
 bool Iec104ServerController::triggerConformanceLinkFault(int caseTypeId, int timeoutSeconds)
 {
     if (!m_conformanceMode || !running() || busy() || sending())

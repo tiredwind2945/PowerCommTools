@@ -66,6 +66,7 @@ public:
 
     const CommunicationEventRecord *recordAt(int visibleRow) const;
     const CommunicationEventRecord *recordBySequence(quint64 sequence) const;
+    const QVector<CommunicationEventRecord> &retainedRecords() const { return m_records; }
     QVector<CommunicationEventRecord> visibleRecords() const;
     QVector<CommunicationEventRecord> selectedRecords() const;
     QStringList channelOptions() const;

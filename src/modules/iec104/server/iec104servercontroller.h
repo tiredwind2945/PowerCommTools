@@ -43,6 +43,7 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(Iec104ConformanceMatrix *conformanceMatrix READ conformanceMatrix CONSTANT)
     Q_PROPERTY(bool commandVisible READ commandVisible NOTIFY commandStateChanged)
     Q_PROPERTY(int commandIoa READ commandIoa NOTIFY commandStateChanged)
+    Q_PROPERTY(int commandTypeId READ commandTypeId NOTIFY commandStateChanged)
     Q_PROPERTY(QString commandTypeText READ commandTypeText NOTIFY commandStateChanged)
     Q_PROPERTY(QString commandPointName READ commandPointName NOTIFY commandStateChanged)
     Q_PROPERTY(QString commandDescription READ commandDescription NOTIFY commandStateChanged)
@@ -103,6 +104,7 @@ public:
     Iec104ConformanceMatrix *conformanceMatrix() { return &m_conformanceMatrix; }
     bool commandVisible() const { return m_commandVisible; }
     int commandIoa() const { return m_commandIoa; }
+    int commandTypeId() const { return m_commandTypeId; }
     QString commandTypeText() const;
     QString commandPointName() const;
     QString commandDescription() const;
@@ -134,6 +136,8 @@ public:
     Q_INVOKABLE QString applyAdvancedSettings(const QString &listenAddress,
                                               int commonAddress);
     Q_INVOKABLE void disconnectClient(const QString &key);
+    /// 从当前结构化命令定位同一会话的通信事件和精确关联报文。
+    Q_INVOKABLE bool showCommandRelatedFrames();
     /// 规约测试页的受控断链：-1 为 STARTDT 前断链，-2 为活动会话断链并验证重连。
     Q_INVOKABLE bool triggerConformanceLinkFault(int caseTypeId, int timeoutSeconds = 10);
     Q_INVOKABLE void selectPoint(int ioa, bool selected);

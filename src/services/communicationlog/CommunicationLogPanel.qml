@@ -22,7 +22,11 @@ Panel {
     readonly property bool compact: height < 520
     readonly property bool sideBySide: width >= 980
     readonly property bool inlineDetails: !compact && detailsExpanded
-    readonly property int rowHeight: compact ? 30 : 37
+    readonly property bool showSourcePerRow:
+        (logController.channelOptions.length > 1 && logController.channelFilter === "")
+        || (logController.sessionOptions.length > 1 && logController.sessionFilter === "")
+    readonly property int baseRowHeight: compact ? 30 : 37
+    readonly property int rowHeight: baseRowHeight + (showSourcePerRow ? 16 : 0)
     readonly property int gutter: compact ? 12 : 22
     readonly property int tableGutter: compact ? 12 : 32
     readonly property int bodySize: compact ? Theme.fontSmall : Theme.fontBody
@@ -88,6 +92,22 @@ Panel {
     function resetFilters() { searchDelay.stop(); logController.resetFilters(); }
     function severityText(value) { return ({"info": qsTr("信息"), "warning": qsTr("警告"), "error": qsTr("错误"), "debug": qsTr("调试")})[value] || value; }
     function directionText(value) { return value === "tx" ? qsTr("发送") : value === "rx" ? qsTr("接收") : value; }
+    function scopeDescription() {
+        const channels = logController.channelOptions;
+        const sessions = logController.sessionOptions;
+        const labels = logController.sessionLabels;
+        const channel = logController.channelFilter || (channels.length === 1 ? channels[0] : qsTr("全部"));
+        const sessionId = logController.sessionFilter || (sessions.length === 1 ? sessions[0] : "");
+        const session = sessionId ? (labels[sessionId] || sessionId)
+            : sessions.length ? qsTr("全部") : qsTr("未记录");
+        return qsTr("%1 · 通道 %2 · 会话 %3").arg(logController.protocolDisplayName).arg(channel).arg(session);
+    }
+    function sourceDescription(channelId, sessionId, remoteEndpoint) {
+        const channel = logController.channelOptions.length > 1
+            ? qsTr("通道 %1 · ").arg(channelId || qsTr("未记录")) : "";
+        return channel + qsTr("对端 %1 · 会话 %2")
+            .arg(remoteEndpoint || qsTr("未记录")).arg(sessionId || qsTr("未记录"));
+    }
     function intervalText() {
         var micros = root.logController.selectedFrameIntervalUs;
         return micros < 0 ? "—" : qsTr("%1 ms").arg((micros / 1000).toFixed(2));
@@ -449,8 +469,12 @@ Panel {
             });
         }
         function onEventRowRequested(visibleRow) {
+            root.eventFollowSuspended = true;
             eventList.currentIndex = visibleRow;
-            eventList.positionViewAtIndex(visibleRow, ListView.Center);
+            Qt.callLater(function() {
+                if (root.active && visibleRow >= 0 && visibleRow < eventList.count)
+                    eventList.positionViewAtIndex(visibleRow, ListView.Center);
+            });
         }
     }
     onActiveChanged: {
@@ -545,13 +569,13 @@ Panel {
                 spacing: root.compact ? 8 : 12
                 Cell { text: qsTr("通信日志"); font.pixelSize: root.compact ? Theme.fontSection : 16; font.weight: Font.Bold }
                 Cell {
-                    text: root.logController.protocolDisplayName
+                    objectName: "lbl_communicationlog_scope"
+                    text: root.scopeDescription()
                     color: Theme.secondaryText
                     font.pixelSize: Theme.fontSmall
-                    Layout.preferredWidth: root.compact ? 108 : 144
-                    Layout.maximumWidth: root.compact ? 168 : 220
+                    Layout.fillWidth: true
+                    Accessible.name: text
                 }
-                Item { Layout.fillWidth: true; Layout.minimumWidth: 0 }
                 Action {
                     id: searchToggle
                     objectName: "btn_communicationlog_search"
@@ -758,6 +782,9 @@ ListView {
                         required property string severity
                         required property string categoryLabel
                         required property string summary
+                        required property string channelId
+                        required property string sessionId
+                        required property string remoteEndpoint
                         required property bool selected
                         readonly property bool focusedEvent: String(sequence) === String(root.logController.selectedEventData.sequence || "")
                         readonly property bool expanded: focusedEvent && root.detailsExpanded
@@ -774,7 +801,7 @@ ListView {
  Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
  Rectangle { visible: selected; width: 3; height: parent.height; color: Theme.accent }
                         RowLayout {
-                            width: parent.width - root.tableGutter * 2; x: root.tableGutter; height: root.rowHeight; spacing: 8
+                            width: parent.width - root.tableGutter * 2; x: root.tableGutter; height: root.baseRowHeight; spacing: 8
                             Cell { text: timestampText; Layout.preferredWidth: root.timeWidth; color: Theme.secondaryText; font.pixelSize: root.compact ? 10 : root.bodySize }
                             Cell { text: root.severityText(severity); Layout.preferredWidth: root.directionWidth; color: severity === "error" ? Theme.danger : severity === "warning" ? Theme.warningText : (severity === "info" ? Theme.accent : root.ink) }
                             Cell { text: categoryLabel; Layout.preferredWidth: root.categoryWidth; color: Theme.secondaryText }
@@ -789,6 +816,14 @@ ListView {
                                     else { root.detailsExpanded = !root.detailsExpanded; root.revealEventDetails(); }
                                 }
                             }
+                        }
+                        Cell {
+                            objectName: "lbl_communicationlog_eventsource"
+                            visible: root.showSourcePerRow
+                            x: root.tableGutter; y: root.baseRowHeight - 3
+                            width: parent.width - root.tableGutter * 2; height: 16
+                            text: root.sourceDescription(channelId, sessionId, remoteEndpoint)
+                            color: Theme.secondaryText; font.pixelSize: Theme.fontSmall
                         }
                         MouseArea {
                             width: parent.width - root.tableGutter - expandEventButton.width
@@ -888,6 +923,9 @@ ListView {
                         required property string functionLabel
                         required property string summary
                         required property int originalByteCount
+                        required property string channelId
+                        required property string sessionId
+                        required property string remoteEndpoint
                         required property bool selected
                         width: frameList.width
                         height: root.rowHeight
@@ -895,12 +933,22 @@ ListView {
  Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
  Rectangle { visible: selected; width: 3; height: parent.height; color: Theme.accent }
                         RowLayout {
-                            anchors.fill: parent; anchors.leftMargin: root.tableGutter; anchors.rightMargin: root.tableGutter; spacing: 8
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                            anchors.leftMargin: root.tableGutter; anchors.rightMargin: root.tableGutter
+                            height: root.baseRowHeight; spacing: 8
                             Cell { text: timestampText; Layout.preferredWidth: root.timeWidth; color: Theme.secondaryText; font.pixelSize: root.compact ? 10 : root.bodySize }
                             Cell { text: direction.toLowerCase() === "tx" ? qsTr("发送") : direction.toLowerCase() === "rx" ? qsTr("接收") : direction; Layout.preferredWidth: root.directionWidth; color: direction.toLowerCase() === "tx" ? Theme.accent : Theme.successText }
                             Cell { text: functionLabel; Layout.preferredWidth: root.functionWidth; font.family: "Consolas" }
                             Cell { text: summary; Layout.fillWidth: true; color: Theme.secondaryText }
 
+                        }
+                        Cell {
+                            objectName: "lbl_communicationlog_framesource"
+                            visible: root.showSourcePerRow
+                            x: root.tableGutter; y: root.baseRowHeight - 3
+                            width: parent.width - root.tableGutter * 2; height: 16
+                            text: root.sourceDescription(channelId, sessionId, remoteEndpoint)
+                            color: Theme.secondaryText; font.pixelSize: Theme.fontSmall
                         }
                         MouseArea {
                             anchors.fill: parent

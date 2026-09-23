@@ -796,6 +796,44 @@ void CommunicationLogController::showSessionFrames()
     navigateEventFrames(QStringLiteral("session"));
 }
 
+bool CommunicationLogController::navigateToRelatedFrames(const QString &protocol,
+                                                          const QString &channelId,
+                                                          const QString &sessionId,
+                                                          const QString &correlationId)
+{
+    if (protocol.isEmpty() || channelId.isEmpty() || sessionId.isEmpty()
+        || correlationId.isEmpty()) {
+        setErrorMessage(tr("缺少明确的会话或关联编号，无法定位报文"));
+        return false;
+    }
+    quint64 sequence = 0;
+    for (const auto &event : m_eventModel.retainedRecords()) {
+        if (event.protocol == protocol && event.channelId == channelId
+            && event.sessionId == sessionId && event.correlationId == correlationId) {
+            sequence = event.sequence;
+            break;
+        }
+    }
+    if (sequence == 0) {
+        setErrorMessage(tr("关联事件不在当前日志缓存中，请恢复显示或检查日志省略提示"));
+        return false;
+    }
+
+    resetFilters();
+    setChannelFilter(channelId);
+    setSessionFilter(sessionId);
+    for (int row = 0; row < m_eventModel.rowCount(); ++row) {
+        if (m_eventModel.recordAt(row)->sequence != sequence)
+            continue;
+        selectEventRow(row);
+        emit eventRowRequested(row);
+        navigateEventFrames(QStringLiteral("related"));
+        return true;
+    }
+    setErrorMessage(tr("关联事件当前不可见"));
+    return false;
+}
+
 void CommunicationLogController::navigateEventFrames(const QString &scope)
 {
     const auto *event = m_eventModel.recordBySequence(m_selectedEventSequence);
