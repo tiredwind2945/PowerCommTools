@@ -8,10 +8,15 @@ GridLayout {
     objectName: "ctl_104test_data_editor"
     property int typeId: 1
     property bool ioaHex: true
-    readonly property bool command: typeId === 45 || typeId === 50
-    readonly property bool singlePoint: typeId === 1 || typeId === 30 || typeId === 45
+    readonly property bool command: (typeId >= 45 && typeId <= 51)
+        || (typeId >= 58 && typeId <= 64)
+    readonly property int commandBaseType: typeId >= 58 && typeId <= 64 ? typeId - 13 : typeId
+    readonly property bool singlePoint: typeId === 1 || typeId === 30
+        || (command && commandBaseType === 45)
     readonly property bool doublePoint: typeId === 3 || typeId === 31
-    readonly property bool timed: typeId === 30 || typeId === 31
+        || (command && commandBaseType === 46)
+    readonly property bool timedMonitoring: typeId === 30 || typeId === 31
+    readonly property bool timedCommand: command && typeId >= 58
     readonly property bool measurement: [9, 11, 13, 21].indexOf(typeId) >= 0
     readonly property bool overflowApplicable: !singlePoint && !doublePoint
         && typeId !== 15 && typeId !== 20 && typeId !== 21
@@ -27,14 +32,27 @@ GridLayout {
     readonly property bool feedbackIoaValid: !command
         || (!isNaN(feedbackIoaValue) && feedbackIoaValue >= 1
             && feedbackIoaValue <= 0xFFFFFF && feedbackIoaValue !== ioaValue)
-    readonly property bool commandValueValid: !command || typeId === 45
-        || (numberValue.text.trim().length > 0
-            && !isNaN(Number(numberValue.text)) && isFinite(Number(numberValue.text)))
+    readonly property real numericValue: Number(numberValue.text)
+    readonly property bool numericValuePresent: numberValue.text.trim().length > 0
+        && !isNaN(numericValue) && isFinite(numericValue)
+    readonly property bool commandValueValid: !command || singlePoint || doublePoint
+        || (numericValuePresent
+            && (commandBaseType !== 47 || (numericValue >= -64 && numericValue <= 63
+                                           && Math.floor(numericValue) === numericValue))
+            && (commandBaseType !== 48 || (numericValue >= -1
+                                           && numericValue <= 0.999969482421875))
+            && (commandBaseType !== 49 || (numericValue >= -32768 && numericValue <= 32767
+                                           && Math.floor(numericValue) === numericValue))
+            && (commandBaseType !== 51 || (numericValue >= 0 && numericValue <= 4294967295
+                                           && Math.floor(numericValue) === numericValue)))
     readonly property bool valid: ioaValid && feedbackIoaValid && commandValueValid
     readonly property var options: ({
         typeId: typeId, ioa: ioaAddressValid ? ioaValue : -1,
         feedbackIoa: feedbackIoaValid ? feedbackIoaValue : -1,
-        value: singlePoint ? singleValue.currentIndex : doublePoint ? doubleValue.currentIndex : Number(numberValue.text),
+        value: singlePoint ? singleValue.currentIndex : doublePoint ? doubleValue.currentIndex : numericValue,
+        feedbackTypeId: feedbackTypeIdForType(typeId),
+        requireSelect: commandBaseType === 51 ? false : commandMode.currentIndex === 0,
+        qualifier: commandBaseType === 51 ? 0 : commandQualifier.value,
         count: command ? 1 : count.value, sequence: command ? false : sequence.currentIndex === 1,
         quality: typeId === 21 ? 0 : typeId === 15 ? Number(counterQuality.text)
             : (iv.checked ? 128 : 0) | (nt.checked ? 64 : 0) | (sb.checked ? 32 : 0)
@@ -54,8 +72,11 @@ GridLayout {
     }
 
     function defaultIoaForType(value) {
-        return value === 45 ? 0x006001
-            : value === 50 ? 0x006201
+        const base = value >= 58 && value <= 64 ? value - 13 : value
+        return base === 45 || base === 46 ? 0x006001
+            : base === 47 ? 0x006101
+            : base >= 48 && base <= 50 ? 0x006201
+            : base === 51 ? 0x006301
             : [9, 11, 13, 21].indexOf(value) >= 0 ? 0x004001 : 0x000001
     }
 
@@ -117,11 +138,39 @@ GridLayout {
         setIoaValue(defaultIoaForType(typeId))
         setFeedbackIoaValue(defaultFeedbackIoaForType(typeId))
         singleValue.currentIndex = 0
+        doubleValue.currentIndex = commandBaseType === 46 ? 1 : 2
         numberValue.text = "0"
+        commandMode.currentIndex = commandBaseType === 51 ? 1 : 0
+        commandQualifier.value = 0
     }
 
     function defaultFeedbackIoaForType(value) {
-        return value === 50 ? 0x004001 : 0x000001
+        const feedbackType = feedbackTypeIdForType(value)
+        return feedbackType === 1 || feedbackType === 3 ? 0x000001
+            : feedbackType === 5 ? 0x002001 : 0x004001
+    }
+
+    function feedbackTypeIdForType(value) {
+        const base = value >= 58 && value <= 64 ? value - 13 : value
+        return base === 45 ? 1 : base === 46 ? 3 : base === 47 ? 5
+            : base === 48 ? 9 : base === 49 ? 11 : base === 50 ? 13
+            : base === 51 ? 7 : 0
+    }
+
+    function feedbackTypeCode(value) {
+        const type = feedbackTypeIdForType(value)
+        return type === 1 ? "M_SP_NA_1" : type === 3 ? "M_DP_NA_1"
+            : type === 5 ? "M_ST_NA_1" : type === 7 ? "M_BO_NA_1"
+            : type === 9 ? "M_ME_NA_1" : type === 11 ? "M_ME_NB_1"
+            : type === 13 ? "M_ME_NC_1" : "—"
+    }
+
+    function commandKindText() {
+        return commandBaseType === 45 ? qsTr("单点遥控命令 IOA")
+            : commandBaseType === 46 ? qsTr("双点遥控命令 IOA")
+            : commandBaseType === 47 ? qsTr("步调节命令 IOA")
+            : commandBaseType === 51 ? qsTr("位串命令 IOA")
+            : qsTr("遥调命令 IOA")
     }
 
     function setFeedbackIoaValue(value) {
@@ -142,11 +191,16 @@ GridLayout {
 
     onTypeIdChanged: {
         // 直接按新的 typeId 计算，避免依赖属性在同一变更通知内仍保留旧值。
+        const baseType = typeId >= 58 && typeId <= 64 ? typeId - 13 : typeId
+        const isCommand = (typeId >= 45 && typeId <= 51) || (typeId >= 58 && typeId <= 64)
         setIoaValue(defaultIoaForType(typeId))
         setFeedbackIoaValue(defaultFeedbackIoaForType(typeId))
-        singleValue.currentIndex = typeId === 45 ? 0 : 1
+        singleValue.currentIndex = isCommand && baseType === 45 ? 0 : 1
+        doubleValue.currentIndex = isCommand && baseType === 46 ? 1 : 2
         numberValue.text = typeId === 9 || typeId === 21 ? "0.5"
-            : typeId === 13 ? "112.5" : typeId === 5 || typeId === 50 ? "0" : "100"
+            : typeId === 13 ? "112.5" : (typeId === 5 || isCommand) ? "0" : "100"
+        commandMode.currentIndex = baseType === 51 ? 1 : 0
+        commandQualifier.value = 0
     }
 
     Item {
@@ -199,7 +253,7 @@ GridLayout {
 
                 Label {
                     text: root.command
-                        ? (root.typeId === 45 ? qsTr("遥控命令 IOA") : qsTr("遥调命令 IOA"))
+                        ? root.commandKindText()
                         : qsTr("信息对象地址（IOA）")
                     color: Theme.primaryText
                     font.pixelSize: Theme.fontSmall
@@ -229,7 +283,9 @@ GridLayout {
                 Layout.preferredHeight: Theme.controlHeight
                 Layout.topMargin: root.command ? 0 : 4
                 visible: root.command
-                text: root.typeId === 45 ? qsTr("遥信反馈 IOA") : qsTr("遥测反馈 IOA")
+                text: root.feedbackTypeIdForType(root.typeId) === 1
+                      || root.feedbackTypeIdForType(root.typeId) === 3
+                    ? qsTr("遥信反馈 IOA") : qsTr("遥测反馈 IOA")
                 color: Theme.primaryText
                 font.pixelSize: Theme.fontSmall
                 font.weight: Font.DemiBold
@@ -435,8 +491,9 @@ GridLayout {
                     text: "000001"
                     leftPadding: 32
                     placeholderText: qsTr("000000–FFFFFF")
-                    Accessible.name: root.typeId === 45 ? qsTr("遥信反馈 IOA")
-                                                         : qsTr("遥测反馈 IOA")
+                    Accessible.name: root.feedbackTypeIdForType(root.typeId) === 1
+                                     || root.feedbackTypeIdForType(root.typeId) === 3
+                        ? qsTr("遥信反馈 IOA") : qsTr("遥测反馈 IOA")
                     validator: RegularExpressionValidator {
                         regularExpression: /(?:0[xX])?[0-9a-fA-F]{0,6}/
                     }
@@ -562,7 +619,7 @@ GridLayout {
                 Layout.fillWidth: true
                 visible: root.command
                 text: root.feedbackIoaValid
-                    ? (qsTr("反馈类型") + "  " + (root.typeId === 45 ? "M_SP_NA_1" : "M_ME_NC_1")
+                    ? (qsTr("反馈类型") + "  " + root.feedbackTypeCode(root.typeId)
                        + "    " + qsTr("十进制") + "  " + root.formatDecimal(root.feedbackIoaValue))
                     : (root.feedbackIoaValue === root.ioaValue
                        ? qsTr("反馈 IOA 不能与命令 IOA 相同")
@@ -581,6 +638,51 @@ GridLayout {
                 color: Theme.accentDark
                 font.pixelSize: Theme.fontSmall
                 horizontalAlignment: Text.AlignRight
+            }
+
+            RowLayout {
+                Layout.row: 3
+                Layout.column: 0
+                Layout.columnSpan: 3
+                Layout.fillWidth: true
+                visible: root.command
+                spacing: 10
+
+                Label { text: qsTr("执行方式"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                AppComboBox {
+                    id: commandMode
+                    objectName: "cmb_104test_command_mode"
+                    Layout.preferredWidth: 190
+                    model: [qsTr("预置后执行（SBO）"), qsTr("允许直接执行")]
+                    enabled: root.commandBaseType !== 51
+                    currentIndex: root.commandBaseType === 51 ? 1 : 0
+                    font.pixelSize: Theme.fontSmall
+                }
+                Label {
+                    text: root.commandBaseType >= 48 && root.commandBaseType <= 50 ? "QL" : "QU"
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                }
+                SpinBox {
+                    id: commandQualifier
+                    objectName: "spb_104test_command_qualifier"
+                    from: 0
+                    to: root.commandBaseType >= 48 && root.commandBaseType <= 50 ? 127
+                        : root.commandBaseType === 51 ? 0 : 31
+                    value: 0
+                    editable: true
+                    enabled: root.commandBaseType !== 51
+                    implicitWidth: 105
+                    implicitHeight: Theme.controlHeight
+                    font.pixelSize: Theme.fontSmall
+                }
+                Label {
+                    text: root.timedCommand ? qsTr("命令携带 CP56Time2a，接收后校验并显示")
+                                            : qsTr("无命令时标")
+                    color: root.timedCommand ? Theme.accentDark : Theme.mutedText
+                    font.pixelSize: Theme.fontSmall
+                }
+                Item { Layout.fillWidth: true }
             }
         }
     }
@@ -606,8 +708,7 @@ GridLayout {
             : root.typeId === 20 ? qsTr("成组单点：低 16 位为状态，高 16 位为变位检出。")
             : root.typeId === 9 || root.typeId === 21 ? qsTr("归一化值范围：-1…0.999969482421875。")
             : root.typeId === 11 ? qsTr("标度化值范围：-32768…32767（整数）。")
-            : root.typeId === 45 ? qsTr("单点遥控：主站向命令 IOA 预置、执行或撤销；成功执行后更新关联的遥信反馈 IOA。")
-            : root.typeId === 50 ? qsTr("短浮点遥调：主站向命令 IOA 预置、执行或撤销；成功执行后更新关联的遥测反馈 IOA。")
+            : root.command ? qsTr("命令执行成功后更新独立反馈 IOA；双点使用 0–3 状态，步调节按升/降修改位置，设点与位串保持各自线值编码。")
             : qsTr("自发上送 COT=3；总召返回已配置的类型、值、品质和时标。")
         color: Theme.secondaryText; wrapMode: Text.Wrap; font.pixelSize: Theme.fontSmall
     }
@@ -636,14 +737,14 @@ GridLayout {
         Label { text: qsTr("电能组"); visible: root.typeId === 15; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
         SpinBox { id: counterGroup; from: 1; to: 4; value: 1; visible: root.typeId === 15; implicitHeight: Theme.controlHeight; font.pixelSize: Theme.fontSmall }
     }
-    Label { text: "CP56Time2a"; visible: root.timed; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+    Label { text: "CP56Time2a"; visible: root.timedMonitoring; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
     AppTextField {
-        id: timestamp; Layout.columnSpan: 3; Layout.fillWidth: true; visible: root.timed
+        id: timestamp; Layout.columnSpan: 3; Layout.fillWidth: true; visible: root.timedMonitoring
         placeholderText: qsTr("留空使用本机时间；或 2026-09-21T12:30:00.000")
         font.pixelSize: Theme.fontSmall
     }
     RowLayout {
-        Layout.columnSpan: 4; visible: root.timed
+        Layout.columnSpan: 4; visible: root.timedMonitoring
         AppCheckBox { id: timeInvalid; text: qsTr("时间无效 IV"); font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
         AppCheckBox { id: summerTime; text: qsTr("夏令时 SU"); font.pixelSize: Theme.fontSmall; implicitHeight: 28; padding: 2; spacing: 5 }
     }

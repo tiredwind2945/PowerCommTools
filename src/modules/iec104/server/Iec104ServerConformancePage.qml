@@ -37,7 +37,19 @@ Item {
     ]
     readonly property var allTypes: monitoringTypes.concat([
         {typeId: 45, code: "C_SC_NA_1", name: qsTr("单点遥控")},
+        {typeId: 46, code: "C_DC_NA_1", name: qsTr("双点遥控")},
+        {typeId: 47, code: "C_RC_NA_1", name: qsTr("步调节命令")},
+        {typeId: 48, code: "C_SE_NA_1", name: qsTr("归一化值遥调")},
+        {typeId: 49, code: "C_SE_NB_1", name: qsTr("标度化值遥调")},
         {typeId: 50, code: "C_SE_NC_1", name: qsTr("短浮点遥调")},
+        {typeId: 51, code: "C_BO_NA_1", name: qsTr("32 位串命令")},
+        {typeId: 58, code: "C_SC_TA_1", name: qsTr("带时标单点遥控")},
+        {typeId: 59, code: "C_DC_TA_1", name: qsTr("带时标双点遥控")},
+        {typeId: 60, code: "C_RC_TA_1", name: qsTr("带时标步调节")},
+        {typeId: 61, code: "C_SE_TA_1", name: qsTr("带时标归一化遥调")},
+        {typeId: 62, code: "C_SE_TB_1", name: qsTr("带时标标度化遥调")},
+        {typeId: 63, code: "C_SE_TC_1", name: qsTr("带时标短浮点遥调")},
+        {typeId: 64, code: "C_BO_TA_1", name: qsTr("带时标 32 位串命令")},
         {typeId: 70, code: "M_EI_NA_1", name: qsTr("初始化结束")},
         {typeId: 100, code: "C_IC_NA_1", name: qsTr("总召唤")},
         {typeId: 101, code: "C_CI_NA_1", name: qsTr("电能脉冲召唤")},
@@ -63,7 +75,7 @@ Item {
         {key: "measurement", name: qsTr("遥测"), description: qsTr("归一化、标度化与短浮点量"), types: [9, 11, 13, 21]},
         {key: "state", name: qsTr("状态量/位串"), description: qsTr("步位置与 32 位串"), types: [5, 7]},
         {key: "counter", name: qsTr("累计量/遥脉"), description: qsTr("累计量和电能脉冲数据"), types: [15]},
-        {key: "control", name: qsTr("遥控 / 遥调"), description: qsTr("预置、执行、撤销与反馈"), types: [45, 50]},
+        {key: "control", name: qsTr("遥控 / 遥调"), description: qsTr("完整命令族、直控/SBO、时标与反馈"), types: [45, 46, 47, 48, 49, 50, 51, 58, 59, 60, 61, 62, 63, 64]},
         {key: "system", name: qsTr("系统命令"), description: qsTr("初始化、召唤、校时与测试"), types: [70, 100, 101, 102, 103, 105, 107]},
         {key: "parameter", name: qsTr("参数命令"), description: qsTr("参数读写与激活"), types: [110, 111, 112, 113]},
         {key: "file", name: qsTr("文件传输"), description: qsTr("目录、文件与节段传输"), types: [120, 121, 122, 123, 124, 125, 126, 127]}
@@ -71,7 +83,8 @@ Item {
     property var expandedCapabilityGroups: ({"signalling": true})
     readonly property bool selectedMonitoring:
         monitoringTypes.some(item => item.typeId === selectedTypeId)
-    readonly property bool selectedCommand: selectedTypeId === 45 || selectedTypeId === 50
+    readonly property bool selectedCommand: (selectedTypeId >= 45 && selectedTypeId <= 51)
+        || (selectedTypeId >= 58 && selectedTypeId <= 64)
 
     function capabilityMatches(item) {
         if (capabilitySearch.length === 0)
@@ -149,9 +162,7 @@ Item {
         if (root.selectedMonitoring && !controller.applyManualTestData(dataEditor.options, false))
             return
         if (root.selectedCommand
-                && !controller.configureConformanceCommand(
-                    root.selectedTypeId, dataEditor.options.ioa,
-                    dataEditor.options.feedbackIoa, dataEditor.options.value))
+                && !controller.configureConformanceCommandOptions(dataEditor.options))
             return
         submitted = false
         controller.start(port, "1")
@@ -389,7 +400,7 @@ Item {
                                 border.color: Theme.successBorder
                                 Label {
                                     anchors.centerIn: parent
-                                    text: qsTr("33 项覆盖")
+                                    text: root.allTypes.length + " 项覆盖"
                                     color: Theme.successText
                                     font.pixelSize: Theme.fontSmall
                                     font.weight: Font.DemiBold
@@ -625,7 +636,7 @@ Item {
                                 }
                             }
                             Label {
-                                text: qsTr("33 / 33")
+                                text: root.allTypes.length + " / " + root.allTypes.length
                                 color: Theme.successText
                                 font.pixelSize: Theme.fontSmall
                                 font.weight: Font.DemiBold
@@ -681,9 +692,7 @@ Item {
                                     visible: root.selectedCommand
                                     wrapMode: Text.Wrap
                                     color: Theme.bodyText
-                                    text: root.selectedTypeId === 45
-                                        ? qsTr("实验室主站向命令 IOA 下发单点遥控。服务端校验预置、执行和撤销，执行成功后更新关联遥信 IOA 并以 COT=3 自发上送。")
-                                        : qsTr("实验室主站向命令 IOA 下发短浮点遥调。服务端校验预置、执行和撤销，执行成功后更新关联遥测 IOA 并以 COT=3 自发上送。")
+                                    text: qsTr("实验室主站向命令 IOA 下发所选命令。服务端校验类型、值、QU/QL、直控或预置流程及 CP56Time2a；执行成功后更新独立反馈 IOA，并以 COT=3 上送对应监视类型。")
                                 }
                                 Iec104ConformanceFeedbackStrip {
                                     Layout.fillWidth: true
@@ -693,6 +702,7 @@ Item {
                                     commandIoa: dataEditor.options.ioa
                                     initialFeedbackIoa: dataEditor.options.feedbackIoa
                                     initialValue: dataEditor.options.value
+                                    requireSelect: dataEditor.options.requireSelect
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true

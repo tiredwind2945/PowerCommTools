@@ -12,13 +12,21 @@ ColumnLayout {
     property real commandIoa: 0
     property real initialFeedbackIoa: 0
     property real initialValue: 0
+    property bool requireSelect: true
 
     objectName: "pnl_104test_feedback"
     spacing: 6
 
-    readonly property bool remoteControl: typeId === 45
+    readonly property int commandBaseType: typeId >= 58 && typeId <= 64 ? typeId - 13 : typeId
+    readonly property int feedbackTypeId: controller.conformanceFeedbackConfigured
+        ? controller.conformanceFeedbackTypeId
+        : commandBaseType === 45 ? 1 : commandBaseType === 46 ? 3
+          : commandBaseType === 47 ? 5 : commandBaseType === 48 ? 9
+          : commandBaseType === 49 ? 11 : commandBaseType === 50 ? 13 : 7
+    readonly property bool statusFeedback: feedbackTypeId === 1 || feedbackTypeId === 3
     readonly property bool configured: controller.conformanceFeedbackConfigured
         && controller.conformanceFeedbackIoa === Math.round(initialFeedbackIoa)
+        && controller.conformanceFeedbackTypeId === feedbackTypeIdForCommand()
     readonly property bool submitted: configured && controller.conformanceFeedbackSubmitted
     readonly property real feedbackValue: configured
         ? controller.conformanceFeedbackValue : initialValue
@@ -32,13 +40,30 @@ ColumnLayout {
         return "0x" + number.toString(16).toUpperCase().padStart(6, "0")
     }
 
+    function feedbackTypeIdForCommand() {
+        return commandBaseType === 45 ? 1 : commandBaseType === 46 ? 3
+            : commandBaseType === 47 ? 5 : commandBaseType === 48 ? 9
+            : commandBaseType === 49 ? 11 : commandBaseType === 50 ? 13 : 7
+    }
+
     function numericText(value) {
         return Number(value).toFixed(6).replace(/\.?0+$/, "")
     }
 
     function valueText() {
-        return remoteControl ? (feedbackValue !== 0 ? qsTr("合") : qsTr("分"))
-            : numericText(feedbackValue)
+        if (feedbackTypeId === 1)
+            return feedbackValue !== 0 ? qsTr("合") : qsTr("分")
+        if (feedbackTypeId === 3)
+            return feedbackValue === 2 ? qsTr("合") : feedbackValue === 1 ? qsTr("分")
+                : feedbackValue === 0 ? qsTr("中间态") : qsTr("不确定")
+        return numericText(feedbackValue)
+    }
+
+    function feedbackTypeCode() {
+        return feedbackTypeId === 1 ? "M_SP_NA_1" : feedbackTypeId === 3 ? "M_DP_NA_1"
+            : feedbackTypeId === 5 ? "M_ST_NA_1" : feedbackTypeId === 7 ? "M_BO_NA_1"
+            : feedbackTypeId === 9 ? "M_ME_NA_1" : feedbackTypeId === 11 ? "M_ME_NB_1"
+            : "M_ME_NC_1"
     }
 
     function qualityText() {
@@ -66,7 +91,7 @@ ColumnLayout {
                 Layout.minimumWidth: 145
                 spacing: 3
                 Label {
-                    text: root.remoteControl ? qsTr("当前遥信反馈") : qsTr("当前遥测反馈")
+                    text: root.statusFeedback ? qsTr("当前遥信反馈") : qsTr("当前遥测反馈")
                     color: Theme.secondaryText
                     font.pixelSize: Theme.fontSmall
                 }
@@ -80,14 +105,14 @@ ColumnLayout {
                         font.weight: Font.DemiBold
                     }
                     Rectangle {
-                        visible: root.remoteControl
+                        visible: root.statusFeedback
                         implicitWidth: 22
                         implicitHeight: 22
                         radius: 11
                         color: Theme.surface
                         Label {
                             anchors.centerIn: parent
-                            text: root.feedbackValue !== 0 ? "1" : "0"
+                            text: root.numericText(root.feedbackValue)
                             color: root.submitted ? Theme.successText : Theme.secondaryText
                             font.pixelSize: Theme.fontSmall
                             font.weight: Font.DemiBold
@@ -135,7 +160,7 @@ ColumnLayout {
                 spacing: 2
                 Label { text: qsTr("上送类型"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                 Label {
-                    text: (root.remoteControl ? "M_SP_NA_1" : "M_ME_NC_1") + " · COT=3"
+                    text: root.feedbackTypeCode() + " · COT=3"
                     color: Theme.primaryText
                     font.pixelSize: Theme.fontSmall
                     font.family: "Consolas"
@@ -170,11 +195,10 @@ ColumnLayout {
         Layout.leftMargin: 2
         spacing: 7
 
-        Label { text: root.remoteControl ? qsTr("最近遥控") : qsTr("最近遥调"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+        Label { text: qsTr("最近命令"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
         Label {
             text: root.submitted
-                ? root.remoteControl ? (root.feedbackValue !== 0 ? qsTr("控合（1）") : qsTr("控分（0）"))
-                    : root.numericText(root.feedbackValue)
+                ? root.valueText()
                 : qsTr("暂无")
             color: root.submitted ? Theme.primaryText : Theme.mutedText
             font.pixelSize: Theme.fontSmall
@@ -190,7 +214,8 @@ ColumnLayout {
         }
         Rectangle { Layout.preferredWidth: 1; Layout.preferredHeight: 14; color: Theme.divider }
         Repeater {
-            model: [qsTr("预置确认"), qsTr("执行成功"), qsTr("反馈已更新")]
+            model: [root.requireSelect ? qsTr("预置确认") : qsTr("直接执行"),
+                    qsTr("执行成功"), qsTr("反馈已更新")]
             delegate: RowLayout {
                 required property int index
                 required property string modelData

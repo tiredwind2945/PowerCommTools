@@ -1439,6 +1439,8 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     auto *statusValue = page->findChild<QObject *>("cmb_104test_status_value");
     auto *measurementValue = page->findChild<QObject *>("le_104test_measurement_value");
     auto *objectCount = page->findChild<QObject *>("spb_104test_count");
+    auto *commandMode = page->findChild<QObject *>("cmb_104test_command_mode");
+    auto *commandQualifier = page->findChild<QObject *>("spb_104test_command_qualifier");
     auto *capabilitySearch = page->findChild<QObject *>("le_104test_capability_search");
     auto *overflow = page->findChild<QObject *>("chk_104test_overflow");
     auto *log = page->findChild<QObject *>("pnl_104test_communicationlog");
@@ -1460,6 +1462,8 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QVERIFY(statusValue);
     QVERIFY(measurementValue);
     QVERIFY(objectCount);
+    QVERIFY(commandMode);
+    QVERIFY(commandQualifier);
     QVERIFY(capabilitySearch);
     QVERIFY(overflow);
     QVERIFY(log);
@@ -1518,7 +1522,7 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QCOMPARE(ioa->property("text").toString(), QStringLiteral("000001"));
     QVERIFY(dataEditor->property("ioaValid").toBool());
 
-    // 33 项目录按现场语义分组，默认展开当前选择所在分组；搜索必须保留
+    // 45 项目录按现场语义分组，默认展开当前选择所在分组；搜索必须保留
     // 匹配项的父分组并自动展开，避免折叠状态隐藏搜索结果。
     for (const QString &group : {QStringLiteral("signalling"),
                                  QStringLiteral("measurement"),
@@ -1544,6 +1548,8 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
 
     page->setProperty("selectedTypeId", 45);
     QTRY_VERIFY(findVisualItem(item, QStringLiteral("btn_104test_type_45")));
+    QTRY_VERIFY(findVisualItem(item, QStringLiteral("btn_104test_type_46")));
+    QTRY_VERIFY(findVisualItem(item, QStringLiteral("btn_104test_type_64")));
     QTRY_COMPARE(ioa->property("text").toString(), QStringLiteral("006001"));
     QTRY_COMPARE(feedbackIoa->property("text").toString(), QStringLiteral("000001"));
     QVERIFY(dataEditor->property("command").toBool());
@@ -1552,6 +1558,8 @@ void Iec104ServerControllerTest::loadsAndOperatesConformancePage()
     QCOMPARE(feedbackValue->property("text").toString(), QStringLiteral("分"));
     QVERIFY(!sequence->property("visible").toBool());
     QVERIFY(!objectCount->property("visible").toBool());
+    QVERIFY(commandMode->property("visible").toBool());
+    QVERIFY(commandQualifier->property("visible").toBool());
     QCOMPARE(ioaRestore->property("text").toString(), QStringLiteral("恢复默认"));
     QVERIFY(QMetaObject::invokeMethod(ioaDecimal, "click"));
     ioa->setProperty("text", QStringLiteral("24580"));
@@ -1787,11 +1795,40 @@ void Iec104ServerControllerTest::conformanceControlAndSetpointCatalog()
     Iec104ServerController controlController;
     QVERIFY(!controlController.configureConformanceCommand(45, 0x6001, 1, 0));
     QVERIFY(controlController.configureConformance());
-    QVERIFY(!controlController.configureConformanceCommand(46, 0x6001, 1, 0));
+    QVERIFY(!controlController.configureConformanceCommand(44, 0x6001, 1, 0));
     QVERIFY(!controlController.configureConformanceCommand(45, 0, 1, 0));
     QVERIFY(!controlController.configureConformanceCommand(45, 0x6001, 0, 0));
     QVERIFY(!controlController.configureConformanceCommand(45, 0x6001, 0x6001, 0));
     QVERIFY(!controlController.configureConformanceCommand(45, 0x6001, 1, 2));
+
+    const QList<QVariantMap> commandFamilies{
+        {{"typeId", 45}, {"feedbackTypeId", 1}, {"value", 0.0}, {"qualifier", 31}},
+        {{"typeId", 46}, {"feedbackTypeId", 3}, {"value", 2.0}, {"qualifier", 31}},
+        {{"typeId", 47}, {"feedbackTypeId", 5}, {"value", -12.0}, {"qualifier", 31}},
+        {{"typeId", 48}, {"feedbackTypeId", 9}, {"value", 0.5}, {"qualifier", 127}},
+        {{"typeId", 49}, {"feedbackTypeId", 11}, {"value", -123.0}, {"qualifier", 127}},
+        {{"typeId", 50}, {"feedbackTypeId", 13}, {"value", 37.25}, {"qualifier", 127}},
+        {{"typeId", 51}, {"feedbackTypeId", 7}, {"value", 4294967295.0}, {"qualifier", 0}},
+        {{"typeId", 58}, {"feedbackTypeId", 1}, {"value", 1.0}, {"qualifier", 7}},
+        {{"typeId", 59}, {"feedbackTypeId", 3}, {"value", 1.0}, {"qualifier", 7}},
+        {{"typeId", 60}, {"feedbackTypeId", 5}, {"value", 12.0}, {"qualifier", 7}},
+        {{"typeId", 61}, {"feedbackTypeId", 9}, {"value", -0.5}, {"qualifier", 64}},
+        {{"typeId", 62}, {"feedbackTypeId", 11}, {"value", 123.0}, {"qualifier", 64}},
+        {{"typeId", 63}, {"feedbackTypeId", 13}, {"value", -12.5}, {"qualifier", 64}},
+        {{"typeId", 64}, {"feedbackTypeId", 7}, {"value", 305419896.0}, {"qualifier", 0}}
+    };
+    for (const QVariantMap &family : commandFamilies) {
+        QVariantMap commandOptions = family;
+        commandOptions.insert(QStringLiteral("ioa"), 0x6000 + family.value("typeId").toInt());
+        commandOptions.insert(QStringLiteral("feedbackIoa"), 0x1000 + family.value("typeId").toInt());
+        commandOptions.insert(QStringLiteral("requireSelect"), family.value("typeId").toInt() != 51
+                              && family.value("typeId").toInt() != 64);
+        QVERIFY2(controlController.configureConformanceCommandOptions(commandOptions),
+                 qPrintable(controlController.errorText()));
+        QCOMPARE(controlController.conformanceFeedbackTypeId(),
+                 family.value("feedbackTypeId").toInt());
+        QCOMPARE(controlController.conformanceFeedbackValue(), family.value("value").toDouble());
+    }
     QVERIFY(controlController.configureConformanceCommand(45, 0x6001, 1, 0));
     QCOMPARE(controlController.pointCount(), 2);
     QVERIFY(controlController.conformanceFeedbackConfigured());

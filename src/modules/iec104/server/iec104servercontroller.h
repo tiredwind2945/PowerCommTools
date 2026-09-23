@@ -54,6 +54,7 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(bool conformanceFeedbackConfigured READ conformanceFeedbackConfigured NOTIFY conformanceFeedbackChanged)
     Q_PROPERTY(bool conformanceFeedbackSubmitted READ conformanceFeedbackSubmitted NOTIFY conformanceFeedbackChanged)
     Q_PROPERTY(int conformanceFeedbackIoa READ conformanceFeedbackIoa NOTIFY conformanceFeedbackChanged)
+    Q_PROPERTY(int conformanceFeedbackTypeId READ conformanceFeedbackTypeId NOTIFY conformanceFeedbackChanged)
     Q_PROPERTY(double conformanceFeedbackValue READ conformanceFeedbackValue NOTIFY conformanceFeedbackChanged)
     Q_PROPERTY(int conformanceFeedbackQuality READ conformanceFeedbackQuality NOTIFY conformanceFeedbackChanged)
     Q_PROPERTY(QString conformanceFeedbackUpdatedAt READ conformanceFeedbackUpdatedAt NOTIFY conformanceFeedbackChanged)
@@ -115,6 +116,7 @@ public:
     }
     bool conformanceFeedbackSubmitted() const { return m_conformanceFeedbackSubmitted; }
     int conformanceFeedbackIoa() const { return m_conformanceFeedbackIoa; }
+    int conformanceFeedbackTypeId() const { return m_conformanceFeedbackTypeId; }
     double conformanceFeedbackValue() const { return m_conformanceFeedbackValue; }
     int conformanceFeedbackQuality() const { return m_conformanceFeedbackQuality; }
     QString conformanceFeedbackUpdatedAt() const { return m_conformanceFeedbackUpdatedAt; }
@@ -155,10 +157,12 @@ public:
         const QString &fileIoa = QStringLiteral("1"),
         int fileNumber = 1);
     /// 规约测试页的遥控/遥调受检点：命令与反馈使用独立 IOA，
-    /// TypeId 45 建立遥控→遥信映射，TypeId 50 建立遥调→遥测映射。
+    /// 兼容入口：TypeId 45 建立遥控→遥信映射，TypeId 50 建立遥调→遥测映射。
     Q_INVOKABLE bool configureConformanceCommand(int typeId, int commandIoa,
                                                  int feedbackIoa,
                                                  double initialValue = 0.0);
+    /// 完整命令族入口：支持 45–51、58–64、直接执行/SBO、QU/QL 和 CP56Time2a。
+    Q_INVOKABLE bool configureConformanceCommandOptions(const QVariantMap &options);
     Q_INVOKABLE bool applyManualTestData(const QVariantMap &options, bool spontaneous);
     int cachedTestEventCount() const { return m_cachedTestEvents.size(); }
     Q_INVOKABLE bool cacheManualTestEvent(const QVariantMap &options);
@@ -242,6 +246,8 @@ private:
     int m_conformanceCommandIoa = 0;
     int m_conformanceFeedbackIoa = 0;
     int m_conformanceCommandType = 0;
+    int m_conformanceCommandTypeId = 0;
+    int m_conformanceFeedbackTypeId = 0;
     double m_conformanceFeedbackValue = 0.0;
     int m_conformanceFeedbackQuality = 0x80;
     bool m_conformanceFeedbackSubmitted = false;
@@ -283,8 +289,11 @@ private:
     bool m_commandKnown = false;
     int m_commandIoa = 0;
     int m_commandPointType = 0;
+    int m_commandTypeId = 0;
     QString m_commandPointName;
     QVariant m_commandValue;
+    int m_commandQualifier = 0;
+    PowerComm::Iec104::Timestamp m_commandTimestamp;
     PowerComm::Iec104::CommandStage m_commandProtocolStage = PowerComm::Iec104::CommandStage::Unknown;
     PowerComm::Iec104::CommandFailureReason m_commandFailure = PowerComm::Iec104::CommandFailureReason::None;
     QString m_commandFailureDetail;

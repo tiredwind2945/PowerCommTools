@@ -29,6 +29,12 @@ constexpr quint8 coreTypeMeasurement =
     PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::ShortFloatMeasured);
 constexpr quint8 coreTypeTimedStatus =
     PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SinglePointWithCp56);
+
+int commandPointTypeForTypeId(int typeId)
+{
+    const int base = typeId >= 58 && typeId <= 64 ? typeId - 13 : typeId;
+    return base >= 47 && base <= 50 ? pointYt : pointYk;
+}
 }
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
@@ -138,12 +144,13 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_commandApplied = false;
         m_commandRejected = false;
         m_commandIoa = int(command.ioa);
-        m_commandPointType = command.typeId == PowerComm::Iec104::toValue(
-                                 PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? pointYt
-                                                                               : pointYk;
+        m_commandTypeId = command.typeId;
+        m_commandPointType = commandPointTypeForTypeId(command.typeId);
         const auto *point = m_points.point(m_commandIoa);
         m_commandPointName = point ? point->name : QString();
         m_commandValue = command.value;
+        m_commandQualifier = command.qualifier;
+        m_commandTimestamp = command.timestamp;
         m_commandProtocolStage = command.stage;
         m_commandFailure = PowerComm::Iec104::CommandFailureReason::None;
         m_commandFailureDetail.clear();
@@ -176,7 +183,11 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             m_commandCorrelationId);
         record.sourceText = tr("IEC104 服务端命令回调");
         record.metadata.insert(QStringLiteral("requestParameters"),
-            tr("IOA %1 · 类型 %2").arg(command.ioa).arg(command.typeId));
+            tr("IOA %1 · 类型 %2 · 限定词 %3")
+                .arg(command.ioa).arg(command.typeId).arg(command.qualifier));
+        if (command.timestamp.kind == PowerComm::Iec104::TimestampKind::Cp56Time2a)
+            record.metadata.insert(QStringLiteral("commandTimestamp"),
+                QDateTime(command.timestamp.date, command.timestamp.time).toString(Qt::ISODateWithMs));
         record.metadata.insert(QStringLiteral("requestState"), tr("收到命令"));
         record.metadata.insert(QStringLiteral("frameAssociationNote"),
             tr("仅原始请求帧精确关联；发送帧未提供命令身份"));
@@ -199,8 +210,9 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             QStringLiteral("command"), tr("控制命令"), commandCompletionText(result),
             attributable ? capture->correlationId : QString());
         record.sourceText = tr("IEC104 服务端命令结果回调");
-        if (result.failure != PowerComm::Iec104::CommandFailureReason::InvalidCause
-            && result.failure != PowerComm::Iec104::CommandFailureReason::InvalidFrame)
+        if (attributable
+            || (result.failure != PowerComm::Iec104::CommandFailureReason::InvalidCause
+                && result.failure != PowerComm::Iec104::CommandFailureReason::InvalidFrame))
             record.metadata.insert(QStringLiteral("requestParameters"),
                 tr("IOA %1 · 类型 %2").arg(result.ioa).arg(result.typeId));
         record.metadata.insert(QStringLiteral("requestState"), result.accepted ? tr("已接受") : tr("已拒绝"));
@@ -210,12 +222,12 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_log.enqueueEvent(std::move(record));
         // 长度、公共地址、测试位或传输原因非法的帧不产生“收到命令”事件，
         // 其 IOA 只是载荷前缀的猜测：不得据此改写抽屉中其它命令的状态。
-        if (result.failure == PowerComm::Iec104::CommandFailureReason::InvalidCause
-            || result.failure == PowerComm::Iec104::CommandFailureReason::InvalidFrame)
+        if (!attributable
+            && (result.failure == PowerComm::Iec104::CommandFailureReason::InvalidCause
+                || result.failure == PowerComm::Iec104::CommandFailureReason::InvalidFrame))
             return;
         if (!m_commandVisible || result.sessionId != m_commandSessionId) return;
-        const int completedPointType = result.typeId == PowerComm::Iec104::toValue(
-            PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? pointYt : pointYk;
+        const int completedPointType = commandPointTypeForTypeId(result.typeId);
         if (result.ioa != 0 && result.ioa != quint32(m_commandIoa)) return;
         if (result.ioa == 0 && completedPointType != m_commandPointType) return;
         if (!result.accepted) {
@@ -260,6 +272,19 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         if (attributable) m_commandCaptures.erase(capture); // 命令闭环，捕获结束
         if (result.stage == PowerComm::Iec104::CommandStage::Execute
             && result.ioa == quint32(m_conformanceCommandIoa)) {
+            if (result.feedbackValue.isValid()) {
+                m_conformanceFeedbackValue = result.feedbackValue.toDouble();
+                m_conformanceFeedbackQuality = 0;
+                const auto *existing = m_points.point(m_conformanceFeedbackIoa);
+                if (existing) {
+                    auto point = *existing;
+                    point.value = m_conformanceFeedbackValue;
+                    point.quality = 0;
+                    point.pending = true;
+                    m_points.upsert(point);
+                    emit pointsChanged();
+                }
+            }
             m_conformanceFeedbackSubmitted = true;
             m_conformanceFeedbackUpdatedAt = QDateTime::currentDateTime()
                                                  .toString(QStringLiteral("HH:mm:ss.zzz"));
@@ -368,8 +393,16 @@ QString Iec104ServerController::stateText() const
 
 QString Iec104ServerController::commandTypeText() const
 {
-    return m_commandPointType == pointYt ? tr("遥调")
-         : m_commandPointType == pointYk ? tr("遥控") : QString();
+    switch (m_commandTypeId) {
+    case 45: case 58: return tr("单点遥控");
+    case 46: case 59: return tr("双点遥控");
+    case 47: case 60: return tr("步调节");
+    case 48: case 61: return tr("归一化遥调");
+    case 49: case 62: return tr("标度化遥调");
+    case 50: case 63: return tr("短浮点遥调");
+    case 51: case 64: return tr("位串命令");
+    default: return QString();
+    }
 }
 
 QString Iec104ServerController::commandPointName() const
@@ -386,11 +419,24 @@ QString Iec104ServerController::commandDescription() const
     case PowerComm::Iec104::CommandStage::Cancel: stage = tr("撤销"); break;
     default: stage = tr("命令"); break;
     }
-    const QString value = m_commandPointType == pointYt
-        ? QString::number(m_commandValue.toDouble(), 'g', 8)
-        : (m_commandValue.toBool() ? tr("合") : tr("分"));
-    return tr("%1%2 IOA=%3，值=%4").arg(commandTypeText(), stage)
-        .arg(m_commandIoa).arg(value);
+    const int base = m_commandTypeId >= 58 && m_commandTypeId <= 64
+        ? m_commandTypeId - 13 : m_commandTypeId;
+    QString value;
+    if (base == 45)
+        value = m_commandValue.toBool() ? tr("合") : tr("分");
+    else if (base == 46)
+        value = m_commandValue.toInt() == 2 ? tr("合（2）") : tr("分（1）");
+    else if (base == 47)
+        value = m_commandValue.toInt() == 2 ? tr("升（2）") : tr("降（1）");
+    else if (base == 51)
+        value = QStringLiteral("0x%1").arg(m_commandValue.toULongLong(), 8, 16, QLatin1Char('0')).toUpper();
+    else
+        value = QString::number(m_commandValue.toDouble(), 'g', 8);
+    const QString time = m_commandTimestamp.kind == PowerComm::Iec104::TimestampKind::Cp56Time2a
+        ? tr("，时标=%1").arg(QDateTime(m_commandTimestamp.date, m_commandTimestamp.time)
+                                  .toString(Qt::ISODateWithMs)) : QString();
+    return tr("%1%2 IOA=%3，值=%4，限定词=%5%6").arg(commandTypeText(), stage)
+        .arg(m_commandIoa).arg(value).arg(m_commandQualifier).arg(time);
 }
 
 QString Iec104ServerController::commandFailureText() const
@@ -512,8 +558,11 @@ void Iec104ServerController::dismissCommand()
     m_commandKnown = false;
     m_commandIoa = 0;
     m_commandPointType = 0;
+    m_commandTypeId = 0;
     m_commandPointName.clear();
     m_commandValue.clear();
+    m_commandQualifier = 0;
+    m_commandTimestamp = {};
     m_commandProtocolStage = PowerComm::Iec104::CommandStage::Unknown;
     m_commandFailure = PowerComm::Iec104::CommandFailureReason::None;
     m_commandFailureDetail.clear();
@@ -710,6 +759,12 @@ void Iec104ServerController::invalidateControlMappingForFeedback(int feedbackIoa
     if (feedbackIoa == m_conformanceFeedbackIoa && m_conformanceCommandIoa > 0) {
         commandIoa = m_conformanceCommandIoa;
         commandType = m_conformanceCommandType;
+        const int required = m_conformanceFeedbackTypeId == 1 || m_conformanceFeedbackTypeId == 3
+            ? pointYx : pointYc;
+        if (actualPointType == required) return;
+        m_server.removeTypedCommandMapping(commandIoa, quint8(m_conformanceCommandTypeId));
+        m_controlTypes.remove(commandIoa);
+        return;
     }
     if (commandType == 0) return;
     const int requiredFeedbackType = commandType == pointYt ? pointYc : pointYx;

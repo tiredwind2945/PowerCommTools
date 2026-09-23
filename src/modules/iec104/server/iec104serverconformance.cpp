@@ -18,6 +18,62 @@ bool parseFileIoa(const QString &text, int *ioa)
     *ioa = int(value);
     return true;
 }
+
+struct CommandSpec {
+    int feedbackTypeId = 0;
+    int commandPointType = 0;
+    int feedbackPointType = 0;
+    enum ValueKind { Invalid, Single, Double, Step, Normalized, Scaled, ShortFloat, BitString } kind = Invalid;
+};
+
+CommandSpec commandSpec(int typeId)
+{
+    const int base = typeId >= 58 && typeId <= 64 ? typeId - 13 : typeId;
+    const int yx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
+    const int yc = Iec104Shared::toValue(Iec104Shared::PointType::Yc);
+    const int yk = Iec104Shared::toValue(Iec104Shared::PointType::Yk);
+    const int yt = Iec104Shared::toValue(Iec104Shared::PointType::Yt);
+    switch (base) {
+    case 45: return {1, yk, yx, CommandSpec::Single};
+    case 46: return {3, yk, yx, CommandSpec::Double};
+    case 47: return {5, yt, yc, CommandSpec::Step};
+    case 48: return {9, yt, yc, CommandSpec::Normalized};
+    case 49: return {11, yt, yc, CommandSpec::Scaled};
+    case 50: return {13, yt, yc, CommandSpec::ShortFloat};
+    case 51: return {7, yk, yc, CommandSpec::BitString};
+    default: return {};
+    }
+}
+
+bool validInitialValue(const CommandSpec &spec, double value)
+{
+    if (!std::isfinite(value)) return false;
+    switch (spec.kind) {
+    case CommandSpec::Single: return value == 0 || value == 1;
+    case CommandSpec::Double: return value >= 0 && value <= 3 && std::trunc(value) == value;
+    case CommandSpec::Step: return value >= -64 && value <= 63 && std::trunc(value) == value;
+    case CommandSpec::Normalized: return value >= -1.0 && value <= 0.999969482421875;
+    case CommandSpec::Scaled: return value >= -32768 && value <= 32767 && std::trunc(value) == value;
+    case CommandSpec::ShortFloat: return std::isfinite(float(value));
+    case CommandSpec::BitString: return value >= 0 && value <= 4294967295.0
+        && std::trunc(value) == value;
+    default: return false;
+    }
+}
+
+QString feedbackTypeName(int typeId)
+{
+    switch (typeId) {
+    case 1: return QStringLiteral("M_SP_NA_1");
+    case 3: return QStringLiteral("M_DP_NA_1");
+    case 5: return QStringLiteral("M_ST_NA_1");
+    case 7: return QStringLiteral("M_BO_NA_1");
+    case 9: return QStringLiteral("M_ME_NA_1");
+    case 11: return QStringLiteral("M_ME_NB_1");
+    case 13: return QStringLiteral("M_ME_NC_1");
+    default: return QString();
+    }
+}
 }
 
 bool Iec104ServerController::configureConformance(
@@ -33,7 +89,8 @@ bool Iec104ServerController::configureConformance(
     // 每次开始一项新的规约测试都撤销上一项手工命令映射；若当前仍选择
     // 遥控/遥调，页面会紧接着按当前编辑值重新建立映射。
     if (m_conformanceCommandIoa > 0) {
-        m_server.removeCommandMapping(m_conformanceCommandIoa, m_conformanceCommandType);
+        m_server.removeTypedCommandMapping(m_conformanceCommandIoa,
+                                            quint8(m_conformanceCommandTypeId));
         m_controlTypes.remove(m_conformanceCommandIoa);
         m_server.removePoint(m_conformanceCommandIoa);
         m_points.remove(m_conformanceCommandIoa);
@@ -44,6 +101,8 @@ bool Iec104ServerController::configureConformance(
         m_conformanceCommandIoa = 0;
         m_conformanceFeedbackIoa = 0;
         m_conformanceCommandType = 0;
+        m_conformanceCommandTypeId = 0;
+        m_conformanceFeedbackTypeId = 0;
         m_conformanceFeedbackValue = 0.0;
         m_conformanceFeedbackQuality = 0x80;
         m_conformanceFeedbackSubmitted = false;
@@ -59,19 +118,32 @@ bool Iec104ServerController::configureConformanceCommand(int typeId, int command
                                                           int feedbackIoa,
                                                           double initialValue)
 {
+    return configureConformanceCommandOptions({
+        {QStringLiteral("typeId"), typeId},
+        {QStringLiteral("ioa"), commandIoa},
+        {QStringLiteral("feedbackIoa"), feedbackIoa},
+        {QStringLiteral("value"), initialValue},
+        {QStringLiteral("requireSelect"), true},
+        {QStringLiteral("qualifier"), 0}
+    });
+}
+
+bool Iec104ServerController::configureConformanceCommandOptions(const QVariantMap &options)
+{
     using namespace PowerComm::Iec104;
-    const int singleCommand = toValue(TypeId::SingleCommand);
-    const int shortFloatSetpoint = toValue(TypeId::ShortFloatSetpoint);
-    const int productYx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
-    const int productYc = Iec104Shared::toValue(Iec104Shared::PointType::Yc);
-    const int productYk = Iec104Shared::toValue(Iec104Shared::PointType::Yk);
-    const int productYt = Iec104Shared::toValue(Iec104Shared::PointType::Yt);
+    const int typeId = options.value(QStringLiteral("typeId")).toInt();
+    const int commandIoa = options.value(QStringLiteral("ioa")).toInt();
+    const int feedbackIoa = options.value(QStringLiteral("feedbackIoa")).toInt();
+    const double initialValue = options.value(QStringLiteral("value")).toDouble();
+    const bool requireSelect = options.value(QStringLiteral("requireSelect"), true).toBool();
+    const int qualifier = options.value(QStringLiteral("qualifier"), 0).toInt();
+    const CommandSpec spec = commandSpec(typeId);
     if (!m_conformanceMode)
         return fail(tr("请先启用规约测试配置。"));
     if (running() || busy())
         return fail(tr("请先停止监听再配置遥控/遥调受检点。"));
-    if (typeId != singleCommand && typeId != shortFloatSetpoint)
-        return fail(tr("当前仅支持单点遥控 C_SC_NA_1 和短浮点遥调 C_SE_NC_1。"));
+    if (spec.kind == CommandSpec::Invalid)
+        return fail(tr("命令类型必须是 45–51 或带 CP56Time2a 的 58–64。"));
     if (commandIoa < Iec104Shared::MinimumIoa || commandIoa > Iec104Shared::MaximumIoa)
         return fail(tr("命令 IOA 必须在 1–16777215 之间。"));
     if (feedbackIoa < Iec104Shared::MinimumIoa || feedbackIoa > Iec104Shared::MaximumIoa)
@@ -79,19 +151,22 @@ bool Iec104ServerController::configureConformanceCommand(int typeId, int command
     if (commandIoa == feedbackIoa)
         return fail(tr("命令 IOA 与反馈 IOA 必须使用不同地址。"));
 
-    const float feedbackValue = float(initialValue);
-    if (!std::isfinite(initialValue) || !std::isfinite(feedbackValue))
-        return fail(tr("初始反馈值必须是短浮点可表示的有限数值。"));
-    if (typeId == singleCommand && initialValue != 0.0 && initialValue != 1.0)
-        return fail(tr("遥控初始反馈值必须为分或合。"));
+    if (!validInitialValue(spec, initialValue))
+        return fail(tr("初始反馈值不符合关联反馈类型 %1 的取值范围。")
+                        .arg(feedbackTypeName(spec.feedbackTypeId)));
+    const int maximumQualifier = spec.kind == CommandSpec::Normalized
+            || spec.kind == CommandSpec::Scaled || spec.kind == CommandSpec::ShortFloat ? 127
+        : spec.kind == CommandSpec::BitString ? 0 : 31;
+    if (qualifier < 0 || qualifier > maximumQualifier)
+        return fail(tr("命令限定词超出当前类型允许范围 0–%1。").arg(maximumQualifier));
 
-    const int commandType = typeId == shortFloatSetpoint ? productYt : productYk;
-    const int feedbackType = commandType == productYt ? productYc : productYx;
+    const int commandType = spec.commandPointType;
+    const int feedbackType = spec.feedbackPointType;
     const bool replacingCurrent = m_conformanceCommandIoa == commandIoa
         && m_conformanceFeedbackIoa == feedbackIoa
-        && m_conformanceCommandType == commandType;
+        && m_conformanceCommandTypeId == typeId;
     const bool commandBelongsToCurrent = m_conformanceCommandIoa == commandIoa
-        && m_conformanceCommandType == commandType;
+        && m_conformanceCommandTypeId == typeId;
     const bool replacesManualSource = m_manualTestCount > 0
         && feedbackIoa >= m_manualTestPointIoa
         && feedbackIoa < m_manualTestPointIoa + m_manualTestCount;
@@ -109,7 +184,8 @@ bool Iec104ServerController::configureConformanceCommand(int typeId, int command
 
     if (m_conformanceCommandIoa > 0
         && !replacingCurrent) {
-        m_server.removeCommandMapping(m_conformanceCommandIoa, m_conformanceCommandType);
+        m_server.removeTypedCommandMapping(m_conformanceCommandIoa,
+                                            quint8(m_conformanceCommandTypeId));
         m_controlTypes.remove(m_conformanceCommandIoa);
         m_server.removePoint(m_conformanceCommandIoa);
         m_points.remove(m_conformanceCommandIoa);
@@ -129,9 +205,9 @@ bool Iec104ServerController::configureConformanceCommand(int typeId, int command
     Iec104ServerPoint commandPoint;
     commandPoint.ioa = commandIoa;
     commandPoint.type = commandType;
-    commandPoint.name = commandType == productYt ? tr("规约测试遥调点") : tr("规约测试遥控点");
-    commandPoint.value = typeId == singleCommand ? (initialValue != 0.0 ? 1.0 : 0.0)
-                                                 : double(feedbackValue);
+    commandPoint.name = commandType == Iec104Shared::toValue(Iec104Shared::PointType::Yt)
+        ? tr("规约测试遥调点") : tr("规约测试遥控点");
+    commandPoint.value = initialValue;
     commandPoint.quality = 0x80;
     commandPoint.selected = true;
     if (!m_points.upsert(commandPoint))
@@ -142,8 +218,8 @@ bool Iec104ServerController::configureConformanceCommand(int typeId, int command
     feedbackPoint.type = feedbackType;
     feedbackPoint.name = !existingFeedbackName.isEmpty()
         ? existingFeedbackName
-        : commandType == productYt ? tr("规约测试遥测反馈点")
-                                   : tr("规约测试遥信反馈点");
+        : feedbackType == Iec104Shared::toValue(Iec104Shared::PointType::Yx)
+            ? tr("规约测试遥信反馈点") : tr("规约测试遥测反馈点");
     feedbackPoint.value = commandPoint.value;
     feedbackPoint.quality = 0x80;
     feedbackPoint.selected = true;
@@ -152,23 +228,39 @@ bool Iec104ServerController::configureConformanceCommand(int typeId, int command
         return fail(tr("点表已达到 10000 点上限，无法配置反馈点。"));
     }
 
-    m_server.setPointValue(feedbackIoa, feedbackType, initialValue != 0.0,
-                           feedbackValue, 0x80, false);
+    DataUpdate update;
+    update.ioa = quint32(feedbackIoa);
+    update.typeId = quint8(spec.feedbackTypeId);
+    update.value = spec.kind == CommandSpec::Single ? QVariant(initialValue != 0.0)
+                                                    : QVariant(initialValue);
+    update.quality = 0x80;
+    update.spontaneous = false;
+    if (m_server.requestPointUpdate(update) == 0) {
+        m_points.remove(commandIoa);
+        m_points.remove(feedbackIoa);
+        return fail(tr("无法配置命令关联反馈点。"));
+    }
     m_controlTypes.insert(commandIoa, commandType);
-    m_server.setCommandMapping(commandIoa, commandType, feedbackIoa);
+    m_server.setTypedCommandMapping(commandIoa, quint8(typeId), feedbackIoa,
+                                    quint8(spec.feedbackTypeId),
+                                    spec.kind == CommandSpec::BitString ? false : requireSelect,
+                                    qualifier);
     m_conformanceCommandIoa = commandIoa;
     m_conformanceFeedbackIoa = feedbackIoa;
     m_conformanceCommandType = commandType;
+    m_conformanceCommandTypeId = typeId;
+    m_conformanceFeedbackTypeId = spec.feedbackTypeId;
     m_conformanceFeedbackValue = feedbackPoint.value;
     m_conformanceFeedbackQuality = feedbackPoint.quality;
     m_conformanceFeedbackSubmitted = false;
     m_conformanceFeedbackUpdatedAt.clear();
     clearError();
-    event(commandType == productYt
-              ? tr("已配置遥调命令 IOA %1 → 遥测反馈 IOA %2；等待主站预置、执行或撤销。")
-                    .arg(commandIoa).arg(feedbackIoa)
-              : tr("已配置遥控命令 IOA %1 → 遥信反馈 IOA %2；等待主站预置、执行或撤销。")
-                    .arg(commandIoa).arg(feedbackIoa));
+    event(tr("已配置命令 TI=%1，IOA %2 → %3 反馈 IOA %4；%5，限定词=%6。")
+              .arg(typeId).arg(commandIoa).arg(feedbackTypeName(spec.feedbackTypeId))
+              .arg(feedbackIoa)
+              .arg(spec.kind == CommandSpec::BitString || !requireSelect
+                       ? tr("允许直接执行") : tr("要求预置后执行"))
+              .arg(qualifier));
     emit pointsChanged();
     emit conformanceFeedbackChanged();
     return true;
