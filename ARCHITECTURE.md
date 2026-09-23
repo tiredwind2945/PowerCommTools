@@ -81,30 +81,18 @@ powercommtools/
 
 应用页面由 `src/qml/AppPages.qml` 统一登记稳定页面标识、导航信息和页面组件；首页
 通过页面标识导航，不维护另一套页面序号。尚未接入的功能使用对应占位页面。
-完整工具集入口仍加载该页面登记；`src/app/powercomm104`、`src/app/powercomm104test`、
+完整工具集入口仍加载该页面登记；`src/app/powercomm104`、
 `src/app/powercomm61850` 和 `src/app/powercommmodbus` 是独立可执行程序的薄宿主。
-`powercomm104test` 直接装配 IEC104 模块中的规约测试服务端页，其余三个宿主分别装配已有的
-`Iec104Workspace`、`Iec61850Workspace` 和 `ModbusWorkspace`。四个宿主不得复制协议页面、
+三个宿主分别装配已有的 `Iec104Workspace`、`Iec61850Workspace` 和 `ModbusWorkspace`，不得复制协议页面、
 Controller 或 Model。
 `src/qml/ProtocolApplicationWindow.qml` 提供协议独立程序共用的窗口框架和关闭编排。
 常规协议独立程序启动时通过该外壳内的公共模式选择器展示各自可用工作端；选择器只接收入口提供的
 模式元数据，不依赖具体协议模块。每次启动都必须在选择器中确认一个模式；进入工作区后模式在
 本次进程内保持不变，标题栏只显示当前模式，不提供重新选择入口。
-`powercomm104test` 是单一流程工具，不显示模式选择器，且主题入口只提供浅色和深色模式。
-规约清单的 12 种过程信息、14 种遥控/遥调命令（45–51、58–64）、初始化、系统/参数命令与文件传输
-共 45 项由 IEC104 模块测试页装配。遥控/遥调受检点分别配置命令 IOA 与关联反馈 IOA、执行模式和
-限定词，由测试页显式建立跨地址、带类型映射；执行成功后按命令类型以单点、双点、步位置、归一化、
-标度化、短浮点或比特串自发上送反馈。测试页通过 Core 的可选服务配置启用系统/参数/文件受检流程，普通服务端默认行为保持独立；
-协议状态机和文件读取仍在 Core 工作线程。产品 Controller 持有有界遥信事件缓存，
-补送时保留原时标并设置 NT，QML 不持有事件数据副本。参数和上传文件是会话内存数据，
-不引入持久工程或文件传输客户端组件依赖。
-规约测试矩阵由 IEC104 模块的产品侧对象维护：只依据 Core 结构化结果判定可观察的本地行为，
-其余项目留给实验室核验；单用例有界保留事件和原始 APDU，按需导出带校验摘要的证据目录。
-证据目录不是持久工程，也不解析或重实现协议状态机。
-异常链路用例仅通过 Core 公共会话接口断开当前唯一测试会话，并根据关闭、监听和新会话 STARTDT
-事件自动判定；应用不注入伪造 APDU，也不实现 TCP 代理或协议计时器。
-四个独立程序使用 `src/resources/icons/` 下的协议专属 SVG 图标；`powercomm104test`
-与 `powercomm104` 共用 IEC104 图标。运行时 PNG 和 Windows
+
+> 2026-09-23 变更：`src/app/powercomm104test` 独立程序已从本仓库移除，转移至独立仓库维护。原规约测试相关描述（12种过程信息、14种遥控/遥调命令等）仍保留在 `src/modules/iec104/server` 的 conformance 实现中，但不再作为独立入口构建。
+
+三个独立程序使用 `src/resources/icons/` 下的协议专属 SVG 图标，运行时 PNG 和 Windows
 ICO 从同一视觉源导出，完整工具集入口继续使用通用 `app` 图标。
 IEC104 入口在应用导航中按客户端调试、模拟服务端、通信日志分析和故障排查分组；模块内
 `Iec104Workspace.qml` 保持 Client/Server 页面及各自 Controller 常驻，切换子工具时保留
@@ -265,16 +253,15 @@ QML 按依赖边界拆成静态模块：`PowerComm.Controls` 承载主题、稳�
 
 各模块的 `*qmltypes.h` 用 `QML_FOREIGN` 登记库内类型，库通过 `qt_extract_metatypes`
 提供类型元数据。`powercommtools` 链接全部 QML 模块并加载 `PowerCommTools` 根组件；
-`powercomm104` 与 `powercomm104test` 只链接公共 Controls、Services、AppSupport 和 IEC104 QML 模块，
-`powercomm104test` 从同一 IEC104 Server Controller 组装被测服务端的监听、手工测试点上送与通信日志页面，
+`powercomm104` 只链接公共 Controls、Services、AppSupport 和 IEC104 QML 模块，
 `powercomm61850` 对应链接公共模块与 IEC61850 QML 模块，`powercommmodbus` 对应链接公共模块与
-Modbus QML 模块。四个协议独立程序只负责装配根页面或工作区，不链接完整工具集 QML 模块，也不复制
+Modbus QML 模块。三个协议独立程序只负责装配根页面或工作区，不链接完整工具集 QML 模块，也不复制
 页面、Controller 或 Model。
 注册声明不混入业务类，应用入口只负责装配根页面及链接模块。源码和 QML 清单由所属模块或
 服务维护，宿主只消费所属 QML 插件目标，不直接枚举其他目录中的实现文件。
 
 公共 GUI 启动、语言初始化和进程日志生命周期编入 `powercommtools_applicationruntime`；
-五个进程使用相同组织名但不同应用名，因此默认拥有彼此隔离的 `QSettings` 与用户日志目录。
+四个进程（powercommtools/powercomm104/powercomm61850/powercommmodbus）使用相同组织名但不同应用名，因此默认拥有彼此隔离的 `QSettings` 与用户日志目录。
 
 ```text
 源码 ──cmake configure/build──> .build/<preset>/

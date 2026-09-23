@@ -13,34 +13,32 @@ cmake --build --preset windows-msvc-debug
 cmake --install .build/windows-msvc-debug --config Debug
 ```
 
-默认 Build Preset 会构建五个 GUI 目标：
+默认 Build Preset 会构建四个 GUI 目标：
 
 ```text
 powercommtools   -> PowerCommTools.exe
 powercomm104     -> PowerComm104.exe
-powercomm104test -> PowerComm104Test.exe
 powercomm61850   -> PowerComm61850.exe
 powercommmodbus  -> PowerCommModbus.exe
 ```
+
+> 2026-09-23 变更：`powercomm104test` / `PowerComm104Test.exe` 已从本仓库移除，转移至独立仓库，不再构建。
 
 只开发某个入口时可显式指定目标：
 
 ```powershell
 cmake --build .build/windows-msvc-debug --config Debug --target powercomm104 --parallel 4
-cmake --build .build/windows-msvc-debug --config Debug --target powercomm104test --parallel 4
 cmake --build .build/windows-msvc-debug --config Debug --target powercomm61850 --parallel 4
 cmake --build .build/windows-msvc-debug --config Debug --target powercommmodbus --parallel 4
 ```
 
 也可在配置时通过 `POWERCOMMTOOLS_BUILD_SUITE`、`POWERCOMMTOOLS_BUILD_IEC104_APP`、
-`POWERCOMMTOOLS_BUILD_IEC104_TEST_APP`、
 `POWERCOMMTOOLS_BUILD_IEC61850_APP` 和 `POWERCOMMTOOLS_BUILD_MODBUS_APP` 分别关闭不需要的
 可执行目标。
 
-五个入口共享 `PowerComm.Controls`、`PowerComm.Services` 和 `PowerComm.AppSupport` QML
+四个入口共享 `PowerComm.Controls`、`PowerComm.Services` 和 `PowerComm.AppSupport` QML
 模块。`powercomm104`、`powercomm61850` 和 `powercommmodbus` 分别只增加 IEC104、IEC61850
 和 Modbus 模块；只有 `powercommtools` 链接完整工具集的导航、网络、文件分析及全部协议页面。
-`powercomm104test` 与 `powercomm104` 共用 IEC104 模块，只换用规约测试专用根页面。
 因此显式构建某个独立入口不会把其他产品协议模块或完整工具集 QML 模块带入该目标。
 
 Release 与发布：
