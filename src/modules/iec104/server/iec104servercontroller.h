@@ -209,6 +209,7 @@ private:
     int m_importControlOffset = 0;
     int m_importSkippedRows = 0;
     int m_importOverwrittenRows = 0;
+    QString m_importBaseSummary;
     void applyImportBatch();
     enum Phase { Stopped, Starting, Listening, Stopping };
     bool applyConfiguration(const QString &port, const QString &maximum);

@@ -67,6 +67,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_importControls = result.controls;
         m_importSkippedRows = result.skippedRows;
         m_importOverwrittenRows = result.overwrittenRows;
+        m_importBaseSummary = result.baseSummary;
         m_importOffset = 0;
         m_importControlOffset = 0;
         for (auto it = m_controlTypes.cbegin(); it != m_controlTypes.cend(); ++it)
@@ -1037,6 +1038,8 @@ void Iec104ServerController::applyImportBatch()
         m_importMessage += tr(" 已跳过 %1 行无效数据。").arg(m_importSkippedRows);
     if (m_importOverwrittenRows > 0)
         m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(m_importOverwrittenRows);
+    if (!m_importBaseSummary.isEmpty())
+        m_importMessage += tr(" %1").arg(m_importBaseSummary);
     m_importPoints.clear();
     m_importControls.clear();
     m_pointTableName = m_pendingPointTableName;

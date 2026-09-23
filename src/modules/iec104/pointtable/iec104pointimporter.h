@@ -17,6 +17,15 @@ struct Iec104PointDefinition
     QString source;
 };
 
+struct Iec104PointBaseInfo
+{
+    int base = -1; // 0 or 1, -1 means not applicable (CSV or empty)
+    bool hasDeclaredStartIoa = false;
+    int declaredStartIoa = -1;
+    int count = 0;
+    QString typeLabel; // YX/YC/YK/YT
+};
+
 struct Iec104PointImportResult
 {
     QVector<Iec104PointDefinition> points;
@@ -25,6 +34,13 @@ struct Iec104PointImportResult
     int ignoredControls = 0;
     int skippedRows = 0;
     int overwrittenRows = 0;
+    // --- 新增：基址判定显式反馈 ---
+    Iec104PointBaseInfo yxBase;
+    Iec104PointBaseInfo ycBase;
+    Iec104PointBaseInfo ykBase;
+    Iec104PointBaseInfo ytBase;
+    QString baseSummary; // 人类可读的汇总，如 "YX:0基(起始0) YC:1基(默认1001) ..."
+    bool isCsvAbsolute = false; // CSV 使用绝对 IOA，无基址概念
 };
 
 // Product import policy and asynchronous scheduling; file syntax belongs to Core.

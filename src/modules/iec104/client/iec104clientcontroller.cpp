@@ -43,6 +43,8 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
                 m_importMessage += tr(" 已跳过 %1 行无效数据。").arg(result.skippedRows);
             if (result.overwrittenRows > 0)
                 m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(result.overwrittenRows);
+            if (!result.baseSummary.isEmpty())
+                m_importMessage += tr(" %1").arg(result.baseSummary);
             updateStatusDetail(m_importMessage);
         }
         m_pendingPointTableName.clear();

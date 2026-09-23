@@ -125,7 +125,7 @@ QML 组件（状态药丸、错误提示、表格右键复制菜单）。四遥�
 解析任务仅捕获值，页面关闭不等待文件解析；GUI 线程发布模型，服务端以导入结果替换当前点表、
 分批提交点值且完成前禁止启动监听。Excel/RCD 按四遥分组自动判定点号基准：
 包含点号 0 时按 0 基，否则按 1 基。Excel 表头起始地址优先，未声明时使用
-四遥固定分段基址；CSV 的 IOA 作为绝对地址直接使用。导入界面不提供地址策略选项。
+四遥固定分段基址；CSV 的 IOA 作为绝对地址直接使用。`Iec104PointImportResult` 新增 `baseSummary`、`yxBase/ycBase/ykBase/ytBase` 显式反馈判定结果（如 `YX:0基(表头1) 12点 | YC:1基(默认1001) 8点`），Client/Server 的 `importMessage` 直接展示，导入界面不提供地址策略选项但给出可观察的判定依据。
 RCD 导入遥信、遥测、遥控和遥调。Client 点表保留
 控制定义，并把同 IOA 的遥信/遥测回读显示在对应遥控/遥调行；双击控制点时由 Controller
 编排预置、执行、撤销和确认状态，QML 只展示覆盖式右侧抽屉。
@@ -168,7 +168,7 @@ CDC 显示为 `—`，不得根据对象引用伪造业务描述。点表与报�
 自动刷新开关经统一设置服务持久化，页面不写死默认值；出口网卡列表按需重新枚举。点表只展开
 当前选择的 SCL AccessPoint（A/B 网只是同一访问点的不同服务地址），可选地址来自 SCL
 `Communication` 节，避免把其它访问点的逻辑设备当成同一台装置；批量读取单次上限 512 点，
-超出部分由分类与列过滤缩小范围后再次读取。
+超出部分由分类与列过滤缩小范围后再次读取。`Iec61850ClientController::readVisiblePoints()` 已在 `statusText` 中显式提示 `当前分类共有 X 个点，本轮先读取 Y 个；请用分类或过滤缩小范围`，并通过 `beginReadBatch` 聚合为开始/结果摘要事件，避免逐点淹没通信日志。
 IEC61850 模块内部按 `common/`、`client/`、`server/` 分目录维护，共享 IED/点表模型、
 SCL 到四遥分类规则和复用 QML 组件位于 `common/`；Client 与 Server 的 Controller、页面和
 专属适配器分别位于对应目录，模块根目录只保留工作区入口与构建清单。
@@ -226,6 +226,10 @@ Controller 一处实现。Controller 负责请求编排、响应展示、只允�
 ## 5. 构建与发布布局
 
 开发与验证以 Qt 6.10 为基线，CMake 最低要求 Qt 6.10。
+
+> 2026-09-23 架构清理：`CMakeLists.txt` 已移除 `../powercommfoundation`、`../powercommcore`、`third_party/libredwg/source` 等历史路径的兼容迁移逻辑，改为直接默认 `../powercommframework`、`foundation`、`core`、`3rdparty/libredwg`。旧缓存需 clean configure。Qt 本地便利路径 `C:/Qt/6.10.3/msvc2022_64` 保留但计划迁移到 `CMakePresets.json`。
+
+> 架构守护：`tests/architecture` 新增 `architecturetest`，检查 (1) `src/` 不直接 `#include <lib60870/...>` / `<libiec61850/...>`，必须经 `PowerCommCore`；(2) Core 不反向依赖 Tools；(3) `src/qml/components` 保持纯视觉，不含协议逻辑；(4) 无硬编码绝对开发机路径。已在 `.build/architecturetests` 验证通过。
 
 应用日志策略、设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析和 Modbus TCP/RTU 调试的 C++ 实现分别编入
 `powercommtools_applicationlogging`、`powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、

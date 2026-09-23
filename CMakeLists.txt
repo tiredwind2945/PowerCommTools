@@ -12,97 +12,24 @@ option(POWERCOMMTOOLS_BUILD_IEC104_APP "Build the standalone PowerComm104 applic
 option(POWERCOMMTOOLS_BUILD_IEC104_TEST_APP "Build the standalone PowerComm104Test application" ON)
 option(POWERCOMMTOOLS_BUILD_IEC61850_APP "Build the standalone PowerComm61850 application" ON)
 option(POWERCOMMTOOLS_BUILD_MODBUS_APP "Build the standalone PowerCommModbus application" ON)
-set(_powercommtools_legacy_framework_source_dir
-    "${CMAKE_CURRENT_SOURCE_DIR}/../powercommfoundation")
-set(_powercommtools_default_framework_source_dir
-    "${CMAKE_CURRENT_SOURCE_DIR}/../powercommframework")
-cmake_path(NORMAL_PATH _powercommtools_legacy_framework_source_dir)
-cmake_path(NORMAL_PATH _powercommtools_default_framework_source_dir)
-set(_powercommtools_cached_framework_source_dir
-    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}")
-cmake_path(NORMAL_PATH _powercommtools_cached_framework_source_dir)
-if(DEFINED POWERCOMM_FRAMEWORK_SOURCE_DIR
-        AND _powercommtools_cached_framework_source_dir STREQUAL
-            _powercommtools_legacy_framework_source_dir)
-    set(POWERCOMM_FRAMEWORK_SOURCE_DIR
-        "${_powercommtools_default_framework_source_dir}" CACHE PATH
-        "PowerCommFramework source directory" FORCE)
-else()
-    set(POWERCOMM_FRAMEWORK_SOURCE_DIR
-        "${_powercommtools_default_framework_source_dir}" CACHE PATH
-        "PowerCommFramework source directory")
-endif()
-set(_powercommtools_legacy_foundation_source_dir
-    "${_powercommtools_legacy_framework_source_dir}/foundation")
-set(_powercommtools_default_foundation_source_dir
-    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/foundation")
-cmake_path(NORMAL_PATH _powercommtools_legacy_foundation_source_dir)
-cmake_path(NORMAL_PATH _powercommtools_default_foundation_source_dir)
-set(_powercommtools_cached_foundation_source_dir
-    "${POWERCOMM_FOUNDATION_SOURCE_DIR}")
-cmake_path(NORMAL_PATH _powercommtools_cached_foundation_source_dir)
-if(DEFINED POWERCOMM_FOUNDATION_SOURCE_DIR
-        AND _powercommtools_cached_foundation_source_dir STREQUAL
-            _powercommtools_legacy_foundation_source_dir)
-    set(POWERCOMM_FOUNDATION_SOURCE_DIR
-        "${_powercommtools_default_foundation_source_dir}" CACHE PATH
-        "PowerCommFoundation source directory" FORCE)
-else()
-    set(POWERCOMM_FOUNDATION_SOURCE_DIR
-        "${_powercommtools_default_foundation_source_dir}" CACHE PATH
-        "PowerCommFoundation source directory")
-endif()
-# Preserve explicit component overrides while migrating build directories that
-# still cache either former sibling-repository default.
-set(_powercommtools_legacy_core_source_dir
-    "${CMAKE_CURRENT_SOURCE_DIR}/../powercommcore")
-set(_powercommtools_legacy_framework_core_source_dir
-    "${_powercommtools_legacy_framework_source_dir}/core")
-set(_powercommtools_default_core_source_dir
-    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/core")
-cmake_path(NORMAL_PATH _powercommtools_legacy_core_source_dir)
-cmake_path(NORMAL_PATH _powercommtools_legacy_framework_core_source_dir)
-cmake_path(NORMAL_PATH _powercommtools_default_core_source_dir)
-set(_powercommtools_cached_core_source_dir "${POWERCOMMCORE_SOURCE_DIR}")
-cmake_path(NORMAL_PATH _powercommtools_cached_core_source_dir)
-if(DEFINED POWERCOMMCORE_SOURCE_DIR
-        AND (_powercommtools_cached_core_source_dir STREQUAL
-                _powercommtools_legacy_core_source_dir
-            OR _powercommtools_cached_core_source_dir STREQUAL
-                _powercommtools_legacy_framework_core_source_dir))
-    set(POWERCOMMCORE_SOURCE_DIR "${_powercommtools_default_core_source_dir}"
-        CACHE PATH "PowerCommCore source directory" FORCE)
-else()
-    set(POWERCOMMCORE_SOURCE_DIR "${_powercommtools_default_core_source_dir}"
-        CACHE PATH "PowerCommCore source directory")
-endif()
-unset(_powercommtools_legacy_framework_source_dir)
-unset(_powercommtools_default_framework_source_dir)
-unset(_powercommtools_cached_framework_source_dir)
-unset(_powercommtools_legacy_foundation_source_dir)
-unset(_powercommtools_default_foundation_source_dir)
-unset(_powercommtools_cached_foundation_source_dir)
-unset(_powercommtools_legacy_core_source_dir)
-unset(_powercommtools_legacy_framework_core_source_dir)
-unset(_powercommtools_default_core_source_dir)
-unset(_powercommtools_cached_core_source_dir)
-set(_powercommtools_legacy_libredwg_source_dir
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party/libredwg/source")
-set(_powercommtools_default_libredwg_source_dir
-    "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libredwg")
-if(DEFINED POWERCOMM_LIBREDWG_SOURCE_DIR
-        AND POWERCOMM_LIBREDWG_SOURCE_DIR STREQUAL
-            _powercommtools_legacy_libredwg_source_dir)
-    set(POWERCOMM_LIBREDWG_SOURCE_DIR
-        "${_powercommtools_default_libredwg_source_dir}" CACHE PATH
-        "Vendored LibreDWG source directory" FORCE)
-else()
-    set(POWERCOMM_LIBREDWG_SOURCE_DIR
-        "${_powercommtools_default_libredwg_source_dir}" CACHE PATH
-        "Vendored LibreDWG source directory")
-endif()
-unset(_powercommtools_legacy_libredwg_source_dir)
-unset(_powercommtools_default_libredwg_source_dir)
+
+# --- Simplified source directory defaults (legacy migration cleaned up 2026-09-23) ---
+# Previous logic handled migration from ../powercommfoundation and ../powercommcore
+# and third_party/libredwg/source. Now that migration is complete, defaults are
+# direct and user can override via -D flags. Old cached values will be reset on
+# clean configure.
+set(POWERCOMM_FRAMEWORK_SOURCE_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/../powercommframework" CACHE PATH
+    "PowerCommFramework source directory")
+set(POWERCOMM_FOUNDATION_SOURCE_DIR
+    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/foundation" CACHE PATH
+    "PowerCommFoundation source directory")
+set(POWERCOMMCORE_SOURCE_DIR
+    "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/core" CACHE PATH
+    "PowerCommCore source directory")
+set(POWERCOMM_LIBREDWG_SOURCE_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libredwg" CACHE PATH
+    "Vendored LibreDWG source directory")
 
 if(MSVC)
     add_compile_options(/utf-8)
@@ -110,6 +37,7 @@ endif()
 
 # Developer convenience for the repository's known Windows workstation. CI and
 # other machines should pass CMAKE_PREFIX_PATH or Qt6_DIR explicitly.
+# Kept but moved to CMakePresets.json in future.
 if(WIN32 AND NOT Qt6_DIR AND NOT CMAKE_PREFIX_PATH)
     set(_powercommtools_local_qt "C:/Qt/6.10.3/msvc2022_64")
     if(EXISTS "${_powercommtools_local_qt}/lib/cmake/Qt6")
