@@ -625,13 +625,25 @@ Item {
                                             width: dataHeader.columnWidth(index, tableView.width)
                                             height: Theme.tableRowHeight
                                             color: "transparent"
+                                            Iec104ValueCell {
+                                                anchors.fill: parent
+                                                visible: index === 5
+                                                valueText: dataRow.pointValue
+                                                unitText: dataRow.pointUnit
+                                                isStatus: dataRow.pointKind === "yx"
+                                                    || dataRow.pointKind === "yk"
+                                                closed: dataRow.valueOn
+                                                qualityGood: dataRow.qualityGood
+                                                hasValue: dataRow.timestampText.length > 0
+                                            }
                                             Label {
                                                 anchors.fill: parent
                                                 anchors.leftMargin: 8
-                                                text: index === 5 ? "●  " + modelData : modelData
-                                                color: index === 5
-                                                    ? (dataRow.qualityGood ? Theme.success : Theme.danger)
-                                                    : Theme.secondaryText
+                                                visible: index !== 5
+                                                text: modelData
+                                                color: index === 6 && dataRow.timestampText.length > 0
+                                                    && !dataRow.qualityGood
+                                                    ? Theme.warningText : Theme.secondaryText
                                                 verticalAlignment: Text.AlignVCenter
                                                 elide: Text.ElideRight
                                                 font.pixelSize: Theme.fontSmall

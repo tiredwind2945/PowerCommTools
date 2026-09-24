@@ -23,6 +23,7 @@ set(powercommtools_iec104shared_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ErrorLabel.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104StatusPill.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104TableCopyMenu.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec104ValueCell.qml
 )
 foreach(_qml IN LISTS powercommtools_iec104shared_qml_files)
     get_filename_component(_name "${_qml}" NAME)

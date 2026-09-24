@@ -479,17 +479,33 @@ Item {
                                                                 ioaText, controller.pointTypeText(pointType), pointName,
                                                                 pointValue + (unit.length ? " " + unit : "") + (pending ? " *" : ""),
                                                                 qualityText, submittedTime]
-                                                        Label {
+                                                        Item {
                                                             required property int index
                                                             required property string modelData
                                                             width: pointHeader.columnWidth(index + 1, pointView.width)
                                                             height: Theme.tableRowHeight
-                                                            leftPadding: 8
-                                                            text: modelData
-                                                            elide: Text.ElideRight
-                                                            verticalAlignment: Text.AlignVCenter
-                                                            color: index === 4 ? (pointRow.qualityGood ? Theme.success : Theme.orange) : Theme.secondaryText
-                                                            font.pixelSize: Theme.fontSmall
+                                                            Iec104ValueCell {
+                                                                anchors.fill: parent
+                                                                visible: index === 5
+                                                                valueText: pointRow.pointValue
+                                                                unitText: pointRow.unit
+                                                                isStatus: pointRow.pointType === 1
+                                                                    || pointRow.pointType === 3
+                                                                closed: pointRow.valueOn
+                                                                qualityGood: pointRow.qualityGood
+                                                                pending: pointRow.pending
+                                                            }
+                                                            Label {
+                                                                anchors.fill: parent
+                                                                leftPadding: 8
+                                                                visible: index !== 5
+                                                                text: modelData
+                                                                elide: Text.ElideRight
+                                                                verticalAlignment: Text.AlignVCenter
+                                                                color: index === 6 && !pointRow.qualityGood
+                                                                    ? Theme.warningText : Theme.secondaryText
+                                                                font.pixelSize: Theme.fontSmall
+                                                            }
                                                         }
                                                     }
                                                 }
