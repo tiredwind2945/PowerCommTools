@@ -11,7 +11,10 @@ compile_commands.json
 install_manifest.txt
 
 # Install, release and packaging output
-install/
+install/*
+!install/bin/
+install/bin/*
+!install/bin/build.sh
 dist/
 release/
 packages/

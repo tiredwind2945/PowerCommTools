@@ -95,7 +95,21 @@ DWG 浏览使用 GNU LibreDWG `dwg2dxf`（锁定 0.13.4）。完整标签源码�
 
 ## Linux
 
-确保 Qt 6.10+、CMake 3.22+ 和 Ninja 可用，并让 `CMAKE_PREFIX_PATH` 指向 Qt：
+确保 Qt 6.10+、CMake 3.22+ 和 Ninja 可用。
+Linux 桌面运行还需要 Qt xcb 插件的系统依赖；Ubuntu 缺少 `libxcb-cursor.so.0` 时安装
+`libxcb-cursor0`。脚本会在安装后检查 xcb 插件是否还有缺失的共享库。
+
+在仓库根目录执行本地 Release 构建与安装：
+
+```bash
+sh install/bin/build.sh
+```
+
+脚本使用 `.build/linux-local-release`，将四个程序安装到 `install/bin`。默认并行编译 4 个任务，
+可通过 `BUILD_JOBS` 调整。如果 Qt 安装在 `~/Qt/6.10*/gcc_64`，脚本会自动查找；其他位置
+请设置 `CMAKE_PREFIX_PATH`。
+
+按预设分别构建和安装时：
 
 ```bash
 cmake --preset linux-debug
@@ -146,6 +160,7 @@ bash packaging/package_linux.sh install/linux-release dist
 
 - `.build/<preset>`：编译中间文件；
 - `install/<preset>`：安装后的可运行目录；
+- `install/bin`：本地脚本 `build.sh` 和安装后的四个可执行文件；
 - `dist/`：部署目录和最终压缩包。
 
 ## 独立测试验证

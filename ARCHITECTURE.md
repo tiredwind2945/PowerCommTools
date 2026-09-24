@@ -54,7 +54,7 @@ PowerCommTools 当前没有持久工程根。IEC104/IEC61850 Client/Server 调�
 ```text
 powercommtools/
 ├── .build/                 CMake 中间文件（忽略）
-├── install/                cmake --install 的可运行树（忽略）
+├── install/                cmake --install 的可运行树（产物忽略，bin/build.sh 除外）
 ├── dist/                   最终发布包（忽略）
 ├── cmake/                  可复用 CMake 模块
 ├── docs/                   产品、开发和运维文档
@@ -273,6 +273,8 @@ Modbus QML 模块。三个协议独立程序只负责装配根页面或工作区
 `windeployqt --qmldir` 收集 Qt/QML 运行时；完整工具集发布为目录 ZIP，PowerComm104
 还提供基于同一安装树的单文件自解压交付，包内只包含该独立入口的运行时依赖。Linux 打包入口先保留明确检查，待目标
 发行版和部署格式确定后再完善，不假定开发机产物可直接跨发行版运行。
+Linux 本地 `install/bin/build.sh` 使用独立的 `.build/linux-local-release/` 构建目录，安装到
+`install/`，四个可执行程序位于 `install/bin/`；预设构建仍安装到 `install/<preset>/`。
 
 ## 6. 当前演进顺序
 
