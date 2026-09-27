@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   IconActivity,
+  IconArrowLeft,
   IconArrowsExchange,
   IconChevronDown,
   IconChevronRight,
@@ -144,7 +145,7 @@ function Field({ label, children, wide = false }) {
   return <label className={`field ${wide ? "wide" : ""}`}><span>{label}</span>{children}</label>;
 }
 
-function IoaEditor({ count, onChange, initialIoa = 1001, requirementLabel = "使用测试要求 1001", title = "信息对象地址（IOA）" }) {
+export function IoaEditor({ count, onChange, initialIoa = 1001, requirementLabel = "使用测试要求 1001", title = "信息对象地址（IOA）" }) {
   const [base, setBase] = useState("hex");
   const [text, setText] = useState(initialIoa.toString(16).toUpperCase().padStart(6, "0"));
   const maxIoa = 0xFFFFFF;
@@ -625,7 +626,7 @@ function CommunicationLog({ events, frames, selectedId, setSelectedId }) {
   );
 }
 
-export function App() {
+export function App({ onBack }) {
   const [theme, setTheme] = useState(() => localStorage.getItem("iec104-prototype-theme") === "dark" ? "dark" : "light");
   const [connection, setConnection] = useState("connected");
   const [expanded, setExpanded] = useState(false);
@@ -671,6 +672,7 @@ export function App() {
   return (
     <div className="app-shell" data-theme={theme}>
       <header className="app-header">
+        <button type="button" className="back-to-launcher" onClick={onBack}><IconArrowLeft size={16} />首页</button>
         <span className="brand"><IconServer size={23} /></span>
         <div className="title"><strong>IEC 104 服务端规约测试配合工具</strong><small>被测端 · 从站 / 服务端</small></div>
         <i />
@@ -691,7 +693,7 @@ export function App() {
         </div>
         <CommunicationLog events={events} frames={frames} selectedId={selectedEvent} setSelectedId={setSelectedEvent} />
       </main>
-      <footer><span>{status}</span><i /><span>规约：DL/T 634.5104</span><span>CA：1</span></footer>
+      <footer><span>{status}</span><span>网页原型 · 演示数据</span><i /><span>规约：DL/T 634.5104</span><span>CA：1</span></footer>
     </div>
   );
 }

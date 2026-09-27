@@ -71,6 +71,8 @@ body {
   color-scheme: dark;
 }
 .app-header { position: relative; z-index: 20; display: flex; align-items: center; gap: 11px; padding: 0 14px 0 20px; background: var(--surface); border-bottom: 1px solid var(--divider); }
+.back-to-launcher { height: 30px; display: inline-flex; align-items: center; gap: 5px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; color: var(--secondary); background: var(--surface); font-size: 11px; cursor: pointer; }
+.back-to-launcher:hover { color: var(--blue-dark); background: var(--blue-soft); }
 .brand { width: 34px; height: 34px; flex: 0 0 auto; display: grid; place-items: center; color: #fff; background: var(--blue); border-radius: 9px; box-shadow: 0 5px 14px rgba(22,119,255,.22); }
 .title { display: flex; align-items: baseline; gap: 12px; }
 .title strong { color: var(--title-color); font-size: 16px; }
