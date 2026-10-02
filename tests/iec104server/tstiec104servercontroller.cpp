@@ -125,6 +125,9 @@ private slots:
     void setpointFeedbackKeepsControlType();
     void commandTerminalStatesAndFrameCorrelation();
     void unrelatedFramesDoNotAcquireCommandIdentity();
+    void logsStructuredConnectionDiagnostics();
+    void sessionLifecycleLogsKeepPeerIdentity();
+    void submissionLogsKeepRequestedPeerAfterClosure();
     void assignsPointValuesAndSendsTestFlag();
     void preparesAndSubmitsManualTestPoint();
     void conformanceDataValidationAndCache();
@@ -195,8 +198,15 @@ void Iec104ServerControllerTest::unrelatedFramesDoNotAcquireCommandIdentity()
     auto *core = controller.findChild<PowerComm::Iec104::Iec104Server *>();
     QVERIFY(core);
     const QByteArray raw = QByteArray::fromHex("680401020304");
-    core->frameObserved(1, QStringLiteral("peer-1"), raw, false);
-    core->frameObserved(2, QStringLiteral("peer-2"), raw, false);
+    PowerComm::Iec104::FrameObservation observation;
+    observation.rawBytes = raw;
+    observation.description = PowerComm::Iec104::describeFrame(raw);
+    observation.sessionId = 1;
+    observation.endpoint = QStringLiteral("peer-1");
+    core->frameObservedDetailed(observation);
+    observation.sessionId = 2;
+    observation.endpoint = QStringLiteral("peer-2");
+    core->frameObservedDetailed(observation);
     PowerComm::Iec104::ServerCommand command;
     command.sessionId = 1;
     command.endpoint = QStringLiteral("peer-1");
@@ -208,12 +218,170 @@ void Iec104ServerControllerTest::unrelatedFramesDoNotAcquireCommandIdentity()
     const QString correlation = controller.commandCorrelationId();
     QVERIFY(!correlation.isEmpty());
     // 在命令完成之前插入同会话发送帧，不能用“下一帧”推断它是确认。
-    core->frameObserved(1, QStringLiteral("peer-1"), raw, true);
+    observation.sessionId = 1;
+    observation.endpoint = QStringLiteral("peer-1");
+    observation.sent = true;
+    core->frameObservedDetailed(observation);
     QTRY_COMPARE(controller.logController()->frameTotalCount(), 3);
     const auto frames = controller.logController()->frameModelObject()->visibleRecords();
     QCOMPARE(frames.at(0).correlationId, correlation);
     QVERIFY(frames.at(1).correlationId.isEmpty());
     QVERIFY(frames.at(2).correlationId.isEmpty());
+}
+
+void Iec104ServerControllerTest::logsStructuredConnectionDiagnostics()
+{
+    Iec104ServerController controller;
+    auto *core = controller.findChild<PowerComm::Iec104::Iec104Server *>();
+    QVERIFY(core);
+    auto *log = controller.logController();
+    log->setBufferingLimits(1000, 1000, 1);
+    const QString endpoint = QStringLiteral("127.0.0.1:12345");
+    const QString reason = QStringLiteral("connection limit reached");
+    core->connectionRejected(endpoint, reason);
+    core->iFrameAckTimeout(41, endpoint, 15, true);
+    core->iFrameAckTimeout(42, endpoint, 1, false);
+    // 缺失会话号/端点时保留缺失值，不能补成一个伪造的 0 号会话。
+    core->iFrameAckTimeout(0, {}, 0, true);
+    QTRY_COMPARE(log->eventTotalCount(), 4);
+    const auto records = log->eventModelObject()->visibleRecords();
+    for (const auto &record : records) {
+        QCOMPARE(record.protocol, QStringLiteral("IEC104"));
+        QCOMPARE(record.channelId, QStringLiteral("server"));
+        QCOMPARE(record.severity, QStringLiteral("warning"));
+        QCOMPARE(record.categoryKey, QStringLiteral("connection"));
+        QVERIFY(!record.sourceText.isEmpty());
+        QVERIFY(!record.detail.isEmpty());
+        QVERIFY(record.localEndpoint.contains(QStringLiteral("0.0.0.0:2404")));
+    }
+    QVERIFY(records.at(0).sessionId.isEmpty());
+    QCOMPARE(records.at(0).remoteEndpoint, endpoint);
+    QCOMPARE(records.at(0).detail, reason);
+    QCOMPARE(records.at(0).metadata.value(QStringLiteral("errorSource")).toString(), reason);
+    QVERIFY(records.at(0).summary.contains(reason));
+    QCOMPARE(records.at(1).sessionId, QStringLiteral("41"));
+    QCOMPARE(records.at(1).remoteEndpoint, endpoint);
+    QCOMPARE(records.at(1).metadata.value(QStringLiteral("t1Seconds")).toInt(), 15);
+    QCOMPARE(records.at(1).metadata.value(QStringLiteral("connectionRetained")).toBool(), true);
+    QCOMPARE(records.at(2).sessionId, QStringLiteral("42"));
+    QCOMPARE(records.at(2).metadata.value(QStringLiteral("t1Seconds")).toInt(), 1);
+    QCOMPARE(records.at(2).metadata.value(QStringLiteral("connectionRetained")).toBool(), false);
+    QVERIFY(records.at(3).sessionId.isEmpty());
+    QVERIFY(records.at(3).remoteEndpoint.isEmpty());
+    QCOMPARE(records.at(3).metadata.value(QStringLiteral("t1Seconds")).toInt(), 0);
+    log->setSessionFilter(QStringLiteral("41"));
+    log->setEventSeverityFilter(QStringLiteral("warning"));
+    QCOMPARE(log->eventCount(), 1);
+    QCOMPARE(log->eventModelObject()->visibleRecords().first().sessionId, QStringLiteral("41"));
+    QVERIFY(!controller.running());
+    QCOMPARE(controller.clientCount(), 0);
+}
+
+void Iec104ServerControllerTest::sessionLifecycleLogsKeepPeerIdentity()
+{
+    Iec104ServerController controller;
+    auto *core = controller.findChild<PowerComm::Iec104::Iec104Server *>();
+    QVERIFY(core);
+    auto *log = controller.logController();
+    log->setBufferingLimits(1000, 1000, 1);
+    const QString firstPeer = QStringLiteral("127.0.0.1:30001");
+    const QString secondPeer = QStringLiteral("127.0.0.1:30002");
+    core->sessionOpened(7, firstPeer);
+    core->sessionOpened(9, secondPeer);
+    core->sessionActiveChanged(7, true);
+    core->sessionActiveChanged(9, true);
+    core->sessionActiveChanged(7, false);
+    core->sessionClosed(7);
+    QCOMPARE(controller.clientCount(), 1);
+    QCOMPARE(controller.activeClientCount(), 1);
+    // 缺失端点的结构化通知不得借用另一个仍活动会话的端点。
+    core->sessionClosed(99);
+    QTRY_COMPARE(log->eventTotalCount(), 7);
+    log->setSessionFilter(QStringLiteral("7"));
+    const auto records = log->eventModelObject()->visibleRecords();
+    QCOMPARE(records.size(), 4);
+    const QStringList expectedStates{QStringLiteral("connected"), QStringLiteral("active"),
+                                     QStringLiteral("inactive"), QStringLiteral("closed")};
+    for (int i = 0; i < records.size(); ++i) {
+        QCOMPARE(records.at(i).sessionId, QStringLiteral("7"));
+        QCOMPARE(records.at(i).remoteEndpoint, firstPeer);
+        QCOMPARE(records.at(i).channelId, QStringLiteral("server"));
+        QCOMPARE(records.at(i).categoryKey, QStringLiteral("connection"));
+        QCOMPARE(records.at(i).severity, QStringLiteral("info"));
+        QCOMPARE(records.at(i).metadata.value(QStringLiteral("sessionState")).toString(), expectedStates.at(i));
+        QVERIFY(!records.at(i).metadata.value(QStringLiteral("connectionState")).toString().isEmpty());
+    }
+    log->setSessionFilter(QStringLiteral("9"));
+    QCOMPARE(log->eventCount(), 2);
+    for (const auto &record : log->eventModelObject()->visibleRecords())
+        QCOMPARE(record.remoteEndpoint, secondPeer);
+    log->setSessionFilter(QStringLiteral("99"));
+    QCOMPARE(log->eventCount(), 1);
+    QVERIFY(log->eventModelObject()->visibleRecords().first().remoteEndpoint.isEmpty());
+    QCOMPARE(controller.clientCount(), 1);
+}
+
+void Iec104ServerControllerTest::submissionLogsKeepRequestedPeerAfterClosure()
+{
+    Iec104ServerController controller;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(importPoints(controller, writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
+    const QString port = freePort();
+    QVERIFY(!port.isEmpty());
+    QVERIFY(startServer(controller, "127.0.0.1", port, "1", "2"));
+    QTRY_VERIFY(controller.running());
+    auto *core = controller.findChild<PowerComm::Iec104::Iec104Server *>();
+    QVERIFY(core);
+    auto *log = controller.logController();
+    log->setBufferingLimits(1000, 1000, 1);
+    const QString firstPeer = QStringLiteral("127.0.0.1:30001");
+    const QString secondPeer = QStringLiteral("127.0.0.1:30002");
+    core->sessionOpened(7, firstPeer);
+    core->sessionOpened(9, secondPeer);
+    core->sessionActiveChanged(7, true);
+    core->sessionActiveChanged(9, true);
+    controller.selectPoint(1001, true);
+
+    // 不处理事件循环，按公开 Core 信号注入确定性结果；后台迟到结果不得重复消费。
+    QVERIFY(controller.sendSelected(QStringLiteral("7")));
+    core->pointSubmitted(1001, 9, {});
+    QVERIFY(controller.sending());
+    core->pointSubmitted(1001, 7, {});
+    QVERIFY(!controller.sending());
+    QVERIFY(controller.sendSelected(QStringLiteral("9")));
+    core->sessionClosed(9);
+    const PowerComm::Error failure{PowerComm::ErrorDomain::Iec104,
+        PowerComm::ErrorCode::ConnectionClosed, QStringLiteral("peer disconnected before submission"), {}};
+    core->pointSubmitted(1001, 9, failure);
+    QVERIFY(!controller.sending());
+    QVERIFY(controller.errorText().contains(failure.message));
+    core->pointSubmitted(1001, 9, failure);
+    QVERIFY(controller.sendSelected(QStringLiteral("0")));
+    core->pointSubmitted(1001, 0, {});
+    QVERIFY(!controller.sending());
+    log->setEventCategoryFilter(QStringLiteral("submission"));
+    QTRY_COMPARE(log->eventCount(), 3);
+    const auto records = log->eventModelObject()->visibleRecords();
+    QCOMPARE(records.at(0).sessionId, QStringLiteral("7"));
+    QCOMPARE(records.at(0).remoteEndpoint, firstPeer);
+    QCOMPARE(records.at(0).severity, QStringLiteral("info"));
+    QCOMPARE(records.at(0).metadata.value(QStringLiteral("ioa")).toInt(), 1001);
+    QCOMPARE(records.at(0).metadata.value(QStringLiteral("targetScope")).toString(), QStringLiteral("session"));
+    QCOMPARE(records.at(1).sessionId, QStringLiteral("9"));
+    QCOMPARE(records.at(1).remoteEndpoint, secondPeer);
+    QCOMPARE(records.at(1).severity, QStringLiteral("error"));
+    QCOMPARE(records.at(1).detail, failure.message);
+    QCOMPARE(records.at(1).metadata.value(QStringLiteral("errorSource")).toString(), failure.message);
+    QVERIFY(records.at(2).sessionId.isEmpty());
+    QVERIFY(records.at(2).remoteEndpoint.isEmpty());
+    QCOMPARE(records.at(2).metadata.value(QStringLiteral("targetScope")).toString(), QStringLiteral("allActiveSessions"));
+    log->setSessionFilter(QStringLiteral("9"));
+    log->setEventSeverityFilter(QStringLiteral("error"));
+    QCOMPARE(log->eventCount(), 1);
+    controller.stop();
+    QTRY_VERIFY(!controller.busy());
 }
 
 void Iec104ServerControllerTest::validatesConfigurationAndPoints()
@@ -551,7 +719,7 @@ void Iec104ServerControllerTest::commandTerminalStatesAndFrameCorrelation()
     };
     QTRY_VERIFY_WITH_TIMEOUT(commandEventHasSource(), 5000);
 
-    // 关联号只标记 Core 明确提供的请求帧：同一时间窗内的
+    // Core 交换身份只关联命令请求与匹配确认：同一时间窗内的
     // 总召请求与应答不属于该命令，不能带上命令关联号。
     const int framesBeforeInterrogation = c.logController()->frameCount();
     client.sendGeneralInterrogation();
@@ -565,9 +733,8 @@ void Iec104ServerControllerTest::commandTerminalStatesAndFrameCorrelation()
         ++taggedFrames;
         if (frame.direction == QStringLiteral("TX")) ++taggedTxFrames;
     }
-    QVERIFY(taggedFrames >= 1);
-    QVERIFY(taggedFrames <= 2);
-    QVERIFY(taggedTxFrames <= 1);
+    QCOMPARE(taggedFrames, 2);
+    QCOMPARE(taggedTxFrames, 1);
 
     // 执行确认后的反馈才计为命令已应用。
     QVERIFY(client.sendRemoteExecute(6001, true));
@@ -1046,13 +1213,29 @@ void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
     const auto gi = c.logController()->selectedEventData();
     QVERIFY(!gi.value("session").toString().isEmpty());
     QVERIFY(!gi.value("remoteEndpoint").toString().isEmpty());
-    QVERIFY(gi.value("correlationId").toString().startsWith(QStringLiteral("GI-")));
+    const QString giCorrelation = gi.value("correlationId").toString();
+    QVERIFY(!giCorrelation.isEmpty());
+    const auto correlationForAsdu = [&c, &gi](const QByteArray &asdu, const QString &direction) {
+        for (const auto &frame : c.logController()->frameModelObject()->visibleRecords()) {
+            if (frame.sessionId == gi.value("session").toString()
+                && frame.remoteEndpoint == gi.value("remoteEndpoint").toString()
+                && frame.direction == direction && frame.rawBytes.mid(6) == asdu)
+                return frame.correlationId;
+        }
+        return QString();
+    };
+    // 独立指定请求、激活确认及结束 ASDU，验证真实捕获两向共用 Core 交换身份，
+    // 不能只对生成的关联号做前缀断言。
+    QTRY_COMPARE(correlationForAsdu(QByteArray::fromHex("64010600010000000014"), QStringLiteral("RX")), giCorrelation);
+    QTRY_COMPARE(correlationForAsdu(QByteArray::fromHex("64010700010000000014"), QStringLiteral("TX")), giCorrelation);
+    QTRY_COMPARE(correlationForAsdu(QByteArray::fromHex("64010a00010000000014"), QStringLiteral("TX")), giCorrelation);
     const auto metadata = gi.value("metadata").toMap();
     QVERIFY(metadata.value("requestParameters").toString().contains(QStringLiteral("QOI 20")));
     QVERIFY(metadata.value("submissionProgress").toString().contains(QStringLiteral("ASDU")));
     QCOMPARE(metadata.value("pointCount").toInt(), 2);
     QVERIFY(metadata.value("elapsedMs").toLongLong() >= 0);
-    QVERIFY(c.logController()->selectedEventEvidence().value("associatedRx").toInt() >= 1);
+    QCOMPARE(c.logController()->selectedEventEvidence().value("associatedRx").toInt(), 1);
+    QCOMPARE(c.logController()->selectedEventEvidence().value("associatedTx").toInt(), 3);
     c.disconnectClient(key); QTRY_COMPARE(c.clientCount(), 0);
     QVERIFY(c.running());
     c.stop(); QTRY_VERIFY(!c.busy()); QVERIFY(!c.running());

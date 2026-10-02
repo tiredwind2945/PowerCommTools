@@ -19,6 +19,11 @@ Panel {
     property bool eventFollowSuspended: false
     property bool frameFollowSuspended: false
     property bool hexWrapEnabled: true
+    readonly property bool searchesDiffer: logController.eventSearchText !== logController.frameSearchText
+    readonly property bool frameFiltersActive: logController.frameSearchText !== ""
+        || logController.frameDirectionFilter !== ""
+        || logController.frameLayerFilter !== ""
+        || logController.frameFunctionFilter !== ""
     readonly property bool compact: height < 520
     readonly property bool sideBySide: width >= 980
     readonly property bool inlineDetails: !compact && detailsExpanded
@@ -38,6 +43,7 @@ Panel {
     readonly property color ink: Theme.primaryText
     readonly property color ruleColor: Theme.divider
     property int exportTab: 0
+    property var preparedExportNameFilters: []
     signal exportRequested(string recordKind)
     // Keep controls and separators visually distinct from the rounded panel outline.
     contentPadding: 8
@@ -70,26 +76,73 @@ Panel {
         if (tab === 0) { eventFollowSuspended = true; revealEventDetails(); }
     }
     function beginExport(tab) {
-        exportTab = tab;
+        if (!logController.prepareExport(tab === 0 ? "events" : "frames")) return;
         exportRequested(tab === 0 ? "events" : "frames");
+        retryPreparedExport();
+    }
+    function retryPreparedExport() {
+        if (!logController.preparedExportAvailable || logController.exporting) return;
+        exportTab = logController.preparedExportKind === "events" ? 0 : 1;
+        const filters = exportDialog.textFilters.slice();
+        if (exportTab === 1) {
+            if (logController.preparedExportPcapExportAvailable) filters.push(qsTr("PCAP 文件 (*.pcap)"));
+            if (logController.preparedExportCaptureExportAvailable) filters.push(qsTr("PCAPNG 文件 (*.pcapng)"));
+        }
+        preparedExportNameFilters = filters;
         exportDialog.open();
     }
+    function beginSnapshot() {
+        if (logController.captureSnapshot()) snapshotDialog.open();
+    }
     function scrollToLatest() {
-        eventList.positionViewAtEnd(); frameList.positionViewAtEnd();
-        eventFollowSuspended = false; frameFollowSuspended = false;
-        logController.acknowledgePendingCounts();
+        if (!active) return;
+        const events = eventList.visible;
+        const frames = frameList.visible;
+        if (events) {
+            eventList.forceLayout();
+            eventList.positionViewAtEnd();
+            eventFollowSuspended = false;
+        }
+        if (frames) {
+            frameList.forceLayout();
+            frameList.positionViewAtEnd();
+            frameFollowSuspended = false;
+        }
+        logController.acknowledgePendingCounts(events && logController.pendingEventCount === 0,
+                                              frames && logController.pendingFrameCount === 0);
     }
     function followLatestIfActive() {
+        Qt.callLater(followVisibleLists);
+    }
+    function followVisibleLists() {
         if (!active || !autoScroll || logController.paused) return;
-        if (!eventFollowSuspended) Qt.callLater(function() {
-            if (root.active && !root.eventFollowSuspended) eventList.positionViewAtEnd();
-        });
-        if (!frameFollowSuspended) Qt.callLater(function() {
-            if (root.active && !root.frameFollowSuspended) frameList.positionViewAtEnd();
-        });
-        logController.acknowledgePendingCounts();
+        // 延迟布局期间视图可能被隐藏、暂停或继续入队，只确认当前实际跟随且已追平的列表。
+        const events = eventList.visible && !eventFollowSuspended;
+        const frames = frameList.visible && !frameFollowSuspended;
+        if (events) {
+            eventList.forceLayout();
+            eventList.positionViewAtEnd();
+        }
+        if (frames) {
+            frameList.forceLayout();
+            frameList.positionViewAtEnd();
+        }
+        logController.acknowledgePendingCounts(events && logController.pendingEventCount === 0,
+                                              frames && logController.pendingFrameCount === 0);
     }
     function resetFilters() { searchDelay.stop(); logController.resetFilters(); }
+    function frameFilterDescription() {
+        const filters = [];
+        if (logController.frameSearchText)
+            filters.push(qsTr("搜索：%1").arg(logController.frameSearchText));
+        if (logController.frameDirectionFilter)
+            filters.push(qsTr("方向：%1").arg(directionText(logController.frameDirectionFilter.toLowerCase())));
+        if (logController.frameLayerFilter)
+            filters.push(qsTr("层级：%1").arg(logController.frameLayerLabels[logController.frameLayerFilter] || logController.frameLayerFilter));
+        if (logController.frameFunctionFilter)
+            filters.push(qsTr("功能：%1").arg(logController.frameFunctionLabels[logController.frameFunctionFilter] || logController.frameFunctionFilter));
+        return filters.join(" · ");
+    }
     function severityText(value) { return ({"info": qsTr("信息"), "warning": qsTr("警告"), "error": qsTr("错误"), "debug": qsTr("调试")})[value] || value; }
     function directionText(value) { return value === "tx" ? qsTr("发送") : value === "rx" ? qsTr("接收") : value; }
     function scopeDescription() {
@@ -213,7 +266,7 @@ Panel {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignTop
                     spacing: 12
-                    Cell { text: modelData[0]; Layout.preferredWidth: 90; Layout.alignment: Qt.AlignTop }
+                    Cell { text: modelData[0]; Layout.preferredWidth: 150; Layout.alignment: Qt.AlignTop; wrapMode: Text.Wrap; elide: Text.ElideNone }
                     TextEdit {
                         Layout.fillWidth: true
                         text: modelData[1] || "—"
@@ -339,10 +392,11 @@ Panel {
         RowLayout {
             id: actionRow
             Layout.fillWidth: true
-            visible: eventDetails.evidence.sessionAvailable === true
+            visible: !!eventDetails.record.sequence
             spacing: 8
-            Action { objectName: "btn_communicationlog_showrelated"; text: qsTr("查看关联报文"); visible: root.logController.selectedEventHasRelatedFrames; accent: true; outlined: root.logController.frameViewScope === "related"; implicitHeight: 24; enabled: root.logController.selectedEventHasRelatedFrames && eventDetails.evidence.sessionAvailable === true; onClicked: { searchDelay.stop(); root.logController.showRelatedFrames(); } }
-            Action { objectName: "btn_communicationlog_showsession"; text: qsTr("同会话上下文"); accent: true; outlined: root.logController.frameViewScope === "session"; implicitHeight: 24; enabled: eventDetails.evidence.sessionAvailable === true; onClicked: { searchDelay.stop(); root.logController.showSessionFrames(); } }
+            Action { objectName: "btn_communicationlog_copyeventdetails"; text: qsTr("复制完整详情"); implicitHeight: 24; onClicked: root.logController.copySelectedEventDetails() }
+            Action { objectName: "btn_communicationlog_showrelated"; text: qsTr("查看关联报文"); visible: root.logController.selectedEventHasRelatedFrames && eventDetails.evidence.sessionAvailable === true; enabled: visible; accent: true; outlined: root.logController.frameViewScope === "related"; implicitHeight: 24; onClicked: { searchDelay.stop(); root.logController.showRelatedFrames(); } }
+            Action { objectName: "btn_communicationlog_showsession"; text: qsTr("同会话上下文"); visible: eventDetails.evidence.sessionAvailable === true; enabled: visible; accent: true; outlined: root.logController.frameViewScope === "session"; implicitHeight: 24; onClicked: { searchDelay.stop(); root.logController.showSessionFrames(); } }
             Item { Layout.fillWidth: true }
         }
     }
@@ -382,7 +436,9 @@ Panel {
                     [qsTr("功能："), frameDetails.record.function],
                     [qsTr("说明："), frameDetails.record.summary],
                     [qsTr("时间："), frameDetails.record.timestamp],
-                    [qsTr("与上一帧间隔："), root.intervalText()],
+                    [qsTr("时间来源："), frameDetails.record.timestampSource],
+                    [qsTr("与上一条可见报文间隔："), root.intervalText()],
+                    [qsTr("间隔计时来源："), root.logController.selectedFrameIntervalSource],
                     [qsTr("原始长度："), qsTr("%1 字节").arg(frameDetails.record.byteCount)],
                     [qsTr("解析状态："), root.logController.selectedFrameParseState === "parsed" ? qsTr("已解析") : root.logController.selectedFrameParseState === "error" ? qsTr("解析失败") : qsTr("尚无解析结果")]
                 ] : [[qsTr("报文详情："), qsTr("请选择一条报文")]]
@@ -450,7 +506,11 @@ Panel {
     Timer {
         id: searchDelay
         interval: 200
-        onTriggered: { root.logController.eventSearchText = globalSearch.text; root.logController.frameSearchText = globalSearch.text; }
+        onTriggered: {
+            const searchText = globalSearch.text;
+            root.logController.eventSearchText = searchText;
+            root.logController.frameSearchText = searchText;
+        }
     }
     Connections {
         target: root.logController
@@ -458,6 +518,10 @@ Panel {
         function onCountsChanged() {
             // 已经跟随到最新记录：确认新增计数。向上滚动或暂停显示时保留计数用于提示“有 N 条新消息”。
             root.followLatestIfActive();
+        }
+        function onPausedChanged() { root.followLatestIfActive(); }
+        function onPreparedExportChanged() {
+            if (!root.logController.preparedExportAvailable) root.preparedExportNameFilters = [];
         }
         function onViewRequested(tabIndex) { if (!root.sideBySide) root.currentTab = tabIndex; }
         function onFrameRowRequested(visibleRow) {
@@ -481,6 +545,8 @@ Panel {
         if (active)
             followLatestIfActive();
     }
+    onCurrentTabChanged: followLatestIfActive()
+    onSideBySideChanged: followLatestIfActive()
     FileDialog {
         id: exportDialog
         objectName: "dlg_communicationlog_export"
@@ -497,12 +563,43 @@ Panel {
                 filters.push(qsTr("PCAPNG 文件 (*.pcapng)"));
             return filters;
         }
-        nameFilters: root.exportTab === 0 ? textFilters : textFilters.concat(captureFilters)
+        nameFilters: root.preparedExportNameFilters.length > 0 ? root.preparedExportNameFilters
+            : root.exportTab === 0 ? textFilters : textFilters.concat(captureFilters)
         onAccepted: {
             var filter = selectedNameFilter.name.toLowerCase();
             var format = filter.indexOf("pcapng") >= 0 ? "pcapng" : filter.indexOf("pcap") >= 0 ? "pcap" : filter.indexOf("json") >= 0 ? "json" : "txt";
-            root.logController.exportCurrent(root.exportTab === 0 ? "events" : "frames", selectedFile, format);
+            root.logController.exportPrepared(selectedFile, format);
         }
+        onRejected: { root.logController.discardPreparedExport(); root.preparedExportNameFilters = []; }
+    }
+    AppDialog {
+        id: snapshotDialog
+        objectName: "dlg_communicationlog_snapshot"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(520, parent ? parent.width - 32 : 520)
+        title: qsTr("保存现场快照")
+        modal: true
+        standardButtons: Dialog.Save | Dialog.Cancel
+        onAccepted: snapshotFileDialog.open()
+        onRejected: root.logController.discardSnapshot()
+        contentItem: Label {
+            objectName: "lbl_communicationlog_snapshot"
+            text: root.logController.snapshotSummary
+            wrapMode: Text.Wrap
+            color: root.ink
+            font.pixelSize: root.bodySize
+        }
+    }
+    FileDialog {
+        id: snapshotFileDialog
+        objectName: "dlg_communicationlog_snapshotsave"
+        fileMode: FileDialog.SaveFile
+        title: qsTr("保存现场快照：全部缓存与待刷新事件、报文")
+        nameFilters: [qsTr("JSON 文件 (*.json)")]
+        defaultSuffix: "json"
+        onAccepted: root.logController.exportSnapshot(selectedFile)
+        onRejected: root.logController.discardSnapshot()
     }
     AppDialog {
         id: detailDialog
@@ -524,10 +621,14 @@ Panel {
         id: exportMenu
         AppMenuItem { text: qsTr("导出事件…"); iconName: "download"; enabled: root.logController.eventCount > 0 && !root.logController.exporting; onTriggered: root.beginExport(0) }
         AppMenuItem { text: qsTr("导出报文…"); iconName: "download"; enabled: root.logController.frameCount > 0 && !root.logController.exporting; onTriggered: root.beginExport(1) }
+        AppMenuItem { objectName: "btn_communicationlog_retryexport"; text: qsTr("重试上次导出…"); iconName: "refresh"; enabled: root.logController.preparedExportAvailable && !root.logController.exporting; onTriggered: root.retryPreparedExport() }
+        MenuRule {}
+        AppMenuItem { objectName: "btn_communicationlog_resavesnapshot"; text: qsTr("再次保存现场快照…"); iconName: "save"; enabled: root.logController.snapshotAvailable && !root.logController.exporting; onTriggered: snapshotDialog.open() }
     }
     AppMenu {
         id: moreMenu
         AppMenuItem { text: qsTr("复制选中事件"); iconName: "copy"; enabled: root.logController.selectedEventCount > 0; onTriggered: root.logController.copySelectedEvents() }
+        AppMenuItem { text: qsTr("复制完整事件详情"); iconName: "copy"; enabled: !!root.logController.selectedEventData.sequence; onTriggered: root.logController.copySelectedEventDetails() }
         AppMenuItem { text: qsTr("复制选中报文"); iconName: "copy"; enabled: root.logController.selectedFrameCount > 0; onTriggered: root.logController.copySelectedFrames() }
         MenuRule {}
         AppMenuItem { text: qsTr("报文筛选…"); iconName: "settings"; onTriggered: extraFilters.open() }
@@ -551,7 +652,7 @@ Panel {
         width: 320; padding: 18; modal: true
         contentItem: ColumnLayout {
             Cell { text: qsTr("报文筛选"); font.bold: true }
-            FilterBox { Layout.fillWidth: true; caption: qsTr("全部方向"); choices: ["tx", "rx"]; labels: ({"tx": qsTr("发送"), "rx": qsTr("接收")}); filterValue: root.logController.frameDirectionFilter; onChosen: value => root.logController.frameDirectionFilter = value }
+            FilterBox { objectName: "cmb_communicationlog_direction"; Layout.fillWidth: true; caption: qsTr("全部方向"); choices: ["TX", "RX"]; labels: ({"TX": qsTr("发送"), "RX": qsTr("接收")}); filterValue: root.logController.frameDirectionFilter; onChosen: value => root.logController.frameDirectionFilter = value }
             FilterBox { Layout.fillWidth: true; caption: qsTr("全部层级"); choices: root.logController.frameLayerOptions; labels: root.logController.frameLayerLabels; filterValue: root.logController.frameLayerFilter; onChosen: value => root.logController.frameLayerFilter = value }
             FilterBox { Layout.fillWidth: true; caption: qsTr("全部功能"); choices: root.logController.frameFunctionOptions; labels: root.logController.frameFunctionLabels; filterValue: root.logController.frameFunctionFilter; onChosen: value => root.logController.frameFunctionFilter = value }
             Action { text: qsTr("完成"); Layout.alignment: Qt.AlignRight; onClicked: extraFilters.close() }
@@ -595,16 +696,16 @@ Panel {
                     id: globalSearch
                     objectName: "le_communicationlog_search"
                     visible: root.searchExpanded
-                    Layout.preferredWidth: 320
-                    Layout.minimumWidth: 320
-                    Layout.maximumWidth: 320
+                    Layout.preferredWidth: root.sideBySide ? 320 : 200
+                    Layout.minimumWidth: root.sideBySide ? 320 : 120
+                    Layout.maximumWidth: root.sideBySide ? 320 : 200
                     implicitHeight: root.toolbarControlHeight
                     leftPadding: 36
                     font.pixelSize: root.bodySize
                     color: root.ink; placeholderTextColor: Theme.mutedText
                     selectByMouse: true
-                    text: root.logController.eventSearchText
-                    placeholderText: qsTr("搜索事件或报文")
+                    text: root.searchesDiffer ? "" : root.logController.eventSearchText
+                    placeholderText: root.searchesDiffer ? qsTr("两侧搜索不同，输入可同时替换") : qsTr("同时搜索事件和报文")
                     onTextEdited: searchDelay.restart()
                     ModernIcon { name: "search"; iconColor: Theme.secondaryText; iconSize: 18; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter }
                     background: Rectangle {
@@ -647,6 +748,19 @@ Panel {
                     rightPadding: 26
                     onClicked: exportMenu.popup()
                     ModernIcon { name: "chevron"; rotation: 90; iconSize: 12; iconColor: root.ink; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
+                }
+                Action {
+                    objectName: "btn_communicationlog_snapshot"
+                    text: root.sideBySide ? qsTr("现场快照…") : ""
+                    implicitWidth: root.sideBySide ? 104 : 32
+                    Accessible.name: qsTr("保存现场快照")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("冻结当前缓存与待刷新记录，通信继续")
+                    enabled: !root.logController.exporting
+                        && (root.logController.eventTotalCount + root.logController.frameTotalCount
+                            + root.logController.pendingEventCount + root.logController.pendingFrameCount > 0)
+                    onClicked: root.beginSnapshot()
+                    ModernIcon { anchors.centerIn: parent; name: "save"; iconSize: 18; iconColor: root.ink; visible: !root.sideBySide }
                 }
                 Rectangle { width: 1; height: 22; color: root.ruleColor }
                 Action {
@@ -741,7 +855,19 @@ Panel {
                         || root.logController.channelFilter !== ""
                         || root.logController.sessionFilter !== ""
                         || root.logController.relatedEventsOnly
-                    Cell { text: qsTr("已筛选 %1 / %2 条").arg(root.logController.eventCount).arg(root.logController.eventTotalCount); Layout.fillWidth: true; color: Theme.secondaryText }
+                    Cell {
+                        objectName: "lbl_communicationlog_eventfilters"
+                        text: (root.logController.eventSearchText ? qsTr("搜索：%1 · ").arg(root.logController.eventSearchText) : "")
+                            + qsTr("已筛选 %1 / %2 条").arg(root.logController.eventCount).arg(root.logController.eventTotalCount)
+                        Layout.fillWidth: true
+                        color: Theme.secondaryText
+                        wrapMode: Text.WrapAnywhere
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        HoverHandler { id: eventConditionsHover }
+                        ToolTip.visible: eventConditionsHover.hovered
+                        ToolTip.text: text
+                    }
                     Action { objectName: "btn_communicationlog_cleareventfilters"; text: qsTr("清除事件筛选"); implicitHeight: 26; onClicked: { searchDelay.stop(); root.logController.resetEventFilters(); } }
                 }
                 Rectangle {
@@ -875,10 +1001,36 @@ ListView {
                     font.pixelSize: Theme.fontSmall
                     color: Theme.secondaryText
                     text: root.logController.frameViewScope === "session"
-                            ? qsTr("同会话上下文 · %1").arg(root.logController.selectedEventData.sessionId || qsTr("未记录"))
+                            ? qsTr("同会话上下文 · %1").arg(root.logController.selectedEventData.session || qsTr("未记录"))
                             : qsTr("关联报文 · %1").arg(root.logController.selectedEventData.correlationId || qsTr("所选事件"))
                     }
                     Action { objectName: "btn_communicationlog_allframes"; text: qsTr("× 返回全部"); implicitHeight: 26; onClicked: { searchDelay.stop(); root.logController.frameViewScope = "all"; } }
+                }
+                RowLayout {
+                    objectName: "grp_communicationlog_framefilters"
+                    Layout.fillWidth: true
+                    Layout.leftMargin: root.gutter
+                    Layout.rightMargin: root.gutter
+                    visible: root.frameFiltersActive
+                    Cell {
+                        objectName: "lbl_communicationlog_framefilters"
+                        text: root.frameFilterDescription() + qsTr(" · 已筛选 %1 / %2 条")
+                            .arg(root.logController.frameCount).arg(root.logController.frameTotalCount)
+                        Layout.fillWidth: true
+                        color: Theme.secondaryText
+                        wrapMode: Text.WrapAnywhere
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                        HoverHandler { id: frameConditionsHover }
+                        ToolTip.visible: frameConditionsHover.hovered
+                        ToolTip.text: text
+                    }
+                    Action {
+                        objectName: "btn_communicationlog_clearframefilters"
+                        text: qsTr("清除报文筛选")
+                        implicitHeight: 26
+                        onClicked: { searchDelay.stop(); root.logController.resetFrameFilters(); }
+                    }
                 }
                 Rectangle {
                     visible: !root.compact

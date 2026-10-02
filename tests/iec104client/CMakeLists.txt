@@ -45,3 +45,10 @@ add_test(NAME iec104pointimport COMMAND iec104pointimporttest
 set_tests_properties(iec104pointimport PROPERTIES TIMEOUT 40
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 
+qt_add_executable(iec104monitortest tstiec104monitor.cpp)
+target_link_libraries(iec104monitortest PRIVATE powercommtools_iec104client
+    powercommtools_iec104server Qt6::Test Qt6::Network)
+add_test(NAME iec104monitor COMMAND iec104monitortest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-monitor-test.txt,txt)
+set_tests_properties(iec104monitor PROPERTIES TIMEOUT 40
+    ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")

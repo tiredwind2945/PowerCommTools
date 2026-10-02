@@ -5,6 +5,12 @@
 #include <QByteArray>
 #include <QString>
 
+namespace PowerComm::Iec104 {
+struct FrameObservation;
+struct ProtocolDiagnostic;
+enum class ExchangeKind;
+}
+
 // IEC104 客户端/服务端共用的通信日志记录装配：协议名、通道、方向、层级、
 // 原始字节与关联号等字段只在这里维护一份。
 namespace Iec104Shared {
@@ -51,5 +57,14 @@ ProtocolFrameRecord makeRawFrameRecord(const LogEndpoint &endpoint,
                                        const QString &functionLabel,
                                        const QString &summary,
                                        const QString &correlationId = {});
+
+/// 字节解析及捕获时间来自 Core；这里只装配显示字段，禁止重新解码 APDU。
+ProtocolFrameRecord makeObservedFrameRecord(const LogEndpoint &endpoint,
+                                            const PowerComm::Iec104::FrameObservation &observation);
+CommunicationEventRecord makeDiagnosticRecord(const LogEndpoint &endpoint,
+                                               const PowerComm::Iec104::ProtocolDiagnostic &diagnostic);
+/// 只消费 Core 明确给出的交换身份；0/None 不能制造一个可关联的请求。
+QString exchangeCorrelationId(const LogEndpoint &endpoint,
+                              PowerComm::Iec104::ExchangeKind kind, quint64 exchangeId);
 
 }

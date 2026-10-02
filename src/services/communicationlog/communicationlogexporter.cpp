@@ -60,6 +60,10 @@ QJsonObject eventJson(const CommunicationEventRecord &record)
         relatedFrames.append(QString::number(sequence));
     return {{QStringLiteral("sequence"), QString::number(record.sequence)},
             {QStringLiteral("observedAtUtc"), timestamp(record.observedAtUtc)},
+            {QStringLiteral("monotonicOffsetUs"), QString::number(record.monotonicOffsetUs)},
+            {QStringLiteral("timestampSource"), record.timestampSource},
+            {QStringLiteral("monotonicSource"), record.monotonicSource},
+            {QStringLiteral("monotonicClock"), record.monotonicClock},
             {QStringLiteral("protocol"), record.protocol},
             {QStringLiteral("channelId"), record.channelId},
             {QStringLiteral("sessionId"), record.sessionId},
@@ -83,6 +87,10 @@ QJsonObject frameJson(const ProtocolFrameRecord &record)
         fields.append(fieldJson(field));
     return {{QStringLiteral("sequence"), QString::number(record.sequence)},
             {QStringLiteral("observedAtUtc"), timestamp(record.observedAtUtc)},
+            {QStringLiteral("monotonicOffsetUs"), QString::number(record.monotonicOffsetUs)},
+            {QStringLiteral("timestampSource"), record.timestampSource},
+            {QStringLiteral("monotonicSource"), record.monotonicSource},
+            {QStringLiteral("monotonicClock"), record.monotonicClock},
             {QStringLiteral("protocol"), record.protocol},
             {QStringLiteral("channelId"), record.channelId},
             {QStringLiteral("sessionId"), record.sessionId},
@@ -275,6 +283,56 @@ bool CommunicationLogExporter::writeEvents(
         if (!record.detail.isEmpty())
             output += QStringLiteral(" — %1").arg(record.detail).toUtf8();
         output += '\n';
+    }
+    return writeBytesToFile(path, output, errorMessage);
+}
+
+bool CommunicationLogExporter::writeSnapshot(const CommunicationLogSnapshot &snapshot,
+                                             const QString &path, Format format,
+                                             QString *errorMessage)
+{
+    if (format == Format::Pcap || format == Format::PcapNg)
+        return writeFrames(snapshot.frames, path, format, errorMessage);
+
+    QJsonArray events, frames;
+    for (const auto &event : snapshot.events)
+        events.append(eventJson(event));
+    for (const auto &frame : snapshot.frames)
+        frames.append(frameJson(frame));
+    QJsonObject context = QJsonObject::fromVariantMap(snapshot.context);
+    const auto range = [](const auto &records) {
+        quint64 first = 0, last = 0;
+        for (const auto &record : records) {
+            if (!first || record.sequence < first)
+                first = record.sequence;
+            last = qMax(last, record.sequence);
+        }
+        return QJsonObject{{QStringLiteral("count"), records.size()},
+                           {QStringLiteral("firstSequence"), QString::number(first)},
+                           {QStringLiteral("lastSequence"), QString::number(last)}};
+    };
+    context.insert(QStringLiteral("exportedEvents"), range(snapshot.events));
+    context.insert(QStringLiteral("exportedFrames"), range(snapshot.frames));
+    const QJsonObject document{
+        {QStringLiteral("schema"), QStringLiteral("powercomm.communication-log")},
+        {QStringLiteral("version"), 2}, {QStringLiteral("kind"), snapshot.kind},
+        {QStringLiteral("context"), context},
+        {QStringLiteral("events"), events}, {QStringLiteral("frames"), frames}};
+    if (format == Format::Json)
+        return writeBytesToFile(path, QJsonDocument(document).toJson(QJsonDocument::Indented), errorMessage);
+
+    // TXT 保留可读摘要，同时附完整结构化记录，交接时不丢失端点、关联和时间来源。
+    QByteArray output = "# PowerComm communication log v2\n# kind: " + snapshot.kind.toUtf8()
+        + "\n# context: " + QJsonDocument(context).toJson(QJsonDocument::Compact) + '\n';
+    for (const auto &event : snapshot.events) {
+        output += QStringLiteral("[%1] [%2] [%3/%4] %5\n")
+            .arg(timestamp(event.observedAtUtc), event.severity, event.channelId, event.sessionId, event.summary).toUtf8();
+        output += QJsonDocument(eventJson(event)).toJson(QJsonDocument::Indented);
+    }
+    for (const auto &frame : snapshot.frames) {
+        output += QStringLiteral("[%1] [%2] [%3/%4] %5\n")
+            .arg(timestamp(frame.observedAtUtc), frame.direction, frame.channelId, frame.sessionId, frame.functionLabel).toUtf8();
+        output += QJsonDocument(frameJson(frame)).toJson(QJsonDocument::Indented);
     }
     return writeBytesToFile(path, output, errorMessage);
 }

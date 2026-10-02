@@ -21,8 +21,11 @@ struct CommunicationEventRecord
     quint64 sequence = 0;
     // UTC 观察时间。适配器未提供时，由 CommunicationLogController 在入队时补当前 UTC 时间。
     QDateTime observedAtUtc;
-    // 相邻记录时间差（微秒），用于抵消系统时间校正。当前接入的适配器尚未提供，保持 -1。
+    // 单调时钟时间（微秒）；只有来源及 clock 相同的记录才可相减。
     qint64 monotonicOffsetUs = -1;
+    QString timestampSource;
+    QString monotonicSource;
+    QString monotonicClock;
     QString protocol;
     QString channelId;
     QString sessionId;
@@ -45,8 +48,11 @@ struct ProtocolFrameRecord
     quint64 sequence = 0;
     // UTC 捕获时间，缺省处理同 CommunicationEventRecord::observedAtUtc。
     QDateTime observedAtUtc;
-    // 相邻报文时间差（微秒）。当前接入的适配器尚未提供，保持 -1。
+    // 单调时钟时间（微秒）；缺省由控制器补 GUI 观察时间，不能冒充协议采集时间。
     qint64 monotonicOffsetUs = -1;
+    QString timestampSource;
+    QString monotonicSource;
+    QString monotonicClock;
     QString protocol;
     QString channelId;
     QString sessionId;
@@ -67,7 +73,16 @@ struct ProtocolFrameRecord
     QString correlationId;
     QString parseState = QStringLiteral("notParsed");
     QString parseError;
-    // 结构化解析字段，由协议适配器填充。当前接入的适配器尚未提供，字段列表为空。
+    // 结构化解析字段，由协议适配器填充；通用日志服务不解析协议字节。
     QVector<ProtocolFieldRecord> fields;
     QVariantMap metadata;
+};
+
+// 在用户发起保存时冻结的值对象，编码和写盘可以安全地移交后台线程。
+struct CommunicationLogSnapshot
+{
+    QString kind;
+    QVector<CommunicationEventRecord> events;
+    QVector<ProtocolFrameRecord> frames;
+    QVariantMap context;
 };

@@ -6,6 +6,8 @@
 #include "iec104logrecords.h"
 #include "iec104settings.h"
 
+#include <powercomm/iec104/iec104monitor.h>
+
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFileInfo>
@@ -106,6 +108,15 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     });
     connect(&m_server, &Iec104Server::stopped, this, [this] {
         m_conformanceMatrix.finishCase();
+        // stopped 是本地监听关闭的确认；仅补齐尚在模型中的会话，
+        // 不把旧代次回调过滤造成的空白误写成对端主动断开。
+        for (int row = 0; row < m_sessions.rowCount(); ++row) {
+            const auto index = m_sessions.index(row, 0);
+            logSessionEvent(index.data(Iec104ServerSessionModel::SessionKeyRole).toULongLong(),
+                index.data(Iec104ServerSessionModel::EndpointRole).toString(),
+                QStringLiteral("closed"), tr("本地已停止监听，会话已关闭"),
+                QStringLiteral("listenerStopped"));
+        }
         m_sessions.clear();
         m_pendingSubmissions.clear();
         setPhase(Stopped);
@@ -115,35 +126,92 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     });
     connect(&m_server, &Iec104Server::sessionOpened, this, [this](quint64 id, const QString &endpoint) {
         m_sessions.add(id, endpoint);
+        logSessionEvent(id, endpoint, QStringLiteral("connected"), tr("客户端 TCP 连接已建立"));
         emit sessionsChanged();
     });
     connect(&m_server, &Iec104Server::sessionClosed, this, [this](quint64 id) {
+        const QString endpoint = sessionEndpoint(id);
         m_conformanceMatrix.observeSession(id, false);
         m_conformanceMatrix.observeSessionClosed(id, running());
         m_sessions.remove(id);
         m_commandCaptures.remove(id);
+        logSessionEvent(id, endpoint, QStringLiteral("closed"), tr("客户端 TCP 连接已断开"));
         emit sessionsChanged();
     });
     connect(&m_server, &Iec104Server::sessionActiveChanged, this, [this](quint64 id, bool active) {
         m_conformanceMatrix.observeSession(id, active);
         m_sessions.setActive(id, active);
+        logSessionEvent(id, sessionEndpoint(id),
+                        active ? QStringLiteral("active") : QStringLiteral("inactive"),
+                        active ? tr("链路激活（STARTDT 确认）") : tr("链路去激活（STOPDT）"));
         emit sessionsChanged();
     });
-    connect(&m_server, &Iec104Server::eventOccurred, this, &Iec104ServerController::event);
+    connect(&m_server, &Iec104Server::diagnosticOccurred, this,
+            [this](const PowerComm::Iec104::ProtocolDiagnostic &diagnostic) {
+        using Reason = PowerComm::Iec104::DiagnosticReason;
+        // 同一事实已有带身份的专用回调；按协议枚举去重，不能匹配描述文字。
+        switch (diagnostic.reason) {
+        case Reason::SessionOpened:
+        case Reason::SessionClosed:
+        case Reason::SessionActiveChanged:
+        case Reason::InterrogationStatus:
+        case Reason::CommandStatus:
+            return;
+        case Reason::ExchangeStarted: {
+            const auto kind = static_cast<PowerComm::Iec104::ExchangeKind>(
+                diagnostic.context.value(QStringLiteral("exchangeKind")).toInt());
+            if (kind == PowerComm::Iec104::ExchangeKind::Command
+                || kind == PowerComm::Iec104::ExchangeKind::GeneralInterrogation)
+                return;
+            break;
+        }
+        default: break;
+        }
+        m_status = diagnostic.message;
+        m_log.enqueueEvent(Iec104Shared::makeDiagnosticRecord(
+            Iec104Shared::LogEndpoint::server(
+                diagnostic.sessionId ? QString::number(diagnostic.sessionId) : QString(),
+                diagnostic.endpoint, tr("配置监听 %1:%2").arg(m_address).arg(m_port)), diagnostic));
+        emit messageChanged();
+    });
+    connect(&m_server, &Iec104Server::connectionRejected, this,
+            [this](const QString &endpoint, const QString &reason) {
+        auto record = Iec104Shared::makeEventRecord(
+            Iec104Shared::LogEndpoint::server({}, endpoint,
+                tr("配置监听 %1:%2").arg(m_address).arg(m_port)),
+            QStringLiteral("warning"), QStringLiteral("connection"), tr("连接状态"),
+            tr("连接被拒绝：%1").arg(reason));
+        record.sourceText = tr("IEC104 Core 连接策略");
+        record.detail = reason;
+        record.metadata.insert(QStringLiteral("errorSource"), reason);
+        m_log.enqueueEvent(std::move(record));
+    });
+    connect(&m_server, &Iec104Server::iFrameAckTimeout, this,
+            [this](quint64 id, const QString &endpoint, int t1Seconds, bool connectionRetained) {
+        auto record = Iec104Shared::makeEventRecord(
+            Iec104Shared::LogEndpoint::server(id ? QString::number(id) : QString(), endpoint,
+                tr("配置监听 %1:%2").arg(m_address).arg(m_port)),
+            QStringLiteral("warning"), QStringLiteral("connection"), tr("连接状态"),
+            tr("I 帧在 T1（%1 秒）内未收到确认；%2")
+                .arg(t1Seconds).arg(connectionRetained ? tr("连接保留") : tr("按策略断开连接")));
+        record.sourceText = tr("IEC104 Core I 帧确认超时");
+        record.detail = tr("本地发送的 I 帧未在 T1 内收到 IEC104 确认；不能据此判定远端故障。");
+        record.metadata.insert(QStringLiteral("t1Seconds"), t1Seconds);
+        record.metadata.insert(QStringLiteral("connectionRetained"), connectionRetained);
+        m_log.enqueueEvent(std::move(record));
+    });
     connect(&m_server, &Iec104Server::interrogationEvent, this, &Iec104ServerController::logInterrogation);
     connect(&m_server, &Iec104Server::frameSent, this, [this] { emit statisticsChanged(); });
     connect(&m_server, &Iec104Server::frameReceived, this, [this] { emit statisticsChanged(); });
-    connect(&m_server, &Iec104Server::frameObserved, this,
-            [this](quint64 id, const QString &endpoint, const QByteArray &raw, bool sent) {
-        m_conformanceMatrix.observeFrame(id, endpoint, raw, sent);
-        // 原始发送回调没有命令身份，不能把“下一帧”当作命令确认。
-        // 请求帧只在结构化命令事件到达后按会话及原始字节补关联。
-        m_log.enqueueFrame(Iec104Shared::makeRawFrameRecord(
+    connect(&m_server, &Iec104Server::frameObservedDetailed, this,
+            [this](const PowerComm::Iec104::FrameObservation &frame) {
+        m_conformanceMatrix.observeFrame(frame.sessionId, frame.endpoint, frame.rawBytes, frame.sent);
+        // 只使用 Core 精确匹配的交换身份；没有身份的帧保持独立。
+        m_log.enqueueFrame(Iec104Shared::makeObservedFrameRecord(
             Iec104Shared::LogEndpoint::server(
-                QString::number(id), endpoint,
+                frame.sessionId ? QString::number(frame.sessionId) : QString(), frame.endpoint,
                 QStringLiteral("%1:%2").arg(m_address).arg(m_port)),
-            raw, sent, tr("原始报文"),
-            tr("%1 · %2 字节").arg(endpoint).arg(raw.size())));
+            frame));
     });
     connect(&m_server, &Iec104Server::commandReceivedDetailed, this,
             [this](const PowerComm::Iec104::ServerCommand &command) {
@@ -176,15 +244,17 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             default: m_commandDisplayState = CommandReceivedUnknown; break;
             }
         }
-        m_commandCorrelationId = QStringLiteral("SRV-%1-%2")
-            .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
-            .arg(++m_commandSequence);
-        m_commandCaptures.insert(
-            command.sessionId,
-            {m_commandCorrelationId, command.ioa, command.typeId, command.stage});
         const auto endpoint = Iec104Shared::LogEndpoint::server(
             QString::number(command.sessionId), command.endpoint,
             QStringLiteral("%1:%2").arg(m_address).arg(m_port));
+        m_commandCorrelationId = Iec104Shared::exchangeCorrelationId(
+            endpoint, PowerComm::Iec104::ExchangeKind::Command, command.exchangeId);
+        if (m_commandCorrelationId.isEmpty())
+            m_commandCorrelationId = QStringLiteral("SRV-%1-%2")
+                .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
+                .arg(++m_commandSequence);
+        m_commandCaptures.insert(command.sessionId,
+            {m_commandCorrelationId, command.ioa, command.typeId, command.stage, command.exchangeId});
         auto record = Iec104Shared::makeEventRecord(
             endpoint, QStringLiteral("info"),
             QStringLiteral("command"), tr("控制命令"), commandDescription(),
@@ -198,11 +268,13 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
                 QDateTime(command.timestamp.date, command.timestamp.time).toString(Qt::ISODateWithMs));
         record.metadata.insert(QStringLiteral("requestState"), tr("收到命令"));
         record.metadata.insert(QStringLiteral("frameAssociationNote"),
-            tr("仅原始请求帧精确关联；发送帧未提供命令身份"));
+            command.exchangeId ? tr("Core 交换身份关联请求及匹配响应")
+                               : tr("仅原始请求帧精确关联；缺少交换身份的发送帧保持独立"));
         m_log.enqueueEvent(std::move(record));
-        // 命令帧先于本事件入队且当时还没有关联号：按原始字节补挂到该帧上。
-        m_log.attachCorrelationToLastFrame(m_commandCorrelationId, command.frame,
-            QStringLiteral("IEC104"), endpoint.channelId, endpoint.sessionId);
+        // 兼容没有 monitor 身份的结构化来源，仅回填确切的 RX 请求字节。
+        if (!command.exchangeId)
+            m_log.attachCorrelationToLastFrame(m_commandCorrelationId, command.frame,
+                QStringLiteral("IEC104"), endpoint.channelId, endpoint.sessionId);
         emit commandStateChanged();
     });
     connect(&m_server, &Iec104Server::commandCompletedDetailed, this,
@@ -214,10 +286,13 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         const auto endpoint = Iec104Shared::LogEndpoint::server(
             QString::number(result.sessionId), result.endpoint,
             QStringLiteral("%1:%2").arg(m_address).arg(m_port));
+        const QString correlation = result.exchangeId
+            ? Iec104Shared::exchangeCorrelationId(endpoint, PowerComm::Iec104::ExchangeKind::Command, result.exchangeId)
+            : attributable ? capture->correlationId : QString();
         auto record = Iec104Shared::makeEventRecord(
             endpoint, result.accepted ? QStringLiteral("info") : QStringLiteral("error"),
             QStringLiteral("command"), tr("控制命令"), commandCompletionText(result),
-            attributable ? capture->correlationId : QString());
+            correlation);
         record.sourceText = tr("IEC104 服务端命令结果回调");
         if (attributable
             || (result.failure != PowerComm::Iec104::CommandFailureReason::InvalidCause
@@ -226,7 +301,8 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
                 tr("IOA %1 · 类型 %2").arg(result.ioa).arg(result.typeId));
         record.metadata.insert(QStringLiteral("requestState"), result.accepted ? tr("已接受") : tr("已拒绝"));
         record.metadata.insert(QStringLiteral("frameAssociationNote"),
-            tr("命令结果来自 Core 结构化回调；不推断发送帧归属"));
+            result.exchangeId ? tr("Core 交换身份关联请求及匹配响应")
+                              : tr("命令结果来自 Core 结构化回调；缺少交换身份的发送帧保持独立"));
         record.detail = result.reason;
         m_log.enqueueEvent(std::move(record));
         // 长度、公共地址、测试位或传输原因非法的帧不产生“收到命令”事件，
@@ -272,10 +348,12 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         auto capture = m_commandCaptures.find(result.sessionId);
         const bool attributable = capture != m_commandCaptures.end()
             && commandCaptureMatches(*capture, result);
-        const QString correlationId = attributable ? capture->correlationId : QString();
         const auto endpoint = Iec104Shared::LogEndpoint::server(
             QString::number(result.sessionId), result.endpoint,
             QStringLiteral("%1:%2").arg(m_address).arg(m_port));
+        const QString correlationId = result.exchangeId
+            ? Iec104Shared::exchangeCorrelationId(endpoint, PowerComm::Iec104::ExchangeKind::Command, result.exchangeId)
+            : attributable ? capture->correlationId : QString();
         m_log.enqueueEvent(Iec104Shared::makeEventRecord(
             endpoint, QStringLiteral("info"), QStringLiteral("command"),
             tr("控制命令"), tr("命令已应用，反馈值已更新"), correlationId));
@@ -310,13 +388,34 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         emit commandAutoDismissRequested();
     });
     connect(&m_server, &Iec104Server::pointSubmitted, this,
-            [this](int ioa, quint64, const PowerComm::Error &error) {
-        if (!m_pendingSubmissions.remove(ioa)) return;
-        if (error) fail(tr("IOA %1：%2").arg(ioa).arg(error.message));
-        else {
+            [this](int ioa, quint64 sessionId, const PowerComm::Error &error) {
+        const auto pending = m_pendingSubmissions.find(ioa);
+        if (pending == m_pendingSubmissions.end() || pending->sessionId != sessionId)
+            return;
+        const QString endpoint = pending->endpoint;
+        m_pendingSubmissions.erase(pending);
+        const QString message = error
+            ? tr("IOA %1：%2").arg(ioa).arg(error.message)
+            : tr("IOA %1 已提交协议发送队列（不代表对端确认）").arg(ioa);
+        if (error)
+            m_error = message;
+        else
             m_points.markSubmitted(ioa);
-            event(tr("IOA %1 已提交协议发送队列（不代表对端确认）").arg(ioa));
-        }
+        auto record = Iec104Shared::makeEventRecord(
+            Iec104Shared::LogEndpoint::server(sessionId ? QString::number(sessionId) : QString(),
+                endpoint, tr("配置监听 %1:%2").arg(m_address).arg(m_port)),
+            error ? QStringLiteral("error") : QStringLiteral("info"),
+            QStringLiteral("submission"), tr("点值上送"), message);
+        record.sourceText = tr("IEC104 Core 点值提交结果");
+        record.detail = error.message;
+        record.metadata.insert(QStringLiteral("ioa"), ioa);
+        record.metadata.insert(QStringLiteral("targetScope"),
+            sessionId ? QStringLiteral("session") : QStringLiteral("allActiveSessions"));
+        record.metadata.insert(QStringLiteral("requestState"), error ? tr("提交失败") : tr("已提交协议发送队列"));
+        if (error) record.metadata.insert(QStringLiteral("errorSource"), error.message);
+        m_log.enqueueEvent(std::move(record));
+        m_status = message;
+        emit messageChanged();
         emit pointsChanged();
     });
     connect(&m_server, &Iec104Server::pointUpdateFinished, this,
@@ -500,10 +599,10 @@ bool Iec104ServerController::commandCaptureMatches(
     const CommandCapture &capture,
     const PowerComm::Iec104::ServerCommandResult &result)
 {
-    // 会话上最多只保留一条捕获，因此终态必须同时命中地址、类型和阶段，
-    // 才能认为是这条命令的结果。
+    // 优先验证 Core 交换身份，同时保留无 monitor 身份来源的严格匹配边界。
     return result.failure != PowerComm::Iec104::CommandFailureReason::InvalidFrame
         && result.failure != PowerComm::Iec104::CommandFailureReason::InvalidCause
+        && (!(capture.exchangeId || result.exchangeId) || capture.exchangeId == result.exchangeId)
         && capture.ioa == result.ioa && capture.typeId == result.typeId
         && capture.stage == result.stage;
 }
@@ -599,15 +698,7 @@ QString Iec104ServerController::pointTypeText(int type) const
 
 void Iec104ServerController::event(const QString &message)
 {
-    // Core 保留给旧消费者的兼容日志；本页面已接入对应结构化通知。
-    // 这里只去重，不从文本提取会话、参数或结果。
-    if (m_skipLegacyInterrogationNotice && (message == QStringLiteral("104 总召应答已全部提交")
-        || message.startsWith(QStringLiteral("104 总召发送超时，剩余帧=")))) {
-        m_skipLegacyInterrogationNotice = false;
-        return;
-    }
-    // Core 自己描述的事件按信息记录；产品侧判定的失败统一经 fail() 记为错误级别，
-    // 不再用"文本等于当前错误"反推级别。
+    // 产品操作自己的信息事件；Core 事件使用结构化诊断入口。
     logMessage(message, QStringLiteral("info"));
 }
 
@@ -615,8 +706,6 @@ void Iec104ServerController::logInterrogation(const PowerComm::Iec104::ServerInt
 {
     m_conformanceMatrix.observeInterrogation(event);
     using Stage = PowerComm::Iec104::InterrogationStage;
-    if (event.stage == Stage::Submitted || event.stage == Stage::TimedOut)
-        m_skipLegacyInterrogationNotice = true;
     QString state;
     switch (event.stage) {
     case Stage::Received: state = tr("收到总召请求"); break;
@@ -630,7 +719,9 @@ void Iec104ServerController::logInterrogation(const PowerComm::Iec104::ServerInt
     const bool failed = event.stage == Stage::Rejected || event.stage == Stage::TimedOut || event.stage == Stage::Aborted;
     const auto endpoint = Iec104Shared::LogEndpoint::server(event.sessionId ? QString::number(event.sessionId) : QString(), event.endpoint,
         tr("配置监听 %1:%2").arg(m_address).arg(m_port));
-    const QString correlation = QStringLiteral("GI-%1-%2").arg(event.sessionId).arg(event.requestId);
+    const QString correlation = event.exchangeId
+        ? Iec104Shared::exchangeCorrelationId(endpoint, PowerComm::Iec104::ExchangeKind::GeneralInterrogation, event.exchangeId)
+        : QStringLiteral("GI-%1-%2").arg(event.sessionId).arg(event.requestId);
     auto record = Iec104Shared::makeEventRecord(endpoint, failed ? QStringLiteral("warning") : QStringLiteral("info"),
         QStringLiteral("interrogation"), tr("总召"), state, correlation);
     record.sourceText = tr("IEC104 Core 总召过程");
@@ -647,8 +738,9 @@ void Iec104ServerController::logInterrogation(const PowerComm::Iec104::ServerInt
     }
     if (failed) record.metadata.insert(QStringLiteral("errorSource"), tr("Core 总召处理：%1").arg(event.reason));
     record.metadata.insert(QStringLiteral("frameAssociationNote"),
-        tr("仅请求原始帧可精确关联；应答数量来自 Core 提交队列，不等于 TX 抓包数量"));
-    if (event.stage == Stage::Received)
+        event.exchangeId ? tr("Core 交换身份关联请求及匹配响应；提交数量不等于 TX 抓包数量")
+                         : tr("仅请求原始帧可精确关联；应答数量来自 Core 提交队列，不等于 TX 抓包数量"));
+    if (event.stage == Stage::Received && !event.exchangeId)
         m_log.attachCorrelationToLastFrame(correlation, event.requestFrame,
             QStringLiteral("IEC104"), endpoint.channelId, endpoint.sessionId);
     m_log.enqueueEvent(std::move(record));
@@ -669,6 +761,35 @@ void Iec104ServerController::logMessage(const QString &message, const QString &s
     m_log.enqueueEvent(std::move(record));
     emit messageChanged();
 }
+
+QString Iec104ServerController::sessionEndpoint(quint64 sessionId) const
+{
+    for (int row = 0; row < m_sessions.rowCount(); ++row) {
+        const auto index = m_sessions.index(row, 0);
+        if (index.data(Iec104ServerSessionModel::SessionKeyRole).toULongLong() == sessionId)
+            return index.data(Iec104ServerSessionModel::EndpointRole).toString();
+    }
+    return {};
+}
+
+void Iec104ServerController::logSessionEvent(quint64 sessionId, const QString &endpoint,
+                                              const QString &state, const QString &message,
+                                              const QString &closeReason)
+{
+    auto record = Iec104Shared::makeEventRecord(
+        Iec104Shared::LogEndpoint::server(sessionId ? QString::number(sessionId) : QString(),
+            endpoint, tr("配置监听 %1:%2").arg(m_address).arg(m_port)),
+        QStringLiteral("info"), QStringLiteral("connection"), tr("连接状态"), message);
+    record.sourceText = tr("IEC104 Core 会话状态");
+    record.metadata.insert(QStringLiteral("sessionState"), state);
+    record.metadata.insert(QStringLiteral("connectionState"), message);
+    if (!closeReason.isEmpty())
+        record.metadata.insert(QStringLiteral("sessionCloseReason"), closeReason);
+    m_log.enqueueEvent(std::move(record));
+    m_status = message;
+    emit messageChanged();
+}
+
 bool Iec104ServerController::applyConfiguration(const QString &port, const QString &maximum)
 {
     if (m_phase != Stopped) return fail(tr("请先停止监听再修改参数"));
@@ -878,8 +999,10 @@ bool Iec104ServerController::submitPointSnapshots(const QList<int> &ioas,
                                                   quint64 sessionId, bool test)
 {
     clearError();
+    // 提交结果可能晚于 sessionClosed；在受理时保存端点，不能借用之后活动会话的地址。
+    const QString endpoint = sessionEndpoint(sessionId);
     for (int ioa : ioas)
-        m_pendingSubmissions.insert(ioa);
+        m_pendingSubmissions.insert(ioa, {sessionId, endpoint});
     emit pointsChanged();
     for (int ioa : ioas)
         m_server.sendPoint(ioa, sessionId, test);

@@ -8,6 +8,7 @@
 #include "iec104settings.h"
 
 #include <powercomm/common/error.h>
+#include <powercomm/iec104/iec104monitor.h>
 
 #include <QHostAddress>
 #include <QCoreApplication>
@@ -73,7 +74,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
                 // 自动总召走同一确定性接口，结果由 generalInterrogationFinished
                 // 汇报；此处不重复弹提示，避免与上一会话的遗留提示叠加。
                 if (connected())
-                    m_client.requestGeneralInterrogation();
+                    submitGeneralInterrogation();
             });
         } else {
             m_statisticsTimer.stop();
@@ -91,31 +92,48 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     // 之前只依赖 Core 的事件文本，失败时界面上看不出总召没完成。
     connect(&m_client, &PowerComm::Iec104::Iec104Client::generalInterrogationFinished,
             this, [this](quint64 requestId, const PowerComm::Error &error) {
-        Q_UNUSED(requestId)
+        auto context = m_interrogationLogContexts.find(requestId);
+        if (context == m_interrogationLogContexts.end())
+            return;
+        auto record = std::move(context.value());
+        m_interrogationLogContexts.erase(context);
+        // Core 先通知断线再完成旧请求；同步状态回调可能已发起新连接。
+        // 旧结果仍归入原会话日志，但不能覆盖新连接的界面状态。
+        const bool currentSession = record.sessionId == QString::number(m_logSession);
         if (error.isError()) {
-            setErrorText(tr("总召失败：%1").arg(error.message), false);
+            record.summary = tr("总召失败：%1").arg(error.message);
+            record.detail = error.message;
+            const QString message = record.summary;
+            m_log.enqueueEvent(std::move(record));
+            if (currentSession)
+                updateErrorText(message);
             return;
         }
+        if (!currentSession)
+            return;
         setErrorText({});
         updateStatusDetail(tr("总召完成，已接收实时数据 %1 点。").arg(receivedDataCount()));
     });
-    connect(&m_client, &PowerComm::Iec104::Iec104Client::eventOccurred,
-            this, [this](const QString &message) {
-        updateStatusDetail(message);
-        logEvent(message, QStringLiteral("info"), QStringLiteral("protocol"), tr("协议事件"));
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::diagnosticOccurred,
+            this, [this](const PowerComm::Iec104::ProtocolDiagnostic &diagnostic) {
+        updateStatusDetail(diagnostic.message);
+        auto record = Iec104Shared::makeDiagnosticRecord(
+            Iec104Shared::LogEndpoint::client(m_logSession ? QString::number(m_logSession) : QString(),
+                diagnostic.endpoint.isEmpty() ? m_logRemoteEndpoint : diagnostic.endpoint, m_logLocalEndpoint),
+            diagnostic);
+        record.metadata.insert(QStringLiteral("connectionState"), stateText() + tr("（事件时刻）"));
+        m_log.enqueueEvent(std::move(record));
     });
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::frameObservedDetailed,
+            this, [this](const PowerComm::Iec104::FrameObservation &frame) {
+        logFrame(frame);
+        m_bytesSinceLastTick += static_cast<quint64>(frame.rawBytes.size());
+    });
+    // Core 在兼容计数通知之前发布详细帧；等待计数已更新再刷新页面统计。
     connect(&m_client, &PowerComm::Iec104::Iec104Client::frameReceived,
-            this, [this](const QByteArray &frame) {
-        logFrame(frame, false);
-        m_bytesSinceLastTick += static_cast<quint64>(frame.size());
-        emit statisticsChanged();
-    });
+            this, [this] { emit statisticsChanged(); });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::frameSent,
-            this, [this](const QByteArray &frame) {
-        logFrame(frame, true);
-        m_bytesSinceLastTick += static_cast<quint64>(frame.size());
-        emit statisticsChanged();
-    });
+            this, [this] { emit statisticsChanged(); });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::yxDataReceived,
             this, [this](quint32 ioa, bool value, quint8 quality,
                          const QDateTime &timestamp) {
@@ -656,13 +674,30 @@ bool Iec104ClientController::requestGeneralInterrogation()
     }
     // Core 的确定性接口：非零请求编号恰好回调一次 generalInterrogationFinished；
     // 返回 0 表示本地没有提交成功（已有总召在执行或发送失败）。
-    if (m_client.requestGeneralInterrogation() == 0) {
+    if (submitGeneralInterrogation() == 0) {
         setErrorText(tr("总召未发出：已有总召正在执行或发送失败。"), false);
         return false;
     }
     setErrorText({});
     updateStatusDetail(tr("已发送总召，等待装置上送。"));
     return true;
+}
+
+quint64 Iec104ClientController::submitGeneralInterrogation()
+{
+    auto record = Iec104Shared::makeEventRecord(
+        Iec104Shared::LogEndpoint::client(QString::number(m_logSession),
+                                          m_logRemoteEndpoint, m_logLocalEndpoint),
+        QStringLiteral("error"), QStringLiteral("error"), tr("错误"), {});
+    record.sourceText = tr("IEC104 Core 总召结果");
+    record.metadata.insert(QStringLiteral("connectionState"), stateText() + tr("（请求时刻）"));
+    record.metadata.insert(QStringLiteral("requestParameters"), tr("公共地址 %1").arg(m_commonAddress));
+    const quint64 requestId = m_client.requestGeneralInterrogation();
+    if (requestId != 0) {
+        record.metadata.insert(QStringLiteral("requestId"), QString::number(requestId));
+        m_interrogationLogContexts.insert(requestId, std::move(record));
+    }
+    return requestId;
 }
 
 bool Iec104ClientController::sendTestFrame()
@@ -718,6 +753,11 @@ void Iec104ClientController::setErrorText(const QString &error, bool sessionScop
     if (!error.isEmpty())
         logEvent(error, QStringLiteral("error"), QStringLiteral("error"), tr("错误"),
                  sessionScoped);
+    updateErrorText(error);
+}
+
+void Iec104ClientController::updateErrorText(const QString &error)
+{
     if (m_errorText == error)
         return;
     m_errorText = error;
@@ -781,19 +821,17 @@ void Iec104ClientController::logEvent(const QString &summary, const QString &sev
             tr("公共地址 %1 · IOA %2").arg(m_commonAddress).arg(m_commandIoa));
         record.metadata.insert(QStringLiteral("requestState"), commandStateText());
         record.metadata.insert(QStringLiteral("frameAssociationNote"),
-            tr("Core 未提供帧级命令身份；收发帧仅作为同会话上下文"));
+            tr("协议请求和匹配响应使用独立的 Core 交换号；此操作编号未映射到协议交换"));
         if (!m_commandFailureDetail.isEmpty()) record.detail = m_commandFailureDetail;
     }
     m_log.enqueueEvent(std::move(record));
 }
 
-void Iec104ClientController::logFrame(const QByteArray &frame, bool sent)
+void Iec104ClientController::logFrame(const PowerComm::Iec104::FrameObservation &frame)
 {
-    m_log.enqueueFrame(Iec104Shared::makeRawFrameRecord(
-        Iec104Shared::LogEndpoint::client(QString::number(m_logSession),
-                                          m_logRemoteEndpoint, m_logLocalEndpoint),
-        frame, sent, tr("原始报文"),
-        tr("%1 · %2 字节").arg(m_logRemoteEndpoint).arg(frame.size())));
+    m_log.enqueueFrame(Iec104Shared::makeObservedFrameRecord(
+        Iec104Shared::LogEndpoint::client(m_logSession ? QString::number(m_logSession) : QString(),
+            frame.endpoint.isEmpty() ? m_logRemoteEndpoint : frame.endpoint, m_logLocalEndpoint), frame));
 }
 
 bool Iec104ClientController::importPointTable(const QUrl &url, const QString &encoding)

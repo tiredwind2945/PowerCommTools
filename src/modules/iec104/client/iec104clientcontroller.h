@@ -7,6 +7,7 @@
 #include <powercomm/iec104/iec104client.h>
 
 #include <QAbstractItemModel>
+#include <QHash>
 #include <QObject>
 #include <QTimer>
 
@@ -153,13 +154,15 @@ private:
     QString m_pointTableName;
     QString m_pendingPointTableName;
     void setErrorText(const QString &error, bool sessionScoped = true);
+    void updateErrorText(const QString &error);
+    quint64 submitGeneralInterrogation();
     void setRetryPending(bool pending);
     void loadConfiguration();
     void logEvent(const QString &summary, const QString &severity,
                   const QString &categoryKey, const QString &categoryLabel,
                   bool sessionScoped = true,
                   const QString &correlationId = {});
-    void logFrame(const QByteArray &frame, bool sent);
+    void logFrame(const PowerComm::Iec104::FrameObservation &frame);
     void updateStatusDetail(const QString &detail);
     enum CommandResultKind {
         ResultNone,
@@ -196,6 +199,7 @@ private:
     quint64 m_logSession = 0;
     QString m_logRemoteEndpoint;
     QString m_logLocalEndpoint;
+    QHash<quint64, CommunicationEventRecord> m_interrogationLogContexts;
     QString m_statusDetail;
     QString m_errorText;
     QString m_serverAddress = QStringLiteral("192.168.1.100");

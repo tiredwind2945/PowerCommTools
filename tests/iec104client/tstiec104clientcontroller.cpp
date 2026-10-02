@@ -38,6 +38,8 @@ private slots:
     void connectPersistsLastUsedSettings();
     void reconnectsAutomaticallyAfterServerRestart();
     void connectsAndReceivesGeneralInterrogationData();
+    void generalInterrogationResultsKeepRequestSession_data();
+    void generalInterrogationResultsKeepRequestSession();
     void executesRemoteControlAndSetpoint();
     void setpointRejectsFloatOverflow();
     void cancelCommandRequiresSelectedStage();
@@ -371,6 +373,114 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
 }
 
+void Iec104ClientControllerTest::generalInterrogationResultsKeepRequestSession_data()
+{
+    QTest::addColumn<QString>("result");
+    QTest::newRow("success") << QStringLiteral("success");
+    QTest::newRow("timeout-after-duplicate-request") << QStringLiteral("timeout");
+    QTest::newRow("negative-confirmation") << QStringLiteral("negative");
+    QTest::newRow("disconnect") << QStringLiteral("disconnect");
+    QTest::newRow("reconnect-before-old-completion") << QStringLiteral("reconnect");
+}
+
+void Iec104ClientControllerTest::generalInterrogationResultsKeepRequestSession()
+{
+    QFETCH(QString, result);
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+    PowerComm::Iec104::Iec104Server server;
+    server.setPointValue(1001, 1, true, 0.0f);
+    server.setResponseOptions(result != QStringLiteral("negative"), true);
+    server.start(QStringLiteral("127.0.0.1"), port, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+
+    Iec104ClientController controller;
+    primeClientPointTable(controller, {{1001, QStringLiteral("YX")}});
+    QVERIFY(controller.applyAdvancedSettings(1, QStringLiteral("127.0.0.1")).isEmpty());
+    auto *core = controller.findChild<PowerComm::Iec104::Iec104Client *>();
+    QVERIFY(core);
+    core->setAutoReconnect(false);
+    QSignalSpy completed(core, &PowerComm::Iec104::Iec104Client::generalInterrogationFinished);
+    auto *log = controller.logController();
+    log->setBufferingLimits(1000, 1000, 1);
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    const auto automaticResult = completed.first().at(1).value<PowerComm::Error>();
+    QCOMPARE(automaticResult.isError(), result == QStringLiteral("negative"));
+    if (automaticResult.isError()) {
+        log->setSessionFilter(QStringLiteral("1"));
+        log->setEventSeverityFilter(QStringLiteral("error"));
+        QTRY_COMPARE(log->eventCount(), 1);
+        QCOMPARE(log->eventModelObject()->visibleRecords().first().remoteEndpoint,
+                 QStringLiteral("127.0.0.1:%1").arg(port));
+    }
+    log->clearEvents();
+    completed.clear();
+    QVERIFY(controller.requestGeneralInterrogation());
+
+    QTcpServer nextEndpoint;
+    bool reconnected = false;
+    if (result == QStringLiteral("timeout")) {
+        // 拒绝重复提交不能覆盖原请求的日志上下文。直接触发定时器槽，避免等待 30 秒。
+        QVERIFY(!controller.requestGeneralInterrogation());
+        QVERIFY(QMetaObject::invokeMethod(core, "onGITimeout", Qt::DirectConnection));
+    } else if (result == QStringLiteral("disconnect")) {
+        controller.disconnectFromServer();
+    } else if (result == QStringLiteral("reconnect")) {
+        QVERIFY(nextEndpoint.listen(QHostAddress::LocalHost));
+        connect(&controller, &Iec104ClientController::connectionStateChanged, &controller, [&] {
+            if (reconnected || controller.connected() || controller.connecting())
+                return;
+            reconnected = true;
+            QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), nextEndpoint.serverPort()));
+        });
+        // Core 先同步发断线状态，再发旧请求结果；回调里换端点重连覆盖这一边界。
+        controller.disconnectFromServer();
+        QVERIFY(reconnected);
+        QCOMPARE(controller.serverPort(), int(nextEndpoint.serverPort()));
+        QVERIFY(controller.errorText().isEmpty());
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    const quint64 requestId = completed.first().at(0).toULongLong();
+    const auto error = completed.first().at(1).value<PowerComm::Error>();
+    QCOMPARE(error.isError(), result != QStringLiteral("success"));
+    log->setSessionFilter(QStringLiteral("1"));
+    log->setEventSeverityFilter(QStringLiteral("error"));
+    QTRY_COMPARE(log->pendingEventCount(), 0);
+    QCOMPARE(log->eventCount(), error.isError() ? 1 : 0);
+    if (error.isError()) {
+        const auto record = log->eventModelObject()->visibleRecords().first();
+        QCOMPARE(record.channelId, QStringLiteral("client"));
+        QCOMPARE(record.sessionId, QStringLiteral("1"));
+        QCOMPARE(record.remoteEndpoint, QStringLiteral("127.0.0.1:%1").arg(port));
+        QCOMPARE(record.localEndpoint, QStringLiteral("127.0.0.1"));
+        QCOMPARE(record.detail, error.message);
+        QCOMPARE(record.metadata.value(QStringLiteral("requestId")).toString(), QString::number(requestId));
+        QVERIFY(!record.sourceText.isEmpty());
+    }
+    if (reconnected) {
+        log->setSessionFilter(QStringLiteral("2"));
+        QCOMPARE(log->eventCount(), 0);
+        QVERIFY(controller.errorText().isEmpty());
+    }
+    // Core 保证单次结果；重复或未知结果不能再产生记录或覆盖当前状态。
+    const int count = log->eventTotalCount();
+    const QString previousError = controller.errorText();
+    core->generalInterrogationFinished(requestId,
+        {PowerComm::ErrorDomain::Iec104, PowerComm::ErrorCode::Timeout,
+         QStringLiteral("duplicate result"), {}});
+    QCOMPARE(log->pendingEventCount(), 0);
+    QCOMPARE(log->eventTotalCount(), count);
+    QCOMPARE(controller.errorText(), previousError);
+
+    controller.disconnectFromServer();
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
 void Iec104ClientControllerTest::connectPersistsLastUsedSettings()
 {
     QTcpServer portProbe;
@@ -457,8 +567,12 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
     auto *coreClient = controller.findChild<PowerComm::Iec104::Iec104Client *>();
     QVERIFY(coreClient);
     const QByteArray unrelatedFrame = QByteArray::fromHex("680443000000");
-    coreClient->frameReceived(unrelatedFrame);
-    coreClient->frameSent(unrelatedFrame);
+    PowerComm::Iec104::FrameObservation unrelatedObservation;
+    unrelatedObservation.rawBytes = unrelatedFrame;
+    unrelatedObservation.description = PowerComm::Iec104::describeFrame(unrelatedFrame);
+    coreClient->frameObservedDetailed(unrelatedObservation);
+    unrelatedObservation.sent = true;
+    coreClient->frameObservedDetailed(unrelatedObservation);
     const auto unrelatedFramesAreUnlinked = [&controller, &unrelatedFrame]() {
         int found = 0;
         for (const auto &frame : controller.logController()->frameModelObject()->visibleRecords()) {

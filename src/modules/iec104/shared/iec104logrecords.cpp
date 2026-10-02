@@ -1,4 +1,10 @@
 #include "iec104logrecords.h"
+#include "iec104corecontract.h"
+
+#include <powercomm/iec104/iec104monitor.h>
+
+#include <QCoreApplication>
+#include <QStringList>
 
 #include <utility>
 
@@ -71,6 +77,112 @@ ProtocolFrameRecord makeRawFrameRecord(const LogEndpoint &endpoint,
     record.originalByteCount = frame.size();
     record.correlationId = correlationId;
     return record;
+}
+
+ProtocolFrameRecord makeObservedFrameRecord(const LogEndpoint &endpoint,
+                                            const PowerComm::Iec104::FrameObservation &observation)
+{
+    using namespace PowerComm::Iec104;
+    const auto &description = observation.description;
+    QString format;
+    switch (description.format) {
+    case ApduFormat::I: format = QStringLiteral("I"); break;
+    case ApduFormat::S: format = QStringLiteral("S"); break;
+    case ApduFormat::U: format = QStringLiteral("U"); break;
+    default: format = QStringLiteral("unknown"); break;
+    }
+    QStringList summary{format};
+    if (description.typeId >= 0) summary.append(QStringLiteral("TI=%1").arg(description.typeId));
+    if (description.cause >= 0) summary.append(QStringLiteral("COT=%1").arg(description.cause));
+    if (description.commonAddress >= 0) summary.append(QStringLiteral("CA=%1").arg(description.commonAddress));
+    if (description.sendSequence >= 0) summary.append(QStringLiteral("N(S)=%1").arg(description.sendSequence));
+    if (description.receiveSequence >= 0) summary.append(QStringLiteral("N(R)=%1").arg(description.receiveSequence));
+    for (int i = 0; i < description.ioas.size() && i < 3; ++i)
+        summary.append(QStringLiteral("IOA=%1 (%2)").arg(formatIoa(description.ioas.at(i))).arg(description.ioas.at(i)));
+    if (description.ioas.size() > 3)
+        summary.append(QStringLiteral("… (%1 IOA)").arg(description.ioas.size()));
+    if (description.test) summary.append(QStringLiteral("TEST=1"));
+    if (description.negative) summary.append(QStringLiteral("PN=1"));
+    if (!description.parseError.isEmpty()) summary.append(description.parseError);
+    auto record = makeRawFrameRecord(endpoint, observation.rawBytes, observation.sent,
+                                    format, summary.join(QStringLiteral(" · ")));
+    record.correlationId = exchangeCorrelationId(endpoint, observation.exchangeKind, observation.exchangeId);
+    if (!record.correlationId.isEmpty()) {
+        record.metadata.insert(QStringLiteral("exchangeKind"), int(observation.exchangeKind));
+        record.metadata.insert(QStringLiteral("exchangeId"), QString::number(observation.exchangeId));
+    }
+    record.functionKey = description.typeId >= 0
+        ? QStringLiteral("%1/TI%2").arg(format).arg(description.typeId) : format;
+    record.functionLabel = description.typeId >= 0
+        ? QStringLiteral("%1 · TI=%2").arg(format).arg(description.typeId) : format;
+    record.observedAtUtc = observation.observedAtUtc;
+    record.monotonicOffsetUs = observation.monotonicTimestampUs;
+    if (record.observedAtUtc.isValid()) record.timestampSource = QStringLiteral("protocol-callback");
+    if (record.monotonicOffsetUs >= 0) {
+        record.monotonicClock = QStringLiteral("process-steady-clock");
+        record.monotonicSource = QStringLiteral("protocol-callback");
+    }
+    record.parseState = description.parseState == FrameParseState::Parsed ? QStringLiteral("parsed")
+        : description.parseState == FrameParseState::Error ? QStringLiteral("error") : QStringLiteral("notParsed");
+    if (description.parseState == FrameParseState::Error)
+        record.parseError = description.parseError;
+    else if (description.parseState == FrameParseState::Unsupported)
+        record.metadata.insert(QStringLiteral("parseNote"), description.parseError);
+    for (const auto &field : description.fields) {
+        record.fields.append({field.name, field.value, {}, 0, field.byteOffset, field.byteLength, true});
+        if (field.name == QStringLiteral("APCI.Function")) {
+            record.functionKey = format + QStringLiteral("/") + field.value;
+            record.functionLabel = field.value;
+            record.summary.prepend(field.value + QStringLiteral(" · "));
+        }
+    }
+    record.metadata.insert(QStringLiteral("apduFormat"), format);
+    if (description.typeId >= 0) record.metadata.insert(QStringLiteral("typeId"), description.typeId);
+    if (description.cause >= 0) record.metadata.insert(QStringLiteral("cause"), description.cause);
+    if (description.commonAddress >= 0) record.metadata.insert(QStringLiteral("commonAddress"), description.commonAddress);
+    return record;
+}
+
+CommunicationEventRecord makeDiagnosticRecord(const LogEndpoint &endpoint,
+                                               const PowerComm::Iec104::ProtocolDiagnostic &diagnostic)
+{
+    using namespace PowerComm::Iec104;
+    const QString severity = diagnostic.severity == DiagnosticSeverity::Error ? QStringLiteral("error")
+        : diagnostic.severity == DiagnosticSeverity::Warning ? QStringLiteral("warning") : QStringLiteral("info");
+    auto record = makeEventRecord(endpoint, severity, QStringLiteral("protocol"),
+        QCoreApplication::translate("Iec104Shared", "协议事件"), diagnostic.message);
+    record.sourceText = QStringLiteral("IEC104 Core");
+    record.metadata = diagnostic.context;
+    record.correlationId = exchangeCorrelationId(endpoint,
+        static_cast<ExchangeKind>(diagnostic.context.value(QStringLiteral("exchangeKind")).toInt()),
+        diagnostic.context.value(QStringLiteral("exchangeId")).toULongLong());
+    record.metadata.insert(QStringLiteral("diagnosticReason"), int(diagnostic.reason));
+    if (diagnostic.severity != DiagnosticSeverity::Info && !record.metadata.contains(QStringLiteral("errorSource")))
+        record.metadata.insert(QStringLiteral("errorSource"), diagnostic.message);
+    record.observedAtUtc = diagnostic.observedAtUtc;
+    record.monotonicOffsetUs = diagnostic.monotonicTimestampUs;
+    if (record.observedAtUtc.isValid()) record.timestampSource = QStringLiteral("core-diagnostic");
+    if (record.monotonicOffsetUs >= 0) {
+        record.monotonicClock = QStringLiteral("process-steady-clock");
+        record.monotonicSource = QStringLiteral("core-diagnostic");
+    }
+    return record;
+}
+
+QString exchangeCorrelationId(const LogEndpoint &endpoint,
+                              PowerComm::Iec104::ExchangeKind kind, quint64 exchangeId)
+{
+    using PowerComm::Iec104::ExchangeKind;
+    if (!exchangeId || endpoint.sessionId.isEmpty()) return {};
+    QString name;
+    switch (kind) {
+    case ExchangeKind::GeneralInterrogation: name = QStringLiteral("GI"); break;
+    case ExchangeKind::Command: name = QStringLiteral("CMD"); break;
+    case ExchangeKind::ClockSynchronization: name = QStringLiteral("CLOCK"); break;
+    default: return {};
+    }
+    return QStringLiteral("IEC104-%1-%2-%3-%4")
+        .arg(endpoint.channelId, endpoint.sessionId, name).arg(exchangeId);
 }
 
 }

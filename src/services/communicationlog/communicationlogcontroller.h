@@ -4,10 +4,10 @@
 #include "communicationlogexportcoordinator.h"
 #include "communicationlogmodels.h"
 
-#include <QElapsedTimer>
 #include <QQueue>
 #include <QTimer>
 #include <QUrl>
+#include <optional>
 
 class CommunicationLogController : public QObject
 {
@@ -76,11 +76,18 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(int selectedFrameCapturedBytes READ selectedFrameCapturedBytes NOTIFY selectedFrameChanged)
     Q_PROPERTY(bool selectedFrameFullDataAvailable READ selectedFrameFullDataAvailable NOTIFY selectedFrameChanged)
     // 与上一条可见报文的单调时间差（微秒，-1 表示不可用）。
-    Q_PROPERTY(qint64 selectedFrameIntervalUs READ selectedFrameIntervalUs NOTIFY selectedFrameChanged)
+    Q_PROPERTY(qint64 selectedFrameIntervalUs READ selectedFrameIntervalUs NOTIFY selectedFrameIntervalChanged)
+    Q_PROPERTY(QString selectedFrameIntervalSource READ selectedFrameIntervalSource NOTIFY selectedFrameIntervalChanged)
     Q_PROPERTY(QString statusMessage READ statusMessage NOTIFY statusMessageChanged)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
     // 导出在后台线程写盘；界面据此禁用重复导出并显示进行中状态。
     Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
+    Q_PROPERTY(bool snapshotAvailable READ snapshotAvailable NOTIFY snapshotChanged)
+    Q_PROPERTY(bool preparedExportAvailable READ preparedExportAvailable NOTIFY preparedExportChanged)
+    Q_PROPERTY(QString preparedExportKind READ preparedExportKind NOTIFY preparedExportChanged)
+    Q_PROPERTY(bool preparedExportPcapExportAvailable READ preparedExportPcapExportAvailable NOTIFY preparedExportChanged)
+    Q_PROPERTY(bool preparedExportCaptureExportAvailable READ preparedExportCaptureExportAvailable NOTIFY preparedExportChanged)
+    Q_PROPERTY(QString snapshotSummary READ snapshotSummary NOTIFY snapshotChanged)
 
 public:
     explicit CommunicationLogController(QObject *parent = nullptr);
@@ -167,9 +174,16 @@ public:
     int selectedFrameCapturedBytes() const;
     bool selectedFrameFullDataAvailable() const;
     qint64 selectedFrameIntervalUs() const;
+    QString selectedFrameIntervalSource() const;
     QString statusMessage() const { return m_statusMessage; }
     QString errorMessage() const { return m_errorMessage; }
     bool exporting() const { return m_exportCoordinator.exporting(); }
+    bool snapshotAvailable() const { return m_snapshot.has_value(); }
+    bool preparedExportAvailable() const { return m_preparedExport.has_value(); }
+    QString preparedExportKind() const { return m_preparedExport ? m_preparedExport->kind : QString(); }
+    bool preparedExportPcapExportAvailable() const;
+    bool preparedExportCaptureExportAvailable() const;
+    QString snapshotSummary() const;
 
     bool enqueueEvent(CommunicationEventRecord record);
     bool enqueueFrame(ProtocolFrameRecord record);
@@ -185,11 +199,13 @@ public:
     Q_INVOKABLE void clearEventSelection();
     Q_INVOKABLE void clearFrameSelection();
     Q_INVOKABLE bool copySelectedEvents();
+    Q_INVOKABLE bool copySelectedEventDetails();
     Q_INVOKABLE bool copySelectedFrames();
     Q_INVOKABLE void clearEvents();
     Q_INVOKABLE void clearFrames();
     Q_INVOKABLE void resetFilters();
     Q_INVOKABLE void resetEventFilters();
+    Q_INVOKABLE void resetFrameFilters();
     Q_INVOKABLE void showRelatedFrames();
     Q_INVOKABLE void showSessionFrames();
     /// 从业务操作定位明确关联的事件与报文；身份不完整或记录已淘汰时不改变当前筛选。
@@ -197,11 +213,17 @@ public:
                                              const QString &sessionId, const QString &correlationId);
     Q_INVOKABLE void showRelatedEvents();
     Q_INVOKABLE void clearCorrelationFilter();
-    Q_INVOKABLE void acknowledgePendingCounts();
+    Q_INVOKABLE void acknowledgePendingCounts(bool events = true, bool frames = true);
     // 定位上一条/下一条 warning 或 error 事件；返回是否命中（面板据此滚动到该行）。
     Q_INVOKABLE bool selectAdjacentAnomaly(bool forward);
     Q_INVOKABLE bool exportCurrent(const QString &recordKind, const QUrl &fileUrl,
                                    const QString &formatName);
+    Q_INVOKABLE bool prepareExport(const QString &recordKind);
+    Q_INVOKABLE bool exportPrepared(const QUrl &fileUrl, const QString &formatName);
+    Q_INVOKABLE void discardPreparedExport();
+    Q_INVOKABLE bool captureSnapshot();
+    Q_INVOKABLE bool exportSnapshot(const QUrl &fileUrl);
+    Q_INVOKABLE void discardSnapshot();
 
 signals:
     void protocolDisplayNameChanged();
@@ -218,12 +240,15 @@ signals:
     void selectedEventChanged();
     void evidenceChanged();
     void selectedFrameChanged();
+    void selectedFrameIntervalChanged();
     void statusMessageChanged();
     void errorMessageChanged();
     void viewRequested(int tabIndex);
     void eventRowRequested(int visibleRow);
     void frameRowRequested(int visibleRow);
     void exportingChanged();
+    void snapshotChanged();
+    void preparedExportChanged();
 
 private:
     void scheduleFlush();
@@ -235,12 +260,13 @@ private:
     void setErrorMessage(const QString &message);
     bool validateEvent(const CommunicationEventRecord &record, QString *error) const;
     bool validateFrame(const ProtocolFrameRecord &record, QString *error) const;
+    QVariantMap exportContext(const QString &scope) const;
+    bool startExport(const CommunicationLogSnapshot &snapshot, const QUrl &fileUrl,
+                     CommunicationLogExporter::Format format);
 
     CommunicationEventModel m_eventModel;
     ProtocolFrameModel m_frameModel;
     ProtocolFieldModel m_fieldModel;
-    // 单调时钟：适配器未提供 monotonicOffsetUs 时，入队时补一个与系统校时无关的偏移。
-    QElapsedTimer m_clock;
     QQueue<CommunicationEventRecord> m_pendingEvents;
     QQueue<ProtocolFrameRecord> m_pendingFrames;
     QTimer m_flushTimer;
@@ -257,6 +283,14 @@ private:
     quint64 m_queueOmittedFrames = 0;
     quint64 m_newEventCount = 0;
     quint64 m_newFrameCount = 0;
+    quint64 m_clearedEvents = 0;
+    quint64 m_clearedFrames = 0;
+    quint64 m_previousOmittedEvents = 0;
+    quint64 m_previousOmittedFrames = 0;
+    std::optional<CommunicationLogSnapshot> m_snapshot;
+    std::optional<CommunicationLogSnapshot> m_preparedExport;
+    bool m_exportingPrepared = false;
+    bool m_exportFailed = false;
     QString m_protocolDisplayName = QStringLiteral("通信监视");
     QString m_channelFilter;
     QString m_sessionFilter;

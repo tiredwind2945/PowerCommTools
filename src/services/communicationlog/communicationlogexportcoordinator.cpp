@@ -47,3 +47,16 @@ void CommunicationLogExportCoordinator::setExporting(bool exporting)
     m_exporting = exporting;
     emit exportingChanged();
 }
+
+void CommunicationLogExportCoordinator::startSnapshotExport(
+    CommunicationLogSnapshot snapshot, const QString &path, CommunicationLogExporter::Format format)
+{
+    m_path = path;
+    setExporting(true);
+    m_watcher.setFuture(QtConcurrent::run(
+        [snapshot = std::move(snapshot), path, format] {
+            QString failure;
+            CommunicationLogExporter::writeSnapshot(snapshot, path, format, &failure);
+            return failure;
+        }));
+}

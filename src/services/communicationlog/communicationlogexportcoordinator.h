@@ -24,6 +24,8 @@ public:
                           const QString &path, CommunicationLogExporter::Format format);
     void startFrameExport(QVector<ProtocolFrameRecord> records,
                           const QString &path, CommunicationLogExporter::Format format);
+    void startSnapshotExport(CommunicationLogSnapshot snapshot, const QString &path,
+                             CommunicationLogExporter::Format format);
 
 signals:
     void exportingChanged();

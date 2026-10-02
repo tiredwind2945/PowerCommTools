@@ -5,6 +5,9 @@
 #include <QByteArray>
 #include <QChar>
 #include <QLatin1Char>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QString>
 #include <QVector>
 
@@ -50,5 +53,28 @@ inline QString combinedFrameCopyText(const QVector<ProtocolFrameRecord> &records
                               record.functionLabel, frameHexText(record.rawBytes)));
     }
     return lines.join(QLatin1Char('\n'));
+}
+
+inline QString completeEventCopyText(const CommunicationEventRecord &record)
+{
+    QJsonArray related;
+    for (quint64 sequence : record.relatedFrameIds)
+        related.append(QString::number(sequence));
+    const QJsonObject details{
+        {QStringLiteral("sequence"), QString::number(record.sequence)},
+        {QStringLiteral("observedAtUtc"), record.observedAtUtc.toUTC().toString(Qt::ISODateWithMs)},
+        {QStringLiteral("monotonicOffsetUs"), QString::number(record.monotonicOffsetUs)},
+        {QStringLiteral("timestampSource"), record.timestampSource},
+        {QStringLiteral("monotonicSource"), record.monotonicSource},
+        {QStringLiteral("monotonicClock"), record.monotonicClock},
+        {QStringLiteral("protocol"), record.protocol}, {QStringLiteral("channelId"), record.channelId},
+        {QStringLiteral("sessionId"), record.sessionId}, {QStringLiteral("localEndpoint"), record.localEndpoint},
+        {QStringLiteral("remoteEndpoint"), record.remoteEndpoint}, {QStringLiteral("severity"), record.severity},
+        {QStringLiteral("categoryKey"), record.categoryKey}, {QStringLiteral("categoryLabel"), record.categoryLabel},
+        {QStringLiteral("summary"), record.summary}, {QStringLiteral("detail"), record.detail},
+        {QStringLiteral("sourceText"), record.sourceText}, {QStringLiteral("correlationId"), record.correlationId},
+        {QStringLiteral("relatedFrameIds"), related},
+        {QStringLiteral("metadata"), QJsonObject::fromVariantMap(record.metadata)}};
+    return QString::fromUtf8(QJsonDocument(details).toJson(QJsonDocument::Indented));
 }
 }

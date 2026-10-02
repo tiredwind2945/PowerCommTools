@@ -89,6 +89,8 @@ private slots:
     void frameAssociationRequiresExactScope();
     void exposesDisplayLabelsWithoutChangingFilterKeys();
     void exportsTextJsonPcapAndPcapNg();
+    void qmlFiltersDisplayTheirAppliedValues();
+    void qmlFollowAcknowledgesOnlyViewedRecords();
     void loadsReusableQmlPanel();
 };
 
@@ -802,6 +804,168 @@ void CommunicationLogTest::exportsTextJsonPcapAndPcapNg()
     QVERIFY(error.contains(QStringLiteral("完整原始帧")));
 }
 
+void CommunicationLogTest::qmlFiltersDisplayTheirAppliedValues()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/Services/CommunicationLogPanel.qml")));
+    QScopedPointer<QObject> panelObject(component.create());
+    QVERIFY2(panelObject, qPrintable(component.errorString()));
+    auto *panel = qobject_cast<QQuickItem *>(panelObject.data());
+    QVERIFY(panel);
+    panel->setSize(QSizeF(1280, 720));
+    auto *controller = panel->findChild<CommunicationLogController *>();
+    auto *direction = panel->findChild<QObject *>(QStringLiteral("cmb_communicationlog_direction"));
+    auto *scope = panel->findChild<QObject *>(QStringLiteral("lbl_communicationlog_framescope"));
+    QVERIFY(controller && direction && scope);
+    controller->setBufferingLimits(20, 20, 1);
+    QVERIFY(controller->enqueueEvent(eventRecord(1)));
+    QVERIFY(controller->enqueueFrame(frameRecord(1)));
+    QVERIFY(controller->enqueueFrame(frameRecord(2)));
+    QTRY_COMPARE(controller->frameCount(), 2);
+    QTRY_COMPARE(controller->eventCount(), 1);
+
+    // 同一个筛选值同时决定模型与控件选择，不能实际只看发送而界面显示全部方向。
+    QVERIFY(QMetaObject::invokeMethod(direction, "chosen", Q_ARG(QString, QStringLiteral("TX"))));
+    QCOMPARE(controller->frameDirectionFilter(), QStringLiteral("TX"));
+    QCOMPARE(controller->frameCount(), 1);
+    QCOMPARE(direction->property("currentIndex").toInt(), 1);
+    QCOMPARE(controller->frameModelObject()->recordAt(0)->direction, QStringLiteral("TX"));
+    QVERIFY(QMetaObject::invokeMethod(direction, "chosen", Q_ARG(QString, QStringLiteral("RX"))));
+    QCOMPARE(controller->frameDirectionFilter(), QStringLiteral("RX"));
+    QCOMPARE(direction->property("currentIndex").toInt(), 2);
+    QCOMPARE(controller->frameModelObject()->recordAt(0)->direction, QStringLiteral("RX"));
+    QVERIFY(QMetaObject::invokeMethod(direction, "chosen", Q_ARG(QString, QString())));
+    QCOMPARE(direction->property("currentIndex").toInt(), 0);
+    QCOMPARE(controller->frameCount(), 2);
+
+    controller->selectEventRow(0);
+    controller->showSessionFrames();
+    QCOMPARE(controller->frameViewScope(), QStringLiteral("session"));
+    QVERIFY(scope->property("text").toString().contains(QStringLiteral("session-1")));
+}
+
+void CommunicationLogTest::qmlFollowAcknowledgesOnlyViewedRecords()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/Services/CommunicationLogPanel.qml")));
+    QScopedPointer<QObject> panelObject(component.create());
+    QVERIFY2(panelObject, qPrintable(component.errorString()));
+    auto *panel = qobject_cast<QQuickItem *>(panelObject.data());
+    QVERIFY(panel);
+    QQuickWindow window;
+    window.resize(1280, 720);
+    panel->setParentItem(window.contentItem());
+    panel->setSize(QSizeF(1280, 720));
+    window.show();
+    auto *controller = panel->findChild<CommunicationLogController *>();
+    auto *frames = panel->findChild<QObject *>(QStringLiteral("lsv_communicationlog_frames"));
+    QVERIFY(controller && frames);
+    controller->setBufferingLimits(20, 20, 1);
+    panel->setProperty("active", false);
+    QVERIFY(controller->enqueueEvent(eventRecord(1)));
+    QVERIFY(controller->enqueueFrame(frameRecord(1)));
+    QTRY_COMPARE(controller->eventTotalCount(), 1);
+    QTRY_COMPARE(controller->frameTotalCount(), 1);
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+
+    // 跟随已排入 callLater 后，切页、关闭自动跟随或暂停仍必须阻止确认。
+    panel->setProperty("active", true);
+    panel->setProperty("active", false);
+    QTest::qWait(30);
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+    panel->setProperty("active", true);
+    panel->setProperty("autoScroll", false);
+    QTest::qWait(30);
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+    panel->setProperty("autoScroll", true);
+    QVERIFY(QMetaObject::invokeMethod(panel, "followLatestIfActive"));
+    controller->setPaused(true);
+    QTest::qWait(30);
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+    controller->setPaused(false);
+    QVERIFY(QMetaObject::invokeMethod(panel, "followLatestIfActive"));
+    panel->setVisible(false);
+    QTest::qWait(30);
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+    panel->setVisible(true);
+    QVERIFY(QMetaObject::invokeMethod(panel, "followLatestIfActive"));
+    QTRY_COMPARE(controller->newEventCount(), quint64(0));
+    QTRY_COMPARE(controller->newFrameCount(), quint64(0));
+
+    // 展开事件只暂停事件跟随；查看历史报文后，两类新增都必须保留。
+    QVERIFY(QMetaObject::invokeMethod(panel, "selectEvent", Q_ARG(QVariant, 0), Q_ARG(QVariant, 0)));
+    QVERIFY(controller->enqueueEvent(eventRecord(2)));
+    QVERIFY(controller->enqueueFrame(frameRecord(2)));
+    QTRY_COMPARE(controller->eventTotalCount(), 2);
+    QTRY_COMPARE(controller->frameTotalCount(), 2);
+    QTRY_COMPARE(controller->newFrameCount(), quint64(0));
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    QVERIFY(QMetaObject::invokeMethod(frames, "movementStarted"));
+    QVERIFY(controller->enqueueEvent(eventRecord(3)));
+    QVERIFY(controller->enqueueFrame(frameRecord(3)));
+    QTRY_COMPARE(controller->eventTotalCount(), 3);
+    QTRY_COMPARE(controller->frameTotalCount(), 3);
+    QTest::qWait(30);
+    QCOMPARE(controller->newEventCount(), quint64(2));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+    QVERIFY(QMetaObject::invokeMethod(panel, "scrollToLatest"));
+    QCOMPARE(controller->newEventCount(), quint64(0));
+    QCOMPARE(controller->newFrameCount(), quint64(0));
+
+    // 窄屏只确认当前页；没有新流量时切换页或恢复双栏也要追到最新。
+    panel->setSize(QSizeF(760, 420));
+    panel->setProperty("currentTab", 0);
+    QVERIFY(controller->enqueueEvent(eventRecord(4)));
+    QVERIFY(controller->enqueueFrame(frameRecord(4)));
+    QTRY_COMPARE(controller->eventTotalCount(), 4);
+    QTRY_COMPARE(controller->frameTotalCount(), 4);
+    QTRY_COMPARE(controller->newEventCount(), quint64(0));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+    QVERIFY(QMetaObject::invokeMethod(panel, "scrollToLatest"));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+    panel->setProperty("currentTab", 1);
+    QTRY_COMPARE(controller->newFrameCount(), quint64(0));
+    QVERIFY(controller->enqueueEvent(eventRecord(5)));
+    QTRY_COMPARE(controller->eventTotalCount(), 5);
+    QTest::qWait(30);
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    panel->setSize(QSizeF(1280, 720));
+    QTRY_COMPARE(controller->newEventCount(), quint64(0));
+
+    // 已安排跟随之后新入队、尚未刷新到模型的数据不能被提前确认。
+    controller->setBufferingLimits(20, 20, 60000);
+    QVERIFY(QMetaObject::invokeMethod(panel, "followLatestIfActive"));
+    QVERIFY(controller->enqueueEvent(eventRecord(6)));
+    QVERIFY(controller->enqueueFrame(frameRecord(6)));
+    QTest::qWait(30);
+    QCOMPARE(controller->pendingEventCount(), 1);
+    QCOMPARE(controller->pendingFrameCount(), 1);
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+    QVERIFY(QMetaObject::invokeMethod(panel, "scrollToLatest"));
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    QCOMPARE(controller->newFrameCount(), quint64(1));
+    controller->setPaused(true);
+    controller->setBufferingLimits(20, 20, 1);
+    QVERIFY(QMetaObject::invokeMethod(panel, "followLatestIfActive"));
+    QTest::qWait(30);
+    QCOMPARE(controller->pendingEventCount(), 1);
+    QCOMPARE(controller->newEventCount(), quint64(1));
+    controller->setPaused(false);
+    QTRY_COMPARE(controller->eventTotalCount(), 6);
+    QTRY_COMPARE(controller->frameTotalCount(), 5);
+    QTRY_COMPARE(controller->newEventCount(), quint64(0));
+    QTRY_COMPARE(controller->newFrameCount(), quint64(0));
+    panel->setParentItem(nullptr);
+}
+
 void CommunicationLogTest::loadsReusableQmlPanel()
 {
     QQmlEngine engine;
@@ -815,6 +979,7 @@ void CommunicationLogTest::loadsReusableQmlPanel()
 
     auto *panel = qobject_cast<QQuickItem *>(panelObject.data());
     QVERIFY(panel);
+    panel->setSize(QSizeF(1280, 720));
     auto *controller = panel->findChild<CommunicationLogController *>();
     QVERIFY(controller);
     controller->setPreviewByteLimit(4);

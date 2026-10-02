@@ -32,3 +32,54 @@ if(WIN32)
     )
 endif()
 
+qt_add_executable(communicationlogworkflowtest tstcommunicationlogworkflow.cpp)
+target_link_libraries(communicationlogworkflowtest PRIVATE
+    powercommtools_communicationlog
+    powercommtools_controlsqmlplugin
+    powercommtools_servicesqmlplugin
+    Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test
+)
+add_test(NAME communicationlogworkflow COMMAND communicationlogworkflowtest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/communicationlogworkflow-test.txt,txt)
+set_tests_properties(communicationlogworkflow PROPERTIES
+    TIMEOUT 30
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+)
+if(WIN32)
+    set_tests_properties(communicationlogworkflow PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+    )
+endif()
+
+qt_add_executable(communicationlogregressiontest
+    tstcommunicationlogregressions.cpp
+)
+target_link_libraries(communicationlogregressiontest PRIVATE
+    powercommtools_communicationlog
+    Qt6::Gui
+    Qt6::Qml
+    Qt6::Test
+)
+add_test(NAME communicationlogregressions COMMAND communicationlogregressiontest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/communicationlogregressions-test.txt,txt)
+set_tests_properties(communicationlogregressions PROPERTIES
+    TIMEOUT 20
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+if(WIN32)
+    set_tests_properties(communicationlogregressions PROPERTIES
+        ENVIRONMENT_MODIFICATION
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+    )
+endif()
+
+qt_add_executable(communicationlogsnapshottest tstcommunicationlogsnapshot.cpp)
+target_link_libraries(communicationlogsnapshottest PRIVATE powercommtools_communicationlog Qt6::Gui Qt6::Test)
+add_test(NAME communicationlogsnapshot COMMAND communicationlogsnapshottest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/communicationlogsnapshot-test.txt,txt)
+set_tests_properties(communicationlogsnapshot PROPERTIES TIMEOUT 20 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+if(WIN32)
+    set_tests_properties(communicationlogsnapshot PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+    )
+endif()

@@ -319,6 +319,18 @@ void CommunicationEventModel::setScopeFilter(const QString &channelId,
     rebuildVisible();
 }
 
+void CommunicationEventModel::setAssociationScope(const QString &protocol, const QString &channel,
+                                                  const QString &session)
+{
+    if (m_associationProtocol == protocol && m_associationChannel == channel
+        && m_associationSession == session)
+        return;
+    m_associationProtocol = protocol;
+    m_associationChannel = channel;
+    m_associationSession = session;
+    rebuildVisible();
+}
+
 void CommunicationEventModel::setSearchText(const QString &text)
 {
     const QString normalized = text.trimmed();
@@ -449,8 +461,24 @@ QStringList CommunicationEventModel::categoryOptions() const
     return distinctOptions(m_records, [](const auto &record) { return record.categoryKey; });
 }
 
+QVariantMap CommunicationEventModel::filterState() const
+{
+    return {{QStringLiteral("channel"), m_channelFilter}, {QStringLiteral("session"), m_sessionFilter},
+            {QStringLiteral("associationProtocol"), m_associationProtocol},
+            {QStringLiteral("associationChannel"), m_associationChannel},
+            {QStringLiteral("associationSession"), m_associationSession},
+            {QStringLiteral("search"), m_searchText}, {QStringLiteral("severity"), m_severityFilter},
+            {QStringLiteral("category"), m_categoryFilter}, {QStringLiteral("correlation"), m_correlationFilter}};
+}
+
 bool CommunicationEventModel::matches(const CommunicationEventRecord &record) const
 {
+    if (!m_associationProtocol.isEmpty() && record.protocol != m_associationProtocol)
+        return false;
+    if (!m_associationChannel.isEmpty() && record.channelId != m_associationChannel)
+        return false;
+    if (!m_associationSession.isEmpty() && record.sessionId != m_associationSession)
+        return false;
     if (!m_channelFilter.isEmpty() && record.channelId != m_channelFilter)
         return false;
     if (!m_sessionFilter.isEmpty() && record.sessionId != m_sessionFilter)
@@ -688,8 +716,8 @@ void ProtocolFrameModel::setCapacity(int maximumRows, int trimmedRows)
         for (const ProtocolFrameRecord &record : m_records)
             noteOptionKeys(record);
         emit discardedCountChanged();
-        emit totalCountChanged();
         rebuildVisible();
+        emit totalCountChanged();
         if (selectionWasDiscarded)
             emit selectionChanged();
         emit optionsChanged();
@@ -844,8 +872,16 @@ qint64 ProtocolFrameModel::intervalToPreviousVisible(quint64 sequence) const
     }
     if (visibleRow <= 0)
         return -1;
-    const qint64 current = m_records.at(m_visibleRows.at(visibleRow)).monotonicOffsetUs;
-    const qint64 previous = m_records.at(m_visibleRows.at(visibleRow - 1)).monotonicOffsetUs;
+    const auto &currentRecord = m_records.at(m_visibleRows.at(visibleRow));
+    const auto &previousRecord = m_records.at(m_visibleRows.at(visibleRow - 1));
+    if (currentRecord.monotonicClock.isEmpty()
+        || currentRecord.monotonicClock == QStringLiteral("adapter-unspecified")
+        || currentRecord.monotonicSource.isEmpty()
+        || currentRecord.monotonicClock != previousRecord.monotonicClock
+        || currentRecord.monotonicSource != previousRecord.monotonicSource)
+        return -1;
+    const qint64 current = currentRecord.monotonicOffsetUs;
+    const qint64 previous = previousRecord.monotonicOffsetUs;
     return current >= previous && previous >= 0 ? current - previous : -1;
 }
 
@@ -871,9 +907,11 @@ bool ProtocolFrameModel::attachCorrelationToFrame(const QString &correlationId,
             continue;
         // 调用方提供结构化事件的原始字节与会话身份，不跨会话匹配相同内容。
         if (!record.correlationId.isEmpty() && record.correlationId != correlationId) return false;
-        m_records[row].correlationId = correlationId;
         const int visibleRow = m_visibleRows.indexOf(row);
-        if (visibleRow >= 0)
+        m_records[row].correlationId = correlationId;
+        if ((visibleRow >= 0) != matches(m_records.at(row)))
+            rebuildVisible();
+        else if (visibleRow >= 0)
             emit dataChanged(index(visibleRow), index(visibleRow), {CorrelationIdRole});
         return true;
     }
@@ -920,6 +958,22 @@ QStringList ProtocolFrameModel::functionOptions() const
     return distinctOptions(m_records, [](const auto &record) { return record.functionKey; });
 }
 
+QVariantMap ProtocolFrameModel::filterState() const
+{
+    QStringList sequences;
+    auto ordered = m_sequenceFilter.values();
+    std::sort(ordered.begin(), ordered.end());
+    for (quint64 sequence : ordered)
+        sequences.append(QString::number(sequence));
+    return {{QStringLiteral("channel"), m_channelFilter}, {QStringLiteral("session"), m_sessionFilter},
+            {QStringLiteral("associationProtocol"), m_associationProtocol},
+            {QStringLiteral("associationChannel"), m_associationChannel},
+            {QStringLiteral("associationSession"), m_associationSession},
+            {QStringLiteral("search"), m_searchText}, {QStringLiteral("direction"), m_directionFilter},
+            {QStringLiteral("layer"), m_layerFilter}, {QStringLiteral("function"), m_functionFilter},
+            {QStringLiteral("correlation"), m_correlationFilter}, {QStringLiteral("sequences"), sequences}};
+}
+
 bool ProtocolFrameModel::matches(const ProtocolFrameRecord &record) const
 {
     if (!m_associationProtocol.isEmpty() && record.protocol != m_associationProtocol)
@@ -948,6 +1002,11 @@ bool ProtocolFrameModel::matches(const ProtocolFrameRecord &record) const
     // 非十六进制搜索文本不可能命中原始字节，无需为此生成十六进制副本。
     const bool hexMatch = isHexSearchText(m_searchText)
         && hexContains(record.rawBytes, m_searchText);
+    const bool fieldMatch = std::any_of(record.fields.cbegin(), record.fields.cend(), [this](const auto &field) {
+        return contains(field.name, m_searchText) || contains(field.value, m_searchText)
+            || contains(field.name + QLatin1Char('=') + field.value, m_searchText)
+            || contains(field.description, m_searchText);
+    });
     return contains(timestampText(record.observedAtUtc), m_searchText)
         || contains(record.protocol, m_searchText)
         || contains(record.channelId, m_searchText)
@@ -961,7 +1020,7 @@ bool ProtocolFrameModel::matches(const ProtocolFrameRecord &record) const
         || contains(record.functionLabel, m_searchText)
         || contains(record.summary, m_searchText)
         || contains(record.correlationId, m_searchText)
-        || hexMatch;
+        || hexMatch || fieldMatch;
 }
 
 void ProtocolFrameModel::rebuildVisible()

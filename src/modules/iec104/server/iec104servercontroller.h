@@ -226,6 +226,10 @@ private:
     void applyAssignedValue(int ioa, bool yxOn, double ycValue, int coreType, quint8 quality,
                             bool markSubmitted);
     void logMessage(const QString &message, const QString &severity);
+    QString sessionEndpoint(quint64 sessionId) const;
+    void logSessionEvent(quint64 sessionId, const QString &endpoint,
+                         const QString &state, const QString &message,
+                         const QString &closeReason = {});
     QString commandFailureText() const;
     QString commandFailureText(PowerComm::Iec104::CommandFailureReason failure,
                                const QString &detail) const;
@@ -239,7 +243,11 @@ private:
     Iec104ServerSessionModel m_sessions;
     CommunicationLogController m_log;
     Iec104ConformanceMatrix m_conformanceMatrix;
-    QSet<int> m_pendingSubmissions;
+    struct PendingSubmission {
+        quint64 sessionId;
+        QString endpoint;
+    };
+    QHash<int, PendingSubmission> m_pendingSubmissions;
     QHash<int, int> m_controlTypes;
     /// 赋值即上送：Core 异步返回终态后才落模型，避免表中出现未真正发布的值。
     struct PendingAssignment {
@@ -268,13 +276,13 @@ private:
     quint64 m_manualRequest = 0;
     QList<QVariantMap> m_cachedTestEvents;
     bool m_drainingTestEvents = false;
-    /// 当前命令的捕获：只有 Core 提供原始字节的请求帧带关联号，
-    /// 终态只有地址、类型和阶段都一致才计入该命令。
+    /// 当前命令的捕获：Core 交换身份关联匹配收发帧，旧来源仅匹配请求字节。
     struct CommandCapture {
         QString correlationId;
         quint32 ioa = 0;
         quint8 typeId = 0;
         PowerComm::Iec104::CommandStage stage = PowerComm::Iec104::CommandStage::Unknown;
+        quint64 exchangeId = 0;
     };
     /// 终态/反馈是否属于会话中记录的那条命令：畸形帧不产生“收到命令”事件，
     /// 其 IOA 只是载荷前缀的猜测，不能冒用会话上残留的捕获。
@@ -290,7 +298,6 @@ private:
     int m_ca = 1;
     int m_maximum = 5;
     bool m_interrogation = true;
-    bool m_skipLegacyInterrogationNotice = false;
     bool m_clockSync = true;
     QString m_error;
     QString m_status;
