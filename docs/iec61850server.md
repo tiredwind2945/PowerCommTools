@@ -18,8 +18,9 @@ IEC61850 服务端在本机模拟 SCD/ICD/CID 中的 IED：按 Core 的 libiec61
 （`LDevice@ldName`，缺省 `IED 名 + inst`）。四遥分类与属性过滤规则在
 `common/iec61850modelmapping`。
 
-服务运行期间按 0 间隔定时器分批回读 Core 模型值（每批最多 48 点、8 毫秒预算），
-刷新点表展示。
+服务启动、IED 展示切换及网络恢复时，通过 Core `requestDataRead()` 异步回读模型值。
+每批最多 48 点，GUI 仅应用值副本，不等待协议线程；旧 IED 或停止前的结果按请求编号丢弃。
+点值更新按引用索引定位，再校验 AccessPoint/域。
 
 ## 启动前网络配置
 
@@ -29,6 +30,13 @@ IEC61850 服务端在本机模拟 SCD/ICD/CID 中的 IED：按 Core 的 libiec61
    增量挂载到承载网卡，不修改现有地址、DHCP、网关或 DNS；回读成功后才把模型文件和
    IED 过滤条件交给 Core。
 
+工程在加载时保存为临时不可变快照，显示和 Core 启动均使用此快照；原文件删除或覆盖不改变
+已加载的模型。Core 的 libiec61850 后端每次启动只解析一次 DOM，各 IED/AccessPoint 共用此解析快照。
+显式指定的 SCD 不存在或解析失败时拒绝启动，不退回最小模型。
+
+每个 IED/AccessPoint 的最大 MMS 连接数可在网络配置对话框设为 1–64，默认 5，并经统一
+Settings Service 保存。启动后不可更改。
+
 ## 提权助手与恢复记录
 
 - Windows 使用校验双方进程身份的受限命名管道，Linux 使用 `pkexec` 标准管道；助手不安装
@@ -36,12 +44,14 @@ IEC61850 服务端在本机模拟 SCD/ICD/CID 中的 IED：按 Core 的 libiec61
 - 管理员侧在修改前保存仅管理员可写的易失恢复记录（Windows 为 HKLM 易失键，Linux 为
   `/run` 下的状态文件）。记录包含需要移除的遗留地址与所有者进程身份，两个平台共用同一份
   字节格式（`encodeIec61850RecoveryRecord` / `decodeIec61850RecoveryRecord`）。
+- 所有者记录为 GUI 主进程的路径和 PID，助手校验请求归属；助手退出不释放该归属。
 - 下一次网络操作先恢复遗留地址；记录归属判定（`iec61850MayTakeOverRecovery`）在记录属于
   其它仍在运行的实例时拒绝接管，避免删除对方正在使用的服务地址。
 - 承载网卡按接口序号定位，序号变化但系统名仍在时按系统名重新定位
   （`iec61850ResolveRecoveryInterface`）；网卡已不存在时清除记录后继续操作。
-- 记录去留由 `iec61850KeepsRecoveryRecord()` 判定：实际改动过网络且（用户要求保留地址或
-  本次操作失败）时保留，其余清除。失败时按已变更地址回滚。
+- 记录去留由 `iec61850KeepsRecoveryRecord()` 判定：实际改动过网络且（停止时需要清理地址或
+  本次操作失败）时保留；明确保留且成功时清除。失败时逆序回滚，只有确认删除成功的地址
+  从恢复集合移除，回滚失败的地址和错误继续保留，供停止清理或下一次启动恢复。
 - 助手返回的变更地址必须全部来自本次请求
   （`iec61850ChangedAddressesWithinRequest`）。
 
@@ -52,7 +62,7 @@ IEC61850 服务端在本机模拟 SCD/ICD/CID 中的 IED：按 Core 的 libiec61
 - 停止时按设置决定是否移除本次添加的辅助 IP；应用关闭通过 `requestClose()` 串联停止、
   清理与 `closeReady()`，QML 不执行系统命令。
 - 服务运行期间持续回读承载网卡与服务地址（连续两次失败才判定中断），中断时点表标记为
-  数据陈旧，恢复后自动清除。
+  数据陈旧，恢复后重新异步回读并更新状态；停止清理成功不会清除先前的启动错误。
 
 ## 模拟值与客户端写入
 
@@ -63,11 +73,22 @@ IEC61850 服务端在本机模拟 SCD/ICD/CID 中的 IED：按 Core 的 libiec61
 ## 配置持久化
 
 分组 `protocols/iec61850/server`（`schemaVersion` 1，旧分组 `iec61850server` 自动迁移），
-保存监听端口、A/B 网选择、承载网卡与停止时是否清理辅助 IP。详见 [设置持久化](settings.md)。
+保存监听端口、每个 IED 最大连接数、A/B 网选择、承载网卡与停止时是否清理辅助 IP。详见 [设置持久化](settings.md)。
 
 ## 测试与限制
 
 测试目标 `iec61850servercontrollertest`，CTest 用例 `iec61850servercontroller`，覆盖点表
 分类、列过滤、多 AccessPoint 引用区分、双网地址选择、Core 服务启停、恢复记录格式与归属、
-网卡定位与记录去留规则。地址增删、DAD 等待与失败回滚需要真实网卡与管理权限，无法自动化，
-只能在现场验证。
+网卡定位、恢复集合、部分回滚失败、源文件删除/覆盖和连接上限保存。冲突探测通过替身
+进程验证成功、冲突、失败和不兼容工具，实际网卡/DAD/UAC 仍须 Windows/Linux 现场验证。
+
+Linux 新增辅助地址前要求 iproute2 `ip` 与 iputils `arping`；没有正确的 arping 或探测失败
+时拒绝添加地址。新地址分组、最多 8 个并行探测，全部成功后才添加；助手期限随地址数量
+增长，避免大工程碰到固定三分钟上限。使用 `arping -D -q -I <网卡> -c 2 <地址>`，按
+[iputils DAD 契约](https://github.com/iputils/iputils/blob/master/doc/arping.xml) 判定退出码。
+添加/删除后检查系统地址回读。探测只覆盖当前二层链路，不能证明所有外部网络均无冲突。
+
+原始报文回调缺少 association 身份，因此原始帧的会话保持未知；不按当前连接数或最后一次
+连接猜测归属。连接、报告状态和报告发送摘要使用 Core 提供的稳定 associationId。批次
+预览最多 8 帧、每帧前 512 字节，完整诊断须启用 [MMS 日志](logging.md#iec61850-现场诊断)
+或外部抓包；日志里的截断/遗漏计数不表示协议数据丢失。

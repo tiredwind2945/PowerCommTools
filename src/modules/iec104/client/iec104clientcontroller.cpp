@@ -580,7 +580,7 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
     m_bytesSinceLastTick = 0;
     m_bitsPerSecond = 0;
     // 发起连接即持久化“最后使用”的连接参数，重启后无需重新填写；
-    // 写失败不阻断连接，仅给出可见提示。保存配置按钮保留，用于不连接时预存。
+    // 写失败不阻断连接，仅给出可见提示。
     // 公共地址与本地绑定 IP 不持久化，仅在当前会话内经高级设置生效。
     if (!Iec104Shared::saveClientConnectionSettings({m_serverAddress, m_serverPort}))
         setErrorText(tr("连接参数自动保存失败，请检查配置写入权限。"), false);

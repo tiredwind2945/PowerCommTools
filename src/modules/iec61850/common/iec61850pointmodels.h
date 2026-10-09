@@ -129,6 +129,8 @@ private:
                     const QString &domain, const QString &reference) const;
 
     QVector<Iec61850PointRow> m_rows;
+    QHash<QString, QVector<int>> m_referenceRows;
+    std::array<int, 4> m_categoryCounts{};
     bool m_readStatePresentation = false;
 };
 

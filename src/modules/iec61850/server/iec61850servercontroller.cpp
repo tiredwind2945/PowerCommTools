@@ -6,6 +6,9 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEvent>
+#include <QFile>
+#include <QJsonDocument>
+#include <powercomm/common/logcategories.h>
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QNetworkAddressEntry>
@@ -139,6 +142,7 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
         {QString::fromLatin1(legacySettingsGroup)});
     m_listenAddress = settings.value(QStringLiteral("address"), m_listenAddress).toString();
     m_listenPort = settings.value(QStringLiteral("port"), m_listenPort).toInt();
+    m_maxMmsConnections = qBound(1, settings.value(QStringLiteral("maxMmsConnections"), 5).toInt(), 64);
     m_useBNetwork = settings.value(QStringLiteral("useBNetwork"), false).toBool();
     m_cleanupNetworkOnStop = settings.value(QStringLiteral("cleanupNetworkOnStop"), true).toBool();
 
@@ -167,6 +171,7 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
             startValueRefresh();
         } else if (state == Iec61850Server::Stopped) {
             m_refreshTimer.stop();
+            m_pendingReads.clear();
             m_networkMonitorTimer.stop();
             m_points.markAllStale();
             m_activeIedNames.clear();
@@ -254,8 +259,29 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
             [this](const QString &message) {
         appendEvent(QStringLiteral("server"), tr("服务"), message);
     });
+    connect(&m_server, &Iec61850Server::dataReadFinished, this,
+            [this](quint64 id, bool found, const QVariant &value) {
+        const auto it = m_pendingReads.find(id);
+        if (it == m_pendingReads.end())
+            return; // 旧 IED / 停止前的读取不能回填到新点表。
+        const auto point = it.value();
+        m_pendingReads.erase(it);
+        if (running() && m_networkHealthy) {
+            if (found)
+                m_points.setValue(point.accessPoint, point.domain, point.reference, value,
+                                  QDateTime::currentDateTimeUtc());
+            else
+                m_points.setReadFailed(point.accessPoint, point.domain, point.reference);
+        }
+        if (m_pendingReads.isEmpty()) {
+            if (running() && m_refreshRow < m_points.rowCount())
+                m_refreshTimer.start();
+            else
+                emit pointsChanged();
+        }
+    });
     connect(&m_server, &Iec61850Server::errorOccurred, this,
-            [this](const PowerComm::Error &error) { setError(error.message); });
+            [this](const PowerComm::Error &error) { setError(error); });
     connect(&m_server, &Iec61850Server::writeRequestedAtAccessPoint, this,
             [this](const QString &iedName, const QString &accessPoint,
                    const QString &reference, const QVariant &value) {
@@ -541,6 +567,19 @@ void Iec61850ServerController::setUseBNetwork(bool useBNetwork)
     emit networkConfigurationChanged();
 }
 
+void Iec61850ServerController::setMaxMmsConnections(int count)
+{
+    if (busy() || running() || count < 1 || count > 64 || count == m_maxMmsConnections)
+        return;
+    if (!SettingsService::writeVersionedGroup(QString::fromLatin1(settingsGroup), settingsSchemaVersion,
+            {{QStringLiteral("maxMmsConnections"), count}})) {
+        setError(tr("配置保存失败，请检查当前用户的配置写入权限。"));
+        return;
+    }
+    m_maxMmsConnections = count;
+    emit configurationChanged();
+}
+
 void Iec61850ServerController::setCleanupNetworkOnStop(bool cleanup)
 {
     if (m_cleanupNetworkOnStop == cleanup)
@@ -579,8 +618,23 @@ void Iec61850ServerController::openModel(const QUrl &fileUrl)
     m_loadWatcher.setFuture(QtConcurrent::run([path] {
         LoadResult result;
         result.path = path;
+        // 展示和协议栈使用同一份不可变文件，原始 SCD 被删除或覆盖不改变运行模型。
+        result.snapshot = std::make_shared<QTemporaryDir>();
+        QFile source(path);
+        QFile snapshot(result.snapshot->filePath(QStringLiteral("model.scd")));
+        if (!result.snapshot->isValid() || !source.open(QIODevice::ReadOnly)
+            || !snapshot.open(QIODevice::WriteOnly)) {
+            result.error = QObject::tr("无法建立工程模型快照");
+            return result;
+        }
+        const QByteArray bytes = source.readAll();
+        if (source.error() != QFileDevice::NoError || snapshot.write(bytes) != bytes.size()) {
+            result.error = QObject::tr("无法完整读取工程模型文件");
+            return result;
+        }
+        snapshot.close();
         PowerComm::Data::ScdParser parser;
-        const PowerComm::Status status = parser.parse(path);
+        const PowerComm::Status status = parser.parse(snapshot.fileName());
         if (!status) {
             result.error = status.error().message;
             return result;
@@ -599,6 +653,7 @@ void Iec61850ServerController::applyLoadResult(LoadResult result)
         setError(result.error);
         return;
     }
+    m_modelSnapshot = std::move(result.snapshot);
     m_filePath = result.path;
     m_document = std::move(result.model);
     QVector<Iec61850ServiceAddressRow> addressRows;
@@ -935,12 +990,12 @@ bool Iec61850ServerController::startConfiguredIeds(
         return false;
     }
     alignSelectionWithIedNames(iedNames);
-    m_server.setScdFile(m_filePath);
+    m_server.setScdFile(m_modelSnapshot->filePath(QStringLiteral("model.scd")));
     m_server.setIedFilter(iedNames);
     m_server.setIedBindings(bindings);
     m_server.setBatchedMonitoringEnabled(true);
     PowerComm::Iec61850::ServerServiceOptions options;
-    options.maxMmsConnections = 5;
+    options.maxMmsConnections = m_maxMmsConnections;
     const PowerComm::Status optionStatus = m_server.setServiceOptions(options);
     if (!optionStatus) {
         setError(optionStatus.error().message);
@@ -1068,7 +1123,6 @@ void Iec61850ServerController::finishNetworkOperation()
         m_appliedNetworkOperation = {};
         m_activeNetworkOperation = {};
         m_activeIedNames.clear();
-        m_errorText.clear();
         setStatus(tr("服务已停止，已移除本次添加的辅助 IP"));
         emit messageChanged();
         emit stateChanged();
@@ -1233,6 +1287,7 @@ bool Iec61850ServerController::updatePoint(int visibleRow, const QString &valueT
 
 void Iec61850ServerController::startValueRefresh()
 {
+    m_pendingReads.clear();
     m_refreshRow = 0;
     if (!m_refreshTimer.isActive())
         m_refreshTimer.start();
@@ -1240,31 +1295,27 @@ void Iec61850ServerController::startValueRefresh()
 
 void Iec61850ServerController::refreshValueBatch()
 {
-    // 单次切片同时受条数和时间约束：大点表下每个事件循环回合的阻塞时间有上界。
+    m_refreshTimer.stop();
+    if (!running() || !m_networkHealthy)
+        return;
+    // 协议读取全部排到 Core 工作线程；GUI 每批最多接收 48 个值副本。
     constexpr int BatchSize = 48;
-    constexpr qint64 BudgetMs = 8;
-    QElapsedTimer elapsed;
-    elapsed.start();
-    int processed = 0;
-    while (m_refreshRow < m_points.rowCount() && processed < BatchSize
-           && elapsed.elapsed() < BudgetMs) {
-        const auto *point = m_points.row(m_refreshRow++);
-        ++processed;
-        if (!point)
-            continue;
-        QVariant value;
-        if (m_server.readData(point->iedName, point->accessPoint,
-                              point->reference, &value)) {
-            m_points.setValue(point->accessPoint, point->domain, point->reference, value,
-                              QDateTime::currentDateTimeUtc());
-        } else {
-            m_points.setReadFailed(point->accessPoint, point->domain, point->reference);
+    int queued = 0;
+    while (m_refreshRow < m_points.rowCount() && queued < BatchSize) {
+        const auto *point = m_points.row(m_refreshRow);
+        const quint64 id = m_server.requestDataRead(point->iedName, point->accessPoint,
+                                                    point->reference);
+        if (!id) {
+            if (m_pendingReads.isEmpty())
+                m_refreshTimer.start(); // Core 的在途上限暂满，后续事件循环重试。
+            break;
         }
+        m_pendingReads.insert(id, *point);
+        ++m_refreshRow;
+        ++queued;
     }
-    if (m_refreshRow >= m_points.rowCount()) {
-        m_refreshTimer.stop();
+    if (m_refreshRow >= m_points.rowCount() && m_pendingReads.isEmpty())
         emit pointsChanged();
-    }
 }
 
 void Iec61850ServerController::checkNetworkHealth()
@@ -1304,6 +1355,7 @@ void Iec61850ServerController::checkNetworkHealth()
     m_networkFailureCount = 0;
     if (!m_networkHealthy) {
         m_networkHealthy = true;
+        startValueRefresh();
         setStatus(tr("承载网卡和服务 IP 已恢复"));
         appendEvent(QStringLiteral("network"), tr("网络"), m_statusText);
         emit stateChanged();
@@ -1329,6 +1381,13 @@ void Iec61850ServerController::appendEvent(
     record.summary = summary;
     record.detail = detail;
     record.correlationId = correlationId;
+    const QString diagnostic = QStringLiteral("IEC61850 %1 session=%2 channel=%3 remote=%4 correlation=%5: %6 %7")
+        .arg(categoryKey, record.sessionId, record.channelId, record.remoteEndpoint,
+             record.correlationId, summary, detail);
+    if (severity == QLatin1String("error") || severity == QLatin1String("warning"))
+        qCWarning(PowerComm::Logging::communicationCategory).noquote() << diagnostic;
+    else
+        qCInfo(PowerComm::Logging::communicationCategory).noquote() << diagnostic;
     m_log.enqueueEvent(std::move(record));
 }
 
@@ -1343,8 +1402,7 @@ void Iec61850ServerController::appendFrame(const QByteArray &raw, bool sent)
     record.observedAtUtc = QDateTime::currentDateTimeUtc();
     record.protocol = QStringLiteral("IEC61850");
     record.channelId = QStringLiteral("server");
-    record.sessionId = m_activeAssociationCount == 1
-        ? QString::number(m_lastAssociationId) : QString();
+    // 原始报文回调不提供连接身份，保持未知，避免把迟到批次挂到其它连接。
     record.localEndpoint = QStringLiteral("%1:%2").arg(m_listenAddress).arg(m_listenPort);
     record.direction = sent ? QStringLiteral("TX") : QStringLiteral("RX");
     record.layerKey = QStringLiteral("mms");
@@ -1354,7 +1412,6 @@ void Iec61850ServerController::appendFrame(const QByteArray &raw, bool sent)
     record.summary = tr("%1 · %2 字节").arg(sent ? tr("发送") : tr("接收")).arg(raw.size());
     record.rawBytes = raw;
     record.originalByteCount = raw.size();
-    record.correlationId = m_activeCorrelationId;
     m_log.enqueueFrame(std::move(record));
 }
 
@@ -1365,8 +1422,7 @@ void Iec61850ServerController::appendFramePreview(const TrafficFramePreview &pre
         ? preview.observedAt.toUTC() : QDateTime::currentDateTimeUtc();
     record.protocol = QStringLiteral("IEC61850");
     record.channelId = QStringLiteral("server");
-    record.sessionId = m_activeAssociationCount == 1
-        ? QString::number(m_lastAssociationId) : QString();
+    // 原始报文回调不提供连接身份，保持未知，避免把迟到批次挂到其它连接。
     record.localEndpoint = QStringLiteral("%1:%2").arg(m_listenAddress).arg(m_listenPort);
     record.direction = preview.sent ? QStringLiteral("TX") : QStringLiteral("RX");
     record.layerKey = QStringLiteral("mms");
@@ -1380,8 +1436,19 @@ void Iec61850ServerController::appendFramePreview(const TrafficFramePreview &pre
     record.summary = tr("%1 · %2 · %3 字节")
         .arg(preview.sent ? tr("发送") : tr("接收"), function.second)
         .arg(record.originalByteCount);
-    record.correlationId = m_activeCorrelationId;
     m_log.enqueueFrame(std::move(record));
+}
+
+void Iec61850ServerController::setError(const PowerComm::Error &error)
+{
+    m_errorText = error.message;
+    QVariantMap diagnostic = error.context;
+    diagnostic.insert(QStringLiteral("errorCode"), int(error.code));
+    diagnostic.insert(QStringLiteral("errorDomain"), int(error.domain));
+    const QString detail = QString::fromUtf8(QJsonDocument::fromVariant(diagnostic).toJson(QJsonDocument::Compact));
+    appendEvent(QStringLiteral("error"), tr("异常"), error.message,
+                QStringLiteral("error"), detail);
+    emit messageChanged();
 }
 
 void Iec61850ServerController::setError(const QString &message)

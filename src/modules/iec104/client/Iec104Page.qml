@@ -10,6 +10,27 @@ Item {
     readonly property alias controller: controller
     readonly property bool connected: controller.connected
     property bool autoScroll: true
+    property bool connectionPanelCollapsed: false
+    property bool connectionPanelUserExpanded: false
+
+    onConnectedChanged: {
+        if (connected && !connectionPanelUserExpanded)
+            connectionPanelCollapsed = true
+    }
+
+    function triggerConnectionAction() {
+        // 已建立连接时断开需要确认；取消连接/取消重连只是停止尝试。
+        if (connected)
+            disconnectDialog.open()
+        else if (controller.connecting || controller.retryPending)
+            controller.disconnectFromServer()
+        else if (controller.pointDefinitionCount === 0) {
+            importDialog.startAfterImport = true
+            importDialog.open()
+        } else {
+            controller.connectToServer(serverAddress.text, Number(serverPort.text))
+        }
+    }
 
     readonly property var columnFractions: [0.05, 0.07, 0.09, 0.13, 0.23, 0.10, 0.11, 0.22]
 
@@ -254,6 +275,13 @@ Item {
 
     Connections {
         target: controller
+        function onConnectionStateChanged() {
+            // 自动重连期间保留当前布局，避免短暂掉线导致侧栏来回跳动。
+            if (!controller.connected && !controller.connecting && !controller.retryPending) {
+                root.connectionPanelCollapsed = false
+                root.connectionPanelUserExpanded = false
+            }
+        }
         function onImportChanged() {
             if (!importDialog.startAfterImport || controller.importing
                     || controller.pointDefinitionCount === 0)
@@ -290,12 +318,14 @@ Item {
                 spacing: 10
 
                 Panel {
-                    Layout.preferredWidth: 260
+                    objectName: "pnl_104_connection"
+                    Layout.preferredWidth: root.connectionPanelCollapsed ? 168 : 260
                     Layout.fillHeight: true
                     contentPadding: 12
 
                     ScrollView {
                         anchors.fill: parent
+                        visible: !root.connectionPanelCollapsed
                         clip: true
                         contentWidth: availableWidth
                         ColumnLayout {
@@ -313,6 +343,10 @@ Item {
                                 Item {
                                     Layout.fillWidth: true
                                 }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Item { Layout.fillWidth: true }
                                 AppButton {
                                     objectName: "btn_104_advanced"
                                     iconName: "settings"
@@ -329,13 +363,11 @@ Item {
                                     ToolTip.text: qsTr("高级设置")
                                     onClicked: advancedDialog.open()
                                 }
-                                AppButton {
-                                    text: qsTr("保存配置")
-                                    iconName: "save"
-                                    compact: true
-                                    enabled: !controller.connecting && !controller.connected
-                                    onClicked: controller.saveConfiguration(
-                                        serverAddress.text, Number(serverPort.text))
+                                Iec104SidebarToggle {
+                                    objectName: "btn_104_connection_collapse"
+                                    collapsed: false
+                                    description: qsTr("收起连接侧栏")
+                                    onClicked: root.connectionPanelCollapsed = true
                                 }
                             }
 
@@ -369,21 +401,7 @@ Item {
                                     text: root.connected ? qsTr("断开连接")
                                           : controller.connecting ? qsTr("取消连接")
                                           : controller.retryPending ? qsTr("取消重连") : qsTr("连接")
-                                    onClicked: {
-                                        // 已建立连接时断开需要确认；取消连接/取消重连
-                                        // 只是停止尝试，不涉及数据，直接执行。
-                                        if (root.connected)
-                                            disconnectDialog.open()
-                                        else if (controller.connecting || controller.retryPending)
-                                            controller.disconnectFromServer()
-                                        else if (controller.pointDefinitionCount === 0) {
-                                            importDialog.startAfterImport = true
-                                            importDialog.open()
-                                        }                                         else {
-                                            controller.connectToServer(
-                                                serverAddress.text, Number(serverPort.text))
-                                        }
-                                    }
+                                    onClicked: root.triggerConnectionAction()
                                 }
                             }
 
@@ -426,6 +444,78 @@ Item {
                                 Layout.fillHeight: true
                             }
                         }
+                    }
+                    ColumnLayout {
+                        anchors.fill: parent
+                        visible: root.connectionPanelCollapsed
+                        spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                text: qsTr("连接")
+                                color: Theme.primaryText
+                                font.pixelSize: Theme.fontBody
+                                font.weight: Font.Bold
+                            }
+                            Item { Layout.fillWidth: true }
+                            Iec104SidebarToggle {
+                                objectName: "btn_104_connection_expand"
+                                collapsed: true
+                                description: qsTr("展开连接侧栏")
+                                onClicked: {
+                                    root.connectionPanelUserExpanded = true
+                                    root.connectionPanelCollapsed = false
+                                }
+                            }
+                        }
+                        Iec104StatusPill {
+                            Layout.alignment: Qt.AlignHCenter
+                            label: controller.stateText
+                            fillColor: root.connected ? Theme.successSoft
+                                : controller.connecting ? Theme.orangeSoft : Theme.surfaceMuted
+                            borderColor: root.connected ? Theme.successBorder
+                                : controller.connecting ? Theme.warningBorder : Theme.border
+                            dotColor: root.connected ? Theme.success
+                                : controller.connecting ? Theme.orange : Theme.mutedText
+                            labelColor: root.connected ? Theme.success
+                                : controller.connecting ? Theme.orange : Theme.secondaryText
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: serverAddress.text + ":" + serverPort.text
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            HoverHandler { id: compactAddressHover }
+                            ToolTip.visible: compactAddressHover.hovered
+                            ToolTip.text: text
+                        }
+                        AppButton {
+                            objectName: "btn_104_connection_compact_action"
+                            Layout.fillWidth: true
+                            primary: true
+                            text: root.connected ? qsTr("断开连接")
+                                  : controller.connecting ? qsTr("取消连接")
+                                  : controller.retryPending ? qsTr("取消重连") : qsTr("连接")
+                            onClicked: root.triggerConnectionAction()
+                        }
+                        Iec104ErrorLabel { message: controller.errorText }
+                        AppButton {
+                            Layout.fillWidth: true
+                            text: qsTr("发送总召")
+                            subtle: true
+                            enabled: root.connected
+                            onClicked: controller.requestGeneralInterrogation()
+                        }
+                        AppButton {
+                            Layout.fillWidth: true
+                            text: qsTr("测试链路")
+                            subtle: true
+                            enabled: root.connected
+                            onClicked: controller.sendTestFrame()
+                        }
+                        Item { Layout.fillHeight: true }
                     }
                 }
 

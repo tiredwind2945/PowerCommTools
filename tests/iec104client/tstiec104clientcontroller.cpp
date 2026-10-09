@@ -813,7 +813,11 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(page->findChild<QObject *>("dlg_104_clear_data"));
 
     auto *connectButton = page->findChild<QObject *>("btn_104_connect");
+    auto *connectionPanel = page->findChild<QQuickItem *>("pnl_104_connection");
     QVERIFY(connectButton);
+    QVERIFY(connectionPanel);
+    QVERIFY(!page->property("connectionPanelCollapsed").toBool());
+    const qreal expandedPanelWidth = connectionPanel->width();
     QVERIFY(QMetaObject::invokeMethod(connectButton, "clicked"));
     QTRY_VERIFY(importDialog->property("visible").toBool());
     const QString importCapture = qEnvironmentVariable("IEC104_IMPORT_QA_CAPTURE");
@@ -831,14 +835,32 @@ void Iec104ClientControllerTest::loadsIec104Page()
     // appended; wait on the actual link state so the command drawer can
     // succeed in prepareCommand (which refuses to act unless connected).
     QTRY_VERIFY_WITH_TIMEOUT(controller->connected(), 5000);
-    // 已连接时点击“断开连接”只弹出确认，确认前不得断开链路。
+    QTRY_VERIFY(page->property("connectionPanelCollapsed").toBool());
+    QTRY_VERIFY(connectionPanel->width() < expandedPanelWidth);
+    auto *compactAction = page->findChild<QObject *>("btn_104_connection_compact_action");
+    QVERIFY(compactAction);
+    QVERIFY(compactAction->property("visible").toBool());
+    // 窄栏里的断开入口与展开状态下走同一确认流程。
     auto *disconnectDialog = page->findChild<QObject *>("dlg_104_disconnect");
-    QVERIFY(QMetaObject::invokeMethod(connectButton, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(compactAction, "clicked"));
     QTRY_VERIFY(disconnectDialog->property("visible").toBool());
     QVERIFY(controller->connected());
     QVERIFY(QMetaObject::invokeMethod(disconnectDialog, "close"));
     QTRY_VERIFY(!disconnectDialog->property("visible").toBool());
     QVERIFY(controller->connected());
+    auto *expandButton = page->findChild<QObject *>("btn_104_connection_expand");
+    auto *collapseButton = page->findChild<QObject *>("btn_104_connection_collapse");
+    QVERIFY(expandButton);
+    QVERIFY(collapseButton);
+    QCOMPARE(expandButton->property("text").toString(), QString());
+    QCOMPARE(collapseButton->property("text").toString(), QString());
+    QVERIFY(QMetaObject::invokeMethod(expandButton, "clicked"));
+    QTRY_VERIFY(!page->property("connectionPanelCollapsed").toBool());
+    QTRY_VERIFY(connectionPanel->width() >= expandedPanelWidth);
+    QVERIFY(QMetaObject::invokeMethod(collapseButton, "clicked"));
+    QTRY_VERIFY(page->property("connectionPanelCollapsed").toBool());
+    QVERIFY(QMetaObject::invokeMethod(expandButton, "clicked"));
+    QTRY_VERIFY(!page->property("connectionPanelCollapsed").toBool());
 
     // 高级设置弹窗：已连接时即使绕过禁用按钮直接调用，Controller 也必须拒绝，
     // 并保留弹窗就地提示。
@@ -1009,6 +1031,7 @@ void Iec104ClientControllerTest::loadsIec104Page()
     if (!capture.isEmpty())
         QVERIFY(window.grabWindow().save(capture));
     controller->disconnectFromServer();
+    QTRY_VERIFY(!page->property("connectionPanelCollapsed").toBool());
     item->setParentItem(nullptr);
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);

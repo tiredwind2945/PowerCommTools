@@ -5,6 +5,9 @@
 
 #include <QCoreApplication>
 #include <QEvent>
+#include <QFile>
+#include <QJsonDocument>
+#include <powercomm/common/logcategories.h>
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QNetworkInterface>
@@ -72,6 +75,14 @@ QString displayReference(const QString &domain, const QString &item)
         + path.join(QLatin1Char('.'));
 }
 
+QString errorDetail(const PowerComm::Error &error)
+{
+    QVariantMap diagnostic = error.context;
+    diagnostic.insert(QStringLiteral("errorCode"), int(error.code));
+    diagnostic.insert(QStringLiteral("errorDomain"), int(error.domain));
+    return QString::fromUtf8(QJsonDocument::fromVariant(diagnostic).toJson(QJsonDocument::Compact));
+}
+
 } // namespace
 
 Iec61850ClientController::Iec61850ClientController(QObject *parent)
@@ -79,9 +90,23 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
 {
     QCoreApplication::instance()->installEventFilter(this);
     m_iedFilter.setSourceModel(&m_ieds);
+    m_points.setReadStatePresentation(true);
     m_pointFilter.setSourceModel(&m_points);
+    const auto updateControlContext = [this] {
+        ++m_controlContextRevision;
+        emit controlContextChanged();
+    };
+    connect(&m_points, &QAbstractItemModel::modelReset, this, updateControlContext);
+    connect(&m_pointFilter, &QAbstractItemModel::rowsInserted, this, updateControlContext);
+    connect(&m_pointFilter, &QAbstractItemModel::rowsRemoved, this, updateControlContext);
+    connect(&m_pointFilter, &QAbstractItemModel::layoutChanged, this, updateControlContext);
+    connect(this, &Iec61850ClientController::filterChanged, this, updateControlContext);
+    connect(this, &Iec61850ClientController::filterChanged, this, [this] { m_refreshOffset = 0; });
+    connect(this, &Iec61850ClientController::selectionChanged, this, updateControlContext);
+    connect(&m_client, &Iec61850Client::stateChanged, this, updateControlContext);
     m_pointFilter.setCategory(m_category);
     m_log.setProtocolDisplayName(tr("IEC 61850 客户端通信"));
+    m_client.setDisconnectOnRequestTimeout(true);
     m_refreshTimer.setInterval(1000);
     // 报告按窗口聚合，避免高频报告逐条挤占事件列表。
     m_reportFlushTimer.setInterval(1000);
@@ -109,8 +134,21 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         emit stateChanged();
     });
     connect(&m_refreshTimer, &QTimer::timeout, this, [this] {
-        if (m_autoRefresh && connected() && !busy())
+        if (!connected() || busy())
+            return;
+        if (m_autoRefresh) {
             readVisiblePoints();
+        } else if (m_lastReceivedAt.msecsTo(QDateTime::currentDateTimeUtc()) >= 10000) {
+            const auto *point = m_points.row(0);
+            if (!point)
+                return;
+            const int separator = point->reference.indexOf(QLatin1Char('/'));
+            if (separator <= 0)
+                return;
+            m_activeCorrelationId = nextCorrelationId(QStringLiteral("HEALTH"));
+            m_readQueue.enqueue({point->domain, point->reference.mid(separator + 1)});
+            startNextRead();
+        }
     });
     connect(&m_client, &Iec61850Client::stateChanged, this,
             [this](Iec61850Client::State state) {
@@ -122,6 +160,8 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                         QStringLiteral("info"), {}, m_associationCorrelationId);
             startOnlineDiscovery();
         } else if (state == Iec61850Client::Disconnected) {
+            flushReportWindows();
+            m_modelMatchesRemote = false;
             clearBusyFlag(BusyDiscovering);
             m_onlineDiscoveryComplete = false;
             clearBusyFlag(BusyCommandPending);
@@ -139,6 +179,16 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         }
         emit stateChanged();
     });
+    connect(&m_client, &Iec61850Client::errorOccurred, this,
+            [this](const PowerComm::Error &error) { setError(error); });
+    connect(&m_client, &Iec61850Client::responseFramesReceived, this,
+            [this](const QVector<QByteArray> &frames) {
+        for (const auto &frame : frames)
+            m_log.attachCorrelationToLastFrame(m_activeCorrelationId, frame,
+                QStringLiteral("IEC61850"),
+                currentIedName().isEmpty() ? m_connectedAddress : currentIedName(),
+                QString::number(m_logSession));
+    });
     connect(&m_client, &Iec61850Client::eventOccurred, this,
              [this](const QString &event) {
         // Core 的协议文本事件不含级别：产品层不按文本反推级别
@@ -151,7 +201,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                    const PowerComm::Error &error) {
         if (error) {
             clearBusyFlag(BusyDiscovering);
-            setError(error.message);
+            setError(error);
             // 失败的浏览不再持有编号，避免后续报文被归入已经结束的操作。
             m_activeCorrelationId.clear();
             emit stateChanged();
@@ -182,7 +232,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             // 批量读取只累计失败数，但异常本身仍逐条记录，便于定位具体点。
             appendEvent(QStringLiteral("read"), tr("读取"),
                         tr("读取 %1 失败：%2").arg(reference, error.message),
-                        QStringLiteral("error"), {}, m_activeCorrelationId);
+                        QStringLiteral("error"), errorDetail(error), m_activeCorrelationId);
         } else {
             m_points.setValue(m_accessPointFilter, domain, reference, value,
                               QDateTime::currentDateTimeUtc());
@@ -191,8 +241,8 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                             tr("读取 %1 = %2").arg(reference,
                                 Iec61850PointModel::valueText(value)),
                             QStringLiteral("info"), {}, m_activeCorrelationId);
-            emit pointsChanged();
         }
+        emit pointsChanged();
         m_activeReadReference.clear();
         startNextRead();
     });
@@ -201,7 +251,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                    const PowerComm::Error &error) {
         clearBusyFlag(BusyCommandPending);
         if (error) {
-            setError(tr("写入 %1/%2 失败：%3").arg(domain, item, error.message));
+            setError(error, tr("写入 %1/%2 失败：%3").arg(domain, item, error.message));
             // 写入流程结束即释放编号，避免后续报文继续挂在已结束的操作上。
             m_activeCorrelationId.clear();
         } else {
@@ -221,8 +271,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                 m_selectedControls.remove(key);
             clearBusyFlag(BusyCommandPending);
             m_pendingControl = {};
-            setError(tr("控制 %1/%2 失败：%3").arg(domain, object, error.message),
-                     m_activeCorrelationId);
+            setError(error, tr("控制 %1/%2 失败：%3").arg(domain, object, error.message));
             m_activeCorrelationId.clear();
         } else if (action == Iec61850Client::ControlAction::Select) {
             m_errorText.clear();
@@ -268,8 +317,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                    const PowerComm::Error &error) {
         clearBusyFlag(BusyCommandPending);
         if (error) {
-            setError(tr("报告控制 %1/%2 失败：%3").arg(domain, reference, error.message),
-                     m_activeCorrelationId);
+            setError(error, tr("报告控制 %1/%2 失败：%3").arg(domain, reference, error.message));
         } else {
             m_errorText.clear();
             if (action == Iec61850Client::ReportControlAction::Enable
@@ -310,10 +358,12 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         if (window.reports == 0) {
             window.dataset = dataset;
             window.correlationId = nextCorrelationId(QStringLiteral("REPORT"));
-            // 没有在途请求时，本窗口内到达的报文归入该报告批次，便于从事件定位报文。
-            if (m_activeCorrelationId.isEmpty())
-                m_activeCorrelationId = window.correlationId;
         }
+        for (const auto &frame : metadata.rawFrames)
+            m_log.attachCorrelationToLastFrame(window.correlationId, frame,
+                QStringLiteral("IEC61850"),
+                currentIedName().isEmpty() ? m_connectedAddress : currentIedName(),
+                QString::number(m_logSession));
         ++window.reports;
         window.items += quint64(items.size());
         if (metadata.hasSequenceNumber)
@@ -328,7 +378,10 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
     connect(&m_client, &Iec61850Client::frameSent, this,
             [this](const QByteArray &raw) { appendFrame(raw, true); });
     connect(&m_client, &Iec61850Client::frameReceived, this,
-            [this](const QByteArray &raw) { appendFrame(raw, false); });
+            [this](const QByteArray &raw) {
+        m_lastReceivedAt = QDateTime::currentDateTimeUtc();
+        appendFrame(raw, false);
+    });
 }
 
 Iec61850ClientController::~Iec61850ClientController()
@@ -612,7 +665,7 @@ void Iec61850ClientController::setAutoRefresh(bool enabled)
     if (m_autoRefresh == enabled)
         return;
     m_autoRefresh = enabled;
-    if (enabled && connected())
+    if (connected() && m_onlineDiscoveryComplete)
         m_refreshTimer.start();
     else
         m_refreshTimer.stop();
@@ -762,7 +815,7 @@ int Iec61850ClientController::categoryCount(int category) const
 bool Iec61850ClientController::connectToIed(const QString &address, const QString &port,
                                             const QString &localAddress)
 {
-    if (connected() || connecting())
+    if (loading() || connected() || connecting())
         return false;
     QHostAddress parsedAddress;
     bool portOk = false;
@@ -908,7 +961,12 @@ void Iec61850ClientController::startOnlineDiscovery()
     setBusyFlag(BusyDiscovering);
     m_activeCorrelationId = nextCorrelationId(QStringLiteral("MODEL"));
     m_onlineDiscoveryComplete = false;
-    m_modelMatchesRemote = true;
+    m_modelMatchesRemote = false;
+    // 上次核验后的展示表可能是裁剪快照，每次必须重新取完整工程基线。
+    if (hasModel()) {
+        rebuildPoints();
+        rebuildReports();
+    }
     m_pendingDomains.clear();
     m_activeDomain.clear();
     m_onlineVariables.clear();
@@ -988,6 +1046,7 @@ void Iec61850ClientController::finishOnlineDiscovery()
     clearBusyFlag(BusyDiscovering);
     m_onlineDiscoveryComplete = true;
     if (!hasModel()) {
+        m_modelMatchesRemote = true;
         if (m_ieds.rowCount() == 0) {
             const QString fallbackName = tr("IED @ %1").arg(m_connectedAddress);
             m_ieds.setRows({{fallbackName, tr("在线浏览模型"), QString(),
@@ -1021,8 +1080,7 @@ void Iec61850ClientController::finishOnlineDiscovery()
     emit stateChanged();
     if (m_modelMatchesRemote) {
         readVisiblePoints();
-        if (m_autoRefresh)
-            m_refreshTimer.start();
+        m_refreshTimer.start();
     }
 }
 
@@ -1151,8 +1209,10 @@ bool Iec61850ClientController::readVisiblePoints()
     // 超出上限的部分交给分类与列过滤缩小范围后再次读取。
     constexpr int MaxBatchReadPoints = 512;
     int queued = 0;
-    for (int row = 0; row < m_pointFilter.rowCount() && queued < MaxBatchReadPoints; ++row) {
-        const auto *point = visiblePoint(row);
+    const int visibleCount = m_pointFilter.rowCount();
+    const int startRow = m_autoRefresh && visibleCount > 0 ? m_refreshOffset % visibleCount : 0;
+    for (int row = 0; row < visibleCount && queued < MaxBatchReadPoints; ++row) {
+        const auto *point = visiblePoint((startRow + row) % visibleCount);
         if (!point)
             continue;
         const int separator = point->reference.indexOf(QLatin1Char('/'));
@@ -1170,10 +1230,14 @@ bool Iec61850ClientController::readVisiblePoints()
         m_errorText.clear();
     // 批量读取聚合成一条开始事件 + 一条结果摘要，避免逐点淹没事件列表。
     beginReadBatch(m_readQueue.size());
-    const int visibleCount = m_pointFilter.rowCount();
+    if (m_autoRefresh && visibleCount > 0)
+        m_refreshOffset = (startRow + queued) % visibleCount;
     setStatus(visibleCount > queued
-        ? tr("当前分类共有 %1 个点，本轮先读取前 %2 个；请用分类或过滤缩小范围")
-              .arg(visibleCount).arg(queued)
+        ? (m_autoRefresh
+            ? tr("当前分类共有 %1 个点，本轮从第 %2 个点读取 %3 个，后续轮次继续刷新")
+                .arg(visibleCount).arg(startRow + 1).arg(queued)
+            : tr("当前分类共有 %1 个点，本轮先读取前 %2 个；请用分类或过滤缩小范围")
+                .arg(visibleCount).arg(queued))
         : tr("正在读取 %1 个%2点…").arg(queued).arg(categoryLabel(m_category)));
     startNextRead();
     emit stateChanged();
@@ -1229,11 +1293,11 @@ QString Iec61850ClientController::nextCorrelationId(const QString &kind)
 
 void Iec61850ClientController::beginReadBatch(int requestCount)
 {
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("READ"));
     if (requestCount <= 1)
         return;
     m_readBatchTotal = requestCount;
     m_readBatchFailed = 0;
-    m_activeCorrelationId = nextCorrelationId(QStringLiteral("READ"));
     appendEvent(QStringLiteral("read"), tr("读取"),
                 tr("开始批量读取 %1 个%2点").arg(requestCount).arg(categoryLabel(m_category)),
                 QStringLiteral("info"), {}, m_activeCorrelationId);
@@ -1299,6 +1363,13 @@ void Iec61850ClientController::appendEvent(const QString &categoryKey,
     record.summary = summary;
     record.detail = detail;
     record.correlationId = correlationId.isEmpty() ? m_activeCorrelationId : correlationId;
+    const QString diagnostic = QStringLiteral("IEC61850 %1 session=%2 channel=%3 remote=%4 correlation=%5: %6 %7")
+        .arg(categoryKey, record.sessionId, record.channelId, record.remoteEndpoint,
+             record.correlationId, summary, detail);
+    if (severity == QLatin1String("error") || severity == QLatin1String("warning"))
+        qCWarning(PowerComm::Logging::communicationCategory).noquote() << diagnostic;
+    else
+        qCInfo(PowerComm::Logging::communicationCategory).noquote() << diagnostic;
     m_log.enqueueEvent(std::move(record));
 }
 
@@ -1320,9 +1391,9 @@ void Iec61850ClientController::appendFrame(const QByteArray &raw, bool sent)
     record.summary = tr("%1 · %2 字节").arg(sent ? tr("发送") : tr("接收")).arg(raw.size());
     record.rawBytes = raw;
     record.originalByteCount = raw.size();
-    // 客户端同一时刻只有一个在途请求：把当前操作或报告窗口的编号挂到报文上，
-    // 让事件可以定位到对应报文（过程中到达的非请求报文可能被归入同一批次）。
-    record.correlationId = m_activeCorrelationId;
+    // RX 先保持未归属，由 Core 解码确认 invokeId 或报告后回填。
+    record.correlationId = sent ? m_activeCorrelationId
+                               : (connecting() ? m_associationCorrelationId : QString());
     m_log.enqueueFrame(std::move(record));
 }
 
@@ -1402,7 +1473,7 @@ bool Iec61850ClientController::writePoint(int visibleRow, const QString &valueTe
         setError(tr("当前点不支持写入"));
         return false;
     }
-    if (hasModel() && !m_modelMatchesRemote) {
+    if (!m_onlineDiscoveryComplete || !m_modelMatchesRemote) {
         setError(tr("远端模型与所选 IED 不匹配，已拒绝写入"));
         return false;
     }
@@ -1416,13 +1487,14 @@ bool Iec61850ClientController::writePoint(int visibleRow, const QString &valueTe
     }
     const QString domain = point->reference.left(separator);
     const QString item = point->reference.mid(separator + 1);
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("WRITE"));
     if (!m_client.writeVariable(domain, item, value)) {
+        m_activeCorrelationId.clear();
         setError(tr("无法提交写入请求"));
         return false;
     }
     m_errorText.clear();
     setBusyFlag(BusyCommandPending);
-    m_activeCorrelationId = nextCorrelationId(QStringLiteral("WRITE"));
     setStatus(tr("正在写入 %1…").arg(point->displayReference));
     appendEvent(QStringLiteral("write"), tr("写入"), m_statusText,
                 QStringLiteral("info"), {}, m_activeCorrelationId);
@@ -1488,6 +1560,7 @@ QVariantMap Iec61850ClientController::controlPreview(int visibleRow, bool value,
 {
     const ControlPlan plan = planControl(visibleRow, value, valueKindOverride);
     QVariantMap preview;
+    preview.insert(QStringLiteral("contextRevision"), m_controlContextRevision);
     preview.insert(QStringLiteral("valid"), plan.valid);
     preview.insert(QStringLiteral("error"), plan.error);
     if (!plan.valid)
@@ -1508,12 +1581,23 @@ QVariantMap Iec61850ClientController::controlPreview(int visibleRow, bool value,
     return preview;
 }
 
+bool Iec61850ClientController::operateConfirmedPoint(int visibleRow, bool value,
+    int valueKindOverride, const QVariantMap &preview)
+{
+    if (!preview.value(QStringLiteral("valid")).toBool()
+        || preview != controlPreview(visibleRow, value, valueKindOverride)) {
+        setError(tr("控制对象或连接状态已变化，请重新确认遥控参数"));
+        return false;
+    }
+    return operatePoint(visibleRow, value, false, valueKindOverride);
+}
+
 bool Iec61850ClientController::operatePoint(int visibleRow, bool value, bool selectOnly,
                                             int valueKindOverride)
 {
     if (!connected() || busy())
         return false;
-    if (hasModel() && !m_modelMatchesRemote) {
+    if (!m_onlineDiscoveryComplete || !m_modelMatchesRemote) {
         setError(tr("远端模型与所选 IED 不匹配，已拒绝遥控"));
         return false;
     }
@@ -1562,7 +1646,9 @@ bool Iec61850ClientController::submitControl(
     const Iec61850Client::ControlCommand &command,
     Iec61850Client::SelectMode selectMode, bool operateAfterSelect)
 {
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("CTRL"));
     if (!m_client.control(domain, object, action, command, selectMode)) {
+        m_activeCorrelationId.clear();
         setError(tr("无法提交遥控请求"));
         return false;
     }
@@ -1570,7 +1656,6 @@ bool Iec61850ClientController::submitControl(
     setBusyFlag(BusyCommandPending);
     m_errorText.clear();
     // 一次控制流程（选择→执行）共用一个编号；执行阶段在 controlFinished 中直接提交。
-    m_activeCorrelationId = nextCorrelationId(QStringLiteral("CTRL"));
     setStatus(tr("正在%1 %2/%3…")
                   .arg(action == Iec61850Client::ControlAction::Select
                            ? tr("选择") : tr("执行"), domain, object));
@@ -1613,7 +1698,7 @@ QVariantMap Iec61850ClientController::pointDetails(int visibleRow) const
             {QStringLiteral("cdc"), point->cdc},
             {QStringLiteral("type"), point->basicType},
             {QStringLiteral("value"), Iec61850PointModel::valueText(point->value)},
-            {QStringLiteral("quality"), Iec61850PointModel::qualityText(point->quality)},
+            {QStringLiteral("quality"), m_points.data(m_points.index(m_pointFilter.mapToSource(m_pointFilter.index(visibleRow, 0)).row()), Iec61850PointModel::QualityRole).toString()},
             {QStringLiteral("updated"), point->updatedAt.isValid()
                  ? point->updatedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))
                  : QStringLiteral("—")}};
@@ -1626,19 +1711,20 @@ bool Iec61850ClientController::setReportEnabled(int row, bool enabled)
     const auto *report = m_reports.row(row);
     if (!report)
         return false;
-    if (hasModel() && !m_modelMatchesRemote) {
+    if (!m_onlineDiscoveryComplete || !m_modelMatchesRemote) {
         setError(tr("远端模型与所选 IED 不匹配，已拒绝报告控制"));
         return false;
     }
     Iec61850Client::ReportControlOptions options;
     options.reserve = report->reservationSupported;
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("RCB"));
     if (!m_client.setReportEnabled(report->domain, report->reference, enabled, options)) {
+        m_activeCorrelationId.clear();
         setError(tr("无法提交报告订阅请求"));
         return false;
     }
     m_errorText.clear();
     setBusyFlag(BusyCommandPending);
-    m_activeCorrelationId = nextCorrelationId(QStringLiteral("RCB"));
     setStatus(tr("正在%1 %2…").arg(enabled ? tr("启用") : tr("停用"),
                                   report->displayReference));
     appendEvent(QStringLiteral("report"), tr("报告"), m_statusText,
@@ -1658,17 +1744,18 @@ bool Iec61850ClientController::triggerGeneralInterrogation(int row)
         setError(tr("请先启用所选报告控制块再触发 GI"));
         return false;
     }
-    if (hasModel() && !m_modelMatchesRemote) {
+    if (!m_onlineDiscoveryComplete || !m_modelMatchesRemote) {
         setError(tr("远端模型与所选 IED 不匹配，已拒绝完整性扫描"));
         return false;
     }
+    m_activeCorrelationId = nextCorrelationId(QStringLiteral("GI"));
     if (!m_client.triggerGeneralInterrogation(report->domain, report->reference)) {
+        m_activeCorrelationId.clear();
         setError(tr("无法提交完整性扫描请求"));
         return false;
     }
     m_errorText.clear();
     setBusyFlag(BusyCommandPending);
-    m_activeCorrelationId = nextCorrelationId(QStringLiteral("GI"));
     setStatus(tr("正在触发 %1 的完整性扫描…").arg(report->displayReference));
     appendEvent(QStringLiteral("report"), tr("报告"), m_statusText,
                 QStringLiteral("info"), {}, m_activeCorrelationId);
@@ -1680,6 +1767,14 @@ bool Iec61850ClientController::requestClose()
 {
     disconnectFromIed();
     return true;
+}
+
+void Iec61850ClientController::setError(const PowerComm::Error &error, const QString &message)
+{
+    m_errorText = message.isEmpty() ? error.message : message;
+    appendEvent(QStringLiteral("error"), tr("异常"), m_errorText,
+                QStringLiteral("error"), errorDetail(error));
+    emit messageChanged();
 }
 
 void Iec61850ClientController::setError(const QString &message, const QString &correlationId)

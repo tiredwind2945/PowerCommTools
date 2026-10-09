@@ -22,15 +22,26 @@ Item {
     readonly property string currentIedName: controller.currentIedName.length > 0
         ? controller.currentIedName : qsTr("未选择 IED")
     readonly property string currentIedAddress: controller.currentIedAddress
-    readonly property var selectedPointDetails: {
-        const visibleCount = controller.visiblePointCount
-        return visibleCount > 0 ? controller.pointDetails(selectedDataIndex) : ({})
+    property var selectedPointDetails: controller.pointDetails(selectedDataIndex)
+    function refreshSelectedPointDetails() {
+        selectedPointDetails = controller.pointDetails(selectedDataIndex)
+    }
+    onSelectedDataIndexChanged: refreshSelectedPointDetails()
+    Connections {
+        target: controller
+        function onPointsChanged() { root.refreshSelectedPointDetails() }
+        function onControlContextChanged() { root.refreshSelectedPointDetails() }
     }
     // 遥控确认框只展示 controller 的决议结果，不另行推导控制值与来源。
-    readonly property var controlPreview: controller.controlPreview(selectedDataIndex,
-        controlValueBox.currentIndex === 1, controlEncodingBox.currentIndex - 1)
+    readonly property var controlPreview: {
+        const preview = controller.controlPreview(selectedDataIndex,
+            controlValueBox.currentIndex === 1, controlEncodingBox.currentIndex - 1)
+        preview.contextRevision = controller.controlContextRevision
+        return preview
+    }
+    property var confirmedControlPreview: ({})
     readonly property var controlConfirmRows: {
-        const preview = root.controlPreview
+        const preview = root.confirmedControlPreview
         if (!preview.valid) {
             return [
                 [qsTr("控制对象"), root.selectedPointDetails.reference || "—"],
@@ -180,18 +191,19 @@ Item {
         standardButtons: Dialog.Ok | Dialog.Cancel
         // 预览无效时不允许确认；展示内容与提交命令同源。
         onAboutToShow: {
+            root.confirmedControlPreview = root.controlPreview
             const ok = standardButton(Dialog.Ok)
             if (ok)
-                ok.enabled = root.controlPreview.valid
+                ok.enabled = root.confirmedControlPreview.valid
         }
         contentItem: ColumnLayout {
             spacing: 10
             Label {
                 Layout.fillWidth: true
-                text: root.controlPreview.valid
+                text: root.confirmedControlPreview.valid
                     ? qsTr("将通过 IEC 61850 Control 服务按下列参数执行遥控。")
                     : qsTr("当前选择无法生成遥控命令，请返回修改控制对象或控制值类型。")
-                color: root.controlPreview.valid ? Theme.primaryText : Theme.danger
+                color: root.confirmedControlPreview.valid ? Theme.primaryText : Theme.danger
                 font.weight: Font.DemiBold
                 wrapMode: Text.WordWrap
             }
@@ -203,9 +215,9 @@ Item {
                 rows: root.controlConfirmRows
             }
         }
-        onAccepted: controller.operatePoint(root.selectedDataIndex,
-                                            controlValueBox.currentIndex === 1, false,
-                                            controlEncodingBox.currentIndex - 1)
+        onAccepted: controller.operateConfirmedPoint(root.selectedDataIndex,
+            controlValueBox.currentIndex === 1, controlEncodingBox.currentIndex - 1,
+            root.confirmedControlPreview)
     }
 
     AppDialog {
@@ -343,6 +355,7 @@ Item {
                 SummaryChip { label: qsTr("IED"); value: String(controller.iedCount); tone: Theme.purple }
                 AppButton {
                     objectName: "btn_61850_client_connect"
+                    enabled: !controller.loading
                     text: root.connected ? qsTr("断开连接")
                         : controller.connecting ? qsTr("取消连接") : qsTr("连接 IED")
                     iconName: root.connected || controller.connecting ? "stop" : "play"
@@ -487,7 +500,7 @@ Item {
                                         objectName: "header_61850_client_points"
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: Theme.tableHeaderHeight + 31
-                                        labels: [qsTr("描述"), qsTr("对象引用"), "FC", "CDC", qsTr("当前值"), qsTr("质量"), qsTr("更新时间")]
+                                        labels: [qsTr("描述"), qsTr("对象引用"), "FC", "CDC", qsTr("当前值"), qsTr("读取状态"), qsTr("本地接收时间")]
                                         defaultFractions: [0.20, 0.30, 0.07, 0.08, 0.13, 0.10, 0.12]
                                         minimumColumnWidths: [80, 130, 44, 48, 76, 58, 72]
                                         headerObjectNamePrefix: "header_61850_client_points_"
@@ -622,8 +635,8 @@ Item {
                                             ["Common data class", dataList.currentItem.commonDataClass],
                                             ["Basic type", dataList.currentItem.basicType],
                                             ["Description", dataList.currentItem.pointName],
-                                            ["Quality", dataList.currentItem.qualityText],
-                                            ["Timestamp", dataList.currentItem.updatedTime]
+                                            [qsTr("读取状态"), dataList.currentItem.qualityText],
+                                            [qsTr("本地接收时间"), dataList.currentItem.updatedTime]
                                         ] : []
                                     }
                                     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }

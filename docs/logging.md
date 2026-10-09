@@ -119,3 +119,31 @@ IEC104 客户端的总召失败保留请求所属会话与端点；服务端记�
 
 如果以后引入具有清单、根目录和明确打开/关闭生命周期的可保存诊断工作区，可再由产品显式把
 该根目录传给 `setContextDirectory()`；普通文件标签页和临时协议连接仍不能充当工程上下文。
+
+## IEC61850 现场诊断
+
+IEC61850 两端的通信事件写入 `powercomm.comm`；错误包含 Core 错误码与上下文，客户端
+包含会话、通道、远端和操作编号。辅助 IP 错误由 GUI 收取 IPC 结果并持久记录。
+
+要保留完整 MMS 帧，在启动前设置：
+
+```bash
+QT_LOGGING_RULES='*.debug=false;powercomm.comm.packet.*=false;powercomm.comm.packet.mms=true' ./powercomm61850
+```
+
+PowerShell 使用同一规则设置 `$env:QT_LOGGING_RULES`。报文写入
+`communication/YYYYMMDD_mms.log`，包含完整 TPKT 十六进制、方向；客户端带远端，
+libiec61850 服务端带 IED/AccessPoint。服务端该观察点没有 association 身份，不代表能按
+客户端拆分每一帧。页面预览仍有界，截断和遗漏不等于协议丢包；完整现场证据应及时导出。
+
+| 症状 | 定位顺序 |
+| --- | --- |
+| 无法关联 | 查看 error 事件与 Core errorCode/context；核对本机出口、地址端口、COTP/ACSE 响应与超时 |
+| TCP 在但装置不回答 | 查 HEALTH/READ 超时；客户端超时断开后保留最后快照，人工重连 |
+| 写入/遥控被拒绝 | 先确认远端浏览完成及工程核验通过，再核对控制对象、编码和 SBO 模式 |
+| 报告与回读值不同 | 分别查看 REPORT 与 READ 编号；报告异步到达，不能用到达顺序代替装置时间 |
+| 多客户端事件看似串线 | 连接/报告事件用 associationId；原始帧身份未知时结合 IED/AP 及外部抓包定位 |
+| 辅助 IP 配置/清理失败 | 查看退出码、DAD、回读或回滚错误，以及仍待恢复的地址；不要反复覆盖恢复记录 |
+| 大工程刷新不完整 | 自动刷新分轮覆盖全部可见点；手动单轮上限 512，可过滤缩小范围 |
+
+点表读取状态和本地接收时间不等同于设备 q/t；相邻帧时间差也不等同于请求响应耗时。

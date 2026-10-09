@@ -130,6 +130,14 @@ void Iec61850PointModel::setRows(QVector<Iec61850PointRow> rows)
 {
     beginResetModel();
     m_rows = std::move(rows);
+    m_referenceRows.clear();
+    m_categoryCounts.fill(0);
+    for (int row = 0; row < m_rows.size(); ++row) {
+        const auto &point = m_rows.at(row);
+        m_referenceRows[point.reference].append(row);
+        if (int(point.category) >= 0 && int(point.category) < int(m_categoryCounts.size()))
+            ++m_categoryCounts[int(point.category)];
+    }
     endResetModel();
 }
 
@@ -152,7 +160,7 @@ void Iec61850PointModel::setValue(const QString &accessPoint, const QString &dom
                                   const QString &reference, const QVariant &value,
                                   const QDateTime &updatedAt)
 {
-    for (int index = 0; index < m_rows.size(); ++index) {
+    for (int index : m_referenceRows.value(reference)) {
         auto &item = m_rows[index];
         if (!matchesRow(item, accessPoint, domain, reference))
             continue;
@@ -161,21 +169,21 @@ void Iec61850PointModel::setValue(const QString &accessPoint, const QString &dom
         item.pending = false;
         item.updatedAt = updatedAt;
         emit dataChanged(this->index(index), this->index(index),
-                         {ValueRole, QualityRole, TimeRole, PendingRole});
+                         {ValueRole, QualityRole, QualityStateRole, TimeRole, PendingRole});
     }
 }
 
 void Iec61850PointModel::setReadFailed(const QString &accessPoint, const QString &domain,
                                        const QString &reference)
 {
-    for (int index = 0; index < m_rows.size(); ++index) {
+    for (int index : m_referenceRows.value(reference)) {
         auto &item = m_rows[index];
         if (!matchesRow(item, accessPoint, domain, reference))
             continue;
         item.quality = Iec61850PointRow::ReadFailed;
         item.pending = false;
         emit dataChanged(this->index(index), this->index(index),
-                         {QualityRole, PendingRole});
+                         {QualityRole, QualityStateRole, PendingRole});
     }
 }
 
@@ -189,13 +197,13 @@ void Iec61850PointModel::markAllStale()
         changed = true;
     }
     if (changed && !m_rows.isEmpty())
-        emit dataChanged(index(0), index(m_rows.size() - 1), {QualityRole});
+        emit dataChanged(index(0), index(m_rows.size() - 1), {QualityRole, QualityStateRole});
 }
 
 void Iec61850PointModel::setPending(const QString &accessPoint, const QString &domain,
                                     const QString &reference, bool pending)
 {
-    for (int index = 0; index < m_rows.size(); ++index) {
+    for (int index : m_referenceRows.value(reference)) {
         auto &item = m_rows[index];
         if (!matchesRow(item, accessPoint, domain, reference))
             continue;
@@ -206,12 +214,8 @@ void Iec61850PointModel::setPending(const QString &accessPoint, const QString &d
 
 int Iec61850PointModel::categoryCount(int category) const
 {
-    int count = 0;
-    for (const auto &item : m_rows) {
-        if (int(item.category) == category)
-            ++count;
-    }
-    return count;
+    return category >= 0 && category < int(m_categoryCounts.size())
+        ? m_categoryCounts[category] : 0;
 }
 
 void Iec61850PointModel::refreshTranslations()

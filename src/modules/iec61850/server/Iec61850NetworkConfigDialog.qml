@@ -52,6 +52,13 @@ AppDialog {
                     font.pixelSize: Theme.fontSmall
                 }
             }
+            Label { text: qsTr("每个 IED 最大连接数"); color: Theme.secondaryText }
+            SpinBox {
+                objectName: "spb_61850_server_maxconnections"
+                from: 1; to: 64; value: controller.maxMmsConnections
+                enabled: !controller.networkBusy
+                onValueModified: controller.maxMmsConnections = value
+            }
             Rectangle {
                 visible: controller.dualNetworkAvailable
                 Layout.preferredWidth: 156

@@ -3,6 +3,7 @@
 #include <QNetworkInterface>
 #include <QString>
 #include <QStringList>
+#include <functional>
 
 struct Iec61850NetworkOperation
 {
@@ -12,6 +13,8 @@ struct Iec61850NetworkOperation
     QStringList addresses;
     bool remove = false;
     bool retainAddresses = false;
+    QString ownerExecutable;
+    qint64 ownerPid = 0;
 };
 
 struct Iec61850NetworkOperationResult
@@ -70,3 +73,14 @@ Iec61850NetworkOperationResult executeIec61850NetworkOperation(
 /// main() 创建 GUI 应用前使用，避免提权助手加载 QML 或主窗口。
 bool isIec61850NetworkHelperInvocation(int argc, char *argv[]);
 int runIec61850NetworkHelper(int argc, char *argv[]);
+
+/// 逆序回滚，只有确认删除成功的地址才从恢复集合中移除。
+QString iec61850RollbackAddresses(QStringList *addresses,
+    const std::function<QString(const QString &)> &removeAddress);
+
+/// iputils arping 的只读 DAD 探测；进程失败、工具不匹配与冲突均返回错误。
+QString iec61850ProbeDuplicateAddress(const QString &program, const QString &interfaceName,
+                                     const QString &address);
+/// 最多八个并行探测；全部探测完成且成功后才能开始绑定地址。
+QString iec61850ProbeDuplicateAddresses(const QString &program, const QString &interfaceName,
+                                       const QStringList &addresses);

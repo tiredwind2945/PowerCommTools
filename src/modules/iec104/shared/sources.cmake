@@ -21,6 +21,7 @@ set(powercommtools_iec104shared_qml_types
 
 set(powercommtools_iec104shared_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ErrorLabel.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec104SidebarToggle.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104StatusPill.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104TableCopyMenu.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ValueCell.qml

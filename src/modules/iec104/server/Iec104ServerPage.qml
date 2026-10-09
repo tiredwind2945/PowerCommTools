@@ -8,9 +8,36 @@ import PowerComm.IEC104
 Item {
     id: root
     readonly property alias controller: controller
+    property bool connectionPanelCollapsed: false
+    property bool connectionPanelUserExpanded: false
     readonly property var columnFractions: [0.06, 0.06, 0.08, 0.10, 0.09, 0.20, 0.15, 0.11, 0.15]
 
+    function triggerListeningAction() {
+        if (controller.running)
+            stopDialog.open()
+        else if (controller.pointCount === 0) {
+            importDialog.startAfterImport = true
+            importDialog.open()
+        } else {
+            controller.start(portField.text, maximumField.text)
+        }
+    }
+
     Iec104ServerController { id: controller }
+    Connections {
+        target: controller
+        function onSessionsChanged() {
+            if (controller.running && controller.activeClientCount > 0
+                    && !root.connectionPanelUserExpanded)
+                root.connectionPanelCollapsed = true
+        }
+        function onStateChanged() {
+            if (!controller.running && !controller.busy) {
+                root.connectionPanelCollapsed = false
+                root.connectionPanelUserExpanded = false
+            }
+        }
+    }
     Iec104PointImportDialog {
         id: importDialog
         targetController: controller
@@ -117,6 +144,7 @@ Item {
     }
     AppDialog {
         id: stopDialog
+        objectName: "dlg_104srv_stop"
         implicitWidth: 440
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -169,11 +197,13 @@ Item {
                     Layout.fillHeight: true
                     spacing: 10
                     Panel {
-                        Layout.preferredWidth: 260
+                        objectName: "pnl_104srv_connection"
+                        Layout.preferredWidth: root.connectionPanelCollapsed ? 168 : 260
                         Layout.fillHeight: true
                         contentPadding: 12
                         ScrollView {
                             anchors.fill: parent
+                            visible: !root.connectionPanelCollapsed
                             contentWidth: availableWidth
                             clip: true
                             ColumnLayout {
@@ -183,11 +213,18 @@ Item {
                                     Layout.fillWidth: true
                                     Label { text: qsTr("监听参数"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold }
                                     Item { Layout.fillWidth: true }
+                                }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Item { Layout.fillWidth: true }
                                     AppButton {
                                         objectName: "btn_104srv_advanced"
                                         iconName: "settings"
                                         modernIcons: true
-                                        compact: true
+                                        windowControlStyle: true
+                                        windowControlIconSize: 18
+                                        implicitWidth: 32
+                                        implicitHeight: 28
                                         enabled: !controller.running && !controller.busy
                                         Accessible.name: qsTr("高级配置")
                                         ToolTip.visible: hovered
@@ -195,13 +232,11 @@ Item {
                                         ToolTip.text: qsTr("高级配置")
                                         onClicked: advancedDialog.open()
                                     }
-                                    AppButton {
-                                        text: qsTr("保存配置")
-                                        iconName: "save"
-                                        compact: true
-                                        enabled: !controller.running && !controller.busy
-                                        onClicked: controller.saveConfiguration(
-                                            portField.text, maximumField.text)
+                                    Iec104SidebarToggle {
+                                        objectName: "btn_104srv_connection_collapse"
+                                        collapsed: false
+                                        description: qsTr("收起监听侧栏")
+                                        onClicked: root.connectionPanelCollapsed = true
                                     }
                                 }
                                 FormField {
@@ -229,16 +264,7 @@ Item {
                                         primary: !controller.running
                                         text: controller.busy ? controller.stateText : controller.running ? qsTr("停止监听") : qsTr("启动监听")
                                         enabled: !controller.busy && !controller.importing
-                                        onClicked: {
-                                            if (controller.running) stopDialog.open()
-                                            else if (controller.pointCount === 0) {
-                                                importDialog.startAfterImport = true
-                                                importDialog.open()
-                                            } else {
-                                                controller.start(portField.text,
-                                                                 maximumField.text)
-                                            }
-                                        }
+                                        onClicked: root.triggerListeningAction()
                                     }
                                     // 当前生效的监听地址与公共地址：高级参数不在主表单，
                                     // 这里常驻展示一行小字，便于现场核对。
@@ -321,6 +347,92 @@ Item {
                                 }
                                 Item { Layout.fillHeight: true }
                             }
+                        }
+                        ColumnLayout {
+                            anchors.fill: parent
+                            visible: root.connectionPanelCollapsed
+                            spacing: 8
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    text: qsTr("监听")
+                                    color: Theme.primaryText
+                                    font.pixelSize: Theme.fontBody
+                                    font.weight: Font.Bold
+                                }
+                                Item { Layout.fillWidth: true }
+                                Iec104SidebarToggle {
+                                    objectName: "btn_104srv_connection_expand"
+                                    collapsed: true
+                                    description: qsTr("展开监听侧栏")
+                                    onClicked: {
+                                        root.connectionPanelUserExpanded = true
+                                        root.connectionPanelCollapsed = false
+                                    }
+                                }
+                            }
+                            Iec104StatusPill {
+                                Layout.alignment: Qt.AlignHCenter
+                                label: controller.stateText
+                                fillColor: controller.running ? Theme.successSoft
+                                    : controller.busy ? Theme.orangeSoft : Theme.surfaceMuted
+                                borderColor: controller.running ? Theme.successBorder
+                                    : controller.busy ? Theme.warningBorder : Theme.border
+                                dotColor: controller.running ? Theme.success
+                                    : controller.busy ? Theme.orange : Theme.mutedText
+                                labelColor: controller.running ? Theme.success
+                                    : controller.busy ? Theme.orange : Theme.secondaryText
+                            }
+                            Label {
+                                objectName: "lbl_104srv_compact_effective"
+                                Layout.fillWidth: true
+                                text: controller.listenAddress + ":" + controller.listenPort
+                                    + " · CA " + controller.commonAddress
+                                color: Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                                horizontalAlignment: Text.AlignHCenter
+                                elide: Text.ElideRight
+                                HoverHandler { id: compactAddressHover }
+                                ToolTip.visible: compactAddressHover.hovered
+                                ToolTip.text: text
+                            }
+                            AppButton {
+                                objectName: "btn_104srv_connection_compact_action"
+                                Layout.fillWidth: true
+                                primary: !controller.running
+                                text: controller.busy ? controller.stateText
+                                      : controller.running ? qsTr("停止监听") : qsTr("启动监听")
+                                enabled: !controller.busy && !controller.importing
+                                onClicked: root.triggerListeningAction()
+                            }
+                            Iec104ErrorLabel { message: controller.errorText }
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("%1 / %2 个连接")
+                                    .arg(controller.clientCount).arg(controller.maximumClients)
+                                color: Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                                horizontalAlignment: Text.AlignHCenter
+                            }
+                            AppButton {
+                                Layout.fillWidth: true
+                                visible: controller.clientCount > 0
+                                text: qsTr("查看会话")
+                                subtle: true
+                                onClicked: {
+                                    root.connectionPanelUserExpanded = true
+                                    root.connectionPanelCollapsed = false
+                                }
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: controller.running && controller.clientCount === 0
+                                text: qsTr("等待主站连接…")
+                                color: Theme.mutedText
+                                font.pixelSize: Theme.fontSmall
+                                wrapMode: Text.Wrap
+                            }
+                            Item { Layout.fillHeight: true }
                         }
                     }
                     Panel {

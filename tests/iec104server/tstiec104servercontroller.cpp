@@ -1420,6 +1420,10 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *c = page->findChild<Iec104ServerController *>(); QVERIFY(c);
     auto *listen = page->findChild<QObject *>("btn_104srv_listen"); QVERIFY(listen);
+    auto *connectionPanel = page->findChild<QQuickItem *>("pnl_104srv_connection");
+    QVERIFY(connectionPanel);
+    QVERIFY(!page->property("connectionPanelCollapsed").toBool());
+    const qreal expandedPanelWidth = connectionPanel->width();
     auto *send = page->findChild<QObject *>("btn_104srv_send"); QVERIFY(send);
     QVERIFY(!page->findChild<QObject *>("le_104srv_search"));
     const auto findItem = [item](const QString &objectName) -> QQuickItem * {
@@ -1479,6 +1483,7 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QTRY_COMPARE(c->pointCount(), 2);
     QTRY_VERIFY(c->running());
     QTRY_VERIFY(!importDialog->property("visible").toBool());
+    QVERIFY(!page->property("connectionPanelCollapsed").toBool());
     QVERIFY(!port->property("enabled").toBool());
 
     // 行勾选框与模型选中状态必须双向一致：真实点击要写入模型，
@@ -1556,6 +1561,35 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     Iec104Client commandClient;
     commandClient.connectTo(QStringLiteral("127.0.0.1"), port->property("text").toString().toInt());
     QTRY_VERIFY(commandClient.isConnected());
+    QTRY_VERIFY(c->activeClientCount() > 0);
+    QTRY_VERIFY(page->property("connectionPanelCollapsed").toBool());
+    QTRY_VERIFY(connectionPanel->width() < expandedPanelWidth);
+    auto *compactStop = page->findChild<QObject *>("btn_104srv_connection_compact_action");
+    auto *expandButton = page->findChild<QObject *>("btn_104srv_connection_expand");
+    auto *collapseButton = page->findChild<QObject *>("btn_104srv_connection_collapse");
+    QVERIFY(compactStop);
+    QVERIFY(expandButton);
+    QVERIFY(collapseButton);
+    QCOMPARE(expandButton->property("text").toString(), QString());
+    QCOMPARE(collapseButton->property("text").toString(), QString());
+    QVERIFY(compactStop->property("visible").toBool());
+    QCOMPARE(compactStop->property("text").toString(), QStringLiteral("停止监听"));
+    auto *stopDialog = page->findChild<QObject *>("dlg_104srv_stop");
+    QVERIFY(stopDialog);
+    QVERIFY(QMetaObject::invokeMethod(compactStop, "clicked"));
+    QTRY_VERIFY(stopDialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(stopDialog, "close"));
+    QVERIFY(c->running());
+    QVERIFY(QMetaObject::invokeMethod(expandButton, "clicked"));
+    QTRY_VERIFY(!page->property("connectionPanelCollapsed").toBool());
+    QTRY_VERIFY(connectionPanel->width() >= expandedPanelWidth);
+    Iec104Client secondClient;
+    secondClient.connectTo(QStringLiteral("127.0.0.1"), port->property("text").toString().toInt());
+    QTRY_VERIFY(secondClient.isConnected());
+    QTRY_VERIFY(c->activeClientCount() > 1);
+    QVERIFY(!page->property("connectionPanelCollapsed").toBool());
+    secondClient.disconnect();
+    QTRY_COMPARE(c->activeClientCount(), 1);
     QVERIFY(commandClient.sendRemoteSelect(901, true));
     QTRY_VERIFY(c->commandVisible());
     QTRY_VERIFY(commandDrawer->property("shown").toBool());
@@ -1569,12 +1603,16 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QTRY_VERIFY_WITH_TIMEOUT(c->commandCorrelationId() != completedCorrelation, 5000);
     QTest::qWait(1700);
     QVERIFY(commandDrawer->property("shown").toBool());
+    QVERIFY(!page->property("connectionPanelCollapsed").toBool());
     const QString screenshot = qEnvironmentVariable("POWERCOMMTOOLS_TEST_SCREENSHOT");
     if (!screenshot.isEmpty()) {
         QTest::qWait(250);
         QVERIFY(window.grabWindow().save(screenshot));
     }
+    QVERIFY(QMetaObject::invokeMethod(collapseButton, "clicked"));
+    QTRY_VERIFY(page->property("connectionPanelCollapsed").toBool());
     c->stop(); QTRY_VERIFY(!c->busy());
+    QTRY_VERIFY(!page->property("connectionPanelCollapsed").toBool());
     commandClient.disconnect();
     QCoreApplication::processEvents();
     QVERIFY2(warnings.isEmpty(), "QML emitted warnings while loading or operating the server page");

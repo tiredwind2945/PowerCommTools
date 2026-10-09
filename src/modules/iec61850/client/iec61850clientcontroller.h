@@ -17,6 +17,7 @@
 class Iec61850ClientController : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(quint64 controlContextRevision READ controlContextRevision NOTIFY controlContextChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
     Q_PROPERTY(bool connected READ connected NOTIFY stateChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY stateChanged)
@@ -53,6 +54,7 @@ public:
     explicit Iec61850ClientController(QObject *parent = nullptr);
     ~Iec61850ClientController() override;
 
+    quint64 controlContextRevision() const { return m_controlContextRevision; }
     bool loading() const { return hasBusyFlag(BusyLoading); }
     bool connected() const;
     bool connecting() const;
@@ -110,6 +112,8 @@ public:
     /// 与 operatePoint 共用同一套判定，避免展示与命令不一致。
     Q_INVOKABLE QVariantMap controlPreview(int visibleRow, bool value,
                                            int valueKindOverride = -1) const;
+    Q_INVOKABLE bool operateConfirmedPoint(int visibleRow, bool value, int valueKindOverride,
+                                           const QVariantMap &preview);
     Q_INVOKABLE QVariantMap pointDetails(int visibleRow) const;
     Q_INVOKABLE bool setReportEnabled(int row, bool enabled);
     Q_INVOKABLE bool triggerGeneralInterrogation(int row);
@@ -119,6 +123,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 signals:
+    void controlContextChanged();
     void loadingChanged();
     void modelChanged();
     void selectionChanged();
@@ -189,6 +194,7 @@ private:
     void flushReportWindows();
     void persistConfiguration();
     void setError(const QString &message, const QString &correlationId = {});
+    void setError(const PowerComm::Error &error, const QString &message = {});
     void setStatus(const QString &message);
     void clearControlState();
     bool submitControl(const QString &domain, const QString &object,
@@ -230,8 +236,11 @@ private:
     CommunicationLogController m_log;
     QTimer m_refreshTimer;
     bool m_autoRefresh = false;
+    int m_refreshOffset = 0;
+    QDateTime m_lastReceivedAt;
     bool m_onlineDiscoveryComplete = false;
-    bool m_modelMatchesRemote = true;
+    bool m_modelMatchesRemote = false;
+    quint64 m_controlContextRevision = 0;
     QStringList m_pendingDomains;
     QString m_activeDomain;
     QHash<QString, QStringList> m_onlineVariables;

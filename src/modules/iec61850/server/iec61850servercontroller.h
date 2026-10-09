@@ -8,6 +8,8 @@
 #include <QFutureWatcher>
 #include <QHash>
 #include <QTimer>
+#include <QTemporaryDir>
+#include <memory>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -30,6 +32,7 @@ class Iec61850ServerController : public QObject
     Q_PROPERTY(QString currentIedName READ currentIedName NOTIFY selectionChanged)
     Q_PROPERTY(QString currentIedDescription READ currentIedDescription NOTIFY selectionChanged)
     Q_PROPERTY(QString listenAddress READ listenAddress NOTIFY configurationChanged)
+    Q_PROPERTY(int maxMmsConnections READ maxMmsConnections WRITE setMaxMmsConnections NOTIFY configurationChanged)
     Q_PROPERTY(int listenPort READ listenPort NOTIFY configurationChanged)
     Q_PROPERTY(int clientCount READ clientCount NOTIFY sessionsChanged)
     Q_PROPERTY(QStringList activeIedNames READ activeIedNames NOTIFY stateChanged)
@@ -72,6 +75,8 @@ public:
     QString currentIedName() const;
     QString currentIedDescription() const;
     QString listenAddress() const { return m_listenAddress; }
+    int maxMmsConnections() const { return m_maxMmsConnections; }
+    void setMaxMmsConnections(int count);
     int listenPort() const { return m_listenPort; }
     int clientCount() const { return m_server.clientCount(); }
     QStringList activeIedNames() const { return m_activeIedNames; }
@@ -140,6 +145,7 @@ signals:
 
 private:
     struct LoadResult {
+        std::shared_ptr<QTemporaryDir> snapshot;
         QString path;
         QString error;
         PowerComm::Data::SclModel model;
@@ -179,12 +185,15 @@ private:
     // 通信日志的操作关联编号：一次总召（GI）流程共用一个编号，便于从事件定位报文。
     QString nextCorrelationId(const QString &kind);
     void setError(const QString &message);
+    void setError(const PowerComm::Error &error);
     void setStatus(const QString &message);
 
     QFutureWatcher<LoadResult> m_loadWatcher;
     QFutureWatcher<Iec61850NetworkOperationResult> m_networkWatcher;
     bool m_loading = false;
     QString m_filePath;
+    std::shared_ptr<QTemporaryDir> m_modelSnapshot;
+    QHash<quint64, Iec61850PointRow> m_pendingReads;
     PowerComm::Data::SclModel m_document;
     int m_selectedIed = -1;
     int m_category = Iec61850PointRow::TeleSignal;
@@ -202,6 +211,7 @@ private:
     QHash<quint64, PendingUpdate> m_pendingUpdates;
     QString m_listenAddress = QStringLiteral("0.0.0.0");
     int m_listenPort = 102;
+    int m_maxMmsConnections = 5;
     QString m_errorText;
     QString m_statusText;
     bool m_dualNetworkAvailable = false;

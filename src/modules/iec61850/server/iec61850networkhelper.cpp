@@ -12,10 +12,13 @@
 #include <QPair>
 #include <QProcess>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QSet>
 #include <QThread>
+#include <QThreadPool>
 #include <QUuid>
 #include <QRegularExpression>
+#include <QtConcurrentRun>
 
 #include <algorithm>
 #include <cstdio>
@@ -57,7 +60,9 @@ bool validServiceAddress(const QString &text)
 
 QJsonObject encode(const Iec61850NetworkOperation &operation)
 {
-    return {{QStringLiteral("version"), 1},
+    return {{QStringLiteral("ownerExecutable"), operation.ownerExecutable},
+            {QStringLiteral("ownerPid"), double(operation.ownerPid)},
+            {QStringLiteral("version"), 1},
             {QStringLiteral("interfaceIndex"), operation.interfaceIndex},
             {QStringLiteral("systemName"), operation.systemName},
             {QStringLiteral("displayName"), operation.displayName},
@@ -125,6 +130,8 @@ bool decode(const QByteArray &payload, Iec61850NetworkOperation *operation, QStr
         *error = QObject::tr("网络助手请求版本不受支持。");
         return false;
     }
+    operation->ownerExecutable = object.value(QStringLiteral("ownerExecutable")).toString();
+    operation->ownerPid = qint64(object.value(QStringLiteral("ownerPid")).toDouble());
     operation->interfaceIndex = object.value(QStringLiteral("interfaceIndex")).toInt();
     operation->systemName = object.value(QStringLiteral("systemName")).toString();
     operation->displayName = object.value(QStringLiteral("displayName")).toString();
@@ -471,8 +478,7 @@ Iec61850NetworkOperationResult applyManagedWindows(
     const auto encodeRecord = [](const Iec61850NetworkOperation &source,
                                  const QStringList &addresses) {
         return encodeIec61850RecoveryRecord(source, addresses,
-                                            QCoreApplication::applicationFilePath(),
-                                            QCoreApplication::applicationPid());
+                                            source.ownerExecutable, source.ownerPid);
     };
 
     QByteArray stored;
@@ -514,7 +520,7 @@ Iec61850NetworkOperationResult applyManagedWindows(
         } else {
             record.operation.interfaceIndex = recoveredIndex;
             if (!iec61850MayTakeOverRecovery(record.ownerExecutable, record.ownerPid,
-                                             QCoreApplication::applicationPid(),
+                                             operation.ownerPid,
                                              ownerProcessAlive(record.ownerPid,
                                                  QFileInfo(record.ownerExecutable).fileName()))) {
                 result.error = QObject::tr("另一 IEC 61850 实例（%1，PID %2）正在使用本机辅助 IP；"
@@ -647,13 +653,44 @@ QString runIp(const QStringList &arguments)
     process.start(QStringLiteral("ip"), arguments);
     if (!process.waitForStarted(5000) || !process.waitForFinished(15000))
         return QObject::tr("无法执行系统 ip 命令。");
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-        return QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        const QString detail = QString::fromLocal8Bit(process.readAllStandardError()).trimmed();
+        return detail.isEmpty() ? QObject::tr("系统 ip 命令失败（退出码 %1）。").arg(process.exitCode())
+                                : detail;
+    }
     return {};
 }
 
 QString applyLinux(const Iec61850NetworkOperation &operation, QStringList *changed)
 {
+    const auto fail = [&](QString error) {
+        if (!operation.remove) {
+            const QString rollbackError = iec61850RollbackAddresses(changed, [&](const QString &address) {
+                return runIp({QStringLiteral("-4"), QStringLiteral("address"), QStringLiteral("del"),
+                              address + QStringLiteral("/32"), QStringLiteral("dev"),
+                              operation.systemName, QStringLiteral("noprefixroute")});
+            });
+            if (!rollbackError.isEmpty())
+                error += QLatin1Char('\n') + rollbackError;
+        }
+        return error;
+    };
+    if (!operation.remove) {
+        QSet<QString> localAddresses;
+        for (const auto &candidate : QNetworkInterface::allInterfaces()) {
+            for (const auto &entry : candidate.addressEntries())
+                localAddresses.insert(entry.ip().toString());
+        }
+        QStringList newAddresses;
+        for (const QString &address : operation.addresses) {
+            if (!localAddresses.contains(address))
+                newAddresses.append(address);
+        }
+        const QString probeError = iec61850ProbeDuplicateAddresses(
+            QStandardPaths::findExecutable(QStringLiteral("arping")), operation.systemName, newAddresses);
+        if (!probeError.isEmpty())
+            return fail(probeError);
+    }
     for (const QString &address : operation.addresses) {
         QList<QPair<int, int>> owners;
         for (const QNetworkInterface &candidate : QNetworkInterface::allInterfaces()) {
@@ -664,7 +701,7 @@ QString applyLinux(const Iec61850NetworkOperation &operation, QStringList *chang
         }
         if (!operation.remove && !owners.isEmpty()) {
             if (owners.size() != 1 || owners.first().first != operation.interfaceIndex)
-                return QObject::tr("地址 %1 已存在于其他网卡或存在重复绑定。").arg(address);
+                return fail(QObject::tr("地址 %1 已存在于其他网卡或存在重复绑定。").arg(address));
             continue;
         }
         if (operation.remove && owners.isEmpty())
@@ -672,24 +709,23 @@ QString applyLinux(const Iec61850NetworkOperation &operation, QStringList *chang
         if (operation.remove
             && (owners.size() != 1 || owners.first().first != operation.interfaceIndex
                 || owners.first().second != 32)) {
-            return QObject::tr("地址 %1 已被外部修改，未删除该地址。").arg(address);
+            return fail(QObject::tr("地址 %1 已被外部修改，未删除该地址。").arg(address));
         }
         const QString specification = address + QStringLiteral("/32");
         QString error = runIp({QStringLiteral("-4"), QStringLiteral("address"),
                                operation.remove ? QStringLiteral("del") : QStringLiteral("add"),
                                specification, QStringLiteral("dev"), operation.systemName,
                                QStringLiteral("noprefixroute")});
-        if (!error.isEmpty()) {
-            if (!operation.remove && !changed->isEmpty()) {
-                for (auto iterator = changed->crbegin(); iterator != changed->crend(); ++iterator)
-                    runIp({QStringLiteral("-4"), QStringLiteral("address"), QStringLiteral("del"),
-                           *iterator + QStringLiteral("/32"), QStringLiteral("dev"),
-                           operation.systemName, QStringLiteral("noprefixroute")});
-                changed->clear();
-            }
-            return error;
-        }
+        if (!error.isEmpty())
+            return fail(error);
         changed->append(address);
+        bool present = false;
+        for (const auto &entry : QNetworkInterface::interfaceFromIndex(operation.interfaceIndex).addressEntries()) {
+            if (entry.ip().toString() == address && entry.prefixLength() == 32)
+                present = true;
+        }
+        if (present == operation.remove)
+            return fail(QObject::tr("辅助地址 %1 的系统回读与请求不一致。").arg(address));
     }
     return {};
 }
@@ -757,8 +793,7 @@ Iec61850NetworkOperationResult applyManagedLinux(
     const auto encodeRecord = [](const Iec61850NetworkOperation &source,
                                  const QStringList &addresses) {
         return encodeIec61850RecoveryRecord(source, addresses,
-                                            QCoreApplication::applicationFilePath(),
-                                            QCoreApplication::applicationPid());
+                                            source.ownerExecutable, source.ownerPid);
     };
 
     QByteArray stored;
@@ -791,7 +826,7 @@ Iec61850NetworkOperationResult applyManagedLinux(
         } else {
             record.operation.interfaceIndex = recoveredIndex;
             if (!iec61850MayTakeOverRecovery(record.ownerExecutable, record.ownerPid,
-                                             QCoreApplication::applicationPid(),
+                                             operation.ownerPid,
                                              ownerProcessAlive(record.ownerPid,
                                                  QFileInfo(record.ownerExecutable).fileName()))) {
                 result.error = QObject::tr("另一 IEC 61850 实例（%1，PID %2）正在使用本机辅助 IP；"
@@ -1025,6 +1060,10 @@ int runIec61850NetworkHelper(int argc, char *argv[])
         result.error = transferError;
     else if (!decode(payload, &operation, &error))
         result.error = error;
+    else if (operation.ownerPid != qint64(actualServerPid)
+             || QFileInfo(operation.ownerExecutable).fileName()
+                != QFileInfo(QCoreApplication::applicationFilePath()).fileName())
+        result.error = QObject::tr("网络助手请求归属进程不匹配。");
     else
         result = applyLocally(operation);
     QByteArray response = encodeResult(result);
@@ -1038,6 +1077,12 @@ int runIec61850NetworkHelper(int argc, char *argv[])
     Iec61850NetworkOperationResult result;
     if (!decode(QByteArray(argv[2]), &operation, &error))
         result.error = error;
+    else if (operation.ownerPid <= 0
+             || QFileInfo(operation.ownerExecutable).canonicalFilePath()
+                != QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath()
+             || QFileInfo(QStringLiteral("/proc/%1/exe").arg(operation.ownerPid)).symLinkTarget()
+                != QFileInfo(QCoreApplication::applicationFilePath()).canonicalFilePath())
+        result.error = QObject::tr("网络助手请求归属进程无效或已退出。");
     else
         result = applyLocally(operation);
     const QByteArray response = encodeResult(result);
@@ -1057,13 +1102,18 @@ Iec61850NetworkOperationResult executeIec61850NetworkOperation(
     if (!result.error.isEmpty())
         return result;
 
-    const QByteArray payload = QJsonDocument(encode(operation)).toJson(QJsonDocument::Compact)
+    Iec61850NetworkOperation ownedOperation = operation;
+    ownedOperation.ownerExecutable = QCoreApplication::applicationFilePath();
+    ownedOperation.ownerPid = QCoreApplication::applicationPid();
+    const QByteArray payload = QJsonDocument(encode(ownedOperation)).toJson(QJsonDocument::Compact)
                                    .toBase64(QByteArray::Base64UrlEncoding
                                              | QByteArray::OmitTrailingEquals);
     if (payload.size() > 24000) {
         result.error = QObject::tr("选中的 IED 地址过多，超出网络助手单次请求上限。");
         return result;
     }
+    // 大批地址仍逐个执行系统增删命令，不能与单地址操作共享固定的三分钟期限。
+    const int helperTimeoutMs = qMax(180000, 60000 + int(operation.addresses.size()) * 4000);
 
 #ifdef Q_OS_WIN
     PSECURITY_DESCRIPTOR descriptor = nullptr;
@@ -1133,7 +1183,7 @@ Iec61850NetworkOperationResult executeIec61850NetworkOperation(
         communicationError = transferPipe(pipe.get(), &request, true);
     QByteArray response;
     if (communicationError.isEmpty())
-        communicationError = transferPipe(pipe.get(), &response, false, 180000);
+        communicationError = transferPipe(pipe.get(), &response, false, helperTimeoutMs);
     if (!communicationError.isEmpty()) {
         TerminateProcess(process.get(), 1);
         WaitForSingleObject(process.get(), 5000);
@@ -1161,7 +1211,7 @@ Iec61850NetworkOperationResult executeIec61850NetworkOperation(
         arguments.prepend(QCoreApplication::applicationFilePath());
         process.start(QStringLiteral("pkexec"), arguments);
     }
-    if (!process.waitForStarted(10000) || !process.waitForFinished(180000)) {
+    if (!process.waitForStarted(10000) || !process.waitForFinished(helperTimeoutMs)) {
         process.kill();
         process.waitForFinished(5000);
         result.error = QObject::tr("管理员网络助手未能完成。");
@@ -1193,4 +1243,77 @@ Iec61850NetworkOperationResult executeIec61850NetworkOperation(
         result.changedAddresses.clear();
     }
     return result;
+}
+
+QString iec61850RollbackAddresses(QStringList *addresses,
+    const std::function<QString(const QString &)> &removeAddress)
+{
+    QStringList errors;
+    const QStringList added = *addresses;
+    for (auto it = added.crbegin(); it != added.crend(); ++it) {
+        const QString error = removeAddress(*it);
+        if (error.isEmpty())
+            addresses->removeAll(*it);
+        else
+            errors.append(QObject::tr("回滚地址 %1 失败：%2").arg(*it, error));
+    }
+    return errors.join(QLatin1Char('\n'));
+}
+
+QString iec61850ProbeDuplicateAddress(const QString &program, const QString &interfaceName,
+                                     const QString &address)
+{
+    if (program.isEmpty())
+        return QObject::tr("缺少 iputils arping，未修改网络；请安装后重新配置辅助 IP。");
+    QProcess probe;
+    probe.start(program, {QStringLiteral("-V")});
+    if (!probe.waitForStarted(1000) || !probe.waitForFinished(1000)) {
+        probe.kill();
+        probe.waitForFinished(1000);
+        return QObject::tr("无法识别 arping 工具版本，未修改该地址。");
+    }
+    const QByteArray version = probe.readAllStandardOutput() + probe.readAllStandardError();
+    if (probe.exitStatus() != QProcess::NormalExit || probe.exitCode() != 0 || !version.contains("iputils"))
+        return QObject::tr("需要 iputils 版本的 arping 执行辅助 IP 冲突检测。");
+    // iputils -D: 未收到响应时返回 0。使用 -c 限制探测包数，进程超时按失败处理。
+    probe.start(program, {QStringLiteral("-D"), QStringLiteral("-q"), QStringLiteral("-I"), interfaceName,
+                          QStringLiteral("-c"), QStringLiteral("2"), address});
+    if (!probe.waitForStarted(1000) || !probe.waitForFinished(5000)) {
+        probe.kill();
+        probe.waitForFinished(1000);
+        return QObject::tr("地址 %1 的冲突检测无法完成，未添加该地址。").arg(address);
+    }
+    if (probe.exitStatus() != QProcess::NormalExit || probe.exitCode() != 0) {
+        return QObject::tr("地址 %1 存在冲突或探测失败（退出码 %2）：%3")
+            .arg(address).arg(probe.exitCode())
+            .arg(QString::fromLocal8Bit(probe.readAllStandardError()).trimmed());
+    }
+    return {};
+}
+
+QString iec61850ProbeDuplicateAddresses(const QString &program, const QString &interfaceName,
+                                       const QStringList &addresses)
+{
+    constexpr int ProbeBatchSize = 8;
+    QThreadPool pool;
+    pool.setMaxThreadCount(ProbeBatchSize);
+    for (qsizetype offset = 0; offset < addresses.size(); offset += ProbeBatchSize) {
+        QVector<QFuture<QString>> probes;
+        const qsizetype end = qMin(offset + ProbeBatchSize, addresses.size());
+        for (qsizetype index = offset; index < end; ++index) {
+            const QString address = addresses.at(index);
+            probes.append(QtConcurrent::run(&pool, [program, interfaceName, address] {
+                return iec61850ProbeDuplicateAddress(program, interfaceName, address);
+            }));
+        }
+        QStringList errors;
+        for (auto &probe : probes) {
+            const QString error = probe.result();
+            if (!error.isEmpty())
+                errors.append(error);
+        }
+        if (!errors.isEmpty())
+            return errors.join(QLatin1Char('\n'));
+    }
+    return {};
 }

@@ -35,6 +35,11 @@ private slots:
     void decodesRecoveryRecordForPhysicalInterface();
     void resolvesRecoveryInterface();
     void keepsRecoveryRecordByRule();
+    void retainsFailedRollbackAddresses();
+    void configuresConnectionLimit();
+    void duplicateAddressProbeFailsClosed();
+    void usesLoadedSnapshotAfterSourceChanged_data();
+    void usesLoadedSnapshotAfterSourceChanged();
 
 private:
     QTemporaryDir m_settingsDirectory;
@@ -599,6 +604,95 @@ void Iec61850ServerControllerTest::resolvesRecoveryInterface()
     QCOMPARE(iec61850ResolveRecoveryInterface(removed), 0);
 
     QCOMPARE(iec61850ResolveRecoveryInterface(Iec61850NetworkOperation{}), 0);
+}
+
+void Iec61850ServerControllerTest::duplicateAddressProbeFailsClosed()
+{
+    QVERIFY(!iec61850ProbeDuplicateAddress({}, "eth0", "192.168.1.10").isEmpty());
+#ifdef Q_OS_LINUX
+    QTemporaryDir dir;
+    const auto stub = [&](const QByteArray &version, int exitCode) {
+        const QString path = writeFile(dir, "arping", "#!/bin/sh\nif [ \"$1\" = \"-V\" ]; then echo \"" + version
+            + "\"; exit 0; fi\n[ \"$1\" = \"-D\" ] || exit 2\n[ \"$3\" = \"-I\" ] || exit 2\nexit " + QByteArray::number(exitCode) + "\n");
+        QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+        return path;
+    };
+    QVERIFY(iec61850ProbeDuplicateAddress(stub("arping from iputils", 0), "eth0", "192.168.1.10").isEmpty());
+    QVERIFY(iec61850ProbeDuplicateAddress(stub("arping from iputils", 1), "eth0", "192.168.1.10").contains("192.168.1.10"));
+    QVERIFY(!iec61850ProbeDuplicateAddress(stub("arping from iputils", 2), "eth0", "192.168.1.10").isEmpty());
+    QVERIFY(!iec61850ProbeDuplicateAddress(stub("incompatible arping", 0), "eth0", "192.168.1.10").isEmpty());
+    const QStringList addresses{"192.168.1.10", "192.168.1.11", "192.168.1.12"};
+    QVERIFY(iec61850ProbeDuplicateAddresses(stub("arping from iputils", 0), "eth0", addresses).isEmpty());
+    const QString selective = writeFile(dir, "arping-selective",
+        "#!/bin/sh\nif [ \"$1\" = \"-V\" ]; then echo 'arping from iputils'; exit 0; fi\n"
+        "[ \"$7\" = '192.168.1.11' ] && exit 1\nexit 0\n");
+    QVERIFY(QFile::setPermissions(selective, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+    QVERIFY(iec61850ProbeDuplicateAddresses(selective, "eth0", addresses).contains("192.168.1.11"));
+    QVERIFY(iec61850ProbeDuplicateAddresses({}, "eth0", {}).isEmpty());
+#endif
+}
+
+void Iec61850ServerControllerTest::configuresConnectionLimit()
+{
+    Iec61850ServerController controller;
+    QCOMPARE(controller.maxMmsConnections(), 5);
+    controller.setMaxMmsConnections(16);
+    QCOMPARE(controller.maxMmsConnections(), 16);
+    controller.setMaxMmsConnections(0);
+    controller.setMaxMmsConnections(65);
+    QCOMPARE(controller.maxMmsConnections(), 16);
+    Iec61850ServerController restored;
+    QCOMPARE(restored.maxMmsConnections(), 16);
+}
+
+void Iec61850ServerControllerTest::retainsFailedRollbackAddresses()
+{
+    QStringList addresses{"192.168.1.10", "192.168.1.11", "192.168.1.12"};
+    QStringList removed;
+    const auto error = iec61850RollbackAddresses(&addresses, [&](const QString &ip) {
+        removed.append(ip);
+        return ip.endsWith("11") ? QStringLiteral("permission denied") : QString();
+    });
+    QCOMPARE(removed, QStringList({"192.168.1.12", "192.168.1.11", "192.168.1.10"}));
+    QCOMPARE(addresses, QStringList({"192.168.1.11"}));
+    QVERIFY(error.contains("192.168.1.11"));
+    QVERIFY(iec61850KeepsRecoveryRecord(addresses, false, true));
+    QVERIFY(iec61850RollbackAddresses(&addresses, [](const QString &) { return QString(); }).isEmpty());
+    QVERIFY(addresses.isEmpty());
+}
+
+void Iec61850ServerControllerTest::usesLoadedSnapshotAfterSourceChanged_data()
+{
+    QTest::addColumn<bool>("remove");
+    QTest::newRow("deleted") << true;
+    QTest::newRow("overwritten") << false;
+}
+
+void Iec61850ServerControllerTest::usesLoadedSnapshotAfterSourceChanged()
+{
+    QFETCH(bool, remove);
+    QTemporaryDir dir;
+    const QString path = writeFile(dir, "snapshot.scd", testScd());
+    Iec61850ServerController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY(controller.hasModel());
+    if (remove)
+        QVERIFY(QFile::remove(path));
+    else
+        QVERIFY(!writeFile(dir, "snapshot.scd", QByteArray("not XML")).isEmpty());
+    QTcpServer probe;
+    QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
+    const auto port = probe.serverPort();
+    probe.close();
+    QVERIFY(controller.start("127.0.0.1", QString::number(port)));
+    QTRY_VERIFY(controller.running());
+    const int valueRole = controller.pointModel()->roleNames().key("pointValue");
+    QTRY_COMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0), valueRole).toString(), QStringLiteral("false"));
+    QVERIFY(controller.updatePoint(0, "true"));
+    QTRY_COMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0), valueRole).toString(), QStringLiteral("true"));
+    controller.stop();
+    QTRY_VERIFY(!controller.running() && !controller.busy());
 }
 
 void Iec61850ServerControllerTest::keepsRecoveryRecordByRule()
