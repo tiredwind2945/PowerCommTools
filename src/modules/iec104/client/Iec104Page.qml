@@ -334,6 +334,7 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                spacing: 4
                                 Label {
                                     text: qsTr("连接参数")
                                     color: Theme.primaryText
@@ -343,10 +344,6 @@ Item {
                                 Item {
                                     Layout.fillWidth: true
                                 }
-                            }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Item { Layout.fillWidth: true }
                                 AppButton {
                                     objectName: "btn_104_advanced"
                                     iconName: "settings"

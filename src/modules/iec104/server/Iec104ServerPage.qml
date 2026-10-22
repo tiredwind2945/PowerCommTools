@@ -211,11 +211,8 @@ Item {
                                 spacing: 7
                                 RowLayout {
                                     Layout.fillWidth: true
+                                    spacing: 4
                                     Label { text: qsTr("监听参数"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold }
-                                    Item { Layout.fillWidth: true }
-                                }
-                                RowLayout {
-                                    Layout.fillWidth: true
                                     Item { Layout.fillWidth: true }
                                     AppButton {
                                         objectName: "btn_104srv_advanced"
