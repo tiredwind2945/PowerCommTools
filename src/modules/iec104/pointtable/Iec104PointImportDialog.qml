@@ -34,7 +34,7 @@ AppDialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             text: root.serverSide
-                ? qsTr("使用所选文件替换当前点表。遥控/遥调按同 IOA 反馈点导入并自动启用；数据初值为 0、质量为 IV（无效）。须停止监听后导入。")
+                ? qsTr("使用所选文件替换当前点表。遥控/遥调按同 IOA 反馈点导入并自动启用；数据初值为 0、质量为有效。须停止监听后导入。")
                 : qsTr("替换点表描述并导入遥控/遥调定义，保留已收到的反馈值；未回读点显示“待接收”。同一类型按 IOA 匹配名称和单位。")
             color: Theme.secondaryText
         }

@@ -368,7 +368,10 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QTRY_COMPARE_WITH_TIMEOUT(model->index(1, 0).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("0"), 5000);
     QCOMPARE(model->index(1, 0).data(Iec104DataModel::NameRole).toString(), QStringLiteral("voltage"));
     QCOMPARE(model->index(1, 0).data(Iec104DataModel::UnitRole).toString(), QStringLiteral("kV"));
-    QVERIFY(!model->index(0, 0).data(Iec104DataModel::QualityGoodRole).toBool());
+    // 服务端导入点表后初值质量为有效，总召应答必须让客户端看到可用的品质。
+    QVERIFY(model->index(0, 0).data(Iec104DataModel::QualityGoodRole).toBool());
+    QCOMPARE(model->index(0, 0).data(Iec104DataModel::QualityRole).toString(),
+             QStringLiteral("有效"));
     QVERIFY(client.importPointTable(QUrl("https://invalid/points.csv")));
     QTRY_VERIFY_WITH_TIMEOUT(!client.importing(), 5000);
     // The server publishes the imported YK row as its mapped YX feedback point.

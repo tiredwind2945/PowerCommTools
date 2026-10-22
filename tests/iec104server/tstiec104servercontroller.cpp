@@ -482,9 +482,9 @@ void Iec104ServerControllerTest::pointFiltersSelectionAndLimit()
     c.setPointColumnFilter(4, "");
     c.setPointColumnFilter(6, QStringLiteral("kV")); QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(6, "");
-    // 导入点初值为 IV（无效）；叠加剧签筛选后只剩遥信点。
+    // 导入点初值质量为有效；叠加类型筛选后只剩遥信点。
     c.filterPoints(1);
-    c.setPointColumnFilter(7, QStringLiteral("无效")); QCOMPARE(c.visiblePointCount(), 1);
+    c.setPointColumnFilter(7, QStringLiteral("有效")); QCOMPARE(c.visiblePointCount(), 1);
     c.setPointColumnFilter(7, "");
     c.filterPoints(0);
     c.selectVisible(false); QCOMPARE(c.selectedCount(), 0);
@@ -530,11 +530,12 @@ void Iec104ServerControllerTest::languageChangeRefreshesQualityText()
 {
     Iec104ServerController c;
     QTemporaryDir dir; QVERIFY(dir.isValid());
-    // 导入点初值质量 IV，足以覆盖“需要重新翻译的质量文本”路径。
+    // 导入点初值质量为有效；赋值时显式选 IV，足以覆盖“需要重新翻译的质量文本”路径。
     QVERIFY(importPoints(c, writePointTable(
         dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
     auto *model = c.pointModel();
     QCOMPARE(model->rowCount(), 1);
+    QVERIFY(c.assignStatusValue(1001, false, 0x80, false, false));
     QVERIFY(model->index(0, 0).data(Iec104ServerPointModel::QualityTextRole).toString()
                 .contains(QStringLiteral("无效")));
 

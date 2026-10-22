@@ -1118,9 +1118,11 @@ void Iec104ServerController::applyImportBatch()
             point.pointNo = definition.pointNo;
             point.name = definition.name;
             point.unit = definition.unit;
-            point.quality = 0x80;
+            // 导入的模拟点初值即可用：质量位全清零，总召与自发上送都按有效上送，
+            // 避免主站把模拟值一律判为 IV。需要演示无效品质时由赋值弹窗显式选择。
+            point.quality = 0;
             m_points.upsert(point);
-            m_server.setPointValue(point.ioa, point.type, false, 0, 0x80, false);
+            m_server.setPointValue(point.ioa, point.type, false, 0, 0, false);
         }
         emit pointsChanged();
     }
@@ -1138,12 +1140,13 @@ void Iec104ServerController::applyImportBatch()
             point.pointNo = definition.pointNo;
             point.name = definition.name;
             point.unit = definition.unit;
-            point.quality = 0x80;
+            point.quality = 0;
             if (m_points.point(point.ioa))
                 m_server.removePoint(point.ioa);
             m_points.upsert(point);
             const int feedbackType = point.type == pointYt ? pointYc : pointYx;
-            m_server.setPointValue(point.ioa, feedbackType, false, 0, 0x80, false);
+            // 遥控/遥调行的反馈点同样以有效品质起步，与导入的遥信/遥测保持一致。
+            m_server.setPointValue(point.ioa, feedbackType, false, 0, 0, false);
             m_controlTypes.insert(definition.ioa, point.type);
             m_server.setCommandMapping(definition.ioa, point.type, definition.ioa);
         }
@@ -1155,7 +1158,7 @@ void Iec104ServerController::applyImportBatch()
     }
     const int importedControls = m_controlTypes.size();
     const int importedPoints = m_points.rowCount() - importedControls;
-    m_importMessage = tr("已替换点表：%1 个遥信/遥测，%2 个遥控/遥调；初值 0、质量 IV。")
+    m_importMessage = tr("已替换点表：%1 个遥信/遥测，%2 个遥控/遥调；初值 0、质量有效。")
         .arg(importedPoints).arg(importedControls);
     if (m_importSkippedRows > 0)
         m_importMessage += tr(" 已跳过 %1 行无效数据。").arg(m_importSkippedRows);
