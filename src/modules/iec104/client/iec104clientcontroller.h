@@ -139,6 +139,9 @@ public:
 
 signals:
     void importChanged();
+    /// 总召成功结束（失败仍走 errorText）：界面据此给出可见完成提示，
+    /// 避免结果只落在左侧状态行或通信日志里。
+    void generalInterrogationCompleted(int receivedCount);
     void connectionStateChanged();
     void statusDetailChanged();
     void errorTextChanged();

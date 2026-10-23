@@ -173,6 +173,9 @@ AppDialog {
             enabled: spontaneousField.checked
             checked: root.targetController.testSubmission
             onToggled: root.targetController.testSubmission = checked
+            ToolTip.visible: hovered
+            ToolTip.delay: 400
+            ToolTip.text: qsTr("本次立即变位在 COT 中置测试位 T=1；主站可能按测试数据处理而不写入实时库。")
         }
         Iec104ErrorLabel { message: root.applyError }
     }

@@ -291,6 +291,11 @@ Item {
             controller.connectToServer(
                 serverAddress.text, Number(serverPort.text))
         }
+        function onGeneralInterrogationCompleted(receivedCount) {
+            // 总召是常用主动操作：结果必须就地可见，不只写在左侧状态行与日志里。
+            dataPanel.showToast(
+                qsTr("总召完成，已接收实时数据 %1 点").arg(receivedCount), false)
+        }
     }
 
     Iec104ClientController {

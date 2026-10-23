@@ -38,6 +38,7 @@ private slots:
     void connectPersistsLastUsedSettings();
     void reconnectsAutomaticallyAfterServerRestart();
     void connectsAndReceivesGeneralInterrogationData();
+    void notifiesGeneralInterrogationCompletion();
     void generalInterrogationResultsKeepRequestSession_data();
     void generalInterrogationResultsKeepRequestSession();
     void executesRemoteControlAndSetpoint();
@@ -367,6 +368,40 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
     QTRY_VERIFY(log->frameModelObject()->rowCount() > 0);
     for (const auto &frame : log->frameModelObject()->visibleRecords())
         QCOMPARE(frame.sessionId, QStringLiteral("2"));
+    controller.disconnectFromServer();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::notifiesGeneralInterrogationCompletion()
+{
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+
+    PowerComm::Iec104::Iec104Server server;
+    server.setPointValue(1001, 1, true, 0.0f);
+    server.start(QStringLiteral("127.0.0.1"), port, 1);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+
+    Iec104ClientController controller;
+    primeClientPointTable(controller, {{1001, QStringLiteral("YX")}});
+    QVERIFY(controller.applyAdvancedSettings(1, QStringLiteral("127.0.0.1")).isEmpty());
+    QSignalSpy completed(&controller, &Iec104ClientController::generalInterrogationCompleted);
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+
+    // 连接后的自动总召与随后的手动总召都必须各上报一次完成，并带上已接收点数；
+    // 界面靠该信号给出可见提示，不能只更新左侧状态行。
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    QCOMPARE(completed.first().at(0).toInt(), 1);
+
+    QVERIFY(controller.requestGeneralInterrogation());
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 2, 5000);
+    QCOMPARE(completed.at(1).at(0).toInt(), 1);
+
     controller.disconnectFromServer();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
     server.stop();

@@ -655,18 +655,22 @@ Item {
                                 // 供现场在不影响装置数据的前提下核对链路。
                                 AppCheckBox {
                                     objectName: "chk_104srv_testflag"
-                                    text: qsTr("测试位")
+                                    text: qsTr("测试位（T=1）")
                                     checked: controller.testSubmission
                                     onToggled: controller.testSubmission = checked
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 400
-                                    ToolTip.text: qsTr("上送时置 COT 的 TEST 位（T=1）")
+                                    ToolTip.text: qsTr("本地主动上送（含赋值的立即变位）在 COT 中置测试位 T=1，供现场核对链路；主站可能按测试数据处理而不写入实时库，核对完请取消勾选。")
                                 }
                                 AppButton {
                                     objectName: "btn_104srv_send"
                                     primary: true
                                     text: controller.sending ? qsTr("提交中…") : qsTr("上送选中")
                                     enabled: controller.running && controller.activeClientCount > 0 && controller.selectedCount > 0 && !controller.sending
+                                    // 按钮只重发已有点值，不改值：说明清楚，避免与双击行的“赋值”混淆。
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 400
+                                    ToolTip.text: qsTr("把表格中勾选的点（1–100 个）当前值和品质，以自发上送（COT=3）发给左侧选择的目标主站；不改变点值，需要改值请双击该行赋值。")
                                     onClicked: controller.sendSelected(String(targetField.currentValue))
                                 }
                             }
@@ -681,8 +685,17 @@ Item {
                 }
                 RowLayout {
                     Layout.fillWidth: true
-                    visible: controller.statusText.length > 0
+                    spacing: 8
+                    visible: controller.statusText.length > 0 || controller.testSubmission
                     Label { Layout.fillWidth: true; text: controller.statusText; elide: Text.ElideRight; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                    // 测试位开启期间常驻提示：主站忽略测试数据时可立即定位原因。
+                    Label {
+                        objectName: "lbl_104srv_testflag_hint"
+                        visible: controller.testSubmission
+                        text: qsTr("当前以测试位上送")
+                        color: Theme.warningText
+                        font.pixelSize: Theme.fontSmall
+                    }
                 }
             }
 

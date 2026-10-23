@@ -71,8 +71,8 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             setErrorText({});
             m_statisticsTimer.start();
             QTimer::singleShot(0, this, [this] {
-                // 自动总召走同一确定性接口，结果由 generalInterrogationFinished
-                // 汇报；此处不重复弹提示，避免与上一会话的遗留提示叠加。
+                // 自动总召走同一确定性接口：完成提示只在 generalInterrogationFinished
+                // 的报告点给出一次，避免与上一会话的遗留提示叠加。
                 if (connected())
                     submitGeneralInterrogation();
             });
@@ -113,6 +113,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             return;
         setErrorText({});
         updateStatusDetail(tr("总召完成，已接收实时数据 %1 点。").arg(receivedDataCount()));
+        emit generalInterrogationCompleted(receivedDataCount());
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::diagnosticOccurred,
             this, [this](const PowerComm::Iec104::ProtocolDiagnostic &diagnostic) {
