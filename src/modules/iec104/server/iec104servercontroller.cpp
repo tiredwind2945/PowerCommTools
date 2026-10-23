@@ -1088,6 +1088,12 @@ void Iec104ServerController::applyAssignedValue(int ioa, bool yxOn, double ycVal
     emit pointsChanged();
 }
 
+QUrl Iec104ServerController::pointTableFolder() const
+{
+    const QString directory = Iec104Shared::loadPointTableDirectory();
+    return directory.isEmpty() ? QUrl() : QUrl::fromLocalFile(directory);
+}
+
 bool Iec104ServerController::importPointTable(const QUrl &url, const QString &encoding)
 {
     if (importing()) return false;
@@ -1097,12 +1103,17 @@ bool Iec104ServerController::importPointTable(const QUrl &url, const QString &en
         return false;
     }
     m_importMessage = tr("正在解析点表…");
-    m_pendingPointTableName = QFileInfo(url.toLocalFile()).fileName();
+    const QFileInfo fileInfo(url.toLocalFile());
+    m_pendingPointTableName = fileInfo.fileName();
     const bool started = m_importer.load(url, encoding,
                                          Iec104ServerPointModel::MaximumPoints, true, true);
-    if (!started)
+    if (!started) {
         m_pendingPointTableName.clear();
-    return started;
+        return false;
+    }
+    // 记下本次点表所在目录，下次“选择点表”直接回到该位置。
+    Iec104Shared::savePointTableDirectory(fileInfo.absolutePath());
+    return true;
 }
 
 void Iec104ServerController::applyImportBatch()

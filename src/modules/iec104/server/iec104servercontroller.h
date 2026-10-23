@@ -15,6 +15,8 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(bool importing READ importing NOTIFY importChanged)
     Q_PROPERTY(QString importMessage READ importMessage NOTIFY importChanged)
     Q_PROPERTY(QString pointTableName READ pointTableName NOTIFY importChanged)
+    /// 上次导入点表所在目录；为空表示没有历史，选择文件时由系统对话框决定起点。
+    Q_PROPERTY(QUrl pointTableFolder READ pointTableFolder NOTIFY importChanged)
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(bool sending READ sending NOTIFY pointsChanged)
@@ -65,6 +67,7 @@ public:
     bool importing() const { return m_importer.loading() || m_importApplying; }
     QString importMessage() const { return m_importMessage; }
     QString pointTableName() const { return m_pointTableName; }
+    QUrl pointTableFolder() const;
     Q_INVOKABLE bool importPointTable(
         const QUrl &url, const QString &encoding = QStringLiteral("UTF-8"));
     explicit Iec104ServerController(QObject *parent = nullptr);

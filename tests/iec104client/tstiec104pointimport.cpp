@@ -4,9 +4,13 @@
 #include <xlsxdocument.h>
 #include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QThreadPool>
+#include <QUrl>
 #include <QtTest>
 
 #include <utility>
@@ -15,6 +19,13 @@ class Iec104PointImportTest : public QObject
 {
     Q_OBJECT
 private slots:
+    // 统一设置按组织/应用名定位：测试必须使用独立身份，避免读写开发者本机配置。
+    void initTestCase()
+    {
+        QStandardPaths::setTestModeEnabled(true);
+        QCoreApplication::setOrganizationName(QStringLiteral("PowerCommToolsTests"));
+        QCoreApplication::setApplicationName(QStringLiteral("Iec104PointImport"));
+    }
     void validatesWholeFile_data();
     void validatesWholeFile();
     void importsExcelAddressAndUnit();
@@ -24,6 +35,7 @@ private slots:
     void importsCsvSetpointRows();
     void retainsClientSamplesAndDefinitions();
     void importsAndServesRealPoints();
+    void remembersPointTableFolder();
     void ownerCanCloseWhileParsing();
     void commitsBatchesAndRejectsLateInvalidRow();
 };
@@ -379,6 +391,38 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QCOMPARE(model->index(1, 0).data(Iec104DataModel::NameRole).toString(), QStringLiteral("voltage"));
     client.disconnectFromServer();
     server.stop(); QTRY_VERIFY_WITH_TIMEOUT(!server.busy(), 5000);
+}
+
+void Iec104PointImportTest::remembersPointTableFolder()
+{
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString path = writeFile(dir, "ioa,name,type\n1001,breaker,YX\n");
+    QVERIFY(!path.isEmpty());
+    const QUrl expected = QUrl::fromLocalFile(QFileInfo(path).absolutePath());
+
+    // 清掉历史记录，先验证“无历史时为空”的语义。
+    QSettings settings;
+    settings.remove(QStringLiteral("protocols/iec104/pointtable"));
+    settings.sync();
+
+    Iec104ClientController client;
+    QVERIFY(client.pointTableFolder().isEmpty());
+    QVERIFY(client.importPointTable(QUrl::fromLocalFile(path)));
+    QTRY_VERIFY_WITH_TIMEOUT(!client.importing(), 5000);
+    QCOMPARE(client.pointTableFolder(), expected);
+
+    // 新实例等价于重启：目录必须来自统一设置，而不是进程内缓存。
+    Iec104ClientController restartedClient;
+    QCOMPARE(restartedClient.pointTableFolder(), expected);
+
+    // 服务端复用同一份记录，选择点表时也回到该目录。
+    Iec104ServerController server;
+    QVERIFY(server.importPointTable(QUrl::fromLocalFile(path)));
+    QTRY_VERIFY_WITH_TIMEOUT(!server.importing(), 5000);
+    QCOMPARE(server.pointTableFolder(), expected);
+
+    settings.remove(QStringLiteral("protocols/iec104/pointtable"));
+    settings.sync();
 }
 
 void Iec104PointImportTest::commitsBatchesAndRejectsLateInvalidRow()

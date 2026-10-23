@@ -7,6 +7,9 @@ constexpr auto clientSettingsGroup = "protocols/iec104/client";
 constexpr auto clientLegacySettingsGroup = "iec104Client";
 constexpr auto serverSettingsGroup = "protocols/iec104/server";
 constexpr auto serverLegacySettingsGroup = "iec104server";
+// 点表目录只是最近使用位置，客户端与服务端共用一个键，结构简单不需要 schema 版本。
+constexpr auto pointTableSettingsGroup = "protocols/iec104/pointtable";
+constexpr auto pointTableDirectoryKey = "directory";
 constexpr int settingsSchemaVersion = 1;
 
 QVariantMap readGroup(const char *group, const char *legacyGroup)
@@ -71,6 +74,21 @@ bool saveServerOptions(const ServerOptions &options)
          {QStringLiteral("maximum"), options.maximumClients},
          {QStringLiteral("interrogation"), options.automaticInterrogation},
          {QStringLiteral("clockSync"), options.clockSync}});
+}
+
+QString loadPointTableDirectory()
+{
+    return SettingsService::readGroup(QString::fromLatin1(pointTableSettingsGroup))
+        .value(QString::fromLatin1(pointTableDirectoryKey)).toString();
+}
+
+bool savePointTableDirectory(const QString &directory)
+{
+    if (directory.trimmed().isEmpty())
+        return false;
+    return SettingsService::writeGroup(
+        QString::fromLatin1(pointTableSettingsGroup),
+        {{QString::fromLatin1(pointTableDirectoryKey), directory}});
 }
 
 }

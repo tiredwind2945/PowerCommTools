@@ -32,4 +32,9 @@ bool hasStoredServerOptions();
 ServerOptions loadServerOptions();
 bool saveServerOptions(const ServerOptions &options);
 
+/// 最近一次导入点表所在目录，客户端与服务端共用同一份记录；无历史时返回空串。
+QString loadPointTableDirectory();
+/// 记录最近导入点表的目录。写失败不影响导入本身，仅下次选择文件时回到默认位置。
+bool savePointTableDirectory(const QString &directory);
+
 }

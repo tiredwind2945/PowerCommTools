@@ -57,7 +57,17 @@ AppDialog {
                 elide: Text.ElideMiddle
                 color: Theme.primaryText
             }
-            AppButton { text: qsTr("选择文件…"); enabled: !root.targetController.importing; onClicked: filePicker.open() }
+            AppButton {
+                text: qsTr("选择文件…")
+                enabled: !root.targetController.importing
+                onClicked: {
+                    // 回到上次导入点表所在目录；没有历史或目录已失效时由系统对话框决定。
+                    const folder = root.targetController.pointTableFolder
+                    if (folder && folder.toString().length > 0)
+                        filePicker.currentFolder = folder
+                    filePicker.open()
+                }
+            }
         }
         RowLayout {
             Label { text: qsTr("CSV 编码"); color: Theme.primaryText }
