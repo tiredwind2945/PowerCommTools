@@ -75,19 +75,20 @@ cmake --install .build/windows-msvc-release --config Release
 powershell -ExecutionPolicy Bypass -File packaging/package_windows.ps1
 ```
 
-只发布 IEC104 独立程序时，可在终端执行单文件打包脚本：
+交付单个可执行文件时，可用 `-App` 选择入口（默认 `PowerCommTools`）：
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File packaging/package_powercomm104_windows.ps1
+powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps1 -App PowerCommTools
+powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps1 -App PowerComm104
 ```
 
-脚本从 `install/windows-msvc-release` 收集 `PowerComm104.exe` 的 Qt/QML、插件、
-传递 DLL 与 VC 运行库，输出 `dist/PowerComm104_<version>_standalone.exe`。该文件运行时
-会把内部运行目录临时解压后启动程序，退出后由 SFX 清理；Windows 无法直接从单个 PE
-文件内加载 Qt DLL，因此这里的“单文件”是与 pointmatchguide 相同的自解压交付方式。
-首次使用若仓库内没有 `packaging/tools/7zSD.sfx`，可用
-`-SfxModule <path>` 指向 7-Zip LZMA SDK 的 `7zSD.sfx`；脚本也兼容同级
-`pointmatchguide` 参考仓库中的该模块。需要重新构建并安装 Release 时追加 `-Build`。
+脚本从 `install/windows-msvc-release` 收集该程序的 Qt/QML、插件、传递 DLL 与 VC 运行库，
+输出 `dist/<App>_<version>_standalone.exe`。该文件运行时会把内部运行目录临时解压后启动
+程序，退出后由 SFX 清理；Windows 无法直接从单个 PE 文件内加载 Qt DLL，因此这里的“单文件”
+是与 pointmatchguide 相同的自解压交付方式。首次使用若仓库内没有
+`packaging/tools/7zSD.sfx`，可用 `-SfxModule <path>` 指向 7-Zip LZMA SDK 的 `7zSD.sfx`；
+脚本也兼容同级 `pointmatchguide` 参考仓库中的该模块。需要重新构建并安装 Release 时追加
+`-Build`。
 
 项目的 Build Preset 默认构建五个 GUI 程序及其必要依赖。即使配置时启用
 `POWERCOMMTOOLS_BUILD_TESTS=ON`，普通的默认构建也不会自动生成测试程序；测试必须按下文

@@ -1,19 +1,26 @@
 <#
 .SYNOPSIS
-Creates a single-file Windows package for the installed PowerComm104 Release app.
+Creates a single-file Windows package for an installed PowerCommTools Release app.
 
 .DESCRIPTION
-Stages PowerComm104.exe, deploys its Qt/QML runtime, recursively closes DLL
-dependencies, and emits a 7-Zip self-extracting executable under dist.
+Stages the selected executable, deploys its Qt/QML runtime, recursively closes
+DLL dependencies, and emits a 7-Zip self-extracting executable under dist.
+Supported applications: PowerCommTools, PowerComm104, PowerComm61850,
+PowerCommModbus.
 
 .EXAMPLE
-powershell -ExecutionPolicy Bypass -File packaging/package_powercomm104_windows.ps1
+powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps1
 
 .EXAMPLE
-powershell -ExecutionPolicy Bypass -File packaging/package_powercomm104_windows.ps1 -Build
+powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps1 -App PowerComm104
+
+.EXAMPLE
+powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps1 -App PowerCommTools -Build
 #>
 [CmdletBinding()]
 param(
+    [ValidateSet('PowerCommTools', 'PowerComm104', 'PowerComm61850', 'PowerCommModbus')]
+    [string]$App = 'PowerCommTools',
     [switch]$Build,
     [string]$InstallDir = "",
     [string]$OutDir = "",
@@ -281,7 +288,7 @@ if ($Build) {
     }
 }
 
-$application = Join-Path $InstallDir 'bin\PowerComm104.exe'
+$application = Join-Path $InstallDir "bin\$App.exe"
 if (-not (Test-Path -LiteralPath $application -PathType Leaf)) {
     throw "Installed Release application not found: $application. Run cmake --install first or pass -Build."
 }
@@ -304,19 +311,20 @@ if (-not (Test-Path -LiteralPath $deployTool -PathType Leaf)) {
     $deployTool = Join-Path $QtBin 'windeployqt.exe'
 }
 
-Write-Host "   PowerComm104: $application"
+$stagingPrefix = $App.ToLowerInvariant()
+Write-Host "   Application : $application"
 Write-Host "   Qt bin      : $QtBin"
 Write-Host "   SFX module  : $SfxModule"
 
 $temporaryId = [Guid]::NewGuid().ToString('N')
-$packageRoot = Join-Path ([IO.Path]::GetTempPath()) "powercomm104_pkg_$temporaryId"
-$workRoot = Join-Path ([IO.Path]::GetTempPath()) "powercomm104_sfx_$temporaryId"
+$packageRoot = Join-Path ([IO.Path]::GetTempPath()) "${stagingPrefix}_pkg_$temporaryId"
+$workRoot = Join-Path ([IO.Path]::GetTempPath()) "${stagingPrefix}_sfx_$temporaryId"
 
 try {
-    Write-PctStep 'Stage the PowerComm104 runtime'
+    Write-PctStep "Stage the $App runtime"
     New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
     New-Item -ItemType Directory -Path $workRoot -Force | Out-Null
-    $stagedApplication = Join-Path $packageRoot 'PowerComm104.exe'
+    $stagedApplication = Join-Path $packageRoot "$App.exe"
     Copy-Item -LiteralPath $application -Destination $stagedApplication
 
     # Qt loads the DirectX shader compiler pair dynamically, so it does not
@@ -355,7 +363,7 @@ try {
         -SearchDirectories @((Join-Path $InstallDir 'bin'), $QtBin) -DumpbinPath $Dumpbin
 
     Write-PctStep 'Create the 7-Zip single-file self-extractor'
-    $archivePath = Join-Path $workRoot 'powercomm104.7z'
+    $archivePath = Join-Path $workRoot "$stagingPrefix.7z"
     Push-Location $packageRoot
     try {
         $archiveResult = Invoke-PctNativeCommand -FilePath $SevenZip `
@@ -370,16 +378,16 @@ try {
     $configPath = Join-Path $workRoot 'sfxconfig.txt'
     $configLines = @(
         ';!@Install@!UTF-8!',
-        "Title=`"PowerComm104 $Version`"",
+        "Title=`"$App $Version`"",
         'Progress="no"',
-        'RunProgram="PowerComm104.exe"',
+        "RunProgram=`"$App.exe`"",
         ';!@InstallEnd@!'
     )
     $configText = ($configLines -join "`r`n") + "`r`n"
     [IO.File]::WriteAllText($configPath, $configText, (New-Object Text.UTF8Encoding($false)))
 
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
-    $standaloneExecutable = Join-Path $OutDir "PowerComm104_${Version}_standalone.exe"
+    $standaloneExecutable = Join-Path $OutDir "${App}_${Version}_standalone.exe"
     if (Test-Path -LiteralPath $standaloneExecutable) {
         Remove-Item -LiteralPath $standaloneExecutable -Force
     }
@@ -396,7 +404,7 @@ try {
 
     $outputSize = (Get-Item -LiteralPath $standaloneExecutable).Length
     Write-Host ''
-    Write-Host 'PowerComm104 single-file package created:' -ForegroundColor Green
+    Write-Host "$App single-file package created:" -ForegroundColor Green
     Write-Host "  $standaloneExecutable"
     Write-Host ('  Size: {0:N1} MiB' -f ($outputSize / 1MB))
 } finally {
