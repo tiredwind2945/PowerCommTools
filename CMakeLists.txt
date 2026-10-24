@@ -142,26 +142,9 @@ endforeach()
 unset(_deploy_extra_options)
 unset(_powercommtools_gui_targets)
 
-if(WIN32)
-    # windeployqt 只会把 Qt 运行时 DLL 放在可执行文件旁边。安装完成后统一移动到
-    # <prefix>/lib，可执行文件依靠 PATH 中的该目录加载，install/bin 只保留程序本身。
-    # 该目录由 build.bat/安装说明负责加入用户 PATH。
-    install(CODE "
-        set(_bin_dir \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\")
-        set(_lib_dir \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}\")
-        file(GLOB _deployed_dlls \"\${_bin_dir}/*.dll\")
-        if(_deployed_dlls)
-            file(MAKE_DIRECTORY \"\${_lib_dir}\")
-            foreach(_dll IN LISTS _deployed_dlls)
-                get_filename_component(_dll_name \"\${_dll}\" NAME)
-                file(RENAME \"\${_dll}\" \"\${_lib_dir}/\${_dll_name}\")
-            endforeach()
-            file(GLOB _lib_dlls \"\${_lib_dir}/*.dll\")
-            list(LENGTH _lib_dlls _lib_dll_count)
-            message(STATUS \"已整理 Qt 运行时库：\${_lib_dll_count} 个 DLL 位于 \${_lib_dir}\")
-        endif()
-    ")
-endif()
+# Windows 上 windeployqt 把 Qt 运行时 DLL 与可执行文件放在同一目录。必须保持这个布局：
+# 系统加载器只搜索可执行文件目录、系统目录和 PATH，qt.conf 只影响 Qt 的插件与 QML 路径，
+# 无法让同目录以外的 DLL 被找到。把 DLL 移到其它目录会导致双击启动时直接退出且无提示。
 
 if(POWERCOMMTOOLS_BUILD_TESTS)
     include(CTest)

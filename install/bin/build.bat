@@ -7,7 +7,7 @@ rem PowerCommTools Windows 构建脚本（MSVC x64 + CMake）
 rem 本脚本放在 install\bin 下，与 Linux 的 install/bin/build.sh 对应；
 rem 默认使用本机 Visual Studio 2022 的 MSVC 工具链编译，
 rem 辅助脚本优先使用 PowerShell 7（pwsh 7.6 及以上），未安装时回退 Windows PowerShell。
-rem 编译完成后安装到仓库根目录的 install，可执行文件位于 install\bin，Qt 运行时 DLL 位于 install\lib。
+rem 编译完成后安装到仓库根目录的 install，可执行文件和 Qt 运行时 DLL 均位于 install\bin。
 rem
 rem 用法：build.bat [Release/Debug] [clean] [-qt Qt目录] [-jobs 并行数]
 rem   Release  构建配置，默认 Release

@@ -25,11 +25,10 @@ install\bin\build.bat -qt C:\Qt\6.10.3\msvc2022_64 -jobs 8
 
 Windows 安装布局：
 
-- `install\bin` 只保留四个可执行文件、`qt.conf` 和构建脚本；
-- Qt 运行时 DLL 由安装步骤从 `bin` 移动到 `install\lib`；
-- 可执行文件通过用户环境变量 `PATH` 中的 `install\lib` 加载 Qt DLL，因此需要把
-  `install\lib` 加入用户 PATH（只需一次，重新登录或重启资源管理器后对双击启动生效）。
-  删除该 PATH 条目即可撤销，但此后直接双击 `install\bin` 下的程序会因缺少 `Qt6Core.dll` 失败。
+- `install\bin` 包含四个可执行文件、`qt.conf`、构建脚本以及 windeployqt 部署的 Qt 运行时 DLL；
+- `qt.conf` 以 `Prefix = ..` 指向安装根，插件和 QML 模块分别位于 `install\plugins` 和 `install\qml`；
+- Qt DLL 必须与可执行文件同目录：Windows 加载器只搜索可执行文件目录、系统目录和 `PATH`，
+  `qt.conf` 不能改变 DLL 搜索路径。无需配置 `PATH` 即可双击启动。
 
 也可以手工按预设构建：
 
