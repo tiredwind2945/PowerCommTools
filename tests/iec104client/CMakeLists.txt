@@ -28,13 +28,43 @@ set_tests_properties(iec104clientcontroller PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
 )
 
+add_test(NAME iec104connectionworkflow COMMAND iec104clienttest
+    rejectsInvalidConnectionParameters reportsProtocolActionsWithoutConnection
+    savingConfigurationCancelsPendingReconnect connectPersistsLastUsedSettings
+    reconnectsAutomaticallyAfterServerRestart connectsAndReceivesGeneralInterrogationData
+    notifiesGeneralInterrogationCompletion generalInterrogationResultsKeepRequestSession
+    loadsIec104Page failedImportKeepsAutoConnectDialogOpen
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-connection-workflow-test.txt,txt)
+set_tests_properties(iec104connectionworkflow PROPERTIES TIMEOUT 60
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
+add_test(NAME iec104commandworkflow COMMAND iec104clienttest
+    executesRemoteControlAndSetpoint setpointRejectsFloatOverflow
+    cancelCommandRequiresSelectedStage disconnectDuringCommandFailsStateMachine
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-command-workflow-test.txt,txt)
+set_tests_properties(iec104commandworkflow PROPERTIES TIMEOUT 60
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
 if(WIN32)
-    set_tests_properties(iec104clientcontroller PROPERTIES
+    set_tests_properties(iec104clientcontroller iec104connectionworkflow iec104commandworkflow PROPERTIES
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
 endif()
 
+qt_add_executable(iec104logdiagnosticstest tstiec104logdiagnostics.cpp)
+target_link_libraries(iec104logdiagnosticstest PRIVATE
+    powercommtools_iec104client powercommtools_iec104server
+    powercommtools_controlsqmlplugin powercommtools_servicesqmlplugin
+    powercommtools_iec104qmlplugin Qt6::Test Qt6::Quick Qt6::QuickControls2 Qt6::Network)
+add_test(NAME iec104logdiagnostics COMMAND iec104logdiagnosticstest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-log-diagnostics-test.txt,txt)
+set_tests_properties(iec104logdiagnostics PROPERTIES TIMEOUT 60
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+if(WIN32)
+    set_tests_properties(iec104logdiagnostics PROPERTIES ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
 qt_add_executable(iec104pointimporttest tstiec104pointimport.cpp)
 target_link_libraries(iec104pointimporttest PRIVATE powercommtools_iec104client
     powercommtools_iec104server QXlsx::QXlsx Qt6::Test)

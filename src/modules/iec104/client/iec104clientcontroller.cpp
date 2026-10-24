@@ -55,16 +55,31 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     QCoreApplication::instance()->installEventFilter(this);
     m_log.setProtocolDisplayName(tr("IEC104 客户端通信"));
     m_filterModel.setSourceModel(&m_dataModel);
+    connect(this, &Iec104ClientController::connectionStateChanged,
+            this, &Iec104ClientController::connectionSummaryChanged);
+    connect(this, &Iec104ClientController::configurationChanged,
+            this, &Iec104ClientController::connectionSummaryChanged);
+    connect(&m_log, &CommunicationLogController::scopeFilterChanged,
+            this, &Iec104ClientController::connectionSummaryChanged);
 
     connect(&m_client, &PowerComm::Iec104::Iec104Client::stateChanged,
             this, [this](PowerComm::Iec104::Iec104Client::ConnState state) {
         if (state == PowerComm::Iec104::Iec104Client::Connecting) {
             m_retryPending = false;
             ++m_logSession;
+            ++m_connectionAttempt;
+            m_linkConfirmed = false;
+            m_interrogationPending = false;
+            m_interrogationCompleted = false;
+            m_interrogationFailed = false;
+            m_connectionError.clear();
         } else if (state == PowerComm::Iec104::Iec104Client::Connected) {
             m_retryPending = false;
+            m_linkConfirmed = true;
+            m_connectionError.clear();
         } else {
             m_retryPending = !m_manualDisconnectRequested;
+            m_interrogationPending = false;
         }
         logEvent(stateText(), QStringLiteral("info"), QStringLiteral("connection"), tr("连接状态"));
         if (state == PowerComm::Iec104::Iec104Client::Connected) {
@@ -86,7 +101,14 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::errorOccurred,
             this, [this](const PowerComm::Error &error) {
-        setErrorText(error.message);
+        if (!error.isError())
+            return;
+        const QString summary = error.message.isEmpty()
+            ? tr("IEC104 错误（错误码 %1）").arg(int(error.code)) : error.message;
+        m_connectionError = summary;
+        logEvent(summary, QStringLiteral("error"), QStringLiteral("error"), tr("错误"), true, {}, &error);
+        updateErrorText(summary);
+        emit connectionSummaryChanged();
     });
     // 总召的确定性结果：超时、被对端否定或断链都会带回 Error；成功为空 Error。
     // 之前只依赖 Core 的事件文本，失败时界面上看不出总召没完成。
@@ -100,15 +122,35 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         // Core 先通知断线再完成旧请求；同步状态回调可能已发起新连接。
         // 旧结果仍归入原会话日志，但不能覆盖新连接的界面状态。
         const bool currentSession = record.sessionId == QString::number(m_logSession);
+        if (currentSession) {
+            m_interrogationPending = false;
+            m_interrogationFailed = error.isError();
+            if (error.isError()) {
+                if (!m_manualDisconnectRequested)
+                    m_connectionError = tr("总召失败：%1").arg(error.message);
+            } else {
+                m_interrogationCompleted = true;
+                m_connectionError.clear();
+            }
+            emit connectionSummaryChanged();
+        }
         if (error.isError()) {
             record.summary = tr("总召失败：%1").arg(error.message);
+            record.metadata.insert(QStringLiteral("requestState"), tr("失败"));
             record.detail = error.message;
+            Iec104Shared::appendErrorMetadata(record, error);
             const QString message = record.summary;
             m_log.enqueueEvent(std::move(record));
             if (currentSession)
                 updateErrorText(message);
             return;
         }
+        record.severity = QStringLiteral("info");
+        record.categoryKey = QStringLiteral("interrogation");
+        record.categoryLabel = tr("总召");
+        record.summary = tr("总召完成");
+        record.metadata.insert(QStringLiteral("requestState"), tr("完成"));
+        m_log.enqueueEvent(std::move(record));
         if (!currentSession)
             return;
         setErrorText({});
@@ -123,6 +165,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
                 diagnostic.endpoint.isEmpty() ? m_logRemoteEndpoint : diagnostic.endpoint, m_logLocalEndpoint),
             diagnostic);
         record.metadata.insert(QStringLiteral("connectionState"), stateText() + tr("（事件时刻）"));
+        appendConnectionMetadata(record.metadata);
         m_log.enqueueEvent(std::move(record));
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::frameObservedDetailed,
@@ -203,6 +246,62 @@ bool Iec104ClientController::eventFilter(QObject *watched, QEvent *event)
 bool Iec104ClientController::connecting() const
 {
     return m_client.state() == PowerComm::Iec104::Iec104Client::Connecting;
+}
+
+QString Iec104ClientController::connectionSummary() const
+{
+    QString stage;
+    if (connecting())
+        stage = tr("连接中：建立 TCP / 等待 STARTDT");
+    else if (connected()) {
+        if (m_interrogationPending)
+            stage = tr("总召进行中，等待确认 / 结束");
+        else if (m_interrogationFailed)
+            stage = tr("总召失败，链路仍已连接");
+        else if (m_interrogationCompleted)
+            stage = tr("总召已完成");
+        else
+            stage = tr("STARTDT 已确认");
+    } else if (retryPending())
+        stage = tr("等待自动重连");
+    else
+        stage = m_logSession ? tr("已断开") : tr("尚未连接");
+    return m_logSession
+        ? tr("当前连接 · 连接组 %1 · 第 %2 次尝试 · 会话 %3 · %4")
+            .arg(m_connectionGroup).arg(m_connectionAttempt).arg(m_logSession).arg(stage)
+        : tr("当前连接 · %1").arg(stage);
+}
+
+QString Iec104ClientController::connectionSummaryDetail() const
+{
+    const QString endpoint = m_logSession ? m_logRemoteEndpoint
+        : QHostAddress(m_serverAddress).protocol() == QAbstractSocket::IPv6Protocol
+            ? QStringLiteral("[%1]:%2").arg(m_serverAddress).arg(m_serverPort)
+            : QStringLiteral("%1:%2").arg(m_serverAddress).arg(m_serverPort);
+    const QString lastSuccess = m_interrogationCompleted ? tr("总召完成")
+        : m_linkConfirmed ? tr("STARTDT 确认") : tr("尚无已确认阶段");
+    QString detail = tr("目标 %1 · 最近成功：%2").arg(endpoint, lastSuccess);
+    if (!m_connectionError.isEmpty())
+        detail += tr(" · 最近异常：%1").arg(m_connectionError);
+    return detail;
+}
+
+QString Iec104ClientController::emptyFrameHint() const
+{
+    if ((!m_log.channelFilter().isEmpty() && m_log.channelFilter() != QString::fromLatin1(Iec104Shared::ClientChannelId))
+        || (!m_log.sessionGroupFilter().isEmpty()
+            && m_log.sessionGroupFilter() != QStringLiteral("iec104-client-%1").arg(m_connectionGroup))
+        || (!m_log.sessionFilter().isEmpty() && m_log.sessionFilter() != QString::number(m_logSession)))
+        return {};
+    if (connecting())
+        return tr("当前缓存没有 IEC104 APDU；正在建立 TCP / 等待 STARTDT，请查看连接事件。");
+    if (retryPending())
+        return tr("当前缓存没有 IEC104 APDU；正在等待自动重连，可定位最近异常查看本次连接结果。");
+    if (connected())
+        return tr("STARTDT 已确认，当前缓存没有 IEC104 APDU；后续收发将在此显示，清空日志不影响连接。");
+    return m_logSession
+        ? tr("当前连接已断开，缓存中没有 IEC104 APDU；可查看连接事件或重新连接。")
+        : tr("尚未发起连接；连接后记录实际收发的 IEC104 APDU。");
 }
 
 QString Iec104ClientController::stateText() const
@@ -401,7 +500,9 @@ bool Iec104ClientController::prepareCommand(int ioa, int pointType)
     m_commandResultKind = ResultNone;
     m_commandFailureKind = FailureNone;
     m_commandFailureDetail.clear();
-    m_commandCorrelationId = QStringLiteral("CMD-%1-%2")
+    m_commandCorrelationId.clear();
+    m_commandRequestId = 0;
+    m_commandOperationId = QStringLiteral("CMD-%1-%2")
         .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
         .arg(++m_commandSequence);
     setErrorText({});
@@ -413,12 +514,14 @@ bool Iec104ClientController::beginCommandStep(
     CommandStage waitingStage, CommandResultKind resultKind,
     const std::function<bool()> &sender)
 {
+    if (commandBusy())
+        return false;
+    m_commandRequestId = 0;
+    m_commandCorrelationId.clear();
     if (!connected()) {
         setCommandFailure(FailureDisconnectedBeforeSend);
         return false;
     }
-    if (commandBusy())
-        return false;
     m_commandStage = waitingStage;
     m_commandResultKind = resultKind;
     m_commandFailureKind = FailureNone;
@@ -430,6 +533,9 @@ bool Iec104ClientController::beginCommandStep(
             setCommandFailure(FailureChannelBusy);
         return false;
     }
+    m_commandRequestId = m_client.currentCommandRequestId();
+    m_commandCorrelationId = Iec104Shared::clientRequestCorrelationId(
+        Iec104Shared::LogEndpoint::client(QString::number(m_logSession)), m_commandRequestId);
     logEvent(summary, QStringLiteral("info"), QStringLiteral("command"),
              tr("控制命令"), true, m_commandCorrelationId);
     if (m_commandStage == waitingStage) {
@@ -514,6 +620,8 @@ bool Iec104ClientController::resetCommand()
     m_commandFailureKind = FailureNone;
     m_commandFailureDetail.clear();
     m_commandCorrelationId.clear();
+    m_commandOperationId.clear();
+    m_commandRequestId = 0;
     emit commandStateChanged();
     return true;
 }
@@ -576,6 +684,8 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
     }
 
     m_manualDisconnectRequested = false;
+    ++m_connectionGroup;
+    m_connectionAttempt = 0;
     setRetryPending(false);
     setErrorText({});
     m_bytesSinceLastTick = 0;
@@ -693,10 +803,23 @@ quint64 Iec104ClientController::submitGeneralInterrogation()
     record.sourceText = tr("IEC104 Core 总召结果");
     record.metadata.insert(QStringLiteral("connectionState"), stateText() + tr("（请求时刻）"));
     record.metadata.insert(QStringLiteral("requestParameters"), tr("公共地址 %1").arg(m_commonAddress));
+    appendConnectionMetadata(record.metadata);
     const quint64 requestId = m_client.requestGeneralInterrogation();
     if (requestId != 0) {
         record.metadata.insert(QStringLiteral("requestId"), QString::number(requestId));
+        record.correlationId = Iec104Shared::clientRequestCorrelationId(
+            Iec104Shared::LogEndpoint::client(record.sessionId), requestId);
+        auto submitted = record;
+        submitted.severity = QStringLiteral("info");
+        submitted.categoryKey = QStringLiteral("interrogation");
+        submitted.categoryLabel = tr("总召");
+        submitted.summary = tr("已提交总召请求，等待协议收发");
+        submitted.metadata.insert(QStringLiteral("requestState"), tr("已提交"));
+        m_log.enqueueEvent(std::move(submitted));
         m_interrogationLogContexts.insert(requestId, std::move(record));
+        m_interrogationPending = true;
+        m_interrogationFailed = false;
+        emit connectionSummaryChanged();
     }
     return requestId;
 }
@@ -804,7 +927,8 @@ QString Iec104ClientController::formatDuration(qint64 seconds)
 
 void Iec104ClientController::logEvent(const QString &summary, const QString &severity,
                                       const QString &categoryKey, const QString &categoryLabel,
-                                      bool sessionScoped, const QString &correlationId)
+                                      bool sessionScoped, const QString &correlationId,
+                                      const PowerComm::Error *error)
 {
     // 非会话级记录不带会话号与端点，但通道标识必须保留。
     const Iec104Shared::LogEndpoint endpoint = sessionScoped
@@ -816,13 +940,22 @@ void Iec104ClientController::logEvent(const QString &summary, const QString &sev
         endpoint, severity, categoryKey, categoryLabel, summary, correlationId);
     record.sourceText = tr("IEC104 客户端");
     record.metadata.insert(QStringLiteral("connectionState"), stateText() + tr("（事件时刻）"));
-    if (categoryKey == QStringLiteral("command") && !correlationId.isEmpty()
-        && correlationId == m_commandCorrelationId) {
+    if (sessionScoped)
+        appendConnectionMetadata(record.metadata);
+    if (error) {
+        record.sourceText = QStringLiteral("IEC104 Core");
+        record.detail = error->message;
+        Iec104Shared::appendErrorMetadata(record, *error);
+    }
+    if (categoryKey == QStringLiteral("command") && !m_commandOperationId.isEmpty()) {
+        record.metadata.insert(QStringLiteral("operationId"), m_commandOperationId);
+        if (m_commandRequestId)
+            record.metadata.insert(QStringLiteral("requestId"), QString::number(m_commandRequestId));
         record.metadata.insert(QStringLiteral("requestParameters"),
             tr("公共地址 %1 · IOA %2").arg(m_commonAddress).arg(m_commandIoa));
         record.metadata.insert(QStringLiteral("requestState"), commandStateText());
         record.metadata.insert(QStringLiteral("frameAssociationNote"),
-            tr("协议请求和匹配响应使用独立的 Core 交换号；此操作编号未映射到协议交换"));
+            tr("请求编号由 Core 随实际提交传递；仅关联明确匹配的报文，重复请求的应答可能无法归属"));
         if (!m_commandFailureDetail.isEmpty()) record.detail = m_commandFailureDetail;
     }
     m_log.enqueueEvent(std::move(record));
@@ -830,9 +963,21 @@ void Iec104ClientController::logEvent(const QString &summary, const QString &sev
 
 void Iec104ClientController::logFrame(const PowerComm::Iec104::FrameObservation &frame)
 {
-    m_log.enqueueFrame(Iec104Shared::makeObservedFrameRecord(
+    auto record = Iec104Shared::makeObservedFrameRecord(
         Iec104Shared::LogEndpoint::client(m_logSession ? QString::number(m_logSession) : QString(),
-            frame.endpoint.isEmpty() ? m_logRemoteEndpoint : frame.endpoint, m_logLocalEndpoint), frame));
+            frame.endpoint.isEmpty() ? m_logRemoteEndpoint : frame.endpoint, m_logLocalEndpoint), frame);
+    appendConnectionMetadata(record.metadata);
+    m_log.enqueueFrame(std::move(record));
+}
+
+void Iec104ClientController::appendConnectionMetadata(QVariantMap &metadata) const
+{
+    if (!m_connectionGroup || !m_logSession) return;
+    metadata.insert(QStringLiteral("sessionGroupId"), QStringLiteral("iec104-client-%1").arg(m_connectionGroup));
+    metadata.insert(QStringLiteral("sessionGroupLabel"), tr("连接组 %1 · %2").arg(m_connectionGroup).arg(m_logRemoteEndpoint));
+    metadata.insert(QStringLiteral("connectionAttempt"), m_connectionAttempt);
+    metadata.insert(QStringLiteral("sessionLabel"), tr("组 %1 · 尝试 %2 · 会话 %3 · %4")
+        .arg(m_connectionGroup).arg(m_connectionAttempt).arg(m_logSession).arg(m_logRemoteEndpoint));
 }
 
 QUrl Iec104ClientController::pointTableFolder() const

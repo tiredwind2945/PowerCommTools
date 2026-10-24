@@ -5,6 +5,8 @@
 #include <QByteArray>
 #include <QString>
 
+namespace PowerComm { struct Error; }
+
 namespace PowerComm::Iec104 {
 struct FrameObservation;
 struct ProtocolDiagnostic;
@@ -63,6 +65,9 @@ ProtocolFrameRecord makeObservedFrameRecord(const LogEndpoint &endpoint,
                                             const PowerComm::Iec104::FrameObservation &observation);
 CommunicationEventRecord makeDiagnosticRecord(const LogEndpoint &endpoint,
                                                const PowerComm::Iec104::ProtocolDiagnostic &diagnostic);
+/// 原始错误上下文独立保存，不覆盖产品侧请求、会话或连接状态字段。
+void appendErrorMetadata(CommunicationEventRecord &record, const PowerComm::Error &error);
+QString clientRequestCorrelationId(const LogEndpoint &endpoint, quint64 requestId);
 /// 只消费 Core 明确给出的交换身份；0/None 不能制造一个可关联的请求。
 QString exchangeCorrelationId(const LogEndpoint &endpoint,
                               PowerComm::Iec104::ExchangeKind kind, quint64 exchangeId);

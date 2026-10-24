@@ -217,14 +217,49 @@ QStringList CommunicationLogController::channelOptions() const
 
 QStringList CommunicationLogController::sessionOptions() const
 {
-    return mergedOptions(m_eventModel.sessionOptions(m_channelFilter),
-                         m_frameModel.sessionOptions(m_channelFilter));
+    return mergedOptions(m_eventModel.sessionOptions(m_channelFilter, m_sessionGroupFilter),
+                         m_frameModel.sessionOptions(m_channelFilter, m_sessionGroupFilter));
+}
+
+QStringList CommunicationLogController::sessionGroupOptions() const
+{
+    return sessionGroupLabels().keys();
+}
+
+QVariantMap CommunicationLogController::sessionGroupLabels() const
+{
+    QVariantMap labels;
+    const auto collect = [&](const auto &records) {
+        for (const auto &record : records) {
+            if (!m_channelFilter.isEmpty() && record.channelId != m_channelFilter)
+                continue;
+            const QString group = record.metadata.value(QStringLiteral("sessionGroupId")).toString();
+            if (group.isEmpty()) continue;
+            const QString label = record.metadata.value(QStringLiteral("sessionGroupLabel")).toString();
+            if (!labels.contains(group) || !label.isEmpty())
+                labels.insert(group, label.isEmpty() ? group : label);
+        }
+    };
+    collect(m_eventModel.retainedRecords());
+    collect(m_frameModel.retainedRecords());
+    return labels;
+}
+
+void CommunicationLogController::setSessionGroupFilter(const QString &groupId)
+{
+    if (m_sessionGroupFilter == groupId)
+        return;
+    m_sessionGroupFilter = groupId;
+    m_sessionFilter.clear();
+    updateScopeFilters();
+    emit scopeFilterChanged();
+    emit optionsChanged();
 }
 
 QVariantMap CommunicationLogController::sessionLabels() const
 {
-    auto labels = m_eventModel.sessionLabels(m_channelFilter);
-    const auto frames = m_frameModel.sessionLabels(m_channelFilter);
+    auto labels = m_eventModel.sessionLabels(m_channelFilter, m_sessionGroupFilter);
+    const auto frames = m_frameModel.sessionLabels(m_channelFilter, m_sessionGroupFilter);
     for (auto it = frames.cbegin(); it != frames.cend(); ++it) {
         if (!labels.contains(it.key()) || it.value().toString() != it.key())
             labels.insert(it.key(), it.value());
@@ -237,6 +272,8 @@ void CommunicationLogController::setChannelFilter(const QString &channelId)
     if (m_channelFilter == channelId)
         return;
     m_channelFilter = channelId;
+    if (!m_sessionGroupFilter.isEmpty() && !sessionGroupOptions().contains(m_sessionGroupFilter))
+        m_sessionGroupFilter.clear();
     if (!m_sessionFilter.isEmpty() && !sessionOptions().contains(m_sessionFilter))
         m_sessionFilter.clear();
     updateScopeFilters();
@@ -264,10 +301,24 @@ void CommunicationLogController::setEventSearchText(const QString &text)
 
 void CommunicationLogController::setEventSeverityFilter(const QString &severity)
 {
+    setEventAnomaliesOnly(false);
     if (m_eventSeverityFilter == severity)
         return;
     m_eventSeverityFilter = severity;
     m_eventModel.setSeverityFilter(severity);
+    emit eventFilterChanged();
+}
+
+void CommunicationLogController::setEventAnomaliesOnly(bool enabled)
+{
+    if (m_eventAnomaliesOnly == enabled)
+        return;
+    m_eventAnomaliesOnly = enabled;
+    if (enabled) {
+        m_eventSeverityFilter.clear();
+        m_eventModel.setSeverityFilter({});
+    }
+    m_eventModel.setAnomaliesOnly(enabled);
     emit eventFilterChanged();
 }
 
@@ -431,7 +482,7 @@ QVariantMap CommunicationLogController::selectedEventEvidence() const
     }
     const bool association = session && (!event->correlationId.isEmpty() || !event->relatedFrameIds.isEmpty());
     const auto valueOrMissing = [](const QVariant &value) {
-        const QString text = value.toString();
+        const QString text = CommunicationLogText::metadataValueText(value);
         return text.isEmpty() ? tr("未记录") : text;
     };
     const auto field = [](const QString &label, const QString &value) -> QVariant {
@@ -444,12 +495,20 @@ QVariantMap CommunicationLogController::selectedEventEvidence() const
         field(tr("请求状态"), valueOrMissing(event->metadata.value(QStringLiteral("requestState")))),
         field(tr("错误来源"), valueOrMissing(event->metadata.value(QStringLiteral("errorSource"))))};
     for (const auto &entry : {qMakePair(QStringLiteral("failureStage"), tr("失败阶段")),
+                              qMakePair(QStringLiteral("sessionGroupLabel"), tr("连接组")),
+                              qMakePair(QStringLiteral("connectionAttempt"), tr("连接尝试")),
+                              qMakePair(QStringLiteral("operationId"), tr("操作编号")),
+                              qMakePair(QStringLiteral("requestId"), tr("请求编号")),
+                              qMakePair(QStringLiteral("exchangeId"), tr("协议交换编号")),
+                              qMakePair(QStringLiteral("errorDomain"), tr("错误域")),
                               qMakePair(QStringLiteral("errorCode"), tr("错误码")),
+                              qMakePair(QStringLiteral("errorContext"), tr("错误上下文")),
                               qMakePair(QStringLiteral("pointCount"), tr("快照点数")),
                               qMakePair(QStringLiteral("elapsedMs"), tr("耗时(ms)"))}) {
         const QVariant value = event->metadata.value(entry.first);
-        if (value.isValid() && !value.toString().isEmpty())
-            contextFields.append(field(entry.second, value.toString()));
+        const QString text = CommunicationLogText::metadataValueText(value);
+        if (value.isValid() && !text.isEmpty())
+            contextFields.append(field(entry.second, text));
     }
     if (!event->sourceText.isEmpty()) contextFields.append(field(tr("记录来源"), event->sourceText));
     const QString unavailable = session ? tr("未提供明确关联，无法统计") : tr("未记录会话，无法统计关联报文");
@@ -593,9 +652,7 @@ bool CommunicationLogController::selectAdjacentAnomaly(bool forward)
     }
     const auto isAnomaly = [this](int row) {
         const auto *record = m_eventModel.recordAt(row);
-        return record != nullptr
-            && (record->severity.compare(QStringLiteral("warning"), Qt::CaseInsensitive) == 0
-                || record->severity.compare(QStringLiteral("error"), Qt::CaseInsensitive) == 0);
+        return record && record->isAnomaly();
     };
     for (int step = 1; step <= rows; ++step) {
         // 无选中时：向后从头开始，向前从尾部开始。命中边界即停止，不回绕。
@@ -621,6 +678,51 @@ bool CommunicationLogController::selectAdjacentAnomaly(bool forward)
     setErrorMessage({});
     setStatusMessage(!hasAnomaly ? tr("当前筛选结果没有异常事件")
                                 : forward ? tr("已到最后一个异常") : tr("已到第一个异常"));
+    return false;
+}
+
+bool CommunicationLogController::selectLatestAnomaly()
+{
+    quint64 sequence = 0;
+    const auto &records = m_eventModel.retainedRecords();
+    for (auto it = records.crbegin(); it != records.crend(); ++it) {
+        if (it->isAnomaly()
+            && (m_channelFilter.isEmpty() || it->channelId == m_channelFilter)
+            && (m_sessionFilter.isEmpty() || it->sessionId == m_sessionFilter)) {
+            if (!m_sessionGroupFilter.isEmpty()
+                && it->metadata.value(QStringLiteral("sessionGroupId")).toString() != m_sessionGroupFilter)
+                continue;
+            sequence = it->sequence;
+            break;
+        }
+    }
+    setErrorMessage({});
+    if (!sequence) {
+        QString message = tr("当前通道/会话的已显示缓存中没有异常事件");
+        if (!m_pendingEvents.isEmpty())
+            message += tr("；还有 %1 条事件待刷新").arg(m_pendingEvents.size());
+        setStatusMessage(message);
+        return false;
+    }
+    // 保留用户明确选择的来源范围，只移除可能遮住异常的事件浏览条件。
+    setEventSearchText({});
+    setEventSeverityFilter({});
+    setEventCategoryFilter({});
+    m_eventCorrelationFilter.clear();
+    m_eventModel.setCorrelationFilter({});
+    m_eventModel.setAssociationScope({}, {}, {});
+    emit eventFilterChanged();
+    for (int row = 0; row < m_eventModel.rowCount(); ++row) {
+        const auto *record = m_eventModel.recordAt(row);
+        if (record && record->sequence == sequence) {
+            const QString summary = record->summary;
+            selectEventRow(row);
+            emit viewRequested(0);
+            emit eventRowRequested(row);
+            setStatusMessage(tr("已定位当前通道/会话的最近异常：%1").arg(summary));
+            return true;
+        }
+    }
     return false;
 }
 
@@ -832,6 +934,7 @@ void CommunicationLogController::resetFilters()
     // 统一走各筛选的 setter，避免控制器缓存与模型状态出现两套真相。
     setFollowSelectedEvent(false);
     setChannelFilter({});
+    setSessionGroupFilter({});
     setSessionFilter({});
     setEventSearchText({});
     setEventSeverityFilter({});
@@ -856,6 +959,7 @@ void CommunicationLogController::resetFilters()
 void CommunicationLogController::resetEventFilters()
 {
     setChannelFilter({});
+    setSessionGroupFilter({});
     setSessionFilter({});
     setEventSearchText({});
     setEventSeverityFilter({});
@@ -1032,6 +1136,7 @@ QVariantMap CommunicationLogController::exportContext(const QString &scope) cons
 {
     const QVariantMap filters{
         {QStringLiteral("channel"), m_channelFilter}, {QStringLiteral("session"), m_sessionFilter},
+        {QStringLiteral("sessionGroup"), m_sessionGroupFilter},
         {QStringLiteral("eventSearch"), m_eventSearchText}, {QStringLiteral("eventSeverity"), m_eventSeverityFilter},
         {QStringLiteral("eventCategory"), m_eventCategoryFilter}, {QStringLiteral("eventCorrelation"), m_eventCorrelationFilter},
         {QStringLiteral("frameSearch"), m_frameSearchText}, {QStringLiteral("frameDirection"), m_frameDirectionFilter},
@@ -1252,8 +1357,8 @@ void CommunicationLogController::flushPending()
 
 void CommunicationLogController::updateScopeFilters()
 {
-    m_eventModel.setScopeFilter(m_channelFilter, m_sessionFilter);
-    m_frameModel.setScopeFilter(m_channelFilter, m_sessionFilter);
+    m_eventModel.setScopeFilter(m_channelFilter, m_sessionFilter, m_sessionGroupFilter);
+    m_frameModel.setScopeFilter(m_channelFilter, m_sessionFilter, m_sessionGroupFilter);
 }
 
 void CommunicationLogController::setStatusMessage(const QString &message)

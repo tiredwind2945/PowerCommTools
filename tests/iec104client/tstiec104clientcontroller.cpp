@@ -494,22 +494,34 @@ void Iec104ClientControllerTest::generalInterrogationResultsKeepRequestSession()
         QCOMPARE(record.localEndpoint, QStringLiteral("127.0.0.1"));
         QCOMPARE(record.detail, error.message);
         QCOMPARE(record.metadata.value(QStringLiteral("requestId")).toString(), QString::number(requestId));
+        QCOMPARE(record.metadata.value(QStringLiteral("errorDomain")).toInt(), int(error.domain));
+        QCOMPARE(record.metadata.value(QStringLiteral("errorCode")).toInt(), int(error.code));
+        QCOMPARE(record.metadata.value(QStringLiteral("errorContext")).toMap(), error.context);
+        QCOMPARE(record.metadata.value(QStringLiteral("sessionGroupId")).toString(), QStringLiteral("iec104-client-1"));
+        QCOMPARE(record.metadata.value(QStringLiteral("connectionAttempt")).toULongLong(), quint64(1));
+        QVERIFY(!record.correlationId.isEmpty());
         QVERIFY(!record.sourceText.isEmpty());
     }
     if (reconnected) {
         log->setSessionFilter(QStringLiteral("2"));
         QCOMPARE(log->eventCount(), 0);
         QVERIFY(controller.errorText().isEmpty());
+        QVERIFY(controller.connectionSummary().contains(QStringLiteral("会话 2")));
+        QVERIFY(!controller.connectionSummaryDetail().contains(QStringLiteral("最近异常")));
     }
     // Core 保证单次结果；重复或未知结果不能再产生记录或覆盖当前状态。
     const int count = log->eventTotalCount();
     const QString previousError = controller.errorText();
+    const QString previousConnectionSummary = controller.connectionSummary();
+    const QString previousConnectionDetail = controller.connectionSummaryDetail();
     core->generalInterrogationFinished(requestId,
         {PowerComm::ErrorDomain::Iec104, PowerComm::ErrorCode::Timeout,
          QStringLiteral("duplicate result"), {}});
     QCOMPARE(log->pendingEventCount(), 0);
     QCOMPARE(log->eventTotalCount(), count);
     QCOMPARE(controller.errorText(), previousError);
+    QCOMPARE(controller.connectionSummary(), previousConnectionSummary);
+    QCOMPARE(controller.connectionSummaryDetail(), previousConnectionDetail);
 
     controller.disconnectFromServer();
     server.stop();
@@ -597,6 +609,35 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
 
     QVERIFY(controller.prepareCommand(6001, PointType::YK));
+    QMap<QString, QString> operations;
+    const auto assertCommandAssociation = [&](int expectedFrames) {
+        auto *log = controller.logController();
+        const QString correlation = controller.commandCorrelationId();
+        QVERIFY(!correlation.isEmpty());
+        log->setEventCategoryFilter(QStringLiteral("command"));
+        log->setEventSearchText(correlation);
+        QTRY_COMPARE(log->eventCount(), 2);
+        const auto events = log->eventModelObject()->visibleRecords();
+        const quint64 requestId = events.last().metadata.value("requestId").toULongLong();
+        QVERIFY(requestId != 0);
+        QCOMPARE(events.first().metadata.value("requestId").toULongLong(), requestId);
+        QVERIFY(!events.last().metadata.value("operationId").toString().isEmpty());
+        operations.insert(correlation, events.last().metadata.value("operationId").toString());
+        log->selectEventRow(1);
+        log->showRelatedFrames();
+        QTRY_COMPARE(log->frameCount(), expectedFrames);
+        int tx = 0;
+        int rx = 0;
+        for (const auto &frame : log->frameModelObject()->visibleRecords()) {
+            QCOMPARE(frame.correlationId, correlation);
+            QCOMPARE(frame.metadata.value("requestId").toULongLong(), requestId);
+            if (frame.direction == QStringLiteral("TX")) ++tx;
+            if (frame.direction == QStringLiteral("RX")) ++rx;
+        }
+        QCOMPARE(tx, 1);
+        QCOMPARE(rx, expectedFrames - 1);
+        log->resetFilters();
+    };
     QVERIFY(controller.sendRemoteSelect(true));
     QVERIFY(controller.commandBusy());
     auto *coreClient = controller.findChild<PowerComm::Iec104::Iec104Client *>();
@@ -619,8 +660,13 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
     };
     QTRY_VERIFY(unrelatedFramesAreUnlinked());
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
+    const QString selectCorrelation = controller.commandCorrelationId();
+    assertCommandAssociation(2);
     QVERIFY(controller.sendRemoteExecute(true));
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandSucceeded(), 5000);
+    QVERIFY(controller.commandCorrelationId() != selectCorrelation);
+    assertCommandAssociation(2);
+    QCOMPARE(operations.value(selectCorrelation), operations.value(controller.commandCorrelationId()));
     QCOMPARE(autoDismiss.size(), 1);
     QVERIFY(controller.commandResultText().contains(QStringLiteral("等待遥信或遥测回读")));
     const QString remoteCorrelation = controller.commandCorrelationId();
@@ -630,8 +676,10 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
     QVERIFY(controller.prepareCommand(6101, PointType::YT));
     QVERIFY(controller.sendSetpointSelect(112.5));
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
+    assertCommandAssociation(2);
     QVERIFY(controller.sendSetpointExecute(112.5));
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandSucceeded(), 5000);
+    assertCommandAssociation(2);
     QCOMPARE(autoDismiss.size(), 2);
     QVERIFY(controller.commandCorrelationId() != remoteCorrelation);
 
@@ -647,6 +695,13 @@ void Iec104ClientControllerTest::executesRemoteControlAndSetpoint()
         }
     }
     QVERIFY(foundCorrelatedCommand);
+
+    // 重复完全相同的请求：业务编号独立，RX 保留为无法证明归属，不能吸入迟到应答。
+    QVERIFY(controller.resetCommand());
+    QVERIFY(controller.prepareCommand(6001, PointType::YK));
+    QVERIFY(controller.sendRemoteSelect(true));
+    QTRY_VERIFY(controller.commandSelected());
+    assertCommandAssociation(1);
 
     controller.disconnectFromServer();
     server.stop();

@@ -353,7 +353,9 @@ void Iec104ServerControllerTest::submissionLogsKeepRequestedPeerAfterClosure()
     QVERIFY(controller.sendSelected(QStringLiteral("9")));
     core->sessionClosed(9);
     const PowerComm::Error failure{PowerComm::ErrorDomain::Iec104,
-        PowerComm::ErrorCode::ConnectionClosed, QStringLiteral("peer disconnected before submission"), {}};
+        PowerComm::ErrorCode::ConnectionClosed, QStringLiteral("peer disconnected before submission"),
+        {{QStringLiteral("sessionId"), 999}, {QStringLiteral("ioa"), 0},
+         {QStringLiteral("targetScope"), QStringLiteral("context-only")}}};
     core->pointSubmitted(1001, 9, failure);
     QVERIFY(!controller.sending());
     QVERIFY(controller.errorText().contains(failure.message));
@@ -369,11 +371,18 @@ void Iec104ServerControllerTest::submissionLogsKeepRequestedPeerAfterClosure()
     QCOMPARE(records.at(0).severity, QStringLiteral("info"));
     QCOMPARE(records.at(0).metadata.value(QStringLiteral("ioa")).toInt(), 1001);
     QCOMPARE(records.at(0).metadata.value(QStringLiteral("targetScope")).toString(), QStringLiteral("session"));
+    QVERIFY(!records.at(0).metadata.contains(QStringLiteral("errorCode")));
+    QVERIFY(!records.at(0).metadata.contains(QStringLiteral("errorContext")));
     QCOMPARE(records.at(1).sessionId, QStringLiteral("9"));
     QCOMPARE(records.at(1).remoteEndpoint, secondPeer);
     QCOMPARE(records.at(1).severity, QStringLiteral("error"));
     QCOMPARE(records.at(1).detail, failure.message);
     QCOMPARE(records.at(1).metadata.value(QStringLiteral("errorSource")).toString(), failure.message);
+    QCOMPARE(records.at(1).metadata.value(QStringLiteral("errorDomain")).toInt(), int(failure.domain));
+    QCOMPARE(records.at(1).metadata.value(QStringLiteral("errorCode")).toInt(), int(failure.code));
+    QCOMPARE(records.at(1).metadata.value(QStringLiteral("errorContext")).toMap(), failure.context);
+    QCOMPARE(records.at(1).metadata.value(QStringLiteral("ioa")).toInt(), 1001);
+    QCOMPARE(records.at(1).metadata.value(QStringLiteral("targetScope")).toString(), QStringLiteral("session"));
     QVERIFY(records.at(2).sessionId.isEmpty());
     QVERIFY(records.at(2).remoteEndpoint.isEmpty());
     QCOMPARE(records.at(2).metadata.value(QStringLiteral("targetScope")).toString(), QStringLiteral("allActiveSessions"));

@@ -19,6 +19,9 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(QString protocolDisplayName READ protocolDisplayName WRITE setProtocolDisplayName NOTIFY protocolDisplayNameChanged)
     Q_PROPERTY(QStringList channelOptions READ channelOptions NOTIFY optionsChanged)
     Q_PROPERTY(QStringList sessionOptions READ sessionOptions NOTIFY optionsChanged)
+    Q_PROPERTY(QStringList sessionGroupOptions READ sessionGroupOptions NOTIFY optionsChanged)
+    Q_PROPERTY(QVariantMap sessionGroupLabels READ sessionGroupLabels NOTIFY optionsChanged)
+    Q_PROPERTY(QString sessionGroupFilter READ sessionGroupFilter WRITE setSessionGroupFilter NOTIFY scopeFilterChanged)
     Q_PROPERTY(QStringList eventSeverityOptions READ eventSeverityOptions NOTIFY optionsChanged)
     Q_PROPERTY(QStringList eventCategoryOptions READ eventCategoryOptions NOTIFY optionsChanged)
     Q_PROPERTY(QStringList frameLayerOptions READ frameLayerOptions NOTIFY optionsChanged)
@@ -31,6 +34,7 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(QString sessionFilter READ sessionFilter WRITE setSessionFilter NOTIFY scopeFilterChanged)
     Q_PROPERTY(QString eventSearchText READ eventSearchText WRITE setEventSearchText NOTIFY eventFilterChanged)
     Q_PROPERTY(QString eventSeverityFilter READ eventSeverityFilter WRITE setEventSeverityFilter NOTIFY eventFilterChanged)
+    Q_PROPERTY(bool eventAnomaliesOnly READ eventAnomaliesOnly WRITE setEventAnomaliesOnly NOTIFY eventFilterChanged)
     Q_PROPERTY(QString eventCategoryFilter READ eventCategoryFilter WRITE setEventCategoryFilter NOTIFY eventFilterChanged)
     Q_PROPERTY(QString frameSearchText READ frameSearchText WRITE setFrameSearchText NOTIFY frameFilterChanged)
     Q_PROPERTY(QString frameDirectionFilter READ frameDirectionFilter WRITE setFrameDirectionFilter NOTIFY frameFilterChanged)
@@ -102,6 +106,10 @@ public:
     void setProtocolDisplayName(const QString &name);
     QStringList channelOptions() const;
     QStringList sessionOptions() const;
+    QStringList sessionGroupOptions() const;
+    QVariantMap sessionGroupLabels() const;
+    QString sessionGroupFilter() const { return m_sessionGroupFilter; }
+    void setSessionGroupFilter(const QString &groupId);
     QStringList eventSeverityOptions() const { return m_eventModel.severityOptions(); }
     QStringList eventCategoryOptions() const { return m_eventModel.categoryOptions(); }
     QStringList frameLayerOptions() const { return m_frameModel.layerOptions(); }
@@ -119,6 +127,8 @@ public:
     void setEventSearchText(const QString &text);
     QString eventSeverityFilter() const { return m_eventSeverityFilter; }
     void setEventSeverityFilter(const QString &severity);
+    bool eventAnomaliesOnly() const { return m_eventAnomaliesOnly; }
+    void setEventAnomaliesOnly(bool enabled);
     QString eventCategoryFilter() const { return m_eventCategoryFilter; }
     void setEventCategoryFilter(const QString &categoryKey);
     QString frameSearchText() const { return m_frameSearchText; }
@@ -216,6 +226,8 @@ public:
     Q_INVOKABLE void acknowledgePendingCounts(bool events = true, bool frames = true);
     // 定位上一条/下一条 warning 或 error 事件；返回是否命中（面板据此滚动到该行）。
     Q_INVOKABLE bool selectAdjacentAnomaly(bool forward);
+    /// 定位当前通道/会话已显示缓存中的最近异常；成功时清除事件侧浏览条件。
+    Q_INVOKABLE bool selectLatestAnomaly();
     Q_INVOKABLE bool exportCurrent(const QString &recordKind, const QUrl &fileUrl,
                                    const QString &formatName);
     Q_INVOKABLE bool prepareExport(const QString &recordKind);
@@ -294,8 +306,10 @@ private:
     QString m_protocolDisplayName = QStringLiteral("通信监视");
     QString m_channelFilter;
     QString m_sessionFilter;
+    QString m_sessionGroupFilter;
     QString m_eventSearchText;
     QString m_eventSeverityFilter;
+    bool m_eventAnomaliesOnly = false;
     QString m_eventCategoryFilter;
     QString m_frameSearchText;
     QString m_frameDirectionFilter;

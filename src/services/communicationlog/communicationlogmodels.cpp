@@ -1,4 +1,5 @@
 #include "communicationlogmodels.h"
+#include "communicationlogcopytext.h"
 
 #include <QRegularExpression>
 
@@ -17,6 +18,44 @@ bool contains(const QString &value, const QString &needle)
     return value.contains(needle, Qt::CaseInsensitive);
 }
 
+bool metadataContains(const QVariantMap &metadata, const QString &needle)
+{
+    // 显式遍历容器，避免深层上下文递归耗尽调用栈，也不为每条事件生成整份 JSON。
+    QList<QVariant> pending{metadata};
+    while (!pending.isEmpty()) {
+        const QVariant value = pending.takeLast();
+        switch (value.metaType().id()) {
+        case QMetaType::QVariantMap: {
+            const auto map = value.toMap();
+            for (auto it = map.cbegin(); it != map.cend(); ++it) {
+                if (contains(it.key(), needle)) return true;
+                pending.append(it.value());
+            }
+            break;
+        }
+        case QMetaType::QVariantHash: {
+            const auto hash = value.toHash();
+            for (auto it = hash.cbegin(); it != hash.cend(); ++it) {
+                if (contains(it.key(), needle)) return true;
+                pending.append(it.value());
+            }
+            break;
+        }
+        case QMetaType::QVariantList:
+            pending.append(value.toList());
+            break;
+        case QMetaType::QStringList:
+            for (const auto &text : value.toStringList())
+                if (contains(text, needle)) return true;
+            break;
+        default:
+            if (contains(CommunicationLogText::metadataValueText(value), needle)) return true;
+            break;
+        }
+    }
+    return false;
+}
+
 template<typename Record, typename Key, typename Label>
 QVariantMap optionLabels(const QVector<Record> &records, Key key, Label label)
 {
@@ -30,17 +69,20 @@ QVariantMap optionLabels(const QVector<Record> &records, Key key, Label label)
 }
 
 template<typename Record>
-QVariantMap sessionLabelsFor(const QVector<Record> &records, const QString &channel)
+QVariantMap sessionLabelsFor(const QVector<Record> &records, const QString &channel, const QString &groupId)
 {
     QVariantMap result;
     for (const auto &record : records) {
         if (record.sessionId.isEmpty() || (!channel.isEmpty() && channel != record.channelId))
             continue;
+        if (!groupId.isEmpty() && record.metadata.value(QStringLiteral("sessionGroupId")).toString() != groupId)
+            continue;
         const QString label = record.remoteEndpoint.isEmpty()
             ? record.sessionId : record.remoteEndpoint + QStringLiteral(" · ") + record.sessionId;
+        const QString provided = record.metadata.value(QStringLiteral("sessionLabel")).toString();
         // Events may omit endpoints; don't replace a useful frame endpoint with a bare ID.
         if (!result.contains(record.sessionId) || !record.remoteEndpoint.isEmpty())
-            result.insert(record.sessionId, label);
+            result.insert(record.sessionId, provided.isEmpty() ? label : provided);
     }
     return result;
 }
@@ -131,9 +173,9 @@ QVariantMap CommunicationEventModel::categoryLabels() const
                         [](const auto &r) { return r.categoryLabel; });
 }
 
-QVariantMap CommunicationEventModel::sessionLabels(const QString &channelId) const
+QVariantMap CommunicationEventModel::sessionLabels(const QString &channelId, const QString &groupId) const
 {
-    return sessionLabelsFor(m_records, channelId);
+    return sessionLabelsFor(m_records, channelId, groupId);
 }
 
 QVariantMap ProtocolFrameModel::layerLabels() const
@@ -148,9 +190,9 @@ QVariantMap ProtocolFrameModel::functionLabels() const
                         [](const auto &r) { return r.functionLabel; });
 }
 
-QVariantMap ProtocolFrameModel::sessionLabels(const QString &channelId) const
+QVariantMap ProtocolFrameModel::sessionLabels(const QString &channelId, const QString &groupId) const
 {
-    return sessionLabelsFor(m_records, channelId);
+    return sessionLabelsFor(m_records, channelId, groupId);
 }
 
 int CommunicationEventModel::rowCount(const QModelIndex &parent) const
@@ -204,6 +246,10 @@ bool CommunicationEventModel::noteOptionKeys(const CommunicationEventRecord &rec
     bool changed = false;
     const QStringList keys = {record.channelId,
                               record.sessionId,
+                              composedOptionKey(QStringLiteral("session-group"), record.metadata.value(QStringLiteral("sessionGroupId")).toString()),
+                              composedOptionKey(record.metadata.value(QStringLiteral("sessionGroupId")).toString(),
+                                                record.metadata.value(QStringLiteral("sessionGroupLabel")).toString()),
+                              composedOptionKey(record.sessionId, record.metadata.value(QStringLiteral("sessionLabel")).toString()),
                               composedOptionKey(record.sessionId, record.remoteEndpoint),
                               record.severity,
                               record.categoryKey,
@@ -310,12 +356,13 @@ void CommunicationEventModel::setCapacity(int maximumRows, int trimmedRows)
 }
 
 void CommunicationEventModel::setScopeFilter(const QString &channelId,
-                                              const QString &sessionId)
+                                             const QString &sessionId, const QString &groupId)
 {
-    if (m_channelFilter == channelId && m_sessionFilter == sessionId)
+    if (m_channelFilter == channelId && m_sessionFilter == sessionId && m_sessionGroupFilter == groupId)
         return;
     m_channelFilter = channelId;
     m_sessionFilter = sessionId;
+    m_sessionGroupFilter = groupId;
     rebuildVisible();
 }
 
@@ -345,6 +392,14 @@ void CommunicationEventModel::setSeverityFilter(const QString &severity)
     if (m_severityFilter == severity)
         return;
     m_severityFilter = severity;
+    rebuildVisible();
+}
+
+void CommunicationEventModel::setAnomaliesOnly(bool enabled)
+{
+    if (m_anomaliesOnly == enabled)
+        return;
+    m_anomaliesOnly = enabled;
     rebuildVisible();
 }
 
@@ -441,11 +496,12 @@ QStringList CommunicationEventModel::channelOptions() const
     return distinctOptions(m_records, [](const auto &record) { return record.channelId; });
 }
 
-QStringList CommunicationEventModel::sessionOptions(const QString &channelId) const
+QStringList CommunicationEventModel::sessionOptions(const QString &channelId, const QString &groupId) const
 {
     QVector<CommunicationEventRecord> scoped;
     for (const auto &record : m_records) {
-        if (channelId.isEmpty() || record.channelId == channelId)
+        if ((channelId.isEmpty() || record.channelId == channelId)
+            && (groupId.isEmpty() || record.metadata.value(QStringLiteral("sessionGroupId")).toString() == groupId))
             scoped.append(record);
     }
     return distinctOptions(scoped, [](const auto &record) { return record.sessionId; });
@@ -464,10 +520,12 @@ QStringList CommunicationEventModel::categoryOptions() const
 QVariantMap CommunicationEventModel::filterState() const
 {
     return {{QStringLiteral("channel"), m_channelFilter}, {QStringLiteral("session"), m_sessionFilter},
+            {QStringLiteral("sessionGroup"), m_sessionGroupFilter},
             {QStringLiteral("associationProtocol"), m_associationProtocol},
             {QStringLiteral("associationChannel"), m_associationChannel},
             {QStringLiteral("associationSession"), m_associationSession},
             {QStringLiteral("search"), m_searchText}, {QStringLiteral("severity"), m_severityFilter},
+            {QStringLiteral("anomaliesOnly"), m_anomaliesOnly},
             {QStringLiteral("category"), m_categoryFilter}, {QStringLiteral("correlation"), m_correlationFilter}};
 }
 
@@ -483,8 +541,13 @@ bool CommunicationEventModel::matches(const CommunicationEventRecord &record) co
         return false;
     if (!m_sessionFilter.isEmpty() && record.sessionId != m_sessionFilter)
         return false;
+    if (!m_sessionGroupFilter.isEmpty()
+        && record.metadata.value(QStringLiteral("sessionGroupId")).toString() != m_sessionGroupFilter)
+        return false;
     if (!m_severityFilter.isEmpty()
         && record.severity.compare(m_severityFilter, Qt::CaseInsensitive) != 0)
+        return false;
+    if (m_anomaliesOnly && !record.isAnomaly())
         return false;
     if (!m_categoryFilter.isEmpty() && record.categoryKey != m_categoryFilter)
         return false;
@@ -502,7 +565,8 @@ bool CommunicationEventModel::matches(const CommunicationEventRecord &record) co
         || contains(record.summary, m_searchText)
         || contains(record.detail, m_searchText)
         || contains(record.sourceText, m_searchText)
-        || contains(record.correlationId, m_searchText);
+        || contains(record.correlationId, m_searchText)
+        || metadataContains(record.metadata, m_searchText);
 }
 
 void CommunicationEventModel::rebuildVisible()
@@ -592,6 +656,10 @@ bool ProtocolFrameModel::noteOptionKeys(const ProtocolFrameRecord &record)
     bool changed = false;
     const QStringList keys = {record.channelId,
                               record.sessionId,
+                              composedOptionKey(QStringLiteral("session-group"), record.metadata.value(QStringLiteral("sessionGroupId")).toString()),
+                              composedOptionKey(record.metadata.value(QStringLiteral("sessionGroupId")).toString(),
+                                                record.metadata.value(QStringLiteral("sessionGroupLabel")).toString()),
+                              composedOptionKey(record.sessionId, record.metadata.value(QStringLiteral("sessionLabel")).toString()),
                               composedOptionKey(record.sessionId, record.remoteEndpoint),
                               record.direction,
                               record.layerKey,
@@ -749,12 +817,13 @@ void ProtocolFrameModel::setAssociationScope(const QString &protocol, const QStr
     rebuildVisible();
 }
 
-void ProtocolFrameModel::setScopeFilter(const QString &channelId, const QString &sessionId)
+void ProtocolFrameModel::setScopeFilter(const QString &channelId, const QString &sessionId, const QString &groupId)
 {
-    if (m_channelFilter == channelId && m_sessionFilter == sessionId)
+    if (m_channelFilter == channelId && m_sessionFilter == sessionId && m_sessionGroupFilter == groupId)
         return;
     m_channelFilter = channelId;
     m_sessionFilter = sessionId;
+    m_sessionGroupFilter = groupId;
     rebuildVisible();
 }
 
@@ -933,11 +1002,12 @@ QStringList ProtocolFrameModel::channelOptions() const
     return distinctOptions(m_records, [](const auto &record) { return record.channelId; });
 }
 
-QStringList ProtocolFrameModel::sessionOptions(const QString &channelId) const
+QStringList ProtocolFrameModel::sessionOptions(const QString &channelId, const QString &groupId) const
 {
     QVector<ProtocolFrameRecord> scoped;
     for (const auto &record : m_records) {
-        if (channelId.isEmpty() || record.channelId == channelId)
+        if ((channelId.isEmpty() || record.channelId == channelId)
+            && (groupId.isEmpty() || record.metadata.value(QStringLiteral("sessionGroupId")).toString() == groupId))
             scoped.append(record);
     }
     return distinctOptions(scoped, [](const auto &record) { return record.sessionId; });
@@ -966,6 +1036,7 @@ QVariantMap ProtocolFrameModel::filterState() const
     for (quint64 sequence : ordered)
         sequences.append(QString::number(sequence));
     return {{QStringLiteral("channel"), m_channelFilter}, {QStringLiteral("session"), m_sessionFilter},
+            {QStringLiteral("sessionGroup"), m_sessionGroupFilter},
             {QStringLiteral("associationProtocol"), m_associationProtocol},
             {QStringLiteral("associationChannel"), m_associationChannel},
             {QStringLiteral("associationSession"), m_associationSession},
@@ -985,6 +1056,9 @@ bool ProtocolFrameModel::matches(const ProtocolFrameRecord &record) const
     if (!m_channelFilter.isEmpty() && record.channelId != m_channelFilter)
         return false;
     if (!m_sessionFilter.isEmpty() && record.sessionId != m_sessionFilter)
+        return false;
+    if (!m_sessionGroupFilter.isEmpty()
+        && record.metadata.value(QStringLiteral("sessionGroupId")).toString() != m_sessionGroupFilter)
         return false;
     if (!m_directionFilter.isEmpty()
         && record.direction.compare(m_directionFilter, Qt::CaseInsensitive) != 0)

@@ -3,6 +3,9 @@
 #include <QClipboard>
 #include <QFile>
 #include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -83,12 +86,247 @@ class CommunicationLogWorkflowTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void anomalyFilterIncludesWarningsAndErrors();
+    void latestAnomalyRespectsScopeAndClearsHiddenConditions();
+    void quickAnomalyActionsAndEventFilters();
+    void emptyFrameMessagesDistinguishPendingFiltersAndProtocolState();
+    void scopeSelectorsAppearAfterNewSessionsAndChannels();
     void searchConditionsRemainVisibleAndCanBeCleared();
+    void structuredMetadataCanBeSearchedInspectedAndExported();
+    void connectionGroupsScopeBothListsAndAnomalyNavigation();
     void anomalyNavigationRevealsTheEventAndCopiesDetails();
     void snapshotSavesCapturedRecordsAndCancelReleasesThem();
     void exportPreparationSurvivesNewTrafficAndCanBeCancelled();
     void failedFilteredExportCanRetryFromAnotherPanel();
 };
+
+void CommunicationLogWorkflowTest::anomalyFilterIncludesWarningsAndErrors()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(20, 20, 1);
+    controller.setEventAnomaliesOnly(true);
+    QCOMPARE(controller.eventCount(), 0);
+    for (const auto &severity : {"info", "warning", "ERROR", "debug"}) {
+        auto event = eventRecord(QString::fromLatin1(severity));
+        event.severity = QString::fromLatin1(severity);
+        QVERIFY(controller.enqueueEvent(event));
+    }
+    QTRY_COMPARE(controller.eventTotalCount(), 4);
+    QCOMPARE(controller.eventCount(), 2);
+    QVERIFY(controller.eventModelObject()->filterState().value("anomaliesOnly").toBool());
+    for (const auto &record : controller.eventModelObject()->visibleRecords())
+        QVERIFY(record.summary == QStringLiteral("warning") || record.summary == QStringLiteral("ERROR"));
+    controller.setEventSeverityFilter(QStringLiteral("info"));
+    QVERIFY(!controller.eventAnomaliesOnly());
+    QCOMPARE(controller.eventCount(), 1);
+    QCOMPARE(controller.eventModelObject()->recordAt(0)->summary, QStringLiteral("info"));
+    controller.setEventAnomaliesOnly(true);
+    QVERIFY(controller.eventSeverityFilter().isEmpty());
+    QCOMPARE(controller.eventCount(), 2);
+    controller.setEventSearchText(QStringLiteral("missing"));
+    QCOMPARE(controller.eventCount(), 0);
+    controller.resetEventFilters();
+    QVERIFY(!controller.eventAnomaliesOnly());
+    QCOMPARE(controller.eventCount(), 4);
+    controller.setEventAnomaliesOnly(true);
+    controller.resetFilters();
+    QVERIFY(!controller.eventAnomaliesOnly());
+    QCOMPARE(controller.eventCount(), 4);
+}
+
+void CommunicationLogWorkflowTest::latestAnomalyRespectsScopeAndClearsHiddenConditions()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(20, 20, 1);
+    auto target = eventRecord(QStringLiteral("target-anomaly"));
+    target.sessionId = QStringLiteral("session-2");
+    QVERIFY(controller.enqueueEvent(eventRecord(QStringLiteral("older-anomaly"))));
+    QVERIFY(controller.enqueueEvent(target));
+    auto other = target;
+    other.channelId = QStringLiteral("other-channel");
+    other.summary = QStringLiteral("other-channel-anomaly");
+    QVERIFY(controller.enqueueEvent(other));
+    other.channelId = target.channelId;
+    other.sessionId = QStringLiteral("session-3");
+    other.summary = QStringLiteral("other-session-anomaly");
+    QVERIFY(controller.enqueueEvent(other));
+    QVERIFY(controller.enqueueFrame(frameRecord()));
+    QTRY_COMPARE(controller.eventCount(), 4);
+    QTRY_COMPARE(controller.frameCount(), 1);
+    controller.selectFrameRow(0);
+    controller.showRelatedEvents();
+    QVERIFY(controller.relatedEventsOnly());
+    controller.setChannelFilter(target.channelId);
+    controller.setSessionFilter(target.sessionId);
+    controller.setEventSearchText(QStringLiteral("missing"));
+    controller.setEventCategoryFilter(QStringLiteral("missing-category"));
+    controller.setEventAnomaliesOnly(true);
+    controller.setFrameSearchText(QStringLiteral("keep-frame-search"));
+    controller.setFrameDirectionFilter(QStringLiteral("TX"));
+    controller.setPaused(true);
+    QCOMPARE(controller.eventCount(), 0);
+    QVERIFY(controller.selectLatestAnomaly());
+    QCOMPARE(controller.selectedEventData().value("summary").toString(), target.summary);
+    QCOMPARE(controller.channelFilter(), target.channelId);
+    QCOMPARE(controller.sessionFilter(), target.sessionId);
+    QVERIFY(controller.eventSearchText().isEmpty());
+    QVERIFY(controller.eventCategoryFilter().isEmpty());
+    QVERIFY(!controller.eventAnomaliesOnly());
+    QVERIFY(!controller.relatedEventsOnly());
+    QCOMPARE(controller.frameSearchText(), QStringLiteral("keep-frame-search"));
+    QCOMPARE(controller.frameDirectionFilter(), QStringLiteral("TX"));
+    QVERIFY(controller.paused());
+
+    controller.setSessionFilter(QStringLiteral("missing-session"));
+    controller.setEventSearchText(QStringLiteral("keep-event-search"));
+    const auto selected = controller.selectedEventData();
+    QVERIFY(!controller.selectLatestAnomaly());
+    QCOMPARE(controller.sessionFilter(), QStringLiteral("missing-session"));
+    QCOMPARE(controller.eventSearchText(), QStringLiteral("keep-event-search"));
+    QCOMPARE(controller.selectedEventData(), selected);
+
+    controller.clearEvents();
+    QVERIFY(controller.enqueueEvent(target));
+    QVERIFY(!controller.selectLatestAnomaly());
+    QVERIFY(controller.statusMessage().contains(QStringLiteral("待刷新")));
+    QCOMPARE(controller.pendingEventCount(), 1);
+    QVERIFY(controller.paused());
+}
+
+void CommunicationLogWorkflowTest::quickAnomalyActionsAndEventFilters()
+{
+    PanelFixture fixture;
+    QVERIFY2(fixture.panel, qPrintable(fixture.component.errorString()));
+    auto *controller = fixture.controller();
+    QVERIFY(controller);
+    controller->setBufferingLimits(20, 20, 1);
+    auto info = eventRecord(QStringLiteral("normal-event"));
+    info.severity = QStringLiteral("info");
+    QVERIFY(controller->enqueueEvent(info));
+    QVERIFY(controller->enqueueEvent(eventRecord(QStringLiteral("warning-event"))));
+    QTRY_COMPARE(controller->eventCount(), 2);
+    auto *only = qobject_cast<QQuickItem *>(fixture.find("chk_communicationlog_anomalies"));
+    auto *latest = qobject_cast<QQuickItem *>(fixture.find("btn_communicationlog_latestanomaly"));
+    auto *filters = qobject_cast<QQuickItem *>(fixture.find("btn_communicationlog_eventfilters"));
+    QVERIFY(only && latest && filters);
+    QVERIFY(QTest::qWaitForWindowExposed(&fixture.window));
+    const auto click = [&](QQuickItem *item) {
+        QTest::mouseClick(&fixture.window, Qt::LeftButton, Qt::NoModifier,
+            item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
+    };
+    click(only);
+    QTRY_VERIFY(controller->eventAnomaliesOnly());
+    QCOMPARE(controller->eventCount(), 1);
+    click(filters);
+    auto *dialog = fixture.find("dlg_communicationlog_eventfilters");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    auto *severity = fixture.find("cmb_communicationlog_severity");
+    QVERIFY(severity);
+    QVERIFY(QMetaObject::invokeMethod(severity, "chosen", Q_ARG(QString, QStringLiteral("info"))));
+    QVERIFY(!controller->eventAnomaliesOnly());
+    QCOMPARE(controller->eventCount(), 1);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    controller->setEventSearchText(QStringLiteral("missing"));
+    click(latest);
+    QTRY_COMPARE(controller->selectedEventData().value("summary").toString(), QStringLiteral("warning-event"));
+    QVERIFY(controller->eventSeverityFilter().isEmpty());
+    QVERIFY(fixture.panel->property("detailsExpanded").toBool());
+}
+
+void CommunicationLogWorkflowTest::emptyFrameMessagesDistinguishPendingFiltersAndProtocolState()
+{
+    PanelFixture fixture;
+    QVERIFY2(fixture.panel, qPrintable(fixture.component.errorString()));
+    auto *controller = fixture.controller();
+    QVERIFY(controller);
+    controller->setBufferingLimits(20, 20, 1);
+    fixture.panel->setProperty("emptyFrameHint", QStringLiteral("adapter-state-hint"));
+    auto *hint = fixture.find("lbl_communicationlog_frameempty");
+    QVERIFY(hint);
+    QCOMPARE(hint->property("text").toString(), QStringLiteral("adapter-state-hint"));
+    controller->setPaused(true);
+    QVERIFY(controller->enqueueFrame(frameRecord()));
+    QTRY_VERIFY(hint->property("text").toString().contains(QStringLiteral("待刷新")));
+    controller->setPaused(false);
+    QTRY_COMPARE(controller->frameCount(), 1);
+    controller->setFrameSearchText(QStringLiteral("missing"));
+    QTRY_VERIFY(hint->property("text").toString().contains(QStringLiteral("筛选")));
+    controller->resetFrameFilters();
+    controller->clearFrames();
+    QTRY_COMPARE(hint->property("text").toString(), QStringLiteral("adapter-state-hint"));
+    controller->setFrameDirectionFilter(QStringLiteral("TX"));
+    QVERIFY(hint->property("text").toString().contains(QStringLiteral("筛选")));
+    controller->resetFrameFilters();
+    controller->setFrameViewScope(QStringLiteral("session"));
+    QVERIFY(hint->property("text").toString().contains(QStringLiteral("会话身份未记录")));
+    auto historical = eventRecord(QStringLiteral("historical-event"));
+    historical.sessionId = QStringLiteral("old-session");
+    QVERIFY(controller->enqueueEvent(historical));
+    QTRY_COMPARE(controller->eventCount(), 1);
+    controller->selectEventRow(0);
+    QVERIFY(hint->property("text").toString().contains(QStringLiteral("同会话报文")));
+    QVERIFY(!hint->property("text").toString().contains(QStringLiteral("adapter-state-hint")));
+}
+
+void CommunicationLogWorkflowTest::scopeSelectorsAppearAfterNewSessionsAndChannels()
+{
+    PanelFixture fixture;
+    QVERIFY2(fixture.panel, qPrintable(fixture.component.errorString()));
+    auto *controller = fixture.controller();
+    QVERIFY(controller);
+    controller->setBufferingLimits(20, 20, 1);
+    auto *scope = qobject_cast<QQuickItem *>(fixture.find("pnl_communicationlog_scopefilters"));
+    auto *sessions = qobject_cast<QQuickItem *>(fixture.find("cmb_communicationlog_session"));
+    auto *channels = qobject_cast<QQuickItem *>(fixture.find("cmb_communicationlog_channel"));
+    QVERIFY(scope && sessions && channels);
+    QVERIFY(!scope->isVisible());
+    QVERIFY(controller->enqueueEvent(eventRecord(QStringLiteral("first"))));
+    QTRY_COMPARE(controller->eventCount(), 1);
+    QVERIFY(!scope->isVisible());
+
+    // 从空/单会话动态变为多会话时，必须出现真实可操作的选择器。
+    auto second = eventRecord(QStringLiteral("second"));
+    second.sessionId = QStringLiteral("session-2");
+    second.remoteEndpoint = QStringLiteral("127.0.0.2:2404");
+    QVERIFY(controller->enqueueEvent(second));
+    QTRY_COMPARE(controller->eventCount(), 2);
+    QTRY_VERIFY(scope->isVisible() && sessions->isVisible());
+    QVERIFY(!channels->isVisible());
+    QVERIFY(QTest::qWaitForWindowExposed(&fixture.window));
+    QTest::mouseClick(&fixture.window, Qt::LeftButton, Qt::NoModifier,
+                      sessions->mapToScene(QPointF(sessions->width() / 2, sessions->height() / 2)).toPoint());
+    auto *popup = sessions->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    QTRY_VERIFY(popup->property("visible").toBool());
+    QTest::keyClick(&fixture.window, Qt::Key_End);
+    QTest::keyClick(&fixture.window, Qt::Key_Return);
+    QTRY_COMPARE(controller->sessionFilter(), QStringLiteral("session-2"));
+    QCOMPARE(controller->eventCount(), 1);
+    QCOMPARE(controller->eventModelObject()->recordAt(0)->summary, QStringLiteral("second"));
+
+    controller->resetFilters();
+    controller->clearEvents();
+    QTRY_VERIFY(!scope->isVisible());
+    // 仅报文产生多会话同样必须打开入口，清空后再次出现也不能自锁。
+    auto firstFrame = frameRecord();
+    QVERIFY(controller->enqueueFrame(firstFrame));
+    firstFrame.sessionId = QStringLiteral("session-2");
+    QVERIFY(controller->enqueueFrame(firstFrame));
+    QTRY_VERIFY(scope->isVisible() && sessions->isVisible());
+    controller->clearFrames();
+    QTRY_VERIFY(!scope->isVisible());
+    auto otherChannel = eventRecord(QStringLiteral("other-channel"));
+    otherChannel.channelId = QStringLiteral("server");
+    QVERIFY(controller->enqueueEvent(eventRecord(QStringLiteral("client-channel"))));
+    QVERIFY(controller->enqueueEvent(otherChannel));
+    QTRY_VERIFY(scope->isVisible() && channels->isVisible());
+    QVERIFY(!sessions->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(channels, "chosen", Q_ARG(QString, QStringLiteral("server"))));
+    QCOMPARE(controller->channelFilter(), QStringLiteral("server"));
+    QCOMPARE(controller->eventCount(), 1);
+}
 
 void CommunicationLogWorkflowTest::searchConditionsRemainVisibleAndCanBeCleared()
 {
@@ -143,6 +381,208 @@ void CommunicationLogWorkflowTest::searchConditionsRemainVisibleAndCanBeCleared(
     QCOMPARE(controller->frameViewScope(), QStringLiteral("all"));
     QCOMPARE(controller->eventSearchText(), QStringLiteral("session-1"));
     QVERIFY(controller->frameSearchText().isEmpty());
+}
+
+void CommunicationLogWorkflowTest::structuredMetadataCanBeSearchedInspectedAndExported()
+{
+    PanelFixture fixture;
+    QVERIFY2(fixture.panel, qPrintable(fixture.component.errorString()));
+    auto *controller = fixture.controller();
+    QVERIFY(controller);
+    controller->setBufferingLimits(20, 20, 1);
+    const QVariantMap context{
+        {QStringLiteral("bufferBytes"), 0}, {QStringLiteral("retryable"), false},
+        {QStringLiteral("requestId"), qint64(9223372036854775807LL)},
+        {QStringLiteral("nested"), QVariantList{QVariantMap{{QStringLiteral("reason"), QStringLiteral("TokenInNestedList")}},
+            QStringList{QStringLiteral("tag-in-stringlist"), QStringLiteral("设备断开")},
+            QVariantHash{{QStringLiteral("hashKey"), QStringLiteral("value-in-hash")}}}},
+        {QStringLiteral("empty"), QVariantMap{}}, {QStringLiteral("absent"), QVariant{}}};
+    const QVariantMap parameters{{QStringLiteral("ioa"), 2567}, {QStringLiteral("enabled"), false}};
+    CommunicationEventRecord event;
+    event.observedAtUtc = QDateTime(QDate(2026, 1, 1), QTime(11, 11, 11, 111)).toUTC();
+    event.protocol = QStringLiteral("custom");
+    event.channelId = QStringLiteral("lane");
+    event.sessionId = QStringLiteral("current");
+    event.severity = QStringLiteral("warning");
+    event.categoryKey = QStringLiteral("diagnostic");
+    event.categoryLabel = QStringLiteral("Diagnostic");
+    event.summary = QStringLiteral("target");
+    event.metadata = {{QStringLiteral("errorDomain"), 4}, {QStringLiteral("errorCode"), 8},
+        {QStringLiteral("errorContext"), context}, {QStringLiteral("requestParameters"), parameters}};
+    QVERIFY(controller->enqueueEvent(event));
+    auto other = event;
+    other.summary = QStringLiteral("other");
+    other.metadata.clear();
+    QVERIFY(controller->enqueueEvent(other));
+    auto frame = frameRecord();
+    frame.metadata.insert(QStringLiteral("reason"), QStringLiteral("TokenInNestedList"));
+    QVERIFY(controller->enqueueFrame(frame));
+    QTRY_COMPARE(controller->eventCount(), 2);
+    QTRY_COMPARE(controller->frameCount(), 1);
+
+    for (const auto &query : {QStringLiteral("BUFFERBYTES"), QStringLiteral("tokeninnestedlist"),
+             QStringLiteral("tag-in-stringlist"), QStringLiteral("设备断开"), QStringLiteral("hashKey"),
+             QStringLiteral("value-in-hash"), QStringLiteral("false"), QStringLiteral("0"),
+             QStringLiteral("9223372036854775807"), QStringLiteral("2567")}) {
+        controller->setEventSearchText(query);
+        QCOMPARE(controller->eventCount(), 1);
+        QCOMPARE(controller->eventModelObject()->recordAt(0)->summary, QStringLiteral("target"));
+    }
+    controller->setChannelFilter(QStringLiteral("different"));
+    QCOMPARE(controller->eventCount(), 0);
+    controller->setChannelFilter({});
+    controller->setSessionFilter(QStringLiteral("historical"));
+    QCOMPARE(controller->eventCount(), 0);
+    controller->setSessionFilter({});
+    QCOMPARE(controller->eventCount(), 1);
+    for (const auto &query : {QStringLiteral("null"), QStringLiteral("missing-value")}) {
+        controller->setEventSearchText(query);
+        QCOMPARE(controller->eventCount(), 0);
+    }
+    controller->setEventSearchText(QStringLiteral("   "));
+    QCOMPARE(controller->eventCount(), 2);
+
+    fixture.panel->setProperty("searchExpanded", true);
+    auto *search = qobject_cast<QQuickItem *>(fixture.find("le_communicationlog_search"));
+    QVERIFY(search);
+    search->forceActiveFocus();
+    for (char key : QByteArray("tokeninnestedlist"))
+        QTest::keyClick(&fixture.window, key);
+    QTRY_COMPARE(controller->eventCount(), 1);
+    QCOMPARE(controller->frameSearchText(), QStringLiteral("tokeninnestedlist"));
+    QCOMPARE(controller->frameCount(), 0); // 报文搜索仍使用报文字段，不扩展到事件元数据。
+    controller->selectEventRow(0);
+    const auto fields = controller->selectedEventEvidence().value("contextFields").toList();
+    bool contextVisible = false;
+    bool parametersVisible = false;
+    for (const auto &field : fields) {
+        const auto object = field.toMap();
+        const auto json = QJsonDocument::fromJson(object.value("value").toString().toUtf8());
+        if (object.value("label") == QStringLiteral("错误上下文")) {
+            QCOMPARE(json.object(), QJsonObject::fromVariantMap(context));
+            contextVisible = true;
+        } else if (object.value("label") == QStringLiteral("请求参数")) {
+            QCOMPARE(json.object(), QJsonObject::fromVariantMap(parameters));
+            parametersVisible = true;
+        }
+    }
+    QVERIFY(contextVisible && parametersVisible);
+    QVERIFY(QMetaObject::invokeMethod(fixture.panel, "showDetails", Q_ARG(QVariant, 0)));
+    auto *copy = fixture.find("btn_communicationlog_copyeventdetails");
+    QVERIFY(copy && QMetaObject::invokeMethod(copy, "clicked"));
+    const auto copied = QJsonDocument::fromJson(QGuiApplication::clipboard()->text().toUtf8());
+    QCOMPARE(copied.object().value("metadata").toObject(), QJsonObject::fromVariantMap(event.metadata));
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("events.json"));
+    QVERIFY(controller->exportCurrent(QStringLiteral("events"), QUrl::fromLocalFile(path), QStringLiteral("json")));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller->exporting(), 5000);
+    QVERIFY2(controller->errorMessage().isEmpty(), qPrintable(controller->errorMessage()));
+    QFile exported(path);
+    QVERIFY(exported.open(QIODevice::ReadOnly));
+    const auto document = QJsonDocument::fromJson(exported.readAll());
+    QVERIFY(document.isObject());
+    const auto records = document.object().value("events").toArray();
+    QCOMPARE(records.size(), 1);
+    QCOMPARE(records.first().toObject().value("metadata").toObject(), QJsonObject::fromVariantMap(event.metadata));
+}
+
+void CommunicationLogWorkflowTest::connectionGroupsScopeBothListsAndAnomalyNavigation()
+{
+    PanelFixture fixture;
+    QVERIFY2(fixture.panel, qPrintable(fixture.component.errorString()));
+    auto *log = fixture.controller();
+    QVERIFY(log);
+    log->setBufferingLimits(20, 20, 1);
+    auto *groups = qobject_cast<QQuickItem *>(fixture.find("cmb_communicationlog_sessiongroup"));
+    QVERIFY(groups);
+    QVERIFY(!groups->isVisible());
+    for (int i = 1; i <= 3; ++i) {
+        const QString group = i < 3 ? QStringLiteral("first") : QStringLiteral("second");
+        auto event = eventRecord(QStringLiteral("attempt-%1").arg(i));
+        event.sessionId = QString::number(i);
+        event.metadata.insert(QStringLiteral("sessionGroupId"), group);
+        event.metadata.insert(QStringLiteral("sessionGroupLabel"), group + QStringLiteral(" connection"));
+        event.metadata.insert(QStringLiteral("sessionLabel"), QStringLiteral("attempt %1").arg(i));
+        QVERIFY(log->enqueueEvent(event));
+        auto frame = frameRecord();
+        frame.sessionId = event.sessionId;
+        frame.metadata = event.metadata;
+        QVERIFY(log->enqueueFrame(frame));
+    }
+    QTRY_COMPARE(log->eventTotalCount(), 3);
+    QTRY_COMPARE(log->frameTotalCount(), 3);
+    QTRY_VERIFY(groups->isVisible());
+    QCOMPARE(log->sessionGroupOptions(), QStringList({QStringLiteral("first"), QStringLiteral("second")}));
+    QCOMPARE(log->sessionGroupLabels().value("first").toString(), QStringLiteral("first connection"));
+    QVERIFY(QMetaObject::invokeMethod(groups, "chosen", Q_ARG(QString, QStringLiteral("first"))));
+    QCOMPARE(log->eventCount(), 2);
+    QCOMPARE(log->frameCount(), 2);
+    QCOMPARE(log->sessionOptions(), QStringList({QStringLiteral("1"), QStringLiteral("2")}));
+    QCOMPARE(log->sessionLabels().value("2").toString(), QStringLiteral("attempt 2"));
+    log->setSessionFilter(QStringLiteral("1"));
+    QCOMPARE(log->eventCount(), 1);
+    QCOMPARE(log->frameCount(), 1);
+    log->setSessionFilter({});
+    log->setEventSearchText(QStringLiteral("hidden"));
+    QVERIFY(log->selectLatestAnomaly());
+    QCOMPARE(log->selectedEventData().value("summary").toString(), QStringLiteral("attempt-2"));
+    QCOMPARE(log->sessionGroupFilter(), QStringLiteral("first"));
+    QCOMPARE(log->eventCount(), 2);
+    log->setSessionFilter(QStringLiteral("2"));
+    log->setSessionGroupFilter(QStringLiteral("second"));
+    QVERIFY(log->sessionFilter().isEmpty());
+    QCOMPARE(log->eventCount(), 1);
+    QCOMPARE(log->frameCount(), 1);
+    QCOMPARE(log->eventModelObject()->filterState().value("sessionGroup").toString(), QStringLiteral("second"));
+    QCOMPARE(log->frameModelObject()->filterState().value("sessionGroup").toString(), QStringLiteral("second"));
+    log->setSessionGroupFilter(QStringLiteral("missing"));
+    QCOMPARE(log->eventCount(), 0);
+    QCOMPARE(log->frameCount(), 0);
+    QVERIFY(!log->selectLatestAnomaly());
+    log->setChannelFilter(QStringLiteral("different"));
+    QVERIFY(log->sessionGroupFilter().isEmpty());
+    log->resetFilters();
+    QCOMPARE(log->eventCount(), 3);
+    QCOMPARE(log->frameCount(), 3);
+    log->setSessionGroupFilter(QStringLiteral("first"));
+    QTemporaryDir dir;
+    const QString path = dir.filePath(QStringLiteral("group.json"));
+    QVERIFY(log->exportCurrent(QStringLiteral("events"), QUrl::fromLocalFile(path), QStringLiteral("json")));
+    QTRY_VERIFY(!log->exporting());
+    QFile exported(path);
+    QVERIFY(exported.open(QIODevice::ReadOnly));
+    const auto document = QJsonDocument::fromJson(exported.readAll()).object();
+    QCOMPARE(document.value("events").toArray().size(), 2);
+    QCOMPARE(document.value("context").toObject().value("filters").toObject().value("sessionGroup").toString(),
+             QStringLiteral("first"));
+    auto *clear = fixture.find("btn_communicationlog_cleareventfilters");
+    QVERIFY(clear);
+    QTRY_VERIFY(clear->property("visible").toBool());
+    log->setFrameDirectionFilter(QStringLiteral("RX"));
+    QVERIFY(QMetaObject::invokeMethod(clear, "clicked"));
+    QVERIFY(log->sessionGroupFilter().isEmpty());
+    QCOMPARE(log->eventCount(), 3);
+    QCOMPARE(log->frameCount(), 3);
+    QCOMPARE(log->frameDirectionFilter(), QStringLiteral("RX"));
+    log->resetFilters();
+    // 来源会话不变，仅新增分组或标签时也必须通知下拉框更新。
+    auto sameSession = eventRecord(QStringLiteral("metadata-only-option"));
+    sameSession.sessionId = QStringLiteral("1");
+    sameSession.metadata.insert(QStringLiteral("sessionGroupId"), QStringLiteral("third"));
+    sameSession.metadata.insert(QStringLiteral("sessionGroupLabel"), QStringLiteral("third connection"));
+    QVERIFY(log->enqueueEvent(sameSession));
+    QTRY_COMPARE(groups->property("choices").toStringList().size(), 3);
+    auto frameOnly = frameRecord();
+    frameOnly.sessionId = QStringLiteral("1");
+    frameOnly.metadata.insert(QStringLiteral("sessionGroupId"), QStringLiteral("fourth"));
+    QVERIFY(log->enqueueFrame(frameOnly));
+    QTRY_COMPARE(groups->property("choices").toStringList().size(), 4);
+    log->clearEvents();
+    log->clearFrames();
+    QTRY_VERIFY(!groups->isVisible());
+    QVERIFY(log->sessionGroupOptions().isEmpty());
 }
 
 void CommunicationLogWorkflowTest::anomalyNavigationRevealsTheEventAndCopiesDetails()

@@ -2,6 +2,7 @@
 #include "iec104corecontract.h"
 
 #include <powercomm/iec104/iec104monitor.h>
+#include <powercomm/common/error.h>
 
 #include <QCoreApplication>
 #include <QStringList>
@@ -107,7 +108,11 @@ ProtocolFrameRecord makeObservedFrameRecord(const LogEndpoint &endpoint,
     auto record = makeRawFrameRecord(endpoint, observation.rawBytes, observation.sent,
                                     format, summary.join(QStringLiteral(" · ")));
     record.correlationId = exchangeCorrelationId(endpoint, observation.exchangeKind, observation.exchangeId);
-    if (!record.correlationId.isEmpty()) {
+    if (endpoint.channelId == QString::fromLatin1(ClientChannelId) && observation.requestId) {
+        record.correlationId = clientRequestCorrelationId(endpoint, observation.requestId);
+        record.metadata.insert(QStringLiteral("requestId"), QString::number(observation.requestId));
+    }
+    if (observation.exchangeId) {
         record.metadata.insert(QStringLiteral("exchangeKind"), int(observation.exchangeKind));
         record.metadata.insert(QStringLiteral("exchangeId"), QString::number(observation.exchangeId));
     }
@@ -156,6 +161,9 @@ CommunicationEventRecord makeDiagnosticRecord(const LogEndpoint &endpoint,
     record.correlationId = exchangeCorrelationId(endpoint,
         static_cast<ExchangeKind>(diagnostic.context.value(QStringLiteral("exchangeKind")).toInt()),
         diagnostic.context.value(QStringLiteral("exchangeId")).toULongLong());
+    const quint64 requestId = diagnostic.context.value(QStringLiteral("requestId")).toULongLong();
+    if (endpoint.channelId == QString::fromLatin1(ClientChannelId) && requestId)
+        record.correlationId = clientRequestCorrelationId(endpoint, requestId);
     record.metadata.insert(QStringLiteral("diagnosticReason"), int(diagnostic.reason));
     if (diagnostic.severity != DiagnosticSeverity::Info && !record.metadata.contains(QStringLiteral("errorSource")))
         record.metadata.insert(QStringLiteral("errorSource"), diagnostic.message);
@@ -167,6 +175,22 @@ CommunicationEventRecord makeDiagnosticRecord(const LogEndpoint &endpoint,
         record.monotonicSource = QStringLiteral("core-diagnostic");
     }
     return record;
+}
+
+void appendErrorMetadata(CommunicationEventRecord &record, const PowerComm::Error &error)
+{
+    if (!error.isError())
+        return;
+    record.metadata.insert(QStringLiteral("errorDomain"), int(error.domain));
+    record.metadata.insert(QStringLiteral("errorCode"), int(error.code));
+    record.metadata.insert(QStringLiteral("errorSource"), error.message);
+    record.metadata.insert(QStringLiteral("errorContext"), error.context);
+}
+
+QString clientRequestCorrelationId(const LogEndpoint &endpoint, quint64 requestId)
+{
+    if (!requestId || endpoint.sessionId.isEmpty()) return {};
+    return QStringLiteral("IEC104-%1-%2-REQ-%3").arg(endpoint.channelId, endpoint.sessionId).arg(requestId);
 }
 
 QString exchangeCorrelationId(const LogEndpoint &endpoint,

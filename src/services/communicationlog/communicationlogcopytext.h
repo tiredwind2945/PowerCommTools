@@ -11,9 +11,19 @@
 #include <QString>
 #include <QVector>
 
-// 通信日志内部使用的纯文本格式化助手：剪贴板复制与详情的十六进制/ASCII 视图共用，
-// 不含用户可翻译文案。供控制器内部使用，不进入 QML 类型注册。
+// 通信日志内部使用的纯文本格式化助手：模型搜索、剪贴板复制与详情共用，
+// 不含用户可翻译文案，不进入 QML 类型注册。
 namespace CommunicationLogText {
+
+inline QString metadataValueText(const QVariant &value)
+{
+    const QJsonValue json = QJsonValue::fromVariant(value);
+    if (json.isObject())
+        return QString::fromUtf8(QJsonDocument(json.toObject()).toJson(QJsonDocument::Indented)).trimmed();
+    if (json.isArray())
+        return QString::fromUtf8(QJsonDocument(json.toArray()).toJson(QJsonDocument::Indented)).trimmed();
+    return value.toString();
+}
 
 inline QString frameHexText(const QByteArray &bytes)
 {

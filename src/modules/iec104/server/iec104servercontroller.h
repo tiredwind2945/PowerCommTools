@@ -22,6 +22,9 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(bool sending READ sending NOTIFY pointsChanged)
     Q_PROPERTY(int cachedTestEventCount READ cachedTestEventCount NOTIFY cachedTestEventsChanged)
     Q_PROPERTY(QString stateText READ stateText NOTIFY stateChanged)
+    Q_PROPERTY(QString connectionSummary READ connectionSummary NOTIFY connectionSummaryChanged)
+    Q_PROPERTY(QString connectionSummaryDetail READ connectionSummaryDetail NOTIFY connectionSummaryChanged)
+    Q_PROPERTY(QString emptyFrameHint READ emptyFrameHint NOTIFY connectionSummaryChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY messageChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY messageChanged)
     Q_PROPERTY(QString listenAddress READ listenAddress NOTIFY configurationChanged)
@@ -78,6 +81,9 @@ public:
         return !m_pendingSubmissions.isEmpty() || !m_pendingAssignments.isEmpty();
     }
     QString stateText() const;
+    QString connectionSummary() const;
+    QString connectionSummaryDetail() const;
+    QString emptyFrameHint() const;
     QString errorText() const { return m_error; }
     QString statusText() const { return m_status; }
     QString listenAddress() const { return m_address; }
@@ -190,6 +196,7 @@ signals:
     void cachedTestEventsChanged();
     void importChanged();
     void stateChanged();
+    void connectionSummaryChanged();
     void messageChanged();
     void configurationChanged();
     void sessionsChanged();
@@ -217,7 +224,7 @@ private:
     enum Phase { Stopped, Starting, Listening, Stopping };
     bool applyConfiguration(const QString &port, const QString &maximum);
     void invalidateControlMappingForFeedback(int feedbackIoa, int actualPointType);
-    bool fail(const QString &message);
+    bool fail(const QString &message, const PowerComm::Error *error = nullptr);
     void event(const QString &message);
     void logInterrogation(const PowerComm::Iec104::ServerInterrogationEvent &event);
     /// 赋值公共实现：coreType 决定写入的 Core 点类型（遥控/遥调写同 IOA 反馈点）。
@@ -228,7 +235,8 @@ private:
     bool submitPointSnapshots(const QList<int> &ioas, quint64 sessionId, bool test);
     void applyAssignedValue(int ioa, bool yxOn, double ycValue, int coreType, quint8 quality,
                             bool markSubmitted);
-    void logMessage(const QString &message, const QString &severity);
+    void logMessage(const QString &message, const QString &severity,
+                    const PowerComm::Error *error = nullptr);
     QString sessionEndpoint(quint64 sessionId) const;
     void logSessionEvent(quint64 sessionId, const QString &endpoint,
                          const QString &state, const QString &message,
@@ -303,6 +311,7 @@ private:
     bool m_interrogation = true;
     bool m_clockSync = true;
     QString m_error;
+    QString m_listenerError;
     QString m_status;
     bool m_commandVisible = false;
     bool m_commandApplied = false;

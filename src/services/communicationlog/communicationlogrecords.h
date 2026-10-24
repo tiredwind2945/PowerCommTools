@@ -41,6 +41,11 @@ struct CommunicationEventRecord
     QString correlationId;
     QVector<quint64> relatedFrameIds;
     QVariantMap metadata;
+    bool isAnomaly() const
+    {
+        return severity.compare(QStringLiteral("warning"), Qt::CaseInsensitive) == 0
+            || severity.compare(QStringLiteral("error"), Qt::CaseInsensitive) == 0;
+    }
 };
 
 struct ProtocolFrameRecord

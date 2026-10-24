@@ -27,6 +27,9 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(bool connecting READ connecting NOTIFY connectionStateChanged)
     Q_PROPERTY(bool retryPending READ retryPending NOTIFY connectionStateChanged)
     Q_PROPERTY(QString stateText READ stateText NOTIFY connectionStateChanged)
+    Q_PROPERTY(QString connectionSummary READ connectionSummary NOTIFY connectionSummaryChanged)
+    Q_PROPERTY(QString connectionSummaryDetail READ connectionSummaryDetail NOTIFY connectionSummaryChanged)
+    Q_PROPERTY(QString emptyFrameHint READ emptyFrameHint NOTIFY connectionSummaryChanged)
     Q_PROPERTY(QString statusDetail READ statusDetail NOTIFY statusDetailChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY errorTextChanged)
     Q_PROPERTY(QString onlineTimeText READ onlineTimeText NOTIFY statisticsChanged)
@@ -79,6 +82,9 @@ public:
     bool connecting() const;
     bool retryPending() const { return m_retryPending; }
     QString stateText() const;
+    QString connectionSummary() const;
+    QString connectionSummaryDetail() const;
+    QString emptyFrameHint() const;
     QString statusDetail() const;
     QString errorText() const;
     QString onlineTimeText() const;
@@ -143,6 +149,7 @@ signals:
     /// 避免结果只落在左侧状态行或通信日志里。
     void generalInterrogationCompleted(int receivedCount);
     void connectionStateChanged();
+    void connectionSummaryChanged();
     void statusDetailChanged();
     void errorTextChanged();
     void statisticsChanged();
@@ -167,8 +174,10 @@ private:
     void logEvent(const QString &summary, const QString &severity,
                   const QString &categoryKey, const QString &categoryLabel,
                   bool sessionScoped = true,
-                  const QString &correlationId = {});
+                  const QString &correlationId = {},
+                  const PowerComm::Error *error = nullptr);
     void logFrame(const PowerComm::Iec104::FrameObservation &frame);
+    void appendConnectionMetadata(QVariantMap &metadata) const;
     void updateStatusDetail(const QString &detail);
     enum CommandResultKind {
         ResultNone,
@@ -203,8 +212,15 @@ private:
     QTimer m_statisticsTimer;
     CommunicationLogController m_log;
     quint64 m_logSession = 0;
+    quint64 m_connectionGroup = 0;
+    quint64 m_connectionAttempt = 0;
     QString m_logRemoteEndpoint;
     QString m_logLocalEndpoint;
+    bool m_linkConfirmed = false;
+    bool m_interrogationPending = false;
+    bool m_interrogationCompleted = false;
+    bool m_interrogationFailed = false;
+    QString m_connectionError;
     QHash<quint64, CommunicationEventRecord> m_interrogationLogContexts;
     QString m_statusDetail;
     QString m_errorText;
@@ -229,5 +245,7 @@ private:
     CommandFailureKind m_commandFailureKind = FailureNone;
     QString m_commandFailureDetail;
     QString m_commandCorrelationId;
+    QString m_commandOperationId;
+    quint64 m_commandRequestId = 0;
     quint64 m_commandSequence = 0;
 };

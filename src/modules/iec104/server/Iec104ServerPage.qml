@@ -189,6 +189,8 @@ Item {
             }
 
             ColumnLayout {
+                objectName: "pnl_104srv_workspace"
+                visible: !communicationLog.investigationExpanded
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: 320
                 spacing: 8
@@ -700,9 +702,16 @@ Item {
             }
 
             CommunicationLogPanel {
+                id: communicationLog
+                objectName: "pnl_104srv_log"
+                expansionEnabled: true
+                SplitView.fillHeight: investigationExpanded
                 SplitView.preferredHeight: 260
                 SplitView.minimumHeight: 210
                 logController: controller.logController
+                connectionSummary: controller.connectionSummary
+                connectionSummaryDetail: controller.connectionSummaryDetail
+                emptyFrameHint: controller.emptyFrameHint
                 detailsExpanded: false
                 active: root.visible
             }

@@ -84,6 +84,14 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         applyImportBatch();
     });
     m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
+    connect(this, &Iec104ServerController::stateChanged,
+            this, &Iec104ServerController::connectionSummaryChanged);
+    connect(this, &Iec104ServerController::sessionsChanged,
+            this, &Iec104ServerController::connectionSummaryChanged);
+    connect(this, &Iec104ServerController::configurationChanged,
+            this, &Iec104ServerController::connectionSummaryChanged);
+    connect(&m_log, &CommunicationLogController::scopeFilterChanged,
+            this, &Iec104ServerController::connectionSummaryChanged);
     // 无持久化配置时保留成员默认值，不触发一次多余校验。
     // 监听 IP 与公共地址不持久化：保持默认（0.0.0.0 / CA 1），当前会话内经高级配置修改。
     if (Iec104Shared::hasStoredServerOptions()) {
@@ -102,9 +110,13 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         setPhase(Listening);
     });
     connect(&m_server, &Iec104Server::startFailed, this, [this](const PowerComm::Error &error) {
+        if (!error.isError())
+            return;
         m_conformanceMatrix.finishCase();
+        m_listenerError = error.message.isEmpty()
+            ? tr("IEC104 错误（错误码 %1）").arg(int(error.code)) : error.message;
         setPhase(Stopped);
-        fail(error.message);
+        fail(m_listenerError, &error);
     });
     connect(&m_server, &Iec104Server::stopped, this, [this] {
         m_conformanceMatrix.finishCase();
@@ -412,7 +424,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         record.metadata.insert(QStringLiteral("targetScope"),
             sessionId ? QStringLiteral("session") : QStringLiteral("allActiveSessions"));
         record.metadata.insert(QStringLiteral("requestState"), error ? tr("提交失败") : tr("已提交协议发送队列"));
-        if (error) record.metadata.insert(QStringLiteral("errorSource"), error.message);
+        Iec104Shared::appendErrorMetadata(record, error);
         m_log.enqueueEvent(std::move(record));
         m_status = message;
         emit messageChanged();
@@ -444,7 +456,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_pendingAssignments.erase(it);
         emit pointsChanged();
         if (error) {
-            fail(tr("IOA %1 赋值上送失败：%2").arg(assignment.ioa).arg(error.message));
+            fail(tr("IOA %1 赋值上送失败：%2").arg(assignment.ioa).arg(error.message), &error);
             return;
         }
         applyAssignedValue(assignment.ioa, assignment.yxOn, assignment.ycValue,
@@ -502,6 +514,41 @@ QString Iec104ServerController::stateText() const
     case Stopping: return tr("停止中");
     default: return tr("已停止");
     }
+}
+
+QString Iec104ServerController::connectionSummary() const
+{
+    return tr("当前监听 · %1 · TCP 连接 %2 · STARTDT 已激活 %3")
+        .arg(stateText()).arg(clientCount()).arg(activeClientCount());
+}
+
+QString Iec104ServerController::connectionSummaryDetail() const
+{
+    QString detail = tr("监听 %1:%2 · 全部在线会话，历史日志筛选不改变实时状态")
+        .arg(m_address).arg(m_port);
+    if (running() && clientCount() == 0)
+        detail += tr(" · 等待客户端 TCP 连接");
+    else if (running() && activeClientCount() < clientCount())
+        detail += tr(" · %1 个连接尚未激活 STARTDT").arg(clientCount() - activeClientCount());
+    if (!m_listenerError.isEmpty())
+        detail += tr(" · 监听失败：%1").arg(m_listenerError);
+    return detail;
+}
+
+QString Iec104ServerController::emptyFrameHint() const
+{
+    if ((!m_log.channelFilter().isEmpty() && m_log.channelFilter() != QString::fromLatin1(Iec104Shared::ServerChannelId))
+        || !m_log.sessionFilter().isEmpty())
+        return {};
+    if (busy())
+        return tr("监听状态正在切换，当前缓存没有 IEC104 APDU；请查看监听事件。");
+    if (!running())
+        return tr("当前未监听，缓存中没有 IEC104 APDU；请检查监听状态和最近异常。");
+    if (clientCount() == 0)
+        return tr("监听已启动，正在等待客户端 TCP 连接；收到 IEC104 APDU 后将在此显示。");
+    if (activeClientCount() == 0)
+        return tr("已有 TCP 连接，尚无已激活的 STARTDT 会话；请查看客户端连接与激活事件。");
+    return tr("已有 STARTDT 会话，当前缓存没有 IEC104 APDU；后续收发将在此显示，清空日志不影响监听。");
 }
 
 QString Iec104ServerController::commandTypeText() const
@@ -648,10 +695,10 @@ void Iec104ServerController::setPhase(Phase phase)
     m_phase = phase;
     emit stateChanged();
 }
-bool Iec104ServerController::fail(const QString &message)
+bool Iec104ServerController::fail(const QString &message, const PowerComm::Error *error)
 {
     m_error = message;
-    logMessage(message, QStringLiteral("error"));
+    logMessage(message, QStringLiteral("error"), error);
     return false;
 }
 void Iec104ServerController::clearError()
@@ -748,7 +795,8 @@ void Iec104ServerController::logInterrogation(const PowerComm::Iec104::ServerInt
     emit messageChanged();
 }
 
-void Iec104ServerController::logMessage(const QString &message, const QString &severity)
+void Iec104ServerController::logMessage(const QString &message, const QString &severity,
+                                        const PowerComm::Error *error)
 {
     m_status = message;
     auto record = Iec104Shared::makeEventRecord(
@@ -756,6 +804,11 @@ void Iec104ServerController::logMessage(const QString &message, const QString &s
             tr("配置监听 %1:%2").arg(m_address).arg(m_port)), severity, QStringLiteral("server"),
         tr("服务端"), message);
     record.sourceText = tr("IEC104 服务端");
+    if (error) {
+        record.sourceText = QStringLiteral("IEC104 Core");
+        record.detail = error->message;
+        Iec104Shared::appendErrorMetadata(record, *error);
+    }
     record.metadata.insert(QStringLiteral("connectionState"),
         tr("监听状态：%1（事件时刻，非客户端连接状态）").arg(stateText()));
     m_log.enqueueEvent(std::move(record));
@@ -834,6 +887,7 @@ bool Iec104ServerController::start(const QString &port, const QString &maximum)
         fail(tr("监听参数自动保存失败，请检查配置写入权限。"));
     m_server.setServerOptions(m_maximum, true);
     m_server.setResponseOptions(m_interrogation, m_clockSync);
+    m_listenerError.clear();
     setPhase(Starting);
     m_server.start(m_address, m_port, quint16(m_ca));
     return true;

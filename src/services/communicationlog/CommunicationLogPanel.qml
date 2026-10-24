@@ -19,6 +19,18 @@ Panel {
     property bool eventFollowSuspended: false
     property bool frameFollowSuspended: false
     property bool hexWrapEnabled: true
+    property bool expansionEnabled: false
+    property bool investigationExpanded: false
+    // 协议页面提供实时摘要；公共日志面板不推断协议状态，也不随历史筛选改写摘要。
+    property string connectionSummary: ""
+    property string connectionSummaryDetail: ""
+    property string emptyFrameHint: ""
+    readonly property bool channelScopeAvailable: logController.channelOptions.length > 1
+        || logController.channelFilter.length > 0
+    readonly property bool sessionScopeAvailable: logController.sessionOptions.length > 1
+        || logController.sessionFilter.length > 0
+    readonly property bool groupScopeAvailable: logController.sessionGroupOptions.length > 0
+        || logController.sessionGroupFilter.length > 0
     readonly property bool searchesDiffer: logController.eventSearchText !== logController.frameSearchText
     readonly property bool frameFiltersActive: logController.frameSearchText !== ""
         || logController.frameDirectionFilter !== ""
@@ -131,6 +143,24 @@ Panel {
                                               frames && logController.pendingFrameCount === 0);
     }
     function resetFilters() { searchDelay.stop(); logController.resetFilters(); }
+    function locateLatestAnomaly() {
+        searchDelay.stop();
+        if (logController.selectLatestAnomaly()) showDetails(0);
+    }
+    function frameEmptyMessage() {
+        if (logController.frameViewScope === "session")
+            return logController.selectedEventEvidence.sessionAvailable
+                ? qsTr("当前筛选下暂无同会话报文") : qsTr("会话身份未记录，无法查看上下文");
+        if (logController.followSelectedEvent)
+            return logController.selectedEventSummary
+                ? logController.selectedEventHasRelatedFrames ? qsTr("当前筛选下暂无关联报文") : qsTr("此事件未提供关联信息，可切换全部报文")
+                : qsTr("选择左侧事件，或切换全部报文");
+        if (logController.pendingFrameCount > 0)
+            return qsTr("还有 %1 条报文待刷新；暂停显示不会停止采集").arg(logController.pendingFrameCount);
+        if (logController.frameTotalCount > 0 || frameFiltersActive)
+            return qsTr("当前筛选下没有匹配报文，请检查筛选条件");
+        return emptyFrameHint || qsTr("当前缓存没有协议报文，请查看通信事件确认连接或采集状态");
+    }
     function frameFilterDescription() {
         const filters = [];
         if (logController.frameSearchText)
@@ -153,7 +183,9 @@ Panel {
         const sessionId = logController.sessionFilter || (sessions.length === 1 ? sessions[0] : "");
         const session = sessionId ? (labels[sessionId] || sessionId)
             : sessions.length ? qsTr("全部") : qsTr("未记录");
-        return qsTr("%1 · 通道 %2 · 会话 %3").arg(logController.protocolDisplayName).arg(channel).arg(session);
+        const group = logController.sessionGroupFilter;
+        return qsTr("%1 · 通道 %2 · 会话 %3").arg(logController.protocolDisplayName).arg(channel).arg(session)
+            + (group ? " · " + (logController.sessionGroupLabels[group] || group) : "");
     }
     function sourceDescription(channelId, sessionId, remoteEndpoint) {
         const channel = logController.channelOptions.length > 1
@@ -646,6 +678,19 @@ Panel {
         AppMenuItem { text: qsTr("清空全部报文"); iconName: "trash"; destructive: true; onTriggered: root.logController.clearFrames() }
     }
     Popup {
+        id: eventFilters
+        objectName: "dlg_communicationlog_eventfilters"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 320; padding: 18; modal: true
+        contentItem: ColumnLayout {
+            Cell { text: qsTr("事件筛选"); font.bold: true }
+            FilterBox { objectName: "cmb_communicationlog_severity"; Layout.fillWidth: true; caption: qsTr("全部级别"); severityLabels: true; choices: root.logController.eventSeverityOptions; filterValue: root.logController.eventSeverityFilter; onChosen: value => root.logController.eventSeverityFilter = value }
+            FilterBox { objectName: "cmb_communicationlog_category"; Layout.fillWidth: true; caption: qsTr("全部分类"); choices: root.logController.eventCategoryOptions; labels: root.logController.eventCategoryLabels; filterValue: root.logController.eventCategoryFilter; onChosen: value => root.logController.eventCategoryFilter = value }
+            Action { text: qsTr("完成"); Layout.alignment: Qt.AlignRight; onClicked: eventFilters.close() }
+        }
+    }
+    Popup {
         id: extraFilters
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -669,6 +714,14 @@ Panel {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter
                 spacing: root.compact ? 8 : 12
                 Cell { text: qsTr("通信日志"); font.pixelSize: root.compact ? Theme.fontSection : 16; font.weight: Font.Bold }
+                Action {
+                    objectName: "btn_communicationlog_expand"
+                    visible: root.expansionEnabled
+                    text: root.investigationExpanded ? qsTr("返回工作区") : qsTr("展开排查")
+                    accent: true
+                    outlined: true
+                    onClicked: root.investigationExpanded = !root.investigationExpanded
+                }
                 Cell {
                     objectName: "lbl_communicationlog_scope"
                     text: root.scopeDescription()
@@ -771,32 +824,74 @@ Panel {
                 }
             }
         }
+        ColumnLayout {
+            objectName: "grp_communicationlog_connectionsummary"
+            visible: root.connectionSummary.length > 0
+            Layout.fillWidth: true
+            Layout.leftMargin: root.gutter
+            Layout.rightMargin: root.gutter
+            Layout.topMargin: visible ? 4 : 0
+            Layout.bottomMargin: visible ? 6 : 0
+            spacing: 2
+            Label {
+                objectName: "lbl_communicationlog_connectionstage"
+                Layout.fillWidth: true
+                text: root.connectionSummary
+                color: Theme.primaryText
+                font.pixelSize: root.bodySize
+                font.weight: Font.DemiBold
+                wrapMode: Text.Wrap
+            }
+            Label {
+                objectName: "lbl_communicationlog_connectiondetail"
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: root.connectionSummaryDetail
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: root.investigationExpanded ? Text.WrapAnywhere : Text.NoWrap
+                elide: root.investigationExpanded ? Text.ElideNone : Text.ElideRight
+                HoverHandler { id: connectionDetailHover }
+                ToolTip.visible: connectionDetailHover.hovered
+                ToolTip.text: text
+            }
+        }
         Rectangle {
             id: scopeFilterRow
             objectName: "pnl_communicationlog_scopefilters"
             Layout.fillWidth: true
             Layout.minimumHeight: 0
-            Layout.preferredHeight: channelFilterBox.visible || sessionFilterBox.visible ? (root.compact ? 32 : 42) : 0
+            Layout.preferredHeight: root.channelScopeAvailable || root.sessionScopeAvailable || root.groupScopeAvailable ? (root.compact ? 32 : 42) : 0
             color: Theme.surface
-            visible: channelFilterBox.visible || sessionFilterBox.visible
+            visible: root.channelScopeAvailable || root.sessionScopeAvailable || root.groupScopeAvailable
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: root.compact ? 8 : 12
                 Cell { visible: !root.compact; text: qsTr("通信对象"); font.weight: Font.Medium }
                 FilterBox {
                     id: channelFilterBox
                     objectName: "cmb_communicationlog_channel"
-                    visible: choices.length > 1 || filterValue.length > 0
+                    visible: root.channelScopeAvailable
                     caption: qsTr("全部通道"); choices: root.logController.channelOptions; filterValue: root.logController.channelFilter
                     Layout.preferredWidth: 140
                     onChosen: value => root.logController.channelFilter = value
+                }
+                FilterBox {
+                    objectName: "cmb_communicationlog_sessiongroup"
+                    visible: root.groupScopeAvailable
+                    caption: qsTr("全部连接组"); choices: root.logController.sessionGroupOptions
+                    labels: root.logController.sessionGroupLabels; filterValue: root.logController.sessionGroupFilter
+                    Layout.preferredWidth: root.compact ? 170 : 230
+                    Layout.minimumWidth: 120
+                    onChosen: value => root.logController.sessionGroupFilter = value
                 }
                 FilterBox {
                     id: sessionFilterBox
                     objectName: "cmb_communicationlog_session"
                     caption: qsTr("全部会话"); choices: root.logController.sessionOptions; labels: root.logController.sessionLabels
                     filterValue: root.logController.sessionFilter
-                    visible: choices.length > 1 || filterValue.length > 0
+                    visible: root.sessionScopeAvailable
                     Layout.preferredWidth: root.compact ? 176 : 214
+                    Layout.minimumWidth: 120
                     onChosen: value => root.logController.sessionFilter = value
                 }
                 Item { Layout.fillWidth: true }
@@ -839,8 +934,23 @@ Panel {
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: 12; spacing: 12
                         Cell { text: (root.logController.relatedEventsOnly ? qsTr("关联事件  %1") : qsTr("通信事件  %1")).arg(root.logController.eventCount); font.pixelSize: root.compact ? Theme.fontSmall : Theme.fontSection; font.weight: Font.Bold; color: Theme.primaryText; Layout.fillWidth: true }
-                        FilterBox { caption: qsTr("全部级别"); severityLabels: true; choices: root.logController.eventSeverityOptions; filterValue: root.logController.eventSeverityFilter; Layout.preferredWidth: root.compact ? 104 : 150; onChosen: value => root.logController.eventSeverityFilter = value }
-                        FilterBox { caption: qsTr("全部分类"); choices: root.logController.eventCategoryOptions; labels: root.logController.eventCategoryLabels; filterValue: root.logController.eventCategoryFilter; Layout.preferredWidth: root.compact ? 122 : eventPane.width * 0.40; onChosen: value => root.logController.eventCategoryFilter = value }
+                        Toggle {
+                            objectName: "chk_communicationlog_anomalies"
+                            text: qsTr("仅看异常")
+                            checked: root.logController.eventAnomaliesOnly
+                            onClicked: root.logController.eventAnomaliesOnly = !root.logController.eventAnomaliesOnly
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("显示当前筛选范围内的警告和错误")
+                        }
+                        Action {
+                            objectName: "btn_communicationlog_latestanomaly"
+                            text: qsTr("最近异常")
+                            accent: true
+                            onClicked: root.locateLatestAnomaly()
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("定位当前通道/会话缓存中的最近异常，并清除事件的搜索、级别、分类和关联筛选")
+                        }
+                        Action { objectName: "btn_communicationlog_eventfilters"; text: qsTr("筛选…"); onClicked: eventFilters.open() }
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
                 }
@@ -851,13 +961,18 @@ Panel {
                     Layout.rightMargin: root.gutter
                     visible: root.logController.eventSearchText !== ""
                         || root.logController.eventSeverityFilter !== ""
+                        || root.logController.eventAnomaliesOnly
                         || root.logController.eventCategoryFilter !== ""
                         || root.logController.channelFilter !== ""
                         || root.logController.sessionFilter !== ""
+                        || root.logController.sessionGroupFilter !== ""
                         || root.logController.relatedEventsOnly
                     Cell {
                         objectName: "lbl_communicationlog_eventfilters"
                         text: (root.logController.eventSearchText ? qsTr("搜索：%1 · ").arg(root.logController.eventSearchText) : "")
+                            + (root.logController.eventAnomaliesOnly ? qsTr("仅看异常（警告和错误） · ") : "")
+                            + (root.logController.eventSeverityFilter ? qsTr("级别：%1 · ").arg(root.severityText(root.logController.eventSeverityFilter)) : "")
+                            + (root.logController.eventCategoryFilter ? qsTr("分类：%1 · ").arg(root.logController.eventCategoryLabels[root.logController.eventCategoryFilter] || root.logController.eventCategoryFilter) : "")
                             + qsTr("已筛选 %1 / %2 条").arg(root.logController.eventCount).arg(root.logController.eventTotalCount)
                         Layout.fillWidth: true
                         color: Theme.secondaryText
@@ -1061,12 +1176,9 @@ ListView {
                     ScrollBar.vertical: AppScrollBar {}
                     onMovementStarted: root.frameFollowSuspended = true
                     EmptyHint {
+                        objectName: "lbl_communicationlog_frameempty"
                         visible: frameList.count === 0
-                        text: root.logController.frameViewScope === "session" && !root.logController.selectedEventEvidence.sessionAvailable
-                            ? qsTr("会话身份未记录，无法查看上下文")
-                            : root.logController.followSelectedEvent
-                            ? (root.logController.selectedEventSummary ? root.logController.selectedEventHasRelatedFrames ? qsTr("当前筛选下暂无关联报文") : qsTr("此事件未提供关联信息，可切换全部报文") : qsTr("选择左侧事件，或切换全部报文"))
-                            : root.logController.frameTotalCount ? qsTr("无匹配报文，请调整筛选") : qsTr("暂无协议报文")
+                        text: root.frameEmptyMessage()
                     }
                     delegate: Rectangle {
                         required property int index

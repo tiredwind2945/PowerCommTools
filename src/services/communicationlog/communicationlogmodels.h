@@ -55,10 +55,11 @@ public:
     void appendBatch(QVector<CommunicationEventRecord> records);
     void clear();
     void setCapacity(int maximumRows, int trimmedRows);
-    void setScopeFilter(const QString &channelId, const QString &sessionId);
+    void setScopeFilter(const QString &channelId, const QString &sessionId, const QString &groupId = {});
     void setAssociationScope(const QString &protocol, const QString &channel, const QString &session);
     void setSearchText(const QString &text);
     void setSeverityFilter(const QString &severity);
+    void setAnomaliesOnly(bool enabled);
     void setCategoryFilter(const QString &categoryKey);
     void setCorrelationFilter(const QString &correlationId);
 
@@ -71,11 +72,11 @@ public:
     QVector<CommunicationEventRecord> visibleRecords() const;
     QVector<CommunicationEventRecord> selectedRecords() const;
     QStringList channelOptions() const;
-    QStringList sessionOptions(const QString &channelId = {}) const;
+    QStringList sessionOptions(const QString &channelId = {}, const QString &groupId = {}) const;
     QStringList severityOptions() const;
     QStringList categoryOptions() const;
     QVariantMap categoryLabels() const;
-    QVariantMap sessionLabels(const QString &channelId = {}) const;
+    QVariantMap sessionLabels(const QString &channelId = {}, const QString &groupId = {}) const;
     QVariantMap filterState() const;
 
 signals:
@@ -101,11 +102,13 @@ private:
     quint64 m_discardedCount = 0;
     QString m_channelFilter;
     QString m_sessionFilter;
+    QString m_sessionGroupFilter;
     QString m_associationProtocol;
     QString m_associationChannel;
     QString m_associationSession;
     QString m_searchText;
     QString m_severityFilter;
+    bool m_anomaliesOnly = false;
     QString m_categoryFilter;
     QString m_correlationFilter;
     QSet<QString> m_optionKeys;
@@ -172,7 +175,7 @@ public:
     void clear();
     void setCapacity(int maximumRows, int trimmedRows);
     void setPreviewByteLimit(int bytes);
-    void setScopeFilter(const QString &channelId, const QString &sessionId);
+    void setScopeFilter(const QString &channelId, const QString &sessionId, const QString &groupId = {});
     void setAssociationScope(const QString &protocol, const QString &channel, const QString &session);
     const QVector<ProtocolFrameRecord> &retainedRecords() const { return m_records; }
     void setSearchText(const QString &text);
@@ -197,13 +200,13 @@ public:
                                   const QByteArray &frameBytes, const QString &protocol,
                                   const QString &channelId, const QString &sessionId);
     QStringList channelOptions() const;
-    QStringList sessionOptions(const QString &channelId = {}) const;
+    QStringList sessionOptions(const QString &channelId = {}, const QString &groupId = {}) const;
     QStringList directionOptions() const;
     QStringList layerOptions() const;
     QStringList functionOptions() const;
     QVariantMap layerLabels() const;
     QVariantMap functionLabels() const;
-    QVariantMap sessionLabels(const QString &channelId = {}) const;
+    QVariantMap sessionLabels(const QString &channelId = {}, const QString &groupId = {}) const;
     QVariantMap filterState() const;
 
 signals:
@@ -240,6 +243,7 @@ private:
     quint64 m_discardedCount = 0;
     QString m_channelFilter;
     QString m_sessionFilter;
+    QString m_sessionGroupFilter;
     QString m_associationProtocol;
     QString m_associationChannel;
     QString m_associationSession;
