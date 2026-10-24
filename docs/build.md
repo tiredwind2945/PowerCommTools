@@ -7,6 +7,32 @@
 Qt 安装需要包含 LinguistTools（`lupdate` / `lrelease`），构建时将中英文翻译嵌入程序。
 翻译维护及独立语言测试见 [界面语言与翻译](internationalization.md)。
 
+### 一键构建脚本
+
+`install\bin\build.bat`（与 Linux 的 `install/bin/build.sh` 对应）自动初始化本机 Visual Studio
+2022 的 MSVC x64 环境，完成配置、编译和安装，可执行文件输出到 `install\bin`：
+
+```bat
+install\bin\build.bat                                  :: Release，自动查找 Qt 6.10 及以上版本
+install\bin\build.bat Debug                            :: 调试版
+install\bin\build.bat Release clean                    :: 清理本脚本构建目录后重新编译
+install\bin\build.bat -qt C:\Qt\6.10.3\msvc2022_64 -jobs 8
+```
+
+脚本使用 `.build\windows-local-<release|debug>` 作为构建目录，与 preset 的
+`.build\windows-msvc-<config>` 互不影响；安装时会把 Qt 运行库、QML 模块以及
+`libexec\libredwg\dwg2dxf.exe` 一并部署到 `install`。
+
+Windows 安装布局：
+
+- `install\bin` 只保留四个可执行文件、`qt.conf` 和构建脚本；
+- Qt 运行时 DLL 由安装步骤从 `bin` 移动到 `install\lib`；
+- 可执行文件通过用户环境变量 `PATH` 中的 `install\lib` 加载 Qt DLL，因此需要把
+  `install\lib` 加入用户 PATH（只需一次，重新登录或重启资源管理器后对双击启动生效）。
+  删除该 PATH 条目即可撤销，但此后直接双击 `install\bin` 下的程序会因缺少 `Qt6Core.dll` 失败。
+
+也可以手工按预设构建：
+
 ```powershell
 cmake --preset windows-msvc-debug
 cmake --build --preset windows-msvc-debug

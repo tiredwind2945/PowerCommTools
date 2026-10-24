@@ -15,6 +15,7 @@ install/*
 !install/bin/
 install/bin/*
 !install/bin/build.sh
+!install/bin/build.bat
 dist/
 release/
 packages/
