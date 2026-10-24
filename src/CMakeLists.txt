@@ -11,13 +11,13 @@ add_subdirectory(modules/fileanalysis)
 add_subdirectory(modules/modbus)
 
 add_library(powercommtools_applicationlogging STATIC
-    app/applicationlogservice.cpp
-    app/applicationlogservice.h
-    app/applicationlogging.cpp
-    app/applicationlogging.h
+    app/applicationlogging/applicationlogservice.cpp
+    app/applicationlogging/applicationlogservice.h
+    app/applicationlogging/applicationlogging.cpp
+    app/applicationlogging/applicationlogging.h
 )
 target_include_directories(powercommtools_applicationlogging PUBLIC
-    ${CMAKE_CURRENT_SOURCE_DIR}/app
+    ${CMAKE_CURRENT_SOURCE_DIR}/app/applicationlogging
 )
 target_link_libraries(powercommtools_applicationlogging PUBLIC
     PowerComm::Logging

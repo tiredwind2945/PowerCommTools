@@ -70,7 +70,11 @@ powercommtools/
 ```
 
 安装器图标、清单和发布模板等非运行时资源放入 `packaging/resources/`；文档图片放入
-`docs/images/`。三类资源不得混用。
+`docs/images/` 并按主题分目录，文件名使用全小写无分隔符形式。三类资源不得混用。
+
+`src/services/` 下每个服务（`settings`、`language`、`theme`、`communicationlog`）拥有
+独立子目录和自己的 CMake 目标；`src/app/applicationlogging/` 集中存放进程日志分类、
+路由策略与诊断包服务，`src/app/` 根目录只保留程序入口、应用运行时和窗口外壳。
 
 `src/qml/` 只保存应用外壳和两个以上功能稳定复用的纯视觉类型。协议工具、网络诊断、
 数据查看与转换等完整产品功能统一放入 `src/modules/`。产品导航分类不形成额外的源码

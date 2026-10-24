@@ -136,13 +136,15 @@ void ArchitectureTest::testQmlComponentsArePureVisual()
 
 void ArchitectureTest::testNoAbsoluteDevPaths()
 {
-    // Ensure no hard-coded absolute dev paths like C:/Users/... or D:/Code/... except allowed Qt path
+    // Ensure no hard-coded absolute dev paths like C:/Users/... or D:/Code/... except allowed Qt path.
+    // Both forward and backward separators are checked, and documentation is scanned as well.
     const QString root = projectRoot();
     auto files = findFiles(root + QStringLiteral("/src"), {QStringLiteral("*.cpp"), QStringLiteral("*.h"), QStringLiteral("*.qml"), QStringLiteral("*.cmake")});
     files += findFiles(root + QStringLiteral("/cmake"), {QStringLiteral("*.cmake")});
+    files += findFiles(root + QStringLiteral("/docs"), {QStringLiteral("*.md")});
     files += QStringList{root + QStringLiteral("/CMakeLists.txt")};
 
-    QRegularExpression absPath(R"((C|D):/Users|D:/Code|C:/Users.*\\\.codex)", QRegularExpression::CaseInsensitiveOption);
+    QRegularExpression absPath(R"((C|D):[\\/](Users|Code)[\\/])", QRegularExpression::CaseInsensitiveOption);
     QRegularExpression allowedQt(R"(C:/Qt/6\.10\.3/msvc2022_64)"); // allowed dev convenience
 
     for (const QString &file : files) {
@@ -155,8 +157,6 @@ void ArchitectureTest::testNoAbsoluteDevPaths()
             ++lineNo;
             if (line.contains(allowedQt)) continue; // skip allowed
             if (absPath.match(line).hasMatch()) {
-                // Allow if it's in comment about source visual truth (design-qa) ?
-                if (file.endsWith(QStringLiteral("design-qa.md"))) continue;
                 QFAIL(qPrintable(QStringLiteral("Absolute dev path found in %1:%2 -> %3").arg(file).arg(lineNo).arg(line.trimmed())));
             }
         }

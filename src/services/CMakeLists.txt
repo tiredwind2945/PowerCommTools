@@ -1,5 +1,10 @@
-add_library(powercommtools_settings STATIC settingsservice.cpp settingsservice.h)
-target_include_directories(powercommtools_settings PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+add_library(powercommtools_settings STATIC
+    settings/settingsservice.cpp
+    settings/settingsservice.h
+)
+target_include_directories(powercommtools_settings PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/settings
+)
 target_link_libraries(powercommtools_settings PUBLIC Qt6::Core)
 
 add_subdirectory(communicationlog)

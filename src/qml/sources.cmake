@@ -24,7 +24,7 @@ set(powercommtools_controls_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/components/SectionTabs.qml
     ${CMAKE_CURRENT_LIST_DIR}/components/ToolCard.qml
     ${CMAKE_CURRENT_LIST_DIR}/components/WindowResizeHandles.qml
-    ${CMAKE_CURRENT_LIST_DIR}/pages/PlaceholderPage.qml
+    ${CMAKE_CURRENT_LIST_DIR}/components/PlaceholderPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/theme/Theme.qml
 )
 

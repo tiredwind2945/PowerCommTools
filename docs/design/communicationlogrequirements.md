@@ -112,16 +112,16 @@ IEC61850 Client/Server 已接入统一通信日志；IEC103 和其他未接入�
 
 当前实施截图（测试示例数据）：
 
-![联动双栏](../images/communicationloglinked.png)
+![联动双栏](../images/communicationlog/linked.png)
 
-![底部紧凑面板](../images/communicationlogcompact.png)
+![底部紧凑面板](../images/communicationlog/compact.png)
 
 核验记录见 [界面设计验证记录](../designqa.md)。以下 3.1–3.3 保留为早期方案历史记录，不覆盖第 0.1 节。
 
 
 ### 3.1 通信事件
 
-![通用通信窗口——通信事件原型](../images/iec104communicationlogprototype-events.png)
+![通用通信窗口——通信事件原型](../images/communicationlog/prototype-events.png)
 
 当前原型特点：
 
@@ -135,7 +135,7 @@ IEC61850 Client/Server 已接入统一通信日志；IEC103 和其他未接入�
 
 ### 3.2 报文日志
 
-![通用通信窗口——报文日志原型](../images/iec104communicationlogprototype-frames.png)
+![通用通信窗口——报文日志原型](../images/communicationlog/prototype-frames.png)
 
 当前原型特点：
 
@@ -149,7 +149,7 @@ IEC61850 Client/Server 已接入统一通信日志；IEC103 和其他未接入�
 
 ### 3.3 与参考控件的结构对照
 
-![PointMatchGuide 参考控件与 QML 原型对照](../images/iec104communicationlogprototype-comparison.png)
+![PointMatchGuide 参考控件与 QML 原型对照](../images/communicationlog/prototype-comparison.png)
 
 原型继承了参考控件的双标签、紧凑列表和事件/报文分流方式，并增加范围、筛选和诊断信息层级。参考截图为空状态，原型使用模拟数据，因此本对照只用于判断结构、比例和视觉方向，不用于逐像素一致性比较。
 
