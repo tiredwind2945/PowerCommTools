@@ -85,10 +85,9 @@ powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps
 脚本从 `install/windows-msvc-release` 收集该程序的 Qt/QML、插件、传递 DLL 与 VC 运行库，
 输出 `dist/<App>_<version>_standalone.exe`。该文件运行时会把内部运行目录临时解压后启动
 程序，退出后由 SFX 清理；Windows 无法直接从单个 PE 文件内加载 Qt DLL，因此这里的“单文件”
-是与 pointmatchguide 相同的自解压交付方式。首次使用若仓库内没有
-`packaging/tools/7zSD.sfx`，可用 `-SfxModule <path>` 指向 7-Zip LZMA SDK 的 `7zSD.sfx`；
-脚本也兼容同级 `pointmatchguide` 参考仓库中的该模块。需要重新构建并安装 Release 时追加
-`-Build`。
+是自解压交付方式。SFX 模块随仓库提供（`packaging/tools/7zSD.sfx`，来源与许可证见
+[该目录说明](../packaging/tools/README.md)），可由 `-SfxModule <path>` 覆盖为其他版本。
+需要重新构建并安装 Release 时追加 `-Build`。
 
 项目的 Build Preset 默认构建五个 GUI 程序及其必要依赖。即使配置时启用
 `POWERCOMMTOOLS_BUILD_TESTS=ON`，普通的默认构建也不会自动生成测试程序；测试必须按下文
