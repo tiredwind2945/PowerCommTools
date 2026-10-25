@@ -31,7 +31,12 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
         if (!result.error.isEmpty()) {
             m_importMessage = result.error;
-            setErrorText(result.error, false);
+            if (m_restoringPointTable) {
+                // 自动恢复失败不是用户这次操作的错误：只在状态行说明，不写错误事件。
+                updateStatusDetail(tr("上次点表恢复失败：%1").arg(result.error));
+            } else {
+                setErrorText(result.error, false);
+            }
         } else {
             QVector<Iec104PointDefinition> definitions = result.points;
             definitions += result.controls;
@@ -46,12 +51,23 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
                 m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(result.overwrittenRows);
             if (!result.baseSummary.isEmpty())
                 m_importMessage += tr(" %1").arg(result.baseSummary);
+            if (m_restoringPointTable)
+                m_importMessage = tr("已自动恢复上次点表。%1").arg(m_importMessage);
+            // 记住这次成功导入的路径，下次启动直接恢复。
+            m_savedPointTablePath = m_pendingPointTablePath;
+            Iec104Shared::saveClientPointTablePath(m_savedPointTablePath);
             updateStatusDetail(m_importMessage);
         }
+        m_restoringPointTable = false;
         m_pendingPointTableName.clear();
+        m_pendingPointTablePath.clear();
         emit importChanged();
     });
     loadConfiguration();
+    m_client.setAutoReconnect(m_autoReconnect);
+    m_client.setReconnectIntervalMs(m_reconnectIntervalMs);
+    // 构造期间 QML 尚未绑定，恢复点表放到事件循环首轮，避免信号早于界面。
+    QTimer::singleShot(0, this, [this] { restoreLastPointTable(); });
     QCoreApplication::instance()->installEventFilter(this);
     m_log.setProtocolDisplayName(tr("IEC104 客户端通信"));
     m_filterModel.setSourceModel(&m_dataModel);
@@ -690,10 +706,9 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
     setErrorText({});
     m_bytesSinceLastTick = 0;
     m_bitsPerSecond = 0;
-    // 发起连接即持久化“最后使用”的连接参数，重启后无需重新填写；
-    // 写失败不阻断连接，仅给出可见提示。
-    // 公共地址与本地绑定 IP 不持久化，仅在当前会话内经高级设置生效。
-    if (!Iec104Shared::saveClientConnectionSettings({m_serverAddress, m_serverPort}))
+    // 发起连接即持久化完整连接配置（含公共地址、本端绑定与重连参数），
+    // 重启后无需重新填写；写失败不阻断连接，仅给出可见提示。
+    if (!persistClientSettings())
         setErrorText(tr("连接参数自动保存失败，请检查配置写入权限。"), false);
     // Snapshot the active connection; saving future settings must not relabel its logs.
     m_logRemoteEndpoint = QHostAddress(m_serverAddress).protocol() == QAbstractSocket::IPv6Protocol
@@ -743,7 +758,7 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
     if (retryPending())
         disconnectFromServer();
 
-    if (!Iec104Shared::saveClientConnectionSettings({m_serverAddress, m_serverPort})) {
+    if (!persistClientSettings()) {
         setErrorText(tr("配置保存失败，请检查当前用户的配置写入权限。"), false);
         return false;
     }
@@ -752,8 +767,10 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
     return true;
 }
 
-QString Iec104ClientController::applyAdvancedSettings(int commonAddress,
-                                                      const QString &localAddress)
+QString Iec104ClientController::applyConnectionOptions(int commonAddress,
+                                                       const QString &localAddress,
+                                                       bool autoReconnect,
+                                                       int reconnectIntervalMs)
 {
     // 校验失败时同时写入错误区与通信日志，并把消息返回给弹窗就地展示。
     const auto reject = [this](const QString &message) {
@@ -767,14 +784,35 @@ QString Iec104ClientController::applyAdvancedSettings(int commonAddress,
     const QString local = localAddress.trimmed();
     if (!local.isEmpty() && !Iec104Shared::parseRemoteAddress(local, nullptr))
         return reject(tr("本地 IP 无效；留空时由系统自动选择。"));
+    if (reconnectIntervalMs < Iec104Shared::MinimumReconnectIntervalMs
+        || reconnectIntervalMs > Iec104Shared::MaximumReconnectIntervalMs)
+        return reject(tr("自动重连间隔必须在 1–300 秒之间。"));
 
-    const bool changed = m_commonAddress != commonAddress || m_localAddress != local;
+    const bool changed = m_commonAddress != commonAddress || m_localAddress != local
+        || m_autoReconnect != autoReconnect
+        || m_reconnectIntervalMs != reconnectIntervalMs;
     m_commonAddress = commonAddress;
     m_localAddress = local;
+    m_autoReconnect = autoReconnect;
+    m_reconnectIntervalMs = reconnectIntervalMs;
+    m_client.setAutoReconnect(m_autoReconnect);
+    m_client.setReconnectIntervalMs(m_reconnectIntervalMs);
     if (changed)
         emit configurationChanged();
+    if (!persistClientSettings()) {
+        const QString message = tr("配置保存失败，请检查当前用户的配置写入权限。");
+        setErrorText(message, false);
+        return message;
+    }
     setErrorText({});
     return {};
+}
+
+QString Iec104ClientController::applyAdvancedSettings(int commonAddress,
+                                                      const QString &localAddress)
+{
+    return applyConnectionOptions(commonAddress, localAddress, m_autoReconnect,
+                                  m_reconnectIntervalMs);
 }
 
 bool Iec104ClientController::requestGeneralInterrogation()
@@ -902,8 +940,37 @@ void Iec104ClientController::loadConfiguration()
         Iec104Shared::loadClientConnectionSettings();
     m_serverAddress = settings.serverAddress;
     m_serverPort = settings.serverPort;
-    // 公共地址与本地绑定 IP 不持久化：保持成员默认值（CA 1、系统自动选路），
-    // 当前会话内经高级设置弹窗修改。
+    m_commonAddress = settings.commonAddress;
+    m_localAddress = settings.localAddress;
+    m_autoReconnect = settings.autoReconnect;
+    m_reconnectIntervalMs = settings.reconnectIntervalMs;
+    m_savedPointTablePath = settings.pointTablePath;
+}
+
+bool Iec104ClientController::persistClientSettings()
+{
+    Iec104Shared::ClientConnectionSettings settings;
+    settings.serverAddress = m_serverAddress;
+    settings.serverPort = m_serverPort;
+    settings.commonAddress = m_commonAddress;
+    settings.localAddress = m_localAddress;
+    settings.autoReconnect = m_autoReconnect;
+    settings.reconnectIntervalMs = m_reconnectIntervalMs;
+    settings.pointTablePath = m_savedPointTablePath;
+    return Iec104Shared::saveClientConnectionSettings(settings);
+}
+
+void Iec104ClientController::restoreLastPointTable()
+{
+    if (m_savedPointTablePath.isEmpty() || importing()
+        || m_dataModel.pointDefinitionCount() > 0)
+        return;
+    // 文件被移动或删除时保持空点表：用户手动选择即可，不把它当成启动错误。
+    if (!QFileInfo::exists(m_savedPointTablePath))
+        return;
+    m_restoringPointTable = true;
+    if (!importPointTable(QUrl::fromLocalFile(m_savedPointTablePath)))
+        m_restoringPointTable = false;
 }
 
 void Iec104ClientController::updateStatusDetail(const QString &detail)
@@ -992,9 +1059,11 @@ bool Iec104ClientController::importPointTable(const QUrl &url, const QString &en
     m_importMessage = tr("正在解析点表…");
     const QFileInfo fileInfo(url.toLocalFile());
     m_pendingPointTableName = fileInfo.fileName();
+    m_pendingPointTablePath = fileInfo.absoluteFilePath();
     const bool started = m_importer.load(url, encoding, 50000, false, true);
     if (!started) {
         m_pendingPointTableName.clear();
+        m_pendingPointTablePath.clear();
         return false;
     }
     // 记下本次点表所在目录，下次“选择点表”直接回到该位置。

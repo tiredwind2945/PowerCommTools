@@ -6,19 +6,34 @@
 // schema 版本与各键名只在这里维护一份，避免两端各写一套常量。
 namespace Iec104Shared {
 
-// 客户端只持久化 IP 与端口；公共地址与本地绑定 IP 属于少数现场才需要的
-// 高级参数，仅在当前会话内经“高级设置”弹窗生效，不写入配置。
+// 客户端完整连接配置：地址、端口、公共地址、本端绑定、断线自动重连参数，
+// 以及最近一次成功导入的点表路径。现场通常固定连接同一装置，重启后应直接复用，
+// 不再要求重新填写高级参数和重新导入点表。
 struct ClientConnectionSettings
 {
     QString serverAddress = QStringLiteral("192.168.1.100");
     int serverPort = 2404;
+    int commonAddress = 1;
+    // 空表示由系统自动选路（多网卡现场才需要显式指定）。
+    QString localAddress;
+    bool autoReconnect = true;
+    int reconnectIntervalMs = 5000;
+    // 最近一次成功导入的点表文件绝对路径；空表示没有可恢复的点表。
+    QString pointTablePath;
 };
+
+/// 自动重连间隔的合法范围（毫秒）：界面以秒为单位，1–300 秒。
+constexpr int MinimumReconnectIntervalMs = 1000;
+constexpr int MaximumReconnectIntervalMs = 300000;
+
+/// 加载时把越界或损坏的历史值收敛到合法范围，避免把非法参数传入 Core。
+int boundedReconnectIntervalMs(int milliseconds);
 
 ClientConnectionSettings loadClientConnectionSettings();
 bool saveClientConnectionSettings(const ClientConnectionSettings &settings);
 
 /// 服务端只持久化端口、客户端数与响应开关；监听 IP 与公共地址属于高级配置，
-/// 仅当前会话生效，不写入配置（与客户端的高级参数语义一致）。
+/// 仍仅当前会话生效（客户端已改为保存完整连接配置，两端语义不同）。
 struct ServerOptions
 {
     int port = 2404;
@@ -31,6 +46,9 @@ struct ServerOptions
 bool hasStoredServerOptions();
 ServerOptions loadServerOptions();
 bool saveServerOptions(const ServerOptions &options);
+
+/// 记录客户端最近成功导入的点表路径，供下次启动自动恢复；空路径表示清除记录。
+bool saveClientPointTablePath(const QString &path);
 
 /// 最近一次导入点表所在目录，客户端与服务端共用同一份记录；无历史时返回空串。
 QString loadPointTableDirectory();

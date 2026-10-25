@@ -2,6 +2,8 @@
 
 #include "settingsservice.h"
 
+#include <QtGlobal>
+
 namespace {
 constexpr auto clientSettingsGroup = "protocols/iec104/client";
 constexpr auto clientLegacySettingsGroup = "iec104Client";
@@ -31,8 +33,17 @@ ClientConnectionSettings loadClientConnectionSettings()
                                           settings.serverAddress).toString();
     settings.serverPort = values.value(QStringLiteral("serverPort"),
                                        settings.serverPort).toInt();
-    // 历史配置里的 localAddress/commonAddress 键有意忽略：
-    // 这两个参数不再持久化，仅在当前会话内生效。
+    // 越界或损坏的历史值收敛到合法范围后再交给界面和 Core。
+    settings.commonAddress = qBound(0,
+        values.value(QStringLiteral("commonAddress"), settings.commonAddress).toInt(), 65535);
+    settings.localAddress = values.value(QStringLiteral("localAddress"),
+                                         settings.localAddress).toString().trimmed();
+    settings.autoReconnect = values.value(QStringLiteral("autoReconnect"),
+                                          settings.autoReconnect).toBool();
+    settings.reconnectIntervalMs = boundedReconnectIntervalMs(
+        values.value(QStringLiteral("reconnectInterval"), settings.reconnectIntervalMs).toInt());
+    settings.pointTablePath = values.value(QStringLiteral("pointTablePath"),
+                                           settings.pointTablePath).toString().trimmed();
     return settings;
 }
 
@@ -41,7 +52,25 @@ bool saveClientConnectionSettings(const ClientConnectionSettings &settings)
     return SettingsService::writeVersionedGroup(
         QString::fromLatin1(clientSettingsGroup), settingsSchemaVersion,
         {{QStringLiteral("serverAddress"), settings.serverAddress},
-         {QStringLiteral("serverPort"), settings.serverPort}});
+         {QStringLiteral("serverPort"), settings.serverPort},
+         {QStringLiteral("commonAddress"), settings.commonAddress},
+         {QStringLiteral("localAddress"), settings.localAddress},
+         {QStringLiteral("autoReconnect"), settings.autoReconnect},
+         {QStringLiteral("reconnectInterval"),
+          boundedReconnectIntervalMs(settings.reconnectIntervalMs)},
+         {QStringLiteral("pointTablePath"), settings.pointTablePath}});
+}
+
+int boundedReconnectIntervalMs(int milliseconds)
+{
+    return qBound(MinimumReconnectIntervalMs, milliseconds, MaximumReconnectIntervalMs);
+}
+
+bool saveClientPointTablePath(const QString &path)
+{
+    ClientConnectionSettings settings = loadClientConnectionSettings();
+    settings.pointTablePath = path.trimmed();
+    return saveClientConnectionSettings(settings);
 }
 
 bool hasStoredServerOptions()

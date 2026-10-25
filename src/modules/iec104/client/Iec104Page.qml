@@ -192,9 +192,8 @@ Item {
         onAccepted: controller.clearData()
     }
 
-    // 高级设置：公共地址与本地绑定 IP 属于少数现场才需要的参数，
-    // 仅在当前会话内生效，不写入配置；点确定时经控制器校验，
-    // 校验失败保留弹窗就地提示。
+    // 高级设置：公共地址、本地绑定 IP 与断线自动重连参数随连接配置保存，
+    // 下次启动直接复用；点确定时经控制器校验，校验失败保留弹窗就地提示。
     AppDialog {
         id: advancedDialog
         objectName: "dlg_104_advanced"
@@ -230,7 +229,30 @@ Item {
             }
             Label {
                 Layout.fillWidth: true
-                text: qsTr("多网卡需要指定出口网口时填写；留空由系统自动选择。仅当前会话生效，不写入配置。")
+                text: qsTr("多网卡需要指定出口网口时填写；留空由系统自动选择。以上参数随连接配置保存。")
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
+            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
+            AppCheckBox {
+                id: advancedAutoReconnect
+                objectName: "chk_104_auto_reconnect"
+                text: qsTr("断线后自动重连")
+                checked: controller.autoReconnect
+            }
+            FormField {
+                id: advancedReconnectInterval
+                objectName: "le_104_reconnect_interval"
+                Layout.fillWidth: true
+                label: qsTr("自动重连间隔（秒）")
+                text: String(Math.round(controller.reconnectIntervalMs / 1000))
+                enabled: advancedAutoReconnect.checked
+                validator: IntValidator { bottom: 1; top: 300 }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("关闭后断线保持断开，需要手动重新连接；间隔可设 1–300 秒。")
                 color: Theme.mutedText
                 font.pixelSize: Theme.fontSmall
                 wrapMode: Text.Wrap
@@ -257,8 +279,10 @@ Item {
                 text: qsTr("确定")
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
-                    const message = controller.applyAdvancedSettings(
-                        Number(advancedCommonAddress.text), advancedLocalAddress.text)
+                    const message = controller.applyConnectionOptions(
+                        Number(advancedCommonAddress.text), advancedLocalAddress.text,
+                        advancedAutoReconnect.checked,
+                        Number(advancedReconnectInterval.text) * 1000)
                     if (message.length === 0)
                         advancedDialog.close()
                     else
@@ -270,6 +294,9 @@ Item {
             applyError = ""
             advancedCommonAddress.text = String(controller.commonAddress)
             advancedLocalAddress.text = controller.localAddress
+            advancedAutoReconnect.checked = controller.autoReconnect
+            advancedReconnectInterval.text =
+                String(Math.round(controller.reconnectIntervalMs / 1000))
         }
     }
 
@@ -390,6 +417,43 @@ Item {
                                 label: qsTr("端口")
                                 text: String(controller.serverPort)
                                 enabled: !controller.connecting && !controller.connected
+                            }
+
+                            // 点表状态与入口：重启后由控制器自动恢复上次点表，
+                            // 这里明确显示当前生效的文件，并允许随时更换。
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Label {
+                                    text: qsTr("点表")
+                                    color: Theme.secondaryText
+                                    font.pixelSize: Theme.fontSmall
+                                }
+                                Label {
+                                    objectName: "lbl_104_point_table"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    text: controller.importing ? qsTr("正在导入…")
+                                          : controller.pointTableName.length > 0
+                                            ? controller.pointTableName : qsTr("未导入")
+                                    color: controller.pointTableName.length > 0
+                                           ? Theme.primaryText : Theme.mutedText
+                                    font.pixelSize: Theme.fontSmall
+                                    elide: Text.ElideMiddle
+                                    ToolTip.visible: pointTableHover.hovered
+                                    ToolTip.text: controller.importMessage.length > 0
+                                        ? controller.importMessage : text
+                                    HoverHandler { id: pointTableHover }
+                                }
+                                AppButton {
+                                    objectName: "btn_104_import_point_table"
+                                    subtle: true
+                                    implicitHeight: 26
+                                    text: controller.pointTableName.length > 0
+                                          ? qsTr("更换…") : qsTr("导入…")
+                                    enabled: !controller.importing
+                                    onClicked: importDialog.open()
+                                }
                             }
 
                             Iec104ErrorLabel {

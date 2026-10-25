@@ -45,6 +45,8 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(int serverPort READ serverPort NOTIFY configurationChanged)
     Q_PROPERTY(QString localAddress READ localAddress NOTIFY configurationChanged)
     Q_PROPERTY(int commonAddress READ commonAddress NOTIFY configurationChanged)
+    Q_PROPERTY(bool autoReconnect READ autoReconnect NOTIFY configurationChanged)
+    Q_PROPERTY(int reconnectIntervalMs READ reconnectIntervalMs NOTIFY configurationChanged)
     Q_PROPERTY(QString typeFilter READ typeFilter WRITE setTypeFilter
                    NOTIFY typeFilterChanged)
     Q_PROPERTY(bool commandBusy READ commandBusy NOTIFY commandStateChanged)
@@ -101,6 +103,8 @@ public:
     int serverPort() const;
     QString localAddress() const;
     int commonAddress() const;
+    bool autoReconnect() const { return m_autoReconnect; }
+    int reconnectIntervalMs() const { return m_reconnectIntervalMs; }
 
     QString typeFilter() const;
     void setTypeFilter(const QString &type);
@@ -128,8 +132,14 @@ public:
     Q_INVOKABLE bool connectToServer(const QString &serverAddress, int serverPort);
     Q_INVOKABLE void disconnectFromServer();
     Q_INVOKABLE bool saveConfiguration(const QString &serverAddress, int serverPort);
-    /// 公共地址与本地绑定 IP 的高级设置：仅允许空闲时修改，校验后写入当前会话，
-    /// 不持久化；返回空串表示成功，否则返回可在弹窗内展示的错误。
+    /// 连接高级选项：公共地址、本端绑定 IP、断线自动重连开关与间隔。
+    /// 仅允许空闲时修改，校验成功后立即写入配置，供下次启动复用；
+    /// 返回空串表示成功，否则返回可在弹窗内展示的错误。
+    Q_INVOKABLE QString applyConnectionOptions(int commonAddress,
+                                               const QString &localAddress,
+                                               bool autoReconnect,
+                                               int reconnectIntervalMs);
+    /// 只改公共地址与本端绑定 IP 的兼容入口，自动重连参数保持当前值。
     Q_INVOKABLE QString applyAdvancedSettings(int commonAddress,
                                               const QString &localAddress);
     /// 发送总召（C_IC_NA_1）：未连接或本地未提交时返回 false 并给出提示，
@@ -166,11 +176,20 @@ private:
     QString m_importMessage;
     QString m_pointTableName;
     QString m_pendingPointTableName;
+    QString m_pendingPointTablePath;
+    // 配置里记录的上次成功导入点表路径；导入成功后与配置同步更新。
+    QString m_savedPointTablePath;
+    // 当前这次导入来自上次配置的自动恢复：失败只提示，不写错误事件。
+    bool m_restoringPointTable = false;
     void setErrorText(const QString &error, bool sessionScoped = true);
     void updateErrorText(const QString &error);
     quint64 submitGeneralInterrogation();
     void setRetryPending(bool pending);
     void loadConfiguration();
+    /// 把当前内存中的完整连接配置写回设置；成功返回 true。
+    bool persistClientSettings();
+    /// 启动后异步恢复上次成功导入的点表；文件缺失或解析失败只提示，不产生错误事件。
+    void restoreLastPointTable();
     void logEvent(const QString &summary, const QString &severity,
                   const QString &categoryKey, const QString &categoryLabel,
                   bool sessionScoped = true,
@@ -228,6 +247,8 @@ private:
     int m_serverPort = 2404;
     QString m_localAddress;
     int m_commonAddress = 1;
+    bool m_autoReconnect = true;
+    int m_reconnectIntervalMs = 5000;
     QString m_typeFilter;
     bool applyConfiguration(const QString &serverAddress, int serverPort,
                             QString *error);

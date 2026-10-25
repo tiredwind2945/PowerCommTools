@@ -36,6 +36,7 @@ private slots:
     void reportsProtocolActionsWithoutConnection();
     void savingConfigurationCancelsPendingReconnect();
     void connectPersistsLastUsedSettings();
+    void restoresConnectionOptionsAndLastPointTable();
     void reconnectsAutomaticallyAfterServerRestart();
     void connectsAndReceivesGeneralInterrogationData();
     void notifiesGeneralInterrogationCompletion();
@@ -537,8 +538,7 @@ void Iec104ClientControllerTest::connectPersistsLastUsedSettings()
 
     Iec104ClientController controller;
     primeClientPointTable(controller, {{1, QStringLiteral("YX")}});
-    // 无需真实对端：点击连接即应把“最后使用”的 IP 与端口写入配置；
-    // 公共地址与本地 IP 属会话级高级设置，不再持久化。
+    // 无需真实对端：点击连接即应把完整连接配置写入设置，包括高级参数。
     QVERIFY(controller.applyAdvancedSettings(7, QString()).isEmpty());
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QCOMPARE(controller.commonAddress(), 7);
@@ -547,7 +547,52 @@ void Iec104ClientControllerTest::connectPersistsLastUsedSettings()
     Iec104ClientController reloaded;
     QCOMPARE(reloaded.serverAddress(), QStringLiteral("127.0.0.1"));
     QCOMPARE(reloaded.serverPort(), int(port));
-    QCOMPARE(reloaded.commonAddress(), 1);
+    // 公共地址随连接配置保存：现场通常固定连接同一装置，重启后不必重填。
+    QCOMPARE(reloaded.commonAddress(), 7);
+}
+
+void Iec104ClientControllerTest::restoresConnectionOptionsAndLastPointTable()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("restored-points.csv"));
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        const QByteArray csv("ioa,name,type\n1001,point1,YX\n");
+        QCOMPARE(file.write(csv), qint64(csv.size()));
+    }
+
+    {
+        Iec104ClientController controller;
+        QVERIFY(controller.importPointTable(QUrl::fromLocalFile(path)));
+        QTRY_VERIFY(!controller.importing());
+        QCOMPARE(controller.pointDefinitionCount(), 1);
+        // 高级选项在“确定”时立即持久化，不依赖随后是否点击连接。
+        QVERIFY(controller.applyConnectionOptions(
+            9, QStringLiteral("127.0.0.1"), false, 3000).isEmpty());
+        QVERIFY(controller.saveConfiguration(QStringLiteral("10.0.0.9"), 2405));
+    }
+
+    Iec104ClientController restored;
+    // 启动后自动恢复上次点表，无需重新导入即可直接连接。
+    QTRY_COMPARE(restored.pointDefinitionCount(), 1);
+    QCOMPARE(restored.pointTableName(), QStringLiteral("restored-points.csv"));
+    QVERIFY(restored.importMessage().contains(QStringLiteral("已自动恢复")));
+    QCOMPARE(restored.serverAddress(), QStringLiteral("10.0.0.9"));
+    QCOMPARE(restored.serverPort(), 2405);
+    QCOMPARE(restored.commonAddress(), 9);
+    QCOMPARE(restored.localAddress(), QStringLiteral("127.0.0.1"));
+    QCOMPARE(restored.autoReconnect(), false);
+    QCOMPARE(restored.reconnectIntervalMs(), 3000);
+
+    // 点表被移动或删除时保持空点表，且不产生错误事件：这不是用户本次操作的失败。
+    QVERIFY(QFile::remove(path));
+    Iec104ClientController missing;
+    QTest::qWait(200);
+    QCOMPARE(missing.pointDefinitionCount(), 0);
+    QVERIFY(missing.errorText().isEmpty());
+    QCOMPARE(missing.logController()->eventTotalCount(), 0);
 }
 
 void Iec104ClientControllerTest::reconnectsAutomaticallyAfterServerRestart()
@@ -870,6 +915,23 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_common_address")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("le_104_local_address")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_104_connect")));
+    // 点表状态行与高级设置里的自动重连项必须存在，且经控制器落到配置。
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("lbl_104_point_table")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_104_import_point_table")));
+    auto *autoReconnectOption = page->findChild<QObject *>(QStringLiteral("chk_104_auto_reconnect"));
+    auto *reconnectIntervalField = page->findChild<QObject *>(QStringLiteral("le_104_reconnect_interval"));
+    QVERIFY(autoReconnectOption);
+    QVERIFY(reconnectIntervalField);
+    auto *advancedOpenButton = page->findChild<QObject *>(QStringLiteral("btn_104_advanced"));
+    auto *advancedApplyEarly = page->findChild<QObject *>(QStringLiteral("btn_104_advanced_apply"));
+    QVERIFY(advancedOpenButton);
+    QVERIFY(advancedApplyEarly);
+    QVERIFY(QMetaObject::invokeMethod(advancedOpenButton, "clicked"));
+    autoReconnectOption->setProperty("checked", false);
+    reconnectIntervalField->setProperty("text", QStringLiteral("12"));
+    QVERIFY(QMetaObject::invokeMethod(advancedApplyEarly, "clicked"));
+    QVERIFY(!controller->autoReconnect());
+    QCOMPARE(controller->reconnectIntervalMs(), 12000);
     QVERIFY(!page->findChild<QObject *>(QStringLiteral("le_104_data_filter")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("tab_104_data_type")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("lsv_104_realtime_data")));
