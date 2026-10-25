@@ -94,6 +94,11 @@ powercommtools/
 三个宿主分别装配已有的 `Iec104Workspace`、`Iec61850Workspace` 和 `ModbusWorkspace`，不得复制协议页面、
 Controller 或 Model。
 `src/qml/ProtocolApplicationWindow.qml` 提供协议独立程序共用的窗口框架和关闭编排。
+标题栏只保留文档与设置入口，设置弹窗集中外观（主题模式）、界面语言和日志诊断；
+版本与路径信息放在从设置弹窗进入的独立“关于”小弹窗。主题与语言分别复用
+`ThemeService`、`LanguageService`，日志目录与诊断包复用 `ApplicationLogService`，
+独立程序因此不依赖完整工具集的设置页。主题模式列表由
+`src/qml/ThemeModeList.qml` 提供，标题栏主题菜单与设置弹窗共用同一份实现。
 常规协议独立程序启动时通过该外壳内的公共模式选择器展示各自可用工作端；选择器只接收入口提供的
 模式元数据，不依赖具体协议模块。每次启动都必须在选择器中确认一个模式；进入工作区后模式在
 本次进程内保持不变，标题栏只显示当前模式，不提供重新选择入口。
@@ -261,7 +266,7 @@ QML 按依赖边界拆成静态模块：`PowerComm.Controls` 承载主题、稳�
 语义色 token；模式持久化由 `PowerComm.Services` 的 `ThemeService` 负责，窗口外壳在启动与
 切换时同步两者，避免 Controls 反向依赖 Services。`PowerComm.Services` 承载语言、主题模式、
 设置与通信日志页面及 QML 类型，`PowerComm.AppSupport` 承载协议独立程序共用的窗口外壳、
-主题切换入口和应用级服务，`PowerComm.IEC104` 与
+主题与界面语言入口和应用级服务，`PowerComm.IEC104` 与
 `PowerComm.IEC61850` 分别承载对应协议的工作区、页面和 QML 类型，`PowerComm.Modbus`
 承载 Modbus TCP/RTU 工作区、页面和 QML 类型。完整工具集专属的首页、导航登记、网络和
 文件分析页面继续由 `PowerCommTools` 承载。模块间使用 QML

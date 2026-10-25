@@ -1,6 +1,7 @@
 #include "communicationlogcontroller.h"
 
 #include <QClipboard>
+#include <QDir>
 #include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -100,6 +101,8 @@ private slots:
     void snapshotSavesCapturedRecordsAndCancelReleasesThem();
     void exportPreparationSurvivesNewTrafficAndCanBeCancelled();
     void failedFilteredExportCanRetryFromAnotherPanel();
+    void retainedLimitsAndExportDirectoryPersist();
+    void logSettingsDialogAppliesRetainedLimits();
 };
 
 void CommunicationLogWorkflowTest::anomalyFilterIncludesWarningsAndErrors()
@@ -824,6 +827,97 @@ void CommunicationLogWorkflowTest::failedFilteredExportCanRetryFromAnotherPanel(
     QVERIFY(content.contains("before-export"));
     QVERIFY(!content.contains("after-export"));
     QVERIFY(!controller->preparedExportAvailable());
+}
+
+void CommunicationLogWorkflowTest::retainedLimitsAndExportDirectoryPersist()
+{
+    CommunicationLogController controller;
+    // 各用例共用测试模式下的设置文件：先归位到默认偏好，再验证本轮写入的值。
+    controller.setRetainedEventLimit(1000);
+    controller.setRetainedFrameLimit(500);
+    controller.setExportDirectory(QUrl());
+    QCOMPARE(controller.retainedEventLimit(), 1000);
+    QCOMPARE(controller.retainedFrameLimit(), 500);
+    QVERIFY(controller.exportDirectory().isEmpty());
+
+    controller.setRetainedEventLimit(250);
+    controller.setRetainedFrameLimit(300);
+    QCOMPARE(controller.retainedEventLimit(), 250);
+    QCOMPARE(controller.retainedFrameLimit(), 300);
+    // 超出允许范围的设置收敛到边界，而不是静默拒绝或写入非法值。
+    controller.setRetainedEventLimit(10);
+    QCOMPARE(controller.retainedEventLimit(), 200);
+    controller.setRetainedEventLimit(50000);
+    QCOMPARE(controller.retainedEventLimit(), 20000);
+    controller.setRetainedEventLimit(250);
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString expectedDirectory = QDir::cleanPath(directory.path());
+    controller.setExportDirectory(QUrl::fromLocalFile(directory.path()));
+    QCOMPARE(controller.exportDirectory().toLocalFile(), expectedDirectory);
+    // 不存在的目录不覆盖已保存的位置。
+    controller.setExportDirectory(
+        QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing"))));
+    QCOMPARE(controller.exportDirectory().toLocalFile(), expectedDirectory);
+
+    // 同一进程内重建日志控制器后偏好仍然生效。
+    CommunicationLogController restored;
+    QCOMPARE(restored.retainedEventLimit(), 250);
+    QCOMPARE(restored.retainedFrameLimit(), 300);
+    QCOMPARE(restored.exportDirectory().toLocalFile(), expectedDirectory);
+
+    // 降低保留上限立即裁剪已保留记录，不等下一次入队。
+    CommunicationLogController trimming;
+    trimming.setRetainedEventLimit(200);
+    trimming.setBufferingLimits(50, 50, 1);
+    for (int index = 0; index < 260; ++index) {
+        QVERIFY(trimming.enqueueEvent(
+            eventRecord(QStringLiteral("retained-%1").arg(index))));
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(trimming.eventCount() > 0, 3000);
+    QVERIFY(trimming.eventCount() <= 200);
+
+    trimming.setRetainedEventLimit(1000);
+    trimming.setRetainedFrameLimit(500);
+    trimming.setExportDirectory(QUrl());
+    QVERIFY(trimming.exportDirectory().isEmpty());
+}
+
+void CommunicationLogWorkflowTest::logSettingsDialogAppliesRetainedLimits()
+{
+    PanelFixture fixture;
+    QVERIFY2(fixture.panel, qPrintable(fixture.component.errorString()));
+    auto *log = fixture.controller();
+    QVERIFY(log);
+    log->setRetainedEventLimit(1000);
+    log->setRetainedFrameLimit(500);
+
+    auto *openSettings = fixture.find("btn_communicationlog_logsettings");
+    QVERIFY(openSettings);
+    QVERIFY(QMetaObject::invokeMethod(openSettings, "triggered"));
+
+    QObject *dialog = fixture.find("dlg_communicationlog_logsettings");
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    auto *eventLimit = fixture.find("spb_communicationlog_eventlimit");
+    auto *frameLimit = fixture.find("spb_communicationlog_framelimit");
+    auto *directoryLabel = fixture.find("lbl_communicationlog_exportdir");
+    QVERIFY(eventLimit);
+    QVERIFY(frameLimit);
+    QVERIFY(directoryLabel);
+    // 打开时按当前偏好回填，而不是显示模型默认值。
+    QCOMPARE(eventLimit->property("value").toInt(), 1000);
+    QCOMPARE(frameLimit->property("value").toInt(), 500);
+
+    eventLimit->setProperty("value", 400);
+    frameLimit->setProperty("value", 600);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "accepted"));
+    QCOMPARE(log->retainedEventLimit(), 400);
+    QCOMPARE(log->retainedFrameLimit(), 600);
+
+    log->setRetainedEventLimit(1000);
+    log->setRetainedFrameLimit(500);
 }
 
 int main(int argc, char **argv)

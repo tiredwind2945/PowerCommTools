@@ -102,27 +102,27 @@
         <translation>Could not finish the diagnostic bundle.</translation>
     </message>
     <message>
-        <location filename="../../app/applicationlogging/applicationlogservice.cpp" line="273"/>
+        <location filename="../../app/applicationlogging/applicationlogservice.cpp" line="278"/>
         <source>Could not create the log directory.</source>
         <translation>Could not create the log directory.</translation>
     </message>
     <message>
-        <location filename="../../app/applicationlogging/applicationlogservice.cpp" line="277"/>
+        <location filename="../../app/applicationlogging/applicationlogservice.cpp" line="282"/>
         <source>The operating system could not open the log directory.</source>
         <translation>The operating system could not open the log directory.</translation>
     </message>
     <message>
-        <location filename="../../app/applicationlogging/applicationlogservice.cpp" line="291"/>
+        <location filename="../../app/applicationlogging/applicationlogservice.cpp" line="296"/>
         <source>Select a local ZIP file.</source>
         <translation>Select a local ZIP file.</translation>
     </message>
     <message>
-        <location filename="../../app/applicationlogging/applicationlogservice.cpp" line="315"/>
+        <location filename="../../app/applicationlogging/applicationlogservice.cpp" line="320"/>
         <source>Log file is too large to export: %1</source>
         <translation>Log file is too large to export: %1</translation>
     </message>
     <message>
-        <location filename="../../app/applicationlogging/applicationlogservice.cpp" line="287"/>
+        <location filename="../../app/applicationlogging/applicationlogservice.cpp" line="292"/>
         <source>A diagnostic bundle export is already running.</source>
         <translation>A diagnostic bundle export is already running.</translation>
     </message>
@@ -130,12 +130,12 @@
 <context>
     <name>CommunicationLogController</name>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="381"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="395"/>
         <source>已暂停显示，通信采集继续</source>
         <translation>Display paused; capture continues</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="426"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="440"/>
         <source>协议：%1 · 通道：%2 · 会话：%3
 本地：%4
 对端：%5
@@ -146,187 +146,187 @@ Remote: %5
 Source: %6</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="486"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="500"/>
         <source>未记录</source>
         <translation>Not recorded</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="492"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="506"/>
         <source>远端</source>
         <translation>Remote</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="493"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="507"/>
         <source>本地</source>
         <translation>Local</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="494"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="508"/>
         <source>请求参数</source>
         <translation>Request parameters</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="495"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="509"/>
         <source>请求状态</source>
         <translation>Request status</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="496"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="510"/>
         <source>错误来源</source>
         <translation>Error source</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="497"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="511"/>
         <source>失败阶段</source>
         <translation>Failure stage</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="498"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="512"/>
         <source>连接组</source>
         <translation>Connection group</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="499"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="513"/>
         <source>连接尝试</source>
         <translation>Connection attempt</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="500"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="514"/>
         <source>操作编号</source>
         <translation>Operation ID</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="501"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="515"/>
         <source>请求编号</source>
         <translation>Request ID</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="502"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="516"/>
         <source>协议交换编号</source>
         <translation>Exchange ID</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="503"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="517"/>
         <source>错误域</source>
         <translation>Error domain</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="504"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="518"/>
         <source>错误码</source>
         <translation>Error code</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="505"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="519"/>
         <source>错误上下文</source>
         <translation>Error context</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="506"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="520"/>
         <source>快照点数</source>
         <translation>Point count</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="507"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="521"/>
         <source>耗时(ms)</source>
         <translation>Elapsed (ms)</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="513"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="527"/>
         <source>记录来源</source>
         <translation>Record source</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="514"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="528"/>
         <source>未提供明确关联，无法统计</source>
         <translation>No explicit association provided; cannot be counted</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="514"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="528"/>
         <source>未记录会话，无法统计关联报文</source>
         <translation>Session not recorded; associated frames cannot be counted</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="516"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="530"/>
         <source>发送证据</source>
         <translation>Transmission evidence</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="516"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="530"/>
         <source>保留记录中关联 TX 0 条</source>
         <translation>No associated TX frames among retained records</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="517"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="531"/>
         <source>关联 TX %1 条 · %2%3</source>
         <translation>Associated TX frames: %1 · %2%3</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="517"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="531"/>
         <source> 等</source>
         <translation> etc.</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="518"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="532"/>
         <source>接收证据</source>
         <translation>Reception evidence</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="518"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="532"/>
         <source>关联 RX %1 条（不等同有效应答）</source>
         <translation>Associated RX frames: %1 (not equivalent to a valid response)</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="519"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="533"/>
         <source>解析状态</source>
         <translation>Parse status</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="519"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="533"/>
         <source>无关联 RX 可核对</source>
         <translation>No associated RX frames to verify</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="520"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="534"/>
         <source>关联 RX：成功 %1 · 失败 %2 · 未提供结果 %3</source>
         <translation>Associated RX: succeeded %1 · failed %2 · no result %3</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="521"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="535"/>
         <source>连接状态</source>
         <translation>Connection state</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="522"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="536"/>
         <source>证据范围</source>
         <translation>Evidence scope</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="522"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="536"/>
         <source>仅统计已保留的明确关联记录；%1</source>
         <translation>Counts explicitly associated retained records only; %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="523"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="537"/>
         <source>其中 %1 条具备抓包导出条件</source>
         <translation>%1 of them can be exported as captures</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="523"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="537"/>
         <source>无关联链路帧证据</source>
         <translation>No associated link frame evidence</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="526"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="540"/>
         <source>协议提交</source>
         <translation>Protocol submission</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="527"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="541"/>
         <source>关联限制</source>
         <translation>Association limits</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="581"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="595"/>
         <source>协议：%1
 通道：%2
 会话：%3
@@ -345,123 +345,123 @@ Raw length: %7 B
 Correlation ID: %8</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="634"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="648"/>
         <source>没有同来源、同时基的上一条可见报文</source>
         <translation>No previous visible frame from the same source and time base</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="635"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="649"/>
         <source>；不是请求响应耗时</source>
         <translation>; not the request-response latency</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="680"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="694"/>
         <source>已到最后一个异常</source>
         <translation>This is the last exception</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="680"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="694"/>
         <source>已到第一个异常</source>
         <translation>This is the first exception</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="701"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="715"/>
         <source>当前通道/会话的已显示缓存中没有异常事件</source>
         <translation>No exception events in the displayed cache of the current channel/session</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="703"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="717"/>
         <source>；还有 %1 条事件待刷新</source>
         <translation>; %1 more events pending refresh</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="722"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="736"/>
         <source>已定位当前通道/会话的最近异常：%1</source>
         <translation>Located the latest exception of the current channel/session: %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="867"/>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="894"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="881"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="908"/>
         <source>请先选择要复制的通信事件</source>
         <translation>Select communication events to copy</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="871"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="885"/>
         <source>已复制 %1 条通信事件</source>
         <translation>Copied %1 communication events</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="881"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="895"/>
         <source>请先选择要复制的报文</source>
         <translation>Select frames to copy</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="885"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="899"/>
         <source>已复制 %1 条报文</source>
         <translation>Copied %1 frames</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="898"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="912"/>
         <source>已复制完整事件详情</source>
         <translation>Full event details copied</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="914"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="928"/>
         <source>通信事件已清空</source>
         <translation>Communication events cleared</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="929"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="943"/>
         <source>报文日志已清空</source>
         <translation>Frame log cleared</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="956"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="970"/>
         <source>筛选条件已重置</source>
         <translation>Filters reset</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1004"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1018"/>
         <source>缺少明确的会话或关联编号，无法定位报文</source>
         <translation>Missing an explicit session or association ID; frames cannot be located</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1016"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1030"/>
         <source>关联事件不在当前日志缓存中，请恢复显示或检查日志省略提示</source>
         <translation>The associated event is not in the current log cache; restore the display or check the omission notice</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1031"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1045"/>
         <source>关联事件当前不可见</source>
         <translation>The associated event is currently hidden</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1039"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1053"/>
         <source>请选择具有明确会话身份的事件</source>
         <translation>Select an event with an explicit session identity</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1043"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1057"/>
         <source>当前事件没有关联信息，可查看同会话上下文</source>
         <translation>This event has no association information; view the same-session context instead</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1073"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1087"/>
         <source>关联报文：%1 条（仅统计已保留记录）</source>
         <translation>Associated frames: %1 (retained records only)</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1074"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1088"/>
         <source>同会话上下文：%1 条，按事件时间定位；时间接近不代表请求关联</source>
         <translation>Same-session context: %1 frames located by event time; proximity in time does not imply association</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1254"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1268"/>
         <source>没有可保存的事件或报文</source>
         <translation>No events or frames to save</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1275"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1289"/>
         <source>已冻结 %1
 事件 %2 条、报文 %3 条，包含待刷新记录；不受当前筛选影响。
 已省略：事件 %4 条、报文 %5 条；已清空：事件 %6 条、报文 %7 条。
@@ -472,168 +472,168 @@ Omitted: %4 events, %5 frames; cleared: %6 events, %7 frames.
 Only records still retained are saved; omitted or cleared content cannot be recovered.</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1288"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1302"/>
         <source>请先保存现场快照</source>
         <translation>Save a field snapshot first</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1311"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1401"/>
         <source>请选择本地导出文件</source>
         <translation>Select a local export file</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1328"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1420"/>
         <source>正在保存已冻结的日志…</source>
         <translation>Saving the frozen log…</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1081"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1095"/>
         <source>当前报文没有可定位的关联编号</source>
         <translation>This frame has no correlation ID</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1085"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1099"/>
         <source>当前报文缺少明确的会话身份，无法定位关联事件</source>
         <translation>This frame has no explicit session identity; the associated event cannot be located</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1100"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1114"/>
         <source>正在显示关联事件：%1</source>
         <translation>Showing related events: %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1114"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1128"/>
         <source>关联筛选已清除</source>
         <translation>Correlation filter cleared</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1193"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1207"/>
         <source>当前筛选结果没有可导出的记录；现场快照可包含尚未显示的记录</source>
         <translation>The current filter has no exportable records; a field snapshot can include records not yet displayed</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1206"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1220"/>
         <source>没有待保存的日志快照，请重新发起导出</source>
         <translation>No log snapshot to save; start the export again</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1211"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1225"/>
         <source>不支持的导出格式：%1</source>
         <translation>Unsupported export format: %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1182"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1196"/>
         <source>不支持的记录类型：%1</source>
         <translation>Unsupported record type: %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1384"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1476"/>
         <source>通信事件缺少协议标识</source>
         <translation>Communication event is missing a protocol ID</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1386"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1478"/>
         <source>通信事件缺少通道标识</source>
         <translation>Communication event is missing a channel ID</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1388"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1480"/>
         <source>通信事件缺少严重级别</source>
         <translation>Communication event is missing a severity</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1390"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1482"/>
         <source>通信事件缺少分类键</source>
         <translation>Communication event is missing a category key</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1392"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1484"/>
         <source>通信事件摘要为空</source>
         <translation>Communication event summary is empty</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1402"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1494"/>
         <source>报文记录缺少协议标识</source>
         <translation>Frame record is missing a protocol ID</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1404"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1496"/>
         <source>报文记录缺少通道标识</source>
         <translation>Frame record is missing a channel ID</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1408"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1500"/>
         <source>报文方向必须是 RX、TX 或 Unknown</source>
         <translation>Frame direction must be RX, TX or Unknown</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1410"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1502"/>
         <source>报文记录缺少协议层标识</source>
         <translation>Frame record is missing a protocol layer ID</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1412"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1504"/>
         <source>报文记录缺少消息类型键</source>
         <translation>Frame record is missing a message type key</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1414"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1506"/>
         <source>完整原始报文不能为空</source>
         <translation>Complete raw frame must not be empty</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="382"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="396"/>
         <source>已恢复显示</source>
         <translation>Display resumed</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="58"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="71"/>
         <source>协议回调采集</source>
         <translation>Protocol callback capture</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="60"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="73"/>
         <source>界面接收（受界面调度影响）</source>
         <translation>UI receipt (affected by UI scheduling)</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="62"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="75"/>
         <source>Core 诊断创建</source>
         <translation>Created by Core diagnostics</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="63"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="76"/>
         <source>接入方提供</source>
         <translation>Provided by integrator</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="134"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="147"/>
         <source>已保存日志快照：%1</source>
         <translation>Log snapshot saved: %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="139"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="152"/>
         <source>日志保存失败；可从导出菜单重试已冻结的记录</source>
         <translation>Failed to save the log; retry the frozen records from the export menu</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="671"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="685"/>
         <source>已定位到异常：%1</source>
         <translation>Located anomaly: %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="679"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="693"/>
         <source>当前筛选结果没有异常事件</source>
         <translation>No anomalous events in the current filter</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="642"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="656"/>
         <source>当前筛选结果没有可定位的事件</source>
         <translation>No events in the current filter to navigate</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1174"/>
-        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1307"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1188"/>
+        <location filename="../../services/communicationlog/communicationlogcontroller.cpp" line="1397"/>
         <source>已有导出任务正在进行</source>
         <translation>An export is already running</translation>
     </message>
@@ -687,810 +687,867 @@ Only records still retained are saved; omitted or cleared content cannot be reco
 <context>
     <name>CommunicationLogPanel</name>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="176"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="185"/>
         <source>信息</source>
         <translation>Info</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="176"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="185"/>
         <source>警告</source>
         <translation>Warning</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="176"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="185"/>
         <source>错误</source>
         <translation>Error</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="176"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="185"/>
         <source>调试</source>
         <translation>Debug</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="177"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="737"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1210"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="186"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="858"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1331"/>
         <source>发送</source>
         <translation>TX</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="177"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="737"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1210"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="186"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="858"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1331"/>
         <source>接收</source>
         <translation>RX</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="469"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="478"/>
         <source>说明：</source>
         <translation>Description:</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="430"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="439"/>
         <source>查看关联报文</source>
         <translation>Show related frames</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="446"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="455"/>
         <source>摘要</source>
         <translation>Summary</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="446"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="455"/>
         <source>原始报文</source>
         <translation>Raw frame</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="446"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="455"/>
         <source>上下文</source>
         <translation>Context</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="465"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="474"/>
         <source>方向：</source>
         <translation>Direction:</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="466"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="475"/>
         <source>对端地址：</source>
         <translation>Remote address:</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="467"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="476"/>
         <source>本端地址：</source>
         <translation>Local address:</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="468"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="477"/>
         <source>功能：</source>
         <translation>Function:</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="470"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="479"/>
         <source>时间：</source>
         <translation>Time:</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="474"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="483"/>
         <source>原始长度：</source>
         <translation>Raw length:</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="474"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="483"/>
         <source>%1 字节</source>
         <translation>%1 bytes</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="475"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="484"/>
         <source>解析状态：</source>
         <translation>Parse status:</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="475"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="484"/>
         <source>已解析</source>
         <translation>Parsed</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="475"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="484"/>
         <source>解析失败</source>
         <translation>Parse failed</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="475"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="484"/>
         <source>尚无解析结果</source>
         <translation>No parse result yet</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="476"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="485"/>
         <source>报文详情：</source>
         <translation>Frame details:</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="476"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="485"/>
         <source>请选择一条报文</source>
         <translation>Select a frame</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="503"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="512"/>
         <source>原始报文不可用</source>
         <translation>Raw frame unavailable</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="589"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="598"/>
         <source>文本文件 (*.txt)</source>
         <translation>Text files (*.txt)</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="589"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="632"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="598"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="644"/>
         <source>JSON 文件 (*.json)</source>
         <translation>JSON files (*.json)</translation>
     </message>
     <message>
         <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="100"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="594"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="603"/>
         <source>PCAP 文件 (*.pcap)</source>
         <translation>PCAP files (*.pcap)</translation>
     </message>
     <message>
         <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="101"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="596"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="605"/>
         <source>PCAPNG 文件 (*.pcapng)</source>
         <translation>PCAPNG files (*.pcapng)</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="153"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="162"/>
         <source>当前筛选下暂无同会话报文</source>
         <translation>No same-session frames under the current filter</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="153"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="162"/>
         <source>会话身份未记录，无法查看上下文</source>
         <translation>Session identity not recorded; context cannot be shown</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="159"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="168"/>
         <source>还有 %1 条报文待刷新；暂停显示不会停止采集</source>
         <translation>%1 frames pending refresh; pausing the display does not stop capture</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="161"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="170"/>
         <source>当前筛选下没有匹配报文，请检查筛选条件</source>
         <translation>No matching frames under the current filter; check the filter criteria</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="162"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="171"/>
         <source>当前缓存没有协议报文，请查看通信事件确认连接或采集状态</source>
         <translation>No protocol frames in the current cache; check communication events for connection or capture state</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="167"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="176"/>
         <source>搜索：%1</source>
         <translation>Search: %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="169"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="178"/>
         <source>方向：%1</source>
         <translation>Direction: %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="171"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="180"/>
         <source>层级：%1</source>
         <translation>Layer: %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="173"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="182"/>
         <source>功能：%1</source>
         <translation>Function: %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="182"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="185"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="191"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="194"/>
         <source>全部</source>
         <translation>All</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="185"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="192"/>
         <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="194"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="341"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1125"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="201"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="203"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="350"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1246"/>
         <source>未记录</source>
         <translation>Not recorded</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="187"/>
-        <source>%1 · 通道 %2 · 会话 %3</source>
-        <translation>%1 · Channel %2 · Session %3</translation>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="194"/>
+        <source>通道 %1</source>
+        <translation>Channel %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="192"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="199"/>
+        <source>会话 %1</source>
+        <translation>Session %1</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="201"/>
         <source>通道 %1 · </source>
         <translation>Channel %1 · </translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="193"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="202"/>
         <source>对端 %1 · 会话 %2</source>
         <translation>Peer %1 · Session %2</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="334"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="674"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="343"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="793"/>
         <source>事件详情</source>
         <translation>Event details</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="341"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="350"/>
         <source>请求 / 关联号：%1    会话：%2</source>
         <translation>Request / association: %1    Session: %2</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="362"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="371"/>
         <source>事件上下文</source>
         <translation>Event context</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="362"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="371"/>
         <source>通信证据</source>
         <translation>Communication evidence</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="397"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="406"/>
         <source>协议 TX 记录不等于链路已发送；关联 RX 不等于业务应答成功。</source>
         <translation>A protocol TX record does not mean the link sent it; an associated RX does not mean the response succeeded.</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="416"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="425"/>
         <source>部分日志已省略或裁剪</source>
         <translation>Some log entries are omitted or trimmed</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="417"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="426"/>
         <source>  待刷新 %1 条</source>
         <translation>  %1 pending refresh</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="429"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="438"/>
         <source>复制完整详情</source>
         <translation>Copy full details</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="431"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1099"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="440"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1220"/>
         <source>同会话上下文</source>
         <translation>Same-session context</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="471"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="480"/>
         <source>时间来源：</source>
         <translation>Time source: </translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="472"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="481"/>
         <source>与上一条可见报文间隔：</source>
         <translation>Interval since the previous visible frame: </translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="473"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="482"/>
         <source>间隔计时来源：</source>
         <translation>Interval timing source: </translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="614"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="846"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="623"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="967"/>
         <source>保存现场快照</source>
         <translation>Save field snapshot</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="631"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="643"/>
         <source>保存现场快照：全部缓存与待刷新事件、报文</source>
         <translation>Save a field snapshot: all cached and pending events and frames</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="643"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="655"/>
         <source>当前连接状态</source>
         <translation>Current connection state</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="674"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="684"/>
+        <source>日志设置</source>
+        <translation>Log settings</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="703"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="715"/>
+        <source>事件保留条数</source>
+        <translation>Retained events</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="718"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="730"/>
+        <source>报文保留条数</source>
+        <translation>Retained frames</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="735"/>
+        <source>降低保留条数会立即裁剪已缓存的记录；只影响界面缓存，不改变已导出的日志。</source>
+        <translation>Lowering the limits trims cached records immediately; it only affects the UI cache and does not change exported logs.</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="746"/>
+        <source>导出默认目录</source>
+        <translation>Default export folder</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="758"/>
+        <source>未设置（使用系统默认目录）</source>
+        <translation>Not set (system default folder is used)</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="765"/>
+        <source>选择…</source>
+        <translation>Choose…</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="771"/>
+        <source>清除</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="782"/>
+        <source>选择导出默认目录</source>
+        <translation>Choose default export folder</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="793"/>
         <source>报文详情</source>
         <translation>Frame details</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="684"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="803"/>
         <source>导出事件…</source>
         <translation>Export events…</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="685"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="804"/>
         <source>导出报文…</source>
         <translation>Export frames…</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="686"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="805"/>
         <source>重试上次导出…</source>
         <translation>Retry last export…</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="688"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="807"/>
         <source>再次保存现场快照…</source>
         <translation>Save field snapshot again…</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="694"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="813"/>
         <source>当前连接状态…</source>
         <translation>Current connection state…</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="699"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="818"/>
         <source>复制选中事件</source>
         <translation>Copy selected events</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="700"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="819"/>
         <source>复制完整事件详情</source>
         <translation>Copy full event details</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="701"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="820"/>
         <source>复制选中报文</source>
         <translation>Copy selected frames</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="703"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="822"/>
         <source>报文筛选…</source>
         <translation>Frame filters…</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="704"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="823"/>
         <source>重置所有筛选</source>
         <translation>Reset all filters</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="705"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="824"/>
         <source>定位关联事件</source>
         <translation>Find related events</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="710"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="829"/>
         <source>查看事件详情</source>
         <translation>View event details</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="711"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="830"/>
         <source>查看报文详情</source>
         <translation>View frame details</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="712"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="831"/>
         <source>收起详情</source>
         <translation>Hide details</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="714"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="833"/>
+        <source>日志设置…</source>
+        <translation>Log settings…</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="835"/>
         <source>清空全部事件</source>
         <translation>Clear all events</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="715"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="836"/>
         <source>清空全部报文</source>
         <translation>Clear all frames</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="724"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="845"/>
         <source>事件筛选</source>
         <translation>Event filters</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="736"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="857"/>
         <source>报文筛选</source>
         <translation>Frame filters</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="737"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="858"/>
         <source>全部方向</source>
         <translation>All directions</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="738"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="859"/>
         <source>全部层级</source>
         <translation>All layers</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="739"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="860"/>
         <source>全部功能</source>
         <translation>All functions</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="727"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="740"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="848"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="861"/>
         <source>完成</source>
         <translation>Done</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="753"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="874"/>
         <source>通信日志</source>
         <translation>Communication log</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="829"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="950"/>
         <source>暂停显示</source>
         <translation>Pause display</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="831"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="952"/>
         <source>暂停显示不会停止协议采集</source>
         <translation>Pausing the display does not stop protocol capture</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="833"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="954"/>
         <source>自动跟随</source>
         <translation>Auto-follow</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="859"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="980"/>
         <source>更多操作</source>
         <translation>More actions</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="875"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="996"/>
         <source>通信对象</source>
         <translation>Connection scope</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="880"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1001"/>
         <source>全部通道</source>
         <translation>All channels</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="896"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1017"/>
         <source>全部会话</source>
         <translation>All sessions</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="836"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="957"/>
         <source>导出…</source>
         <translation>Export…</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="910"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1031"/>
         <source>通信事件</source>
         <translation>Events</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="911"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1032"/>
         <source>协议报文</source>
         <translation>Frames</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="942"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1063"/>
         <source>关联事件  %1</source>
         <translation>Related events  %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="942"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1063"/>
         <source>通信事件  %1</source>
         <translation>Events  %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="725"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="846"/>
         <source>全部级别</source>
         <translation>All severities</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="726"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="847"/>
         <source>全部分类</source>
         <translation>All categories</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="757"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="878"/>
         <source>返回工作区</source>
         <translation>Back to workspace</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="757"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="878"/>
         <source>展开排查</source>
         <translation>Show diagnostics</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="798"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="919"/>
         <source>两侧搜索不同，输入可同时替换</source>
         <translation>The two sides use different searches; typing replaces both</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="798"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="919"/>
         <source>同时搜索事件和报文</source>
         <translation>Search events and frames together</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="844"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="965"/>
         <source>现场快照…</source>
         <translation>Field snapshot…</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="848"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="969"/>
         <source>冻结当前缓存与待刷新记录，通信继续</source>
         <translation>Freeze the current cache and pending records; communication continues</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="887"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1008"/>
         <source>全部连接组</source>
         <translation>All connection groups</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="945"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1066"/>
         <source>仅看异常</source>
         <translation>Exceptions only</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="949"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1070"/>
         <source>显示当前筛选范围内的警告和错误</source>
         <translation>Show warnings and errors within the current filter</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="953"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1074"/>
         <source>最近异常</source>
         <translation>Latest exception</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="957"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1078"/>
         <source>定位当前通道/会话缓存中的最近异常，并清除事件的搜索、级别、分类和关联筛选</source>
         <translation>Locate the latest exception in the current channel/session cache and clear event search, level, category, and association filters</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="959"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1080"/>
         <source>筛选…</source>
         <translation>Filter…</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="978"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1099"/>
         <source>搜索：%1 · </source>
         <translation>Search: %1 · </translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="979"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1100"/>
         <source>仅看异常（警告和错误） · </source>
         <translation>Exceptions only (warnings and errors) · </translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="980"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1101"/>
         <source>级别：%1 · </source>
         <translation>Level: %1 · </translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="981"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1102"/>
         <source>分类：%1 · </source>
         <translation>Category: %1 · </translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="982"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1103"/>
         <source>已筛选 %1 / %2 条</source>
         <translation>Filtered %1 / %2</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="992"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1113"/>
         <source>清除事件筛选</source>
         <translation>Clear event filters</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1000"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1162"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1121"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1283"/>
         <source>时间</source>
         <translation>Time</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1001"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1122"/>
         <source>级别</source>
         <translation>Severity</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1002"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1123"/>
         <source>分类</source>
         <translation>Category</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1003"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1124"/>
         <source>事件内容</source>
         <translation>Event</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1023"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1144"/>
         <source>无匹配事件，请调整筛选</source>
         <translation>No matching events; adjust the filters</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1023"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1144"/>
         <source>暂无通信事件</source>
         <translation>No communication events yet</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1059"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1180"/>
         <source>收起 −</source>
         <translation>Collapse −</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1059"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1180"/>
         <source>详情 +</source>
         <translation>Details +</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1094"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1215"/>
         <source>关联报文  %1</source>
         <translation>Related frames  %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1094"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1215"/>
         <source>协议报文  %1</source>
         <translation>Frames  %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1163"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1284"/>
         <source>方向</source>
         <translation>Direction</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1164"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1285"/>
         <source>功能</source>
         <translation>Function</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1165"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1286"/>
         <source>说明</source>
         <translation>Description</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="156"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="165"/>
         <source>当前筛选下暂无关联报文</source>
         <translation>No related frames match the current filters</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="156"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="165"/>
         <source>此事件未提供关联信息，可切换全部报文</source>
         <translation>This event has no correlation information; switch to all frames</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="157"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="166"/>
         <source>选择左侧事件，或切换全部报文</source>
         <translation>Select an event on the left, or switch to all frames</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1249"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1370"/>
         <source>当前关联条件：所选事件</source>
         <translation>Correlation filter: selected event</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1249"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1370"/>
         <source>当前关联条件：所选报文</source>
         <translation>Correlation filter: selected frame</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1265"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1386"/>
         <source>跳到最新</source>
         <translation>Jump to latest</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1280"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1401"/>
         <source>显示已暂停</source>
         <translation>Display paused</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1280"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1401"/>
         <source>实时显示</source>
         <translation>Live display</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="776"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="897"/>
         <source>搜索</source>
         <translation>Search</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="778"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="899"/>
         <source>显示搜索框</source>
         <translation>Show search box</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="814"/>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="816"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="935"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="937"/>
         <source>隐藏搜索框</source>
         <translation>Hide search box</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1097"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1218"/>
         <source>全部报文</source>
         <translation>All frames</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1099"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1220"/>
         <source>关联请求 / 事件</source>
         <translation>Associated request / event</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1125"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1246"/>
         <source>同会话上下文 · %1</source>
         <translation>Same-session context · %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1126"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1247"/>
         <source>关联报文 · %1</source>
         <translation>Associated frames · %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1126"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1247"/>
         <source>所选事件</source>
         <translation>Selected event</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1128"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1249"/>
         <source>× 返回全部</source>
         <translation>× Back to all</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1138"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1259"/>
         <source> · 已筛选 %1 / %2 条</source>
         <translation> · Filtered %1 / %2</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1151"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1272"/>
         <source>清除报文筛选</source>
         <translation>Clear frame filters</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1252"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1373"/>
         <source>协议日志 · 不代表网络交付</source>
         <translation>Protocol log · not proof of network delivery</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1273"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1394"/>
         <source>新增 %1</source>
         <translation>New %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1274"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1395"/>
         <source>待刷新 %1</source>
         <translation>Pending %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1275"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1396"/>
         <source>已省略 %1</source>
         <translation>Omitted %1</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1249"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="1370"/>
         <source>事件 %1/%2 · 报文 %3/%4</source>
         <translation>Events %1/%2 · Frames %3/%4</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="485"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="494"/>
         <source>仅显示已捕获的 %1 字节，原始报文 %2 字节</source>
         <translation>Showing the %1 captured bytes; the original frame is %2 bytes</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="198"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="207"/>
         <source>%1 ms</source>
         <translation>%1 ms</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="494"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="503"/>
         <source>自动换行</source>
         <translation>Wrap lines</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="588"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="597"/>
         <source>导出当前筛选结果：通信事件</source>
         <translation>Export current filter: communication events</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="588"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="597"/>
         <source>导出当前筛选结果：协议报文</source>
         <translation>Export current filter: protocol frames</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="707"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="826"/>
         <source>上一个异常</source>
         <translation>Previous anomaly</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="708"/>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="827"/>
         <source>下一个异常</source>
         <translation>Next anomaly</translation>
     </message>
@@ -10914,20 +10971,112 @@ Export: %4 Source IP: %5 Metric: %6</translation>
 <context>
     <name>ProtocolApplicationWindow</name>
     <message>
-        <location filename="../../qml/ProtocolApplicationWindow.qml" line="15"/>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="16"/>
         <source>选择本次要使用的工作模式</source>
         <translation>Choose the workspace for this session</translation>
     </message>
     <message>
-        <location filename="../../qml/ProtocolApplicationWindow.qml" line="27"/>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="28"/>
         <source>选择工作模式</source>
         <translation>Choose workspace</translation>
     </message>
     <message>
-        <location filename="../../qml/ProtocolApplicationWindow.qml" line="171"/>
-        <location filename="../../qml/ProtocolApplicationWindow.qml" line="174"/>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="38"/>
+        <source>日志目录已打开。</source>
+        <translation>Log folder opened.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="39"/>
+        <source>正在导出诊断包…</source>
+        <translation>Exporting diagnostic bundle…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="41"/>
+        <source>诊断包已导出：%1</source>
+        <translation>Diagnostic bundle exported: %1</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="42"/>
+        <source>操作失败：%1</source>
+        <translation>Operation failed: %1</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="188"/>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="191"/>
         <source>查看文档</source>
         <translation>View documentation</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="209"/>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="212"/>
+        <source>设置</source>
+        <translation>Settings</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="238"/>
+        <source>主题模式</source>
+        <translation>Theme mode</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="258"/>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="271"/>
+        <source>界面语言</source>
+        <translation>Interface language</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="269"/>
+        <source>跟随系统</source>
+        <translation>Follow system</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="287"/>
+        <source>无法加载语言资源，当前语言保持不变。</source>
+        <translation>Could not load the language resources; the current language is unchanged.</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="303"/>
+        <source>日志与诊断</source>
+        <translation>Logs and diagnostics</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="315"/>
+        <source>打开日志目录</source>
+        <translation>Open log folder</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="327"/>
+        <source>导出诊断包…</source>
+        <translation>Export diagnostic bundle…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="355"/>
+        <source>关于…</source>
+        <translation>About…</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="464"/>
+        <source>关于</source>
+        <translation>About</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="484"/>
+        <source>版本</source>
+        <translation>Version</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="509"/>
+        <source>日志目录</source>
+        <translation>Log folder</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="532"/>
+        <source>导出诊断包</source>
+        <translation>Export diagnostic bundle</translation>
+    </message>
+    <message>
+        <location filename="../../qml/ProtocolApplicationWindow.qml" line="535"/>
+        <source>ZIP 压缩包 (*.zip)</source>
+        <translation>ZIP archive (*.zip)</translation>
     </message>
 </context>
 <context>
@@ -13104,29 +13253,32 @@ Rollback failed: %1</translation>
 <context>
     <name>ThemeMenuButton</name>
     <message>
-        <location filename="../../qml/ThemeMenuButton.qml" line="41"/>
+        <location filename="../../qml/ThemeMenuButton.qml" line="24"/>
         <source>切换主题</source>
         <translation>Switch theme</translation>
     </message>
     <message>
-        <location filename="../../qml/ThemeMenuButton.qml" line="68"/>
+        <location filename="../../qml/ThemeMenuButton.qml" line="51"/>
         <source>主题模式</source>
         <translation>Theme Mode</translation>
     </message>
+</context>
+<context>
+    <name>ThemeModeList</name>
     <message>
-        <location filename="../../qml/ThemeMenuButton.qml" line="15"/>
+        <location filename="../../qml/ThemeModeList.qml" line="15"/>
         <source>标准模式</source>
-        <translation>Standard Mode</translation>
+        <translation>Standard mode</translation>
     </message>
     <message>
-        <location filename="../../qml/ThemeMenuButton.qml" line="20"/>
+        <location filename="../../qml/ThemeModeList.qml" line="20"/>
         <source>浅色模式</source>
-        <translation>Light Mode</translation>
+        <translation>Light mode</translation>
     </message>
     <message>
-        <location filename="../../qml/ThemeMenuButton.qml" line="25"/>
+        <location filename="../../qml/ThemeModeList.qml" line="25"/>
         <source>深色模式</source>
-        <translation>Dark Mode</translation>
+        <translation>Dark mode</translation>
     </message>
 </context>
 <context>

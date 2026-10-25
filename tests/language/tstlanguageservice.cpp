@@ -181,6 +181,7 @@ bool isIec104UiContext(const QString &context)
         || context == QStringLiteral("CommunicationLogController")
         || context == QStringLiteral("CommunicationLogExporter")
         || context == QStringLiteral("ProtocolApplicationWindow")
+        || context == QStringLiteral("ThemeModeList")
         || context == QStringLiteral("StartupModeSelector");
 }
 

@@ -12,6 +12,7 @@ Token 不得作为普通设置保存。
 | 功能 | 当前分组 | 旧分组 |
 | --- | --- | --- |
 | 界面设置 | `interface` | 无 |
+| 通信日志（保留条数、导出目录） | `communicationlog` | 无 |
 | IEC104 客户端 | `protocols/iec104/client` | `iec104Client` |
 | IEC104 服务端 | `protocols/iec104/server` | `iec104server` |
 | IEC61850 客户端 | `protocols/iec61850/client` | 无 |
@@ -20,7 +21,8 @@ Token 不得作为普通设置保存。
 | Modbus TCP | `protocols/modbus/tcp` | 无 |
 | 网络诊断 | `tools/network/diagnostics` | `networkDiagnostics` |
 
-协议和工具配置使用正整数 `schemaVersion`。当前版本为 `1`。首次读取新版分组时，如果新版
+`interface`、`communicationlog` 与点表最近目录这类纯界面偏好直接使用无版本分组；协议和工具
+配置使用正整数 `schemaVersion`。当前版本为 `1`。首次读取新版分组时，如果新版
 分组不存在而旧分组存在，设置服务会复制旧值到新版分组、补充版本号并继续恢复旧配置；旧分组
 暂时保留，供旧版本应用回退使用。后续字段语义发生变化时，由所属模块先转换旧版本数据，再提升
 版本号，不能只改版本号而跳过数据迁移。

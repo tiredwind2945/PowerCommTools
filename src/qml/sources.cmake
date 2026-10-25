@@ -32,6 +32,7 @@ set(powercommtools_appsupport_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/ProtocolApplicationWindow.qml
     ${CMAKE_CURRENT_LIST_DIR}/StartupModeSelector.qml
     ${CMAKE_CURRENT_LIST_DIR}/ThemeMenuButton.qml
+    ${CMAKE_CURRENT_LIST_DIR}/ThemeModeList.qml
 )
 
 foreach(_qml_file IN LISTS powercommtools_application_qml_files)

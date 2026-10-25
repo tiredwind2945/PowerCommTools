@@ -1045,7 +1045,11 @@ void CommunicationLogTest::loadsReusableQmlPanel()
     QTRY_VERIFY(panel->property("showSourcePerRow").toBool());
     auto *scopeLabel = panel->findChild<QQuickItem *>(QStringLiteral("lbl_communicationlog_scope"));
     QVERIFY(scopeLabel);
-    QVERIFY(scopeLabel->property("text").toString().contains(QStringLiteral("全部")));
+    // 多来源但未筛选时范围由同屏选择器表达，标题不再重复“全部通道/全部会话”。
+    QTRY_VERIFY(!scopeLabel->isVisible());
+    QVERIFY(scopeFilters->isVisible());
+    auto *sessionSelector = panel->findChild<QQuickItem *>(QStringLiteral("cmb_communicationlog_session"));
+    QVERIFY(sessionSelector && sessionSelector->isVisible());
     const auto visibleSourceText = [](QQuickItem *list, const QString &name) {
         QStringList sources;
         QList<QQuickItem *> pending{list};
@@ -1068,6 +1072,8 @@ void CommunicationLogTest::loadsReusableQmlPanel()
                     .contains(QStringLiteral("session-2")));
     controller->setSessionFilter(QStringLiteral("session-2"));
     QTRY_VERIFY(!panel->property("showSourcePerRow").toBool());
+    // 生效的会话筛选仍要在标题提示，解释“为什么只看到部分记录”。
+    QTRY_VERIFY(scopeLabel->isVisible());
     QVERIFY(scopeLabel->property("text").toString().contains(QStringLiteral("session-2")));
     controller->setSessionFilter({});
     auto *pause = panel->findChild<QObject *>(QStringLiteral("btn_communicationlog_pause"));

@@ -258,6 +258,11 @@ ApplicationLogService::ApplicationLogService(QString logDirectory, QObject *pare
     });
 }
 
+QString ApplicationLogService::qtVersion() const
+{
+    return QString::fromLatin1(qVersion());
+}
+
 void ApplicationLogService::setErrorString(const QString &error)
 {
     if (m_errorString == error)

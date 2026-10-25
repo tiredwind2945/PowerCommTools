@@ -92,6 +92,13 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(bool preparedExportPcapExportAvailable READ preparedExportPcapExportAvailable NOTIFY preparedExportChanged)
     Q_PROPERTY(bool preparedExportCaptureExportAvailable READ preparedExportCaptureExportAvailable NOTIFY preparedExportChanged)
     Q_PROPERTY(QString snapshotSummary READ snapshotSummary NOTIFY snapshotChanged)
+    // 保留条数属于用户偏好：影响长期运行时内存占用与被裁剪记录数量，设置后立即生效。
+    Q_PROPERTY(int retainedEventLimit READ retainedEventLimit WRITE setRetainedEventLimit NOTIFY retainedLimitsChanged)
+    Q_PROPERTY(int retainedFrameLimit READ retainedFrameLimit WRITE setRetainedFrameLimit NOTIFY retainedLimitsChanged)
+    // 导出/快照文件对话框的起始目录；为空时由系统决定。
+    Q_PROPERTY(QUrl exportDirectory READ exportDirectory NOTIFY exportDirectoryChanged)
+    // 同一起始目录的本地路径文本：QML 的 url 值类型没有 toLocalFile()，展示文本由控制器给出。
+    Q_PROPERTY(QString exportDirectoryText READ exportDirectoryText NOTIFY exportDirectoryChanged)
 
 public:
     explicit CommunicationLogController(QObject *parent = nullptr);
@@ -194,6 +201,12 @@ public:
     bool preparedExportPcapExportAvailable() const;
     bool preparedExportCaptureExportAvailable() const;
     QString snapshotSummary() const;
+    int retainedEventLimit() const { return m_retainedEventLimit; }
+    int retainedFrameLimit() const { return m_retainedFrameLimit; }
+    void setRetainedEventLimit(int limit);
+    void setRetainedFrameLimit(int limit);
+    QUrl exportDirectory() const { return m_exportDirectory; }
+    QString exportDirectoryText() const { return m_exportDirectory.toLocalFile(); }
 
     bool enqueueEvent(CommunicationEventRecord record);
     bool enqueueFrame(ProtocolFrameRecord record);
@@ -236,6 +249,8 @@ public:
     Q_INVOKABLE bool captureSnapshot();
     Q_INVOKABLE bool exportSnapshot(const QUrl &fileUrl);
     Q_INVOKABLE void discardSnapshot();
+    /// 设置导出/快照的起始目录；传入空 URL 表示交回系统默认。
+    Q_INVOKABLE void setExportDirectory(const QUrl &directory);
 
 signals:
     void protocolDisplayNameChanged();
@@ -261,6 +276,8 @@ signals:
     void exportingChanged();
     void snapshotChanged();
     void preparedExportChanged();
+    void retainedLimitsChanged();
+    void exportDirectoryChanged();
 
 private:
     void scheduleFlush();
@@ -275,6 +292,10 @@ private:
     QVariantMap exportContext(const QString &scope) const;
     bool startExport(const CommunicationLogSnapshot &snapshot, const QUrl &fileUrl,
                      CommunicationLogExporter::Format format);
+    void loadLogSettings();
+    void applyRetainedLimits();
+    void persistLogSettings();
+    void rememberExportDirectory(const QString &filePath);
 
     CommunicationEventModel m_eventModel;
     ProtocolFrameModel m_frameModel;
@@ -286,6 +307,9 @@ private:
     CommunicationLogExportCoordinator m_exportCoordinator;
     int m_pendingLimit = 500;
     int m_batchSize = 64;
+    int m_retainedEventLimit = 1000;
+    int m_retainedFrameLimit = 500;
+    QUrl m_exportDirectory;
     bool m_paused = false;
     bool m_followSelectedEvent = false;
     QString m_frameViewScope = QStringLiteral("all");

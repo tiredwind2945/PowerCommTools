@@ -101,10 +101,19 @@ Panel {
             if (logController.preparedExportCaptureExportAvailable) filters.push(qsTr("PCAPNG 文件 (*.pcapng)"));
         }
         preparedExportNameFilters = filters;
+        applyExportDirectory(exportDialog);
         exportDialog.open();
     }
     function beginSnapshot() {
         if (logController.captureSnapshot()) snapshotDialog.open();
+    }
+    // 导出对话框从上次实际保存位置开始；未设置时沿用系统默认目录。
+    function applyExportDirectory(dialog) {
+        const directory = root.logController.exportDirectory;
+        if (directory.toString().length > 0) dialog.currentFolder = directory;
+    }
+    function openLogSettings() {
+        logSettingsDialog.open();
     }
     function scrollToLatest() {
         if (!active) return;
@@ -176,16 +185,19 @@ Panel {
     function severityText(value) { return ({"info": qsTr("信息"), "warning": qsTr("警告"), "error": qsTr("错误"), "debug": qsTr("调试")})[value] || value; }
     function directionText(value) { return value === "tx" ? qsTr("发送") : value === "rx" ? qsTr("接收") : value; }
     function scopeDescription() {
-        const channels = logController.channelOptions;
-        const sessions = logController.sessionOptions;
-        const labels = logController.sessionLabels;
-        const channel = logController.channelFilter || (channels.length === 1 ? channels[0] : qsTr("全部"));
-        const sessionId = logController.sessionFilter || (sessions.length === 1 ? sessions[0] : "");
-        const session = sessionId ? (labels[sessionId] || sessionId)
-            : sessions.length ? qsTr("全部") : qsTr("未记录");
-        const group = logController.sessionGroupFilter;
-        return qsTr("%1 · 通道 %2 · 会话 %3").arg(logController.protocolDisplayName).arg(channel).arg(session)
-            + (group ? " · " + (logController.sessionGroupLabels[group] || group) : "");
+        // 协议与角色由所属页面表达，单一来源时通道也是页面隐含事实；这里只提示真正收窄了
+        // 记录范围的生效条件，避免与下方“通信对象”选择器重复同一状态。
+        // 连接组标签自带“组/尝试”说明，直接使用；会话给出编号而不是冗长标签，
+        // 否则 104 客户端的“组 N · 尝试 N · 会话 N · 端点”会在标题里重复“会话”字样。
+        const parts = [];
+        if (logController.channelFilter)
+            parts.push(qsTr("通道 %1").arg(logController.channelFilter));
+        if (logController.sessionGroupFilter)
+            parts.push(logController.sessionGroupLabels[logController.sessionGroupFilter]
+                       || logController.sessionGroupFilter);
+        if (logController.sessionFilter)
+            parts.push(qsTr("会话 %1").arg(logController.sessionFilter));
+        return parts.join(" · ");
     }
     function sourceDescription(channelId, sessionId, remoteEndpoint) {
         const channel = logController.channelOptions.length > 1
@@ -614,7 +626,10 @@ Panel {
         title: qsTr("保存现场快照")
         modal: true
         standardButtons: Dialog.Save | Dialog.Cancel
-        onAccepted: snapshotFileDialog.open()
+        onAccepted: {
+            root.applyExportDirectory(snapshotFileDialog);
+            snapshotFileDialog.open();
+        }
         onRejected: root.logController.discardSnapshot()
         contentItem: Label {
             objectName: "lbl_communicationlog_snapshot"
@@ -664,6 +679,113 @@ Panel {
         }
     }
     AppDialog {
+        id: logSettingsDialog
+        objectName: "dlg_communicationlog_logsettings"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(460, parent ? parent.width - 32 : 460)
+        title: qsTr("日志设置")
+        modal: true
+        standardButtons: Dialog.Save | Dialog.Cancel
+        onOpened: {
+            eventLimitBox.value = root.logController.retainedEventLimit;
+            frameLimitBox.value = root.logController.retainedFrameLimit;
+        }
+        onAccepted: {
+            root.logController.retainedEventLimit = eventLimitBox.value;
+            root.logController.retainedFrameLimit = frameLimitBox.value;
+        }
+        contentItem: ColumnLayout {
+            spacing: 10
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 8
+                Label {
+                    text: qsTr("事件保留条数")
+                    color: root.ink
+                    font.pixelSize: root.bodySize
+                }
+                SpinBox {
+                    id: eventLimitBox
+                    objectName: "spb_communicationlog_eventlimit"
+                    from: 200
+                    to: 20000
+                    stepSize: 100
+                    editable: true
+                    Layout.fillWidth: true
+                    Accessible.name: qsTr("事件保留条数")
+                }
+                Label {
+                    text: qsTr("报文保留条数")
+                    color: root.ink
+                    font.pixelSize: root.bodySize
+                }
+                SpinBox {
+                    id: frameLimitBox
+                    objectName: "spb_communicationlog_framelimit"
+                    from: 200
+                    to: 20000
+                    stepSize: 100
+                    editable: true
+                    Layout.fillWidth: true
+                    Accessible.name: qsTr("报文保留条数")
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("降低保留条数会立即裁剪已缓存的记录；只影响界面缓存，不改变已导出的日志。")
+                wrapMode: Text.WordWrap
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                color: Theme.divider
+            }
+            Label {
+                text: qsTr("导出默认目录")
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    objectName: "lbl_communicationlog_exportdir"
+                    Layout.fillWidth: true
+                    text: root.logController.exportDirectoryText.length > 0
+                          ? root.logController.exportDirectoryText
+                          : qsTr("未设置（使用系统默认目录）")
+                    elide: Text.ElideMiddle
+                    color: root.ink
+                    font.pixelSize: root.bodySize
+                }
+                AppButton {
+                    objectName: "btn_communicationlog_choosedir"
+                    text: qsTr("选择…")
+                    iconName: "folder"
+                    onClicked: exportDirectoryDialog.open()
+                }
+                AppButton {
+                    objectName: "btn_communicationlog_cleardir"
+                    text: qsTr("清除")
+                    iconName: "close"
+                    enabled: root.logController.exportDirectory.toString().length > 0
+                    onClicked: root.logController.setExportDirectory("")
+                }
+            }
+        }
+    }
+    FolderDialog {
+        id: exportDirectoryDialog
+        objectName: "dlg_communicationlog_exportdir"
+        title: qsTr("选择导出默认目录")
+        onAccepted: root.logController.setExportDirectory(selectedFolder)
+    }
+    AppDialog {
         id: detailDialog
         objectName: "dlg_communicationlog_details"
         parent: Overlay.overlay
@@ -710,6 +832,8 @@ Panel {
         AppMenuItem { text: qsTr("查看事件详情"); iconName: "report"; onTriggered: root.showDetails(0) }
         AppMenuItem { text: qsTr("查看报文详情"); iconName: "document"; onTriggered: root.showDetails(1) }
         AppMenuItem { text: qsTr("收起详情"); iconName: "chevron"; visible: root.inlineDetails; onTriggered: root.detailsExpanded = false }
+        MenuRule {}
+        AppMenuItem { objectName: "btn_communicationlog_logsettings"; text: qsTr("日志设置…"); iconName: "settings"; onTriggered: root.openLogSettings() }
         MenuRule {}
         AppMenuItem { text: qsTr("清空全部事件"); iconName: "trash"; destructive: true; onTriggered: root.logController.clearEvents() }
         AppMenuItem { text: qsTr("清空全部报文"); iconName: "trash"; destructive: true; onTriggered: root.logController.clearFrames() }
@@ -761,12 +885,13 @@ Panel {
                 }
                 Cell {
                     objectName: "lbl_communicationlog_scope"
+                    visible: text !== ""
                     text: root.scopeDescription()
                     color: Theme.secondaryText
                     font.pixelSize: Theme.fontSmall
-                    Layout.fillWidth: true
                     Accessible.name: text
                 }
+                Item { Layout.fillWidth: true }
                 Action {
                     id: searchToggle
                     objectName: "btn_communicationlog_search"

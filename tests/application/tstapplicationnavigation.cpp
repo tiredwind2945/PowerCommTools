@@ -42,6 +42,7 @@ private slots:
     void expandedModulesRetranslateInPlace();
     void languageSwitchPreservesConnectedWorkspace();
     void titleBarThemeMenuSwitchesModes();
+    void titleBarSettingsMenuSwitchesLanguage();
     void themePalettesExposeMatchingTokens();
 };
 
@@ -1317,12 +1318,14 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QVERIFY(theme);
     QVERIFY(themeService);
 
-    auto *themeButton = window->findChild<QQuickItem *>(
-        QStringLiteral("btn_window_theme"));
-    auto *menu = window->findChild<QObject *>(QStringLiteral("mnu_window_theme"));
-    QVERIFY(themeButton);
+    // 主题已并入设置弹窗，标题栏只保留一个设置入口。
+    auto *settingsButton = window->findChild<QQuickItem *>(
+        QStringLiteral("btn_window_settings"));
+    auto *menu = window->findChild<QObject *>(QStringLiteral("mnu_window_settings"));
+    QVERIFY(settingsButton);
     QVERIFY(menu);
-    QVERIFY(themeButton->property("windowControlStyle").toBool());
+    QVERIFY(!window->findChild<QQuickItem *>(QStringLiteral("btn_window_theme")));
+    QVERIFY(settingsButton->property("windowControlStyle").toBool());
 
     const auto themeItem = [menu](const QString &modeId) {
         auto *content = menu->property("contentItem").value<QQuickItem *>();
@@ -1338,14 +1341,15 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QCOMPARE(lightBackground, QColor(QStringLiteral("#f3f8ff")));
     QVERIFY(!theme->property("darkPalette").toBool());
 
-    // 打开下拉并切换到深色：色板、服务与持久化同步更新，并影响原生边框。
-    QVERIFY(QMetaObject::invokeMethod(themeButton, "clicked"));
+    // 打开设置并切换到深色：色板、服务与持久化同步更新，并影响原生边框。
+    QVERIFY(QMetaObject::invokeMethod(settingsButton, "clicked"));
     QTRY_VERIFY(menu->property("visible").toBool());
     auto *darkItem = themeItem(QStringLiteral("dark"));
     QVERIFY(darkItem);
     QVERIFY(themeItem(QStringLiteral("standard")));
     QVERIFY(themeItem(QStringLiteral("light")));
     QVERIFY(QMetaObject::invokeMethod(darkItem, "clicked"));
+    // 选中即应用并收起设置弹窗，避免遮住刚切换的界面。
     QTRY_VERIFY(!menu->property("visible").toBool());
     QTRY_COMPARE(theme->property("mode").toString(), QStringLiteral("dark"));
     QCOMPARE(themeService->mode(), QStringLiteral("dark"));
@@ -1370,11 +1374,12 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QVERIFY(windowChromeDarkFrame());
 
     // 再切到标准（科技蓝）：同为深海军蓝色板，原生边框保持深色；非法模式被拒绝。
-    QVERIFY(QMetaObject::invokeMethod(themeButton, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(settingsButton, "clicked"));
     QTRY_VERIFY(menu->property("visible").toBool());
     auto *standardItem = themeItem(QStringLiteral("standard"));
     QVERIFY(standardItem);
     QVERIFY(QMetaObject::invokeMethod(standardItem, "clicked"));
+    QTRY_VERIFY(!menu->property("visible").toBool());
     QTRY_COMPARE(theme->property("mode").toString(), QStringLiteral("standard"));
     QCOMPARE(theme->property("windowBackground").value<QColor>(),
              QColor(QStringLiteral("#172f5d")));
@@ -1384,11 +1389,12 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QCOMPARE(themeService->mode(), QStringLiteral("standard"));
 
     // 恢复浅色，避免影响后续用例与下次运行。
-    QVERIFY(QMetaObject::invokeMethod(themeButton, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(settingsButton, "clicked"));
     QTRY_VERIFY(menu->property("visible").toBool());
     auto *lightItem = themeItem(QStringLiteral("light"));
     QVERIFY(lightItem);
     QVERIFY(QMetaObject::invokeMethod(lightItem, "clicked"));
+    QTRY_VERIFY(!menu->property("visible").toBool());
     QTRY_COMPARE(theme->property("mode").toString(), QStringLiteral("light"));
     QCOMPARE(SettingsService::readGroup(QStringLiteral("interface"))
                   .value(QStringLiteral("themeMode")).toString(),
@@ -1411,9 +1417,9 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
              QStringLiteral("PowerComm104Test"));
     QTRY_COMPARE(themeService->mode(), QStringLiteral("light"));
     auto *restrictedButton = restrictedWindow->findChild<QQuickItem *>(
-        QStringLiteral("btn_window_theme"));
+        QStringLiteral("btn_window_settings"));
     auto *restrictedMenu = restrictedWindow->findChild<QObject *>(
-        QStringLiteral("mnu_window_theme"));
+        QStringLiteral("mnu_window_settings"));
     QVERIFY(restrictedButton);
     QVERIFY(restrictedMenu);
     QVERIFY(QMetaObject::invokeMethod(restrictedButton, "clicked"));
@@ -1423,6 +1429,128 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QVERIFY(!findVisualItem(restrictedContent, QStringLiteral("mni_theme_standard")));
     QVERIFY(findVisualItem(restrictedContent, QStringLiteral("mni_theme_light")));
     QVERIFY(findVisualItem(restrictedContent, QStringLiteral("mni_theme_dark")));
+}
+
+void ApplicationNavigationTest::titleBarSettingsMenuSwitchesLanguage()
+{
+    // 独立程序不加载完整工具集的设置页：语言只能在标题栏设置弹窗里切换，
+    // 这里验证入口存在、原地刷新文字并持久化选择。
+    const QVariantList options = {
+        QVariantMap{
+            {QStringLiteral("modeId"), QStringLiteral("iec104-client")},
+            {QStringLiteral("title"), QStringLiteral("客户端调试")},
+            {QStringLiteral("description"), QStringLiteral("标题栏语言用例")},
+            {QStringLiteral("iconName"), QStringLiteral("computer")},
+            {QStringLiteral("actionText"), QStringLiteral("进入客户端")}}
+    };
+
+    QQmlEngine engine;
+    auto *language = engine.singletonInstance<LanguageService *>(
+        QStringLiteral("PowerComm.Services"), QStringLiteral("LanguageService"));
+    QVERIFY(language);
+    // 前序用例可能已切换到英文，这里先固定中文再检查下拉初值。
+    QVERIFY(language->setLanguage(QStringLiteral("zh-CN")));
+
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/AppSupport/ProtocolApplicationWindow.qml")));
+    QScopedPointer<QObject> object(component.createWithInitialProperties({
+        {QStringLiteral("applicationTitle"), QStringLiteral("PowerComm104")},
+        {QStringLiteral("selectedModeId"), QStringLiteral("iec104-client")},
+        {QStringLiteral("modeOptions"), options}
+    }));
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY(window);
+
+    auto *settingsButton = window->findChild<QQuickItem *>(
+        QStringLiteral("btn_window_settings"));
+    auto *settingsMenu = window->findChild<QObject *>(
+        QStringLiteral("mnu_window_settings"));
+    auto *languageBox = window->findChild<QObject *>(
+        QStringLiteral("cmb_window_language"));
+    QVERIFY(settingsButton);
+    QVERIFY(settingsMenu);
+    QVERIFY(languageBox);
+    // 语言入口不依赖文档按钮是否显示。
+    QVERIFY(settingsButton->property("visible").toBool());
+    QCOMPARE(settingsButton->property("windowControlStyle").toBool(), true);
+
+    QCOMPARE(languageBox->property("currentIndex").toInt(), 1);
+    QTRY_COMPARE(window->property("titleBarText").toString(),
+                 QStringLiteral("PowerComm104 · 选择工作模式"));
+
+    QVERIFY(QMetaObject::invokeMethod(settingsButton, "clicked"));
+    QTRY_VERIFY(settingsMenu->property("visible").toBool());
+
+    // 同一个设置弹窗还提供主题与日志诊断入口，独立程序无需再打开完整设置页。
+    auto *settingsContent = settingsMenu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(settingsContent);
+    QVERIFY(findVisualItem(settingsContent, QStringLiteral("mni_theme_dark")));
+    QVERIFY(window->findChild<QObject *>(QStringLiteral("btn_window_openlogs")));
+    QVERIFY(window->findChild<QObject *>(QStringLiteral("btn_window_exportdiagnostics")));
+    QVERIFY(window->findChild<QObject *>(QStringLiteral("dlg_window_diagnosticbundle")));
+
+    const auto selectLanguage = [languageBox](int index) {
+        languageBox->setProperty("currentIndex", index);
+        return QMetaObject::invokeMethod(languageBox, "activated", Q_ARG(int, index));
+    };
+
+    QVERIFY(selectLanguage(2));
+    // 选中语言即应用并收起设置弹窗。
+    QTRY_VERIFY(!settingsMenu->property("visible").toBool());
+    QTRY_COMPARE(language->language(), QStringLiteral("en"));
+    QTRY_COMPARE(window->property("titleBarText").toString(),
+                 QStringLiteral("PowerComm104 · Choose workspace"));
+    auto *titleLabel = window->findChild<QQuickItem *>(
+        QStringLiteral("lbl_application_title"));
+    QVERIFY(titleLabel);
+    QTRY_COMPARE(titleLabel->property("text").toString(),
+                 QStringLiteral("PowerComm104 · Choose workspace"));
+    QCOMPARE(SettingsService::readGroup(QStringLiteral("interface"))
+                 .value(QStringLiteral("language")).toString(),
+             QStringLiteral("en"));
+
+    // 选项值保持稳定，只有显示文字随语言变化。
+    languageBox->setProperty("currentIndex", 0);
+    QTRY_COMPARE(languageBox->property("displayText").toString(),
+                 QStringLiteral("Follow system"));
+    languageBox->setProperty("currentIndex", 2);
+
+    QVERIFY(QMetaObject::invokeMethod(settingsButton, "clicked"));
+    QTRY_VERIFY(settingsMenu->property("visible").toBool());
+    QVERIFY(selectLanguage(1));
+    QTRY_VERIFY(!settingsMenu->property("visible").toBool());
+    QTRY_COMPARE(language->language(), QStringLiteral("zh-CN"));
+    QTRY_COMPARE(window->property("titleBarText").toString(),
+                 QStringLiteral("PowerComm104 · 选择工作模式"));
+
+    QVERIFY(QMetaObject::invokeMethod(settingsButton, "clicked"));
+    QTRY_VERIFY(settingsMenu->property("visible").toBool());
+
+    // 关于信息单独成小弹窗，从设置弹窗底部进入。
+    auto *aboutButton = window->findChild<QObject *>(QStringLiteral("btn_window_about"));
+    auto *aboutDialog = window->findChild<QObject *>(QStringLiteral("dlg_window_about"));
+    QVERIFY(aboutButton);
+    QVERIFY(aboutDialog);
+    QVERIFY(!aboutDialog->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(aboutButton, "clicked"));
+    QTRY_VERIFY(aboutDialog->property("visible").toBool());
+    QTRY_VERIFY(!settingsMenu->property("visible").toBool());
+
+    auto *appVersion = window->findChild<QObject *>(QStringLiteral("lbl_window_appversion"));
+    auto *qtVersion = window->findChild<QObject *>(QStringLiteral("lbl_window_qtversion"));
+    auto *logPath = window->findChild<QObject *>(QStringLiteral("lbl_window_logpath"));
+    QVERIFY(appVersion);
+    QVERIFY(qtVersion);
+    QVERIFY(logPath);
+    // 版本行直接取应用名与版本号，测试进程的应用名与生产程序不同，不做硬编码。
+    QCOMPARE(appVersion->property("text").toString(),
+             QCoreApplication::applicationName() + QStringLiteral(" ")
+                 + QCoreApplication::applicationVersion());
+    QVERIFY(qtVersion->property("text").toString().startsWith(QStringLiteral("6.")));
+    QVERIFY(!logPath->property("text").toString().isEmpty());
+    QVERIFY(QMetaObject::invokeMethod(aboutDialog, "close"));
+    QTRY_VERIFY(!aboutDialog->property("visible").toBool());
 }
 
 void ApplicationNavigationTest::themePalettesExposeMatchingTokens()

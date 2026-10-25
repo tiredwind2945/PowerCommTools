@@ -1,9 +1,11 @@
 #include "communicationlogcontroller.h"
 
 #include "communicationlogexporter.h"
+#include "settingsservice.h"
 
 #include <QClipboard>
 #include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 
 #include <algorithm>
@@ -11,6 +13,17 @@
 #include <limits>
 
 namespace {
+// 日志设置只保存用户偏好，无需 schema 版本；键名缺省时沿用模型默认保留量。
+constexpr auto logSettingsGroup = "communicationlog";
+constexpr int minimumRetainedRows = 200;
+constexpr int maximumRetainedRows = 20000;
+
+int trimmedRowsFor(int maximumRows)
+{
+    // 与模型默认值保持一致：保留上限的 90% 作为裁剪目标，避免每追加一条都触发整表重建。
+    return qMax(1, maximumRows - maximumRows / 10);
+}
+
 QStringList mergedOptions(QStringList first, const QStringList &second)
 {
     for (const QString &item : second) {
@@ -140,6 +153,7 @@ CommunicationLogController::CommunicationLogController(QObject *parent)
         }
         m_exportingPrepared = false;
     });
+    loadLogSettings();
 }
 
 void CommunicationLogController::setFollowSelectedEvent(bool enabled)
@@ -1299,6 +1313,82 @@ void CommunicationLogController::discardSnapshot()
     emit snapshotChanged();
 }
 
+void CommunicationLogController::loadLogSettings()
+{
+    const QVariantMap values = SettingsService::readGroup(QString::fromLatin1(logSettingsGroup));
+    m_retainedEventLimit = qBound(minimumRetainedRows,
+        values.value(QStringLiteral("retainedEvents"), m_retainedEventLimit).toInt(),
+        maximumRetainedRows);
+    m_retainedFrameLimit = qBound(minimumRetainedRows,
+        values.value(QStringLiteral("retainedFrames"), m_retainedFrameLimit).toInt(),
+        maximumRetainedRows);
+    const QString directory = values.value(QStringLiteral("exportDirectory")).toString();
+    if (!directory.isEmpty())
+        m_exportDirectory = QUrl::fromLocalFile(directory);
+    applyRetainedLimits();
+}
+
+void CommunicationLogController::applyRetainedLimits()
+{
+    m_eventModel.setCapacity(m_retainedEventLimit, trimmedRowsFor(m_retainedEventLimit));
+    m_frameModel.setCapacity(m_retainedFrameLimit, trimmedRowsFor(m_retainedFrameLimit));
+}
+
+void CommunicationLogController::persistLogSettings()
+{
+    SettingsService::writeGroup(QString::fromLatin1(logSettingsGroup),
+        {{QStringLiteral("retainedEvents"), m_retainedEventLimit},
+         {QStringLiteral("retainedFrames"), m_retainedFrameLimit},
+         {QStringLiteral("exportDirectory"), m_exportDirectory.toLocalFile()}});
+}
+
+void CommunicationLogController::setRetainedEventLimit(int limit)
+{
+    limit = qBound(minimumRetainedRows, limit, maximumRetainedRows);
+    if (limit == m_retainedEventLimit)
+        return;
+    m_retainedEventLimit = limit;
+    // 降低上限时立即裁剪，界面上的“已保留条数”不会等到下一次入队才更新。
+    applyRetainedLimits();
+    persistLogSettings();
+    emit retainedLimitsChanged();
+}
+
+void CommunicationLogController::setRetainedFrameLimit(int limit)
+{
+    limit = qBound(minimumRetainedRows, limit, maximumRetainedRows);
+    if (limit == m_retainedFrameLimit)
+        return;
+    m_retainedFrameLimit = limit;
+    applyRetainedLimits();
+    persistLogSettings();
+    emit retainedLimitsChanged();
+}
+
+void CommunicationLogController::setExportDirectory(const QUrl &directory)
+{
+    const QString path = directory.isLocalFile()
+        ? QDir::cleanPath(directory.toLocalFile()) : QString();
+    // 只接受已存在的目录；清空表示回到系统默认位置。
+    if (!path.isEmpty() && !QFileInfo(path).isDir())
+        return;
+    if (path == m_exportDirectory.toLocalFile())
+        return;
+    m_exportDirectory = path.isEmpty() ? QUrl() : QUrl::fromLocalFile(path);
+    persistLogSettings();
+    emit exportDirectoryChanged();
+}
+
+void CommunicationLogController::rememberExportDirectory(const QString &filePath)
+{
+    const QString directory = QFileInfo(filePath).absolutePath();
+    if (directory.isEmpty() || directory == m_exportDirectory.toLocalFile())
+        return;
+    m_exportDirectory = QUrl::fromLocalFile(directory);
+    persistLogSettings();
+    emit exportDirectoryChanged();
+}
+
 bool CommunicationLogController::startExport(const CommunicationLogSnapshot &snapshot,
                                              const QUrl &fileUrl,
                                              CommunicationLogExporter::Format format)
@@ -1324,6 +1414,8 @@ bool CommunicationLogController::startExport(const CommunicationLogSnapshot &sna
     }
     m_exportFailed = false;
     m_exportingPrepared = false;
+    // 记住实际导出位置，下次打开对话框从同一目录开始。
+    rememberExportDirectory(path);
     setErrorMessage({});
     setStatusMessage(tr("正在保存已冻结的日志…"));
     m_exportCoordinator.startSnapshotExport(snapshot, path, format);

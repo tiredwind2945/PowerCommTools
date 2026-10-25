@@ -9,6 +9,8 @@ class ApplicationLogService final : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(QString logDirectory READ logDirectory CONSTANT)
+    // 设置弹窗的“关于”区展示运行期 Qt 版本，便于反馈问题时核对运行库。
+    Q_PROPERTY(QString qtVersion READ qtVersion CONSTANT)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
 
@@ -17,6 +19,7 @@ public:
     ApplicationLogService(QString logDirectory, QObject *parent);
 
     QString logDirectory() const { return m_logDirectory; }
+    QString qtVersion() const;
     QString errorString() const { return m_errorString; }
     bool busy() const { return m_busy; }
 
