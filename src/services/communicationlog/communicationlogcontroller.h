@@ -3,6 +3,7 @@
 #include "communicationlogcopytext.h"
 #include "communicationlogexportcoordinator.h"
 #include "communicationlogmodels.h"
+#include "communicationlogrecorder.h"
 
 #include <QQueue>
 #include <QTimer>
@@ -99,6 +100,12 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(QUrl exportDirectory READ exportDirectory NOTIFY exportDirectoryChanged)
     // 同一起始目录的本地路径文本：QML 的 url 值类型没有 toLocalFile()，展示文本由控制器给出。
     Q_PROPERTY(QString exportDirectoryText READ exportDirectoryText NOTIFY exportDirectoryChanged)
+    // 连续录制：把已受理事件和报文持续写入滚动文件，不受保留上限与暂停影响。
+    Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
+    Q_PROPERTY(QString recordingDirectory READ recordingDirectory NOTIFY recordingChanged)
+    Q_PROPERTY(QString recordingSummary READ recordingSummary NOTIFY recordingChanged)
+    Q_PROPERTY(int recordingLineCount READ recordingLineCount NOTIFY recordingProgress)
+    Q_PROPERTY(int recordingDroppedCount READ recordingDroppedCount NOTIFY recordingProgress)
 
 public:
     explicit CommunicationLogController(QObject *parent = nullptr);
@@ -207,6 +214,11 @@ public:
     void setRetainedFrameLimit(int limit);
     QUrl exportDirectory() const { return m_exportDirectory; }
     QString exportDirectoryText() const { return m_exportDirectory.toLocalFile(); }
+    bool recording() const { return m_recorder.active(); }
+    QString recordingDirectory() const { return m_recorder.directory(); }
+    QString recordingSummary() const { return m_recorder.summary(); }
+    int recordingLineCount() const { return int(m_recorder.lineCount()); }
+    int recordingDroppedCount() const { return int(m_recorder.droppedCount()); }
 
     bool enqueueEvent(CommunicationEventRecord record);
     bool enqueueFrame(ProtocolFrameRecord record);
@@ -251,6 +263,10 @@ public:
     Q_INVOKABLE void discardSnapshot();
     /// 设置导出/快照的起始目录；传入空 URL 表示交回系统默认。
     Q_INVOKABLE void setExportDirectory(const QUrl &directory);
+    /// 开始连续录制：写入导出默认目录（未设置时用应用数据目录下的 recordings）。
+    /// 返回空串表示成功，否则返回可直接展示的原因。
+    Q_INVOKABLE QString startRecording();
+    Q_INVOKABLE void stopRecording();
 
 signals:
     void protocolDisplayNameChanged();
@@ -278,6 +294,8 @@ signals:
     void preparedExportChanged();
     void retainedLimitsChanged();
     void exportDirectoryChanged();
+    void recordingChanged();
+    void recordingProgress();
 
 private:
     void scheduleFlush();
@@ -296,6 +314,8 @@ private:
     void applyRetainedLimits();
     void persistLogSettings();
     void rememberExportDirectory(const QString &filePath);
+    /// 连续录制的根目录：优先用导出默认目录，否则用应用数据目录下的 recordings。
+    QString recordingBaseDirectory() const;
 
     CommunicationEventModel m_eventModel;
     ProtocolFrameModel m_frameModel;
@@ -305,6 +325,10 @@ private:
     QTimer m_flushTimer;
     // 导出的编码与写盘在后台线程执行，结果经 finished 回到 GUI 线程。
     CommunicationLogExportCoordinator m_exportCoordinator;
+    // 连续录制：写盘线程由 Recorder 自己管理，这里只持有句柄与进度定时器。
+    CommunicationLogRecorder m_recorder;
+    QTimer m_recordingTimer;
+    qint64 m_recordingPartBytes = 16 * 1024 * 1024;
     int m_pendingLimit = 500;
     int m_batchSize = 64;
     int m_retainedEventLimit = 1000;

@@ -803,6 +803,10 @@ Panel {
     }
     AppMenu {
         id: exportMenu
+        // 连续录制把每条已受理记录写入滚动文件，不受保留上限、暂停和筛选影响。
+        AppMenuItem { objectName: "btn_communicationlog_startrecording"; text: qsTr("开始连续录制"); iconName: "save"; visible: !root.logController.recording; onTriggered: root.logController.startRecording() }
+        AppMenuItem { objectName: "btn_communicationlog_stoprecording"; text: qsTr("停止连续录制"); iconName: "close"; visible: root.logController.recording; onTriggered: root.logController.stopRecording() }
+        MenuRule {}
         AppMenuItem { text: qsTr("导出事件…"); iconName: "download"; enabled: root.logController.eventCount > 0 && !root.logController.exporting; onTriggered: root.beginExport(0) }
         AppMenuItem { text: qsTr("导出报文…"); iconName: "download"; enabled: root.logController.frameCount > 0 && !root.logController.exporting; onTriggered: root.beginExport(1) }
         AppMenuItem { objectName: "btn_communicationlog_retryexport"; text: qsTr("重试上次导出…"); iconName: "refresh"; enabled: root.logController.preparedExportAvailable && !root.logController.exporting; onTriggered: root.retryPreparedExport() }
@@ -1380,6 +1384,18 @@ ListView {
                     text: root.logController.errorMessage
                     color: Theme.danger
                     Layout.fillWidth: true
+                }
+                Cell {
+                    objectName: "lbl_communicationlog_recording"
+                    visible: root.logController.recording
+                    text: qsTr("● 录制中 %1 条").arg(root.logController.recordingLineCount)
+                          + (root.logController.recordingDroppedCount > 0
+                             ? qsTr(" · 丢弃 %1").arg(root.logController.recordingDroppedCount) : "")
+                    color: Theme.accent
+                    font.pixelSize: Theme.fontSmall
+                    ToolTip.visible: recordingHover.hovered
+                    ToolTip.text: root.logController.recordingDirectory
+                    HoverHandler { id: recordingHover }
                 }
                 Cell {
                     visible: root.logController.errorMessage.length === 0 && root.logController.statusMessage.length > 0

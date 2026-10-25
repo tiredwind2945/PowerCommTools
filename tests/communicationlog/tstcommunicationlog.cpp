@@ -6,6 +6,8 @@
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QSettings>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -89,6 +91,7 @@ private slots:
     void frameAssociationRequiresExactScope();
     void exposesDisplayLabelsWithoutChangingFilterKeys();
     void exportsTextJsonPcapAndPcapNg();
+    void continuousRecordingWritesRollingJsonLines();
     void qmlFiltersDisplayTheirAppliedValues();
     void qmlFollowAcknowledgesOnlyViewedRecords();
     void loadsReusableQmlPanel();
@@ -804,6 +807,79 @@ void CommunicationLogTest::exportsTextJsonPcapAndPcapNg()
     QVERIFY(error.contains(QStringLiteral("完整原始帧")));
 }
 
+void CommunicationLogTest::continuousRecordingWritesRollingJsonLines()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    // 分卷阈值属于设置项：测试调小后才能在少量记录内验证滚动。
+    {
+        QSettings settings;
+        settings.beginGroup(QStringLiteral("communicationlog"));
+        // 64 KiB 与生产下限一致；下面用一条 30 KB 原始报文触发分卷。
+        settings.setValue(QStringLiteral("recordingPartBytes"), 64 * 1024);
+        settings.endGroup();
+        settings.sync();
+    }
+
+    CommunicationLogController controller;
+    controller.setBufferingLimits(2, 2, 1);
+    controller.setExportDirectory(QUrl::fromLocalFile(directory.path()));
+    QCOMPARE(controller.startRecording(), QString());
+    QVERIFY(controller.recording());
+    QVERIFY(controller.recordingDirectory().startsWith(directory.path()));
+
+    // 保留上限与暂停显示都不影响录制：这正是长时故障复现需要的完整时间线。
+    controller.setPaused(true);
+    ProtocolFrameRecord largeFrame = frameRecord(1);
+    largeFrame.rawBytes = QByteArray(30 * 1024, char(0x5a));
+    largeFrame.originalByteCount = largeFrame.rawBytes.size();
+    QVERIFY(controller.enqueueEvent(eventRecord(1)));
+    QVERIFY(controller.enqueueFrame(largeFrame));
+    QVERIFY(controller.enqueueEvent(eventRecord(2)));
+
+    QTRY_COMPARE(controller.recordingLineCount(), 3);
+    controller.stopRecording();
+    QVERIFY(!controller.recording());
+    QVERIFY(controller.recordingSummary().contains(QStringLiteral("3 条记录")));
+
+    const QDir sessionDir(controller.recordingDirectory());
+    const QStringList parts = sessionDir.entryList({QStringLiteral("part-*.jsonl")},
+                                                   QDir::Files, QDir::Name);
+    QVERIFY2(parts.size() >= 2, qPrintable(parts.join(QLatin1Char(','))));
+
+    QStringList lines;
+    for (const QString &part : parts) {
+        QFile file(sessionDir.filePath(part));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        for (const QByteArray &line : file.readAll().split('\n')) {
+            if (!line.trimmed().isEmpty())
+                lines.append(QString::fromUtf8(line));
+        }
+    }
+    QCOMPARE(lines.size(), 3);
+    bool sawEvent = false;
+    bool sawFrame = false;
+    for (const QString &line : lines) {
+        const QJsonObject object = QJsonDocument::fromJson(line.toUtf8()).object();
+        const QString kind = object.value(QStringLiteral("kind")).toString();
+        sawEvent = sawEvent || kind == QStringLiteral("event");
+        sawFrame = sawFrame || kind == QStringLiteral("frame");
+        QVERIFY(object.value(QStringLiteral("record")).isObject());
+    }
+    QVERIFY(sawEvent);
+    QVERIFY(sawFrame);
+
+    // 会话摘要记录分卷数、行数与丢弃计数，事后能核对证据是否完整。
+    QFile session(sessionDir.filePath(QStringLiteral("session.json")));
+    QVERIFY(session.open(QIODevice::ReadOnly));
+    const QJsonObject meta = QJsonDocument::fromJson(session.readAll()).object();
+    QCOMPARE(meta.value(QStringLiteral("lines")).toInt(), 3);
+    QCOMPARE(meta.value(QStringLiteral("dropped")).toInt(), 0);
+    QVERIFY(meta.value(QStringLiteral("parts")).toInt() >= 2);
+    QVERIFY(!meta.value(QStringLiteral("startedAtUtc")).toString().isEmpty());
+    QVERIFY(!meta.value(QStringLiteral("finishedAtUtc")).toString().isEmpty());
+}
+
 void CommunicationLogTest::qmlFiltersDisplayTheirAppliedValues()
 {
     QQmlEngine engine;
@@ -1002,6 +1078,9 @@ void CommunicationLogTest::loadsReusableQmlPanel()
 
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("btn_communicationlog_pause")));
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("chk_communicationlog_autoscroll")));
+    QVERIFY(panel->findChild<QObject *>(QStringLiteral("btn_communicationlog_startrecording")));
+    QVERIFY(panel->findChild<QObject *>(QStringLiteral("btn_communicationlog_stoprecording")));
+    QVERIFY(panel->findChild<QObject *>(QStringLiteral("lbl_communicationlog_recording")));
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("cmb_communicationlog_channel")));
     QVERIFY(panel->findChild<QObject *>(QStringLiteral("cmb_communicationlog_session")));
     auto *scopeFilters = panel->findChild<QQuickItem *>(QStringLiteral("pnl_communicationlog_scopefilters"));

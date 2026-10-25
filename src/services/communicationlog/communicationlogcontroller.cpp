@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QStandardPaths>
 
 #include <algorithm>
 #include <chrono>
@@ -152,6 +153,18 @@ CommunicationLogController::CommunicationLogController(QObject *parent)
             setStatusMessage(tr("日志保存失败；可从导出菜单重试已冻结的记录"));
         }
         m_exportingPrepared = false;
+    });
+    // 连续录制：写盘失败时保留已写内容并停止写入，通过错误区提示，不影响采集。
+    connect(&m_recorder, &CommunicationLogRecorder::failed, this,
+            [this](const QString &message) {
+        setErrorMessage(message);
+        m_recordingTimer.stop();
+        emit recordingChanged();
+    });
+    m_recordingTimer.setInterval(1000);
+    connect(&m_recordingTimer, &QTimer::timeout, this, [this] {
+        if (m_recorder.active())
+            emit recordingProgress();
     });
     loadLogSettings();
 }
@@ -752,6 +765,9 @@ bool CommunicationLogController::enqueueEvent(CommunicationEventRecord record)
     else
         m_nextEventSequence = qMax(m_nextEventSequence, record.sequence + 1);
     fillObservationTime(record);
+    // 录制发生在保留上限和暂停判定之前：这正是长时故障复现时需要的完整时间线。
+    if (m_recorder.active())
+        m_recorder.appendEvent(record);
     if (m_pendingEvents.size() >= m_pendingLimit) {
         m_pendingEvents.dequeue();
         ++m_queueOmittedEvents;
@@ -807,6 +823,8 @@ bool CommunicationLogController::enqueueFrame(ProtocolFrameRecord record)
     fillObservationTime(record);
     if (record.originalByteCount <= 0)
         record.originalByteCount = record.rawBytes.size();
+    if (m_recorder.active())
+        m_recorder.appendFrame(record);
     if (m_pendingFrames.size() >= m_pendingLimit) {
         m_pendingFrames.dequeue();
         ++m_queueOmittedFrames;
@@ -1322,6 +1340,10 @@ void CommunicationLogController::loadLogSettings()
     m_retainedFrameLimit = qBound(minimumRetainedRows,
         values.value(QStringLiteral("retainedFrames"), m_retainedFrameLimit).toInt(),
         maximumRetainedRows);
+    // 分卷阈值只影响文件切分，不做成界面项；收敛范围避免配成 0 或过大。
+    m_recordingPartBytes = qBound<qint64>(64 * 1024,
+        values.value(QStringLiteral("recordingPartBytes"), m_recordingPartBytes).toLongLong(),
+        1024LL * 1024 * 1024);
     const QString directory = values.value(QStringLiteral("exportDirectory")).toString();
     if (!directory.isEmpty())
         m_exportDirectory = QUrl::fromLocalFile(directory);
@@ -1339,8 +1361,48 @@ void CommunicationLogController::persistLogSettings()
     SettingsService::writeGroup(QString::fromLatin1(logSettingsGroup),
         {{QStringLiteral("retainedEvents"), m_retainedEventLimit},
          {QStringLiteral("retainedFrames"), m_retainedFrameLimit},
+         {QStringLiteral("recordingPartBytes"), m_recordingPartBytes},
          {QStringLiteral("exportDirectory"), m_exportDirectory.toLocalFile()}});
 }
+
+QString CommunicationLogController::recordingBaseDirectory() const
+{
+    const QString exportPath = m_exportDirectory.toLocalFile();
+    if (!exportPath.isEmpty())
+        return exportPath;
+    const QString appData =
+        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    return QDir(appData).filePath(QStringLiteral("communicationlog/recordings"));
+}
+
+QString CommunicationLogController::startRecording()
+{
+    if (m_recorder.active())
+        return tr("已有一段连续录制在进行，请先停止。");
+    QString error;
+    if (!m_recorder.start(recordingBaseDirectory(), m_protocolDisplayName,
+                          m_recordingPartBytes, &error)) {
+        setErrorMessage(error);
+        return error;
+    }
+    setErrorMessage({});
+    setStatusMessage(tr("已开始连续录制：%1")
+                         .arg(QDir::toNativeSeparators(m_recorder.directory())));
+    m_recordingTimer.start();
+    emit recordingChanged();
+    return {};
+}
+
+void CommunicationLogController::stopRecording()
+{
+    if (!m_recorder.active())
+        return;
+    m_recorder.stop();
+    m_recordingTimer.stop();
+    setStatusMessage(m_recorder.summary());
+    emit recordingChanged();
+}
+
 
 void CommunicationLogController::setRetainedEventLimit(int limit)
 {

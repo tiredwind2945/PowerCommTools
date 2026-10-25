@@ -1,5 +1,7 @@
 #include "communicationlogexporter.h"
 
+#include "communicationlogjson.h"
+
 #include <QDataStream>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -37,81 +39,11 @@ bool writeBytesToFile(const QString &path, const QByteArray &bytes, QString *err
     return true;
 }
 
-QString timestamp(const QDateTime &utc)
-{
-    return utc.isValid() ? utc.toUTC().toString(Qt::ISODateWithMs) : QString();
-}
-
-QJsonObject fieldJson(const ProtocolFieldRecord &field)
-{
-    return {{QStringLiteral("name"), field.name},
-            {QStringLiteral("value"), field.value},
-            {QStringLiteral("description"), field.description},
-            {QStringLiteral("depth"), field.depth},
-            {QStringLiteral("byteOffset"), field.byteOffset},
-            {QStringLiteral("byteLength"), field.byteLength},
-            {QStringLiteral("valid"), field.valid}};
-}
-
-QJsonObject eventJson(const CommunicationEventRecord &record)
-{
-    QJsonArray relatedFrames;
-    for (quint64 sequence : record.relatedFrameIds)
-        relatedFrames.append(QString::number(sequence));
-    return {{QStringLiteral("sequence"), QString::number(record.sequence)},
-            {QStringLiteral("observedAtUtc"), timestamp(record.observedAtUtc)},
-            {QStringLiteral("monotonicOffsetUs"), QString::number(record.monotonicOffsetUs)},
-            {QStringLiteral("timestampSource"), record.timestampSource},
-            {QStringLiteral("monotonicSource"), record.monotonicSource},
-            {QStringLiteral("monotonicClock"), record.monotonicClock},
-            {QStringLiteral("protocol"), record.protocol},
-            {QStringLiteral("channelId"), record.channelId},
-            {QStringLiteral("sessionId"), record.sessionId},
-            {QStringLiteral("localEndpoint"), record.localEndpoint},
-            {QStringLiteral("remoteEndpoint"), record.remoteEndpoint},
-            {QStringLiteral("severity"), record.severity},
-            {QStringLiteral("categoryKey"), record.categoryKey},
-            {QStringLiteral("categoryLabel"), record.categoryLabel},
-            {QStringLiteral("summary"), record.summary},
-            {QStringLiteral("detail"), record.detail},
-            {QStringLiteral("sourceText"), record.sourceText},
-            {QStringLiteral("correlationId"), record.correlationId},
-            {QStringLiteral("relatedFrameIds"), relatedFrames},
-            {QStringLiteral("metadata"), QJsonObject::fromVariantMap(record.metadata)}};
-}
-
-QJsonObject frameJson(const ProtocolFrameRecord &record)
-{
-    QJsonArray fields;
-    for (const ProtocolFieldRecord &field : record.fields)
-        fields.append(fieldJson(field));
-    return {{QStringLiteral("sequence"), QString::number(record.sequence)},
-            {QStringLiteral("observedAtUtc"), timestamp(record.observedAtUtc)},
-            {QStringLiteral("monotonicOffsetUs"), QString::number(record.monotonicOffsetUs)},
-            {QStringLiteral("timestampSource"), record.timestampSource},
-            {QStringLiteral("monotonicSource"), record.monotonicSource},
-            {QStringLiteral("monotonicClock"), record.monotonicClock},
-            {QStringLiteral("protocol"), record.protocol},
-            {QStringLiteral("channelId"), record.channelId},
-            {QStringLiteral("sessionId"), record.sessionId},
-            {QStringLiteral("localEndpoint"), record.localEndpoint},
-            {QStringLiteral("remoteEndpoint"), record.remoteEndpoint},
-            {QStringLiteral("direction"), record.direction},
-            {QStringLiteral("layerKey"), record.layerKey},
-            {QStringLiteral("layerLabel"), record.layerLabel},
-            {QStringLiteral("functionKey"), record.functionKey},
-            {QStringLiteral("functionLabel"), record.functionLabel},
-            {QStringLiteral("summary"), record.summary},
-            {QStringLiteral("originalByteCount"), record.originalByteCount},
-            {QStringLiteral("rawHex"), QString::fromLatin1(record.rawBytes.toHex(' ').toUpper())},
-            {QStringLiteral("fullDataAvailable"), record.fullDataAvailable},
-            {QStringLiteral("captureLinkType"), record.captureLinkType},
-            {QStringLiteral("correlationId"), record.correlationId},
-            {QStringLiteral("parseState"), record.parseState},
-            {QStringLiteral("parseError"), record.parseError},
-            {QStringLiteral("fields"), fields},
-            {QStringLiteral("metadata"), QJsonObject::fromVariantMap(record.metadata)}};
-}
+// 记录到 JSON 的字段映射由 communicationlogjson.h 统一维护，导出与连续录制共用。
+using CommunicationLogJson::eventJson;
+using CommunicationLogJson::fieldJson;
+using CommunicationLogJson::frameJson;
+using CommunicationLogJson::timestamp;
 
 bool validateCaptureRecords(const QVector<ProtocolFrameRecord> &records,
                             bool requireSingleLinkType, QString *errorMessage)
