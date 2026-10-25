@@ -547,12 +547,6 @@ Item {
                                 font.pixelSize: Theme.fontSection
                                 font.weight: Font.Bold
                             }
-                            Label {
-                                visible: controller.pointDefinitionCount > 0
-                                text: qsTr("双击遥控/遥调点进行操作")
-                                color: Theme.mutedText
-                                font.pixelSize: Theme.fontSmall
-                            }
                             Item {
                                 Layout.fillWidth: true
                             }
