@@ -574,6 +574,7 @@ Panel {
         }
     }
     onActiveChanged: {
+        if (!active && connectionStatusDialog) connectionStatusDialog.close();
         if (active)
             followLatestIfActive();
     }
@@ -634,6 +635,35 @@ Panel {
         onRejected: root.logController.discardSnapshot()
     }
     AppDialog {
+        id: connectionStatusDialog
+        objectName: "dlg_communicationlog_connectionstatus"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(600, parent ? parent.width - 32 : 600)
+        title: qsTr("当前连接状态")
+        modal: true
+        standardButtons: Dialog.Close
+        contentItem: ScrollView {
+            id: connectionStatusScroll
+            implicitHeight: Math.min(240, connectionStatusText.implicitHeight)
+            contentWidth: availableWidth
+            clip: true
+            TextArea {
+                id: connectionStatusText
+                objectName: "txb_communicationlog_connectionstatus"
+                width: connectionStatusScroll.availableWidth
+                text: root.connectionSummary + (root.connectionSummaryDetail ? "\n\n" + root.connectionSummaryDetail : "")
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                padding: 0
+                color: root.ink
+                font.pixelSize: root.bodySize
+                background: null
+            }
+        }
+    }
+    AppDialog {
         id: detailDialog
         objectName: "dlg_communicationlog_details"
         parent: Overlay.overlay
@@ -659,6 +689,13 @@ Panel {
     }
     AppMenu {
         id: moreMenu
+        AppMenuItem {
+            objectName: "btn_communicationlog_connectionstatus"
+            text: qsTr("当前连接状态…")
+            iconName: "link"
+            visible: root.connectionSummary.length > 0
+            onTriggered: connectionStatusDialog.open()
+        }
         AppMenuItem { text: qsTr("复制选中事件"); iconName: "copy"; enabled: root.logController.selectedEventCount > 0; onTriggered: root.logController.copySelectedEvents() }
         AppMenuItem { text: qsTr("复制完整事件详情"); iconName: "copy"; enabled: !!root.logController.selectedEventData.sequence; onTriggered: root.logController.copySelectedEventDetails() }
         AppMenuItem { text: qsTr("复制选中报文"); iconName: "copy"; enabled: root.logController.selectedFrameCount > 0; onTriggered: root.logController.copySelectedFrames() }
@@ -817,43 +854,12 @@ Panel {
                 }
                 Rectangle { width: 1; height: 22; color: root.ruleColor }
                 Action {
+                    objectName: "btn_communicationlog_more"
                     implicitWidth: 30
                     Accessible.name: qsTr("更多操作")
                     onClicked: moreMenu.popup()
                     contentItem: AppIcon { name: "more"; iconSize: 20; iconColor: root.ink; rotation: 90 }
                 }
-            }
-        }
-        ColumnLayout {
-            objectName: "grp_communicationlog_connectionsummary"
-            visible: root.connectionSummary.length > 0
-            Layout.fillWidth: true
-            Layout.leftMargin: root.gutter
-            Layout.rightMargin: root.gutter
-            Layout.topMargin: visible ? 4 : 0
-            Layout.bottomMargin: visible ? 6 : 0
-            spacing: 2
-            Label {
-                objectName: "lbl_communicationlog_connectionstage"
-                Layout.fillWidth: true
-                text: root.connectionSummary
-                color: Theme.primaryText
-                font.pixelSize: root.bodySize
-                font.weight: Font.DemiBold
-                wrapMode: Text.Wrap
-            }
-            Label {
-                objectName: "lbl_communicationlog_connectiondetail"
-                Layout.fillWidth: true
-                visible: text.length > 0
-                text: root.connectionSummaryDetail
-                color: Theme.secondaryText
-                font.pixelSize: Theme.fontSmall
-                wrapMode: root.investigationExpanded ? Text.WrapAnywhere : Text.NoWrap
-                elide: root.investigationExpanded ? Text.ElideNone : Text.ElideRight
-                HoverHandler { id: connectionDetailHover }
-                ToolTip.visible: connectionDetailHover.hovered
-                ToolTip.text: text
             }
         }
         Rectangle {

@@ -407,10 +407,11 @@ void Iec104LogDiagnosticsTest::investigationExpansion()
     auto *panel = page->findChild<QQuickItem *>(serverSide ? "pnl_104srv_log" : "pnl_104_client_log");
     auto *workspace = page->findChild<QQuickItem *>(serverSide ? "pnl_104srv_workspace" : "pnl_104_client_workspace");
     auto *expand = page->findChild<QQuickItem *>("btn_communicationlog_expand");
-    auto *summary = page->findChild<QQuickItem *>("lbl_communicationlog_connectionstage");
+    auto *summary = page->findChild<QQuickItem *>("txb_communicationlog_connectionstatus");
     QVERIFY(panel && workspace && expand && summary);
     QVERIFY(!panel->property("emptyFrameHint").toString().isEmpty());
-    QTRY_VERIFY(expand->isVisible() && workspace->isVisible() && summary->isVisible());
+    QTRY_VERIFY(expand->isVisible() && workspace->isVisible());
+    QVERIFY(!summary->isVisible());
     QVERIFY(!summary->property("text").toString().isEmpty());
     auto *log = panel->property("logController").value<CommunicationLogController *>();
     QVERIFY(log);

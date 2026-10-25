@@ -94,6 +94,8 @@ private slots:
     void searchConditionsRemainVisibleAndCanBeCleared();
     void structuredMetadataCanBeSearchedInspectedAndExported();
     void connectionGroupsScopeBothListsAndAnomalyNavigation();
+    void connectionStatusIsAvailableOnDemand_data();
+    void connectionStatusIsAvailableOnDemand();
     void anomalyNavigationRevealsTheEventAndCopiesDetails();
     void snapshotSavesCapturedRecordsAndCancelReleasesThem();
     void exportPreparationSurvivesNewTrafficAndCanBeCancelled();
@@ -583,6 +585,78 @@ void CommunicationLogWorkflowTest::connectionGroupsScopeBothListsAndAnomalyNavig
     log->clearFrames();
     QTRY_VERIFY(!groups->isVisible());
     QVERIFY(log->sessionGroupOptions().isEmpty());
+}
+
+void CommunicationLogWorkflowTest::connectionStatusIsAvailableOnDemand_data()
+{
+    QTest::addColumn<QSize>("size");
+    QTest::newRow("wide") << QSize(1280, 720);
+    QTest::newRow("narrow") << QSize(760, 420);
+}
+
+void CommunicationLogWorkflowTest::connectionStatusIsAvailableOnDemand()
+{
+    QFETCH(QSize, size);
+    PanelFixture fixture;
+    QVERIFY2(fixture.panel, qPrintable(fixture.component.errorString()));
+    QSignalSpy warnings(&fixture.engine, &QQmlEngine::warnings);
+    fixture.window.resize(size);
+    fixture.panel->setSize(size);
+    QVERIFY(QTest::qWaitForWindowExposed(&fixture.window));
+    auto *log = fixture.controller();
+    QVERIFY(log);
+    log->setBufferingLimits(20, 20, 1);
+    QVERIFY(log->enqueueEvent(eventRecord(QStringLiteral("retained-event"))));
+    QVERIFY(log->enqueueFrame(frameRecord()));
+    QTRY_COMPARE(log->eventCount(), 1);
+    QTRY_COMPARE(log->frameCount(), 1);
+    log->selectEventRow(0);
+    log->setPaused(true);
+    const auto selected = log->selectedEventData();
+    auto *events = qobject_cast<QQuickItem *>(fixture.find("lsv_communicationlog_events"));
+    auto *frames = qobject_cast<QQuickItem *>(fixture.find("lsv_communicationlog_frames"));
+    auto *statusText = qobject_cast<QQuickItem *>(fixture.find("txb_communicationlog_connectionstatus"));
+    auto *dialog = fixture.find("dlg_communicationlog_connectionstatus");
+    auto *more = fixture.find("btn_communicationlog_more");
+    auto *entry = fixture.find("btn_communicationlog_connectionstatus");
+    QVERIFY(events && frames && statusText && dialog && more && entry);
+    QTRY_VERIFY(events->height() > 0);
+    const qreal eventHeight = events->height();
+    const qreal frameHeight = frames->height();
+    QVERIFY(!entry->property("visible").toBool());
+    fixture.panel->setProperty("connectionSummary", QStringLiteral("当前监听 · 已停止 · TCP 连接 0 · STARTDT 已激活 0"));
+    fixture.panel->setProperty("connectionSummaryDetail", QStringLiteral("监听 0.0.0.0:2404 · 全部在线会话，历史日志筛选不改变实时状态"));
+    QCoreApplication::processEvents();
+    QVERIFY(!dialog->property("visible").toBool());
+    QVERIFY(!statusText->isVisible());
+    // 仅提供连接状态时，列表可用高度不能缩小；展开排查也不恢复常驻状态行。
+    QCOMPARE(events->height(), eventHeight);
+    QCOMPARE(frames->height(), frameHeight);
+    fixture.panel->setProperty("investigationExpanded", true);
+    QVERIFY(!statusText->isVisible());
+    for (int repeat = 0; repeat < 2; ++repeat) {
+        QVERIFY(QMetaObject::invokeMethod(more, "clicked"));
+        QTRY_VERIFY(entry->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(entry, "triggered"));
+        QTRY_VERIFY(dialog->property("visible").toBool());
+        QTRY_VERIFY(statusText->isVisible());
+        QVERIFY(statusText->property("text").toString().contains(QStringLiteral("TCP 连接 0")));
+        QVERIFY(statusText->property("text").toString().contains(QStringLiteral("0.0.0.0:2404")));
+        fixture.panel->setProperty("connectionSummaryDetail", QStringLiteral("监听 0.0.0.0:2404 · 状态实时更新"));
+        QTRY_VERIFY(statusText->property("text").toString().contains(QStringLiteral("状态实时更新")));
+        if (repeat == 0)
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        else
+            fixture.panel->setProperty("active", false);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QTRY_VERIFY(!statusText->isVisible());
+        fixture.panel->setProperty("active", true);
+        QCOMPARE(log->selectedEventData(), selected);
+        QVERIFY(log->paused());
+        QCOMPARE(log->eventCount(), 1);
+        QCOMPARE(log->frameCount(), 1);
+    }
+    QCOMPARE(warnings.count(), 0);
 }
 
 void CommunicationLogWorkflowTest::anomalyNavigationRevealsTheEventAndCopiesDetails()
