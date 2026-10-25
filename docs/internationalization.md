@@ -3,8 +3,9 @@
 ## 当前交付范围
 
 设置页提供“跟随系统 / 简体中文 / English”，选择立即生效并持久化。
-当前翻译覆盖应用导航、首页、设置页、IEC104 Client/Server、IEC61850 Client/Server、
-网络诊断、文件分析、点表导入、Modbus RTU 调试原型、产品侧 `tr()` 提示及共享通信日志面板。英语与简体中文
+当前翻译覆盖应用导航、首页、设置页、各独立程序入口的端选择页、IEC104 Client/Server
+（含服务端点值赋值、规约测试用例矩阵与受检点配置）、IEC61850 Client/Server、网络诊断、
+文件分析、点表导入、Modbus RTU 调试原型、产品侧 `tr()` 提示及共享通信日志面板。英语与简体中文
 目录覆盖当前全部产品模块；新增界面文字仍须在合入前同步并审校两份目录。
 
 已有记录（日志摘要、已发生的错误、导入结果等）保留生成时的文字，切换后不重新解释
@@ -55,8 +56,8 @@ cmake --build .build/languagetestsqt610 --config Debug --target powercommtools_t
 ```
 
 然后使用 Qt Linguist 审校两份 `.ts`。普通构建只编译翻译资源，不自动改写源目录。
-提取清单递归包含 `src/qml`、`src/modules` 和 `src/services` 中的 QML/C++ 源码，新增产品
-模块无需另行登记目录；仍须确认新增生产源码已加入所属 CMake 目标。
+提取清单递归包含 `src/app`、`src/qml`、`src/modules` 和 `src/services` 中的 QML/C++ 源码，
+新增产品模块或独立程序入口无需另行登记目录；仍须确认新增生产源码已加入所属 CMake 目标。
 
 ## 术语
 

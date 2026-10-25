@@ -19,6 +19,7 @@ qt_add_resources(powercommtools_language powercommtoolstranslations
 file(GLOB_RECURSE _translation_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../../app/*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../../app/*.h"
+    "${CMAKE_CURRENT_LIST_DIR}/../../app/*.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../../qml/*.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../../modules/*.qml"
     "${CMAKE_CURRENT_LIST_DIR}/../../modules/*.cpp"
