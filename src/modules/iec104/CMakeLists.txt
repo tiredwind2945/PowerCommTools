@@ -1,3 +1,8 @@
+add_subdirectory(shared)
+add_subdirectory(pointtable)
+add_subdirectory(client)
+add_subdirectory(server)
+
 include(sources.cmake)
 include(pointtable/sources.cmake)
 include(shared/sources.cmake)

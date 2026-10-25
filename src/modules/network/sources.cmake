@@ -33,12 +33,12 @@ set(powercommtools_network_sources
     ${CMAKE_CURRENT_LIST_DIR}/detectionresultmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/networkdiagnostichelpers.cpp
     ${CMAKE_CURRENT_LIST_DIR}/networkdiagnostichelpers.h
-    ${CMAKE_CURRENT_LIST_DIR}/networkinfocontroller.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/networkinfocontroller.h
-    ${CMAKE_CURRENT_LIST_DIR}/networkinfomodels.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/networkinfomodels.h
-    ${CMAKE_CURRENT_LIST_DIR}/networkinfoprovider.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/networkinfoprovider.h
+    ${CMAKE_CURRENT_LIST_DIR}/info/networkinfocontroller.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/info/networkinfocontroller.h
+    ${CMAKE_CURRENT_LIST_DIR}/info/networkinfomodels.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/info/networkinfomodels.h
+    ${CMAKE_CURRENT_LIST_DIR}/info/networkinfoprovider.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/info/networkinfoprovider.h
 )
 
 set(powercommtools_network_qml_types ${CMAKE_CURRENT_LIST_DIR}/networkqmltypes.h)

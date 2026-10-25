@@ -1,6 +1,6 @@
 #include "networkdiagnostichelpers.h"
-#include "networkinfocontroller.h"
-#include "networkinfomodels.h"
+#include "info/networkinfocontroller.h"
+#include "info/networkinfomodels.h"
 #include "networkdiagnosticscontroller.h"
 
 #include <QtTest>

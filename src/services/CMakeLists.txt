@@ -11,6 +11,7 @@ add_subdirectory(communicationlog)
 add_subdirectory(language)
 add_subdirectory(theme)
 
+include(settings/sources.cmake)
 include(language/sources.cmake)
 include(communicationlog/sources.cmake)
 include(theme/sources.cmake)
@@ -24,7 +25,7 @@ qt_add_qml_module(powercommtools_servicesqml
     NO_GENERATE_EXTRA_QMLDIRS
     IMPORTS TARGET powercommtools_controlsqml
     QML_FILES
-        ${powercommtools_language_qml_files}
+        ${powercommtools_settings_qml_files}
         ${powercommtools_communicationlog_qml_files}
     SOURCES
         ${powercommtools_language_qml_types}

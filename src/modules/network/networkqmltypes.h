@@ -1,7 +1,7 @@
 #pragma once
 
 #include "networkdiagnosticscontroller.h"
-#include "networkinfocontroller.h"
+#include "info/networkinfocontroller.h"
 
 #include <QtQml/qqmlregistration.h>
 

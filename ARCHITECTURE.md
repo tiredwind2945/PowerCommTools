@@ -54,7 +54,7 @@ PowerCommTools 当前没有持久工程根。IEC104/IEC61850 Client/Server 调�
 ```text
 powercommtools/
 ├── .build/                 CMake 中间文件（忽略）
-├── install/                cmake --install 的可运行树（产物忽略，bin/build.sh 除外）
+├── install/                cmake --install 的可运行树（产物忽略，bin/build.sh、bin/build.bat 除外）
 ├── dist/                   最终发布包（忽略）
 ├── cmake/                  可复用 CMake 模块
 ├── docs/                   产品、开发和运维文档
@@ -75,6 +75,8 @@ powercommtools/
 `src/services/` 下每个服务（`settings`、`language`、`theme`、`communicationlog`）拥有
 独立子目录和自己的 CMake 目标；`src/app/applicationlogging/` 集中存放进程日志分类、
 路由策略与诊断包服务，`src/app/` 根目录只保留程序入口、应用运行时和窗口外壳。
+通用设置页 `SettingsPage.qml` 由 `src/services/settings/` 维护，组合语言选择与诊断操作入口；
+`src/services/language/` 负责语言服务及其类型注册。
 
 `src/qml/` 只保存应用外壳和两个以上功能稳定复用的纯视觉类型。协议工具、网络诊断、
 数据查看与转换等完整产品功能统一放入 `src/modules/`。产品导航分类不形成额外的源码
@@ -82,6 +84,8 @@ powercommtools/
 功能专属 QML 页面与其 Controller、Model 放在同一目录，物理目录不要求与 QML 资源
 别名一致。只有产生真实职责时才增加目录；需要跨模块复用的 C++ QML 类型形成后，再
 建立对应共享目录。
+网络信息功能的页面、Controller、Model 和平台信息 Provider 一起放在
+`src/modules/network/info/`，网络诊断及模块共用能力保留在网络模块根目录。
 
 应用页面由 `src/qml/AppPages.qml` 统一登记稳定页面标识、导航信息和页面组件；首页
 通过页面标识导航，不维护另一套页面序号。尚未接入的功能使用对应占位页面。
@@ -105,6 +109,8 @@ IEC104 入口在应用导航中按客户端调试、模拟服务端、通信日�
 `src/modules/iec104/pointtable` 是两端共享的点表导入编排，编入
 `powercommtools_iec104pointtable`；使用 QtConcurrent 调度 Core 的 `PointTableParser`，
 只处理 IOA 映射、容量和重复点等产品导入策略。Client/Server 分别应用结果，彼此不依赖。
+IEC104 模块根 `CMakeLists.txt` 统一装配 `shared`、`pointtable`、`client` 和 `server` 子目录；
+上层构建只添加 IEC104 模块入口。
 `src/modules/iec104/shared` 编入 `powercommtools_iec104shared`，集中存放两端共用实现：
 品质描述词（QDS）位解码、通信日志记录装配、连接与监听参数校验、设置分组持久化、Core 协议
 契约（四遥类型编号与显示文本、IOA 范围与 `0x4000` 分段、CP24 时标哨兵），以及共用
@@ -285,6 +291,7 @@ Modbus QML 模块。三个协议独立程序只负责装配根页面或工作区
 发行版和部署格式确定后再完善，不假定开发机产物可直接跨发行版运行。
 Linux 本地 `install/bin/build.sh` 使用独立的 `.build/linux-local-release/` 构建目录，安装到
 `install/`，四个可执行程序位于 `install/bin/`；预设构建仍安装到 `install/<preset>/`。
+本地构建脚本 `build.sh` 和 `build.bat` 有意保留在 `install/bin/`，执行后可在同一目录运行程序。
 
 ## 6. 当前演进顺序
 

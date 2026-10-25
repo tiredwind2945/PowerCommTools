@@ -27,7 +27,7 @@ file(GLOB_RECURSE _translation_sources CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_LIST_DIR}/../*.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/../*.h")
 qt_add_lupdate(SOURCE_TARGETS powercommtools_language
-    SOURCES ${_translation_sources} ${CMAKE_CURRENT_LIST_DIR}/SettingsPage.qml
+    SOURCES ${_translation_sources} ${CMAKE_CURRENT_LIST_DIR}/../settings/SettingsPage.qml
     TS_FILES ${_catalogs}
     OPTIONS -no-obsolete
     LUPDATE_TARGET powercommtools_translations_update)
