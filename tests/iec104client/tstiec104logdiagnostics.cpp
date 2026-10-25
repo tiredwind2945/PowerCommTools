@@ -5,6 +5,7 @@
 #include <powercomm/iec104/iec104server.h>
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFontDatabase>
 #include <QGuiApplication>
@@ -41,6 +42,22 @@ quint16 freePort()
     QTcpServer probe;
     return probe.listen(QHostAddress::LocalHost) ? probe.serverPort() : 0;
 }
+
+/// 在主站侧套接字累积读取，直到出现目标 APDU（U 帧固定 6 字节）或超时。
+/// 循环中处理事件，避免阻塞读取与日志批次刷新互相等待。
+bool readUntil(QTcpSocket *peer, QByteArray &received, const QByteArray &expected,
+               int timeoutMs = 5000)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeoutMs) {
+        received.append(peer->readAll());
+        if (received.contains(expected))
+            return true;
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    }
+    return false;
+}
 }
 
 class Iec104LogDiagnosticsTest : public QObject
@@ -54,6 +71,7 @@ private slots:
     void coreErrorsPreserveStructuredContext_data();
     void coreErrorsPreserveStructuredContext();
     void pointAssignmentFailurePreservesCoreContext();
+    void heartbeatTestFrameConfirmationStaysOutOfEvents();
     void reconnectAttemptsShareGroupUntilManualConnection();
     void investigationExpansion_data();
     void investigationExpansion();
@@ -321,6 +339,52 @@ void Iec104LogDiagnosticsTest::pointAssignmentFailurePreservesCoreContext()
     QVERIFY(controller.errorText().contains(error.message));
     controller.stop();
     QTRY_VERIFY(!controller.busy());
+}
+
+void Iec104LogDiagnosticsTest::heartbeatTestFrameConfirmationStaysOutOfEvents()
+{
+    QTcpServer master;
+    QVERIFY(master.listen(QHostAddress::LocalHost));
+    Iec104ClientController controller;
+    importPoints(controller);
+    auto *log = controller.logController();
+    log->setBufferingLimits(200, 200, 1);
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), master.serverPort()));
+    QTRY_VERIFY(master.hasPendingConnections());
+    QTcpSocket *peer = master.nextPendingConnection();
+    QVERIFY(peer);
+    QByteArray fromClient;
+    QVERIFY(readUntil(peer, fromClient, QByteArray::fromHex("680407000000")));
+    QCOMPARE(peer->write(QByteArray::fromHex("68040B000000")), qint64(6));
+    QVERIFY(peer->waitForBytesWritten(1000));
+    QTRY_VERIFY(controller.connected());
+
+    const auto confirmations = [log] {
+        int count = 0;
+        for (const auto &record : log->eventModelObject()->visibleRecords()) {
+            if (record.summary == QStringLiteral("收到测试帧确认"))
+                ++count;
+        }
+        return count;
+    };
+
+    // 库按 t3 自行发送的空闲心跳同样会收到 TESTFR_CON：那不是链路测试，
+    // 只保留在报文记录中，不能写进通信事件。
+    QCOMPARE(peer->write(QByteArray::fromHex("680483000000")), qint64(6));
+    QVERIFY(peer->waitForBytesWritten(1000));
+    QTest::qWait(300);
+    QTRY_COMPARE(log->pendingEventCount(), 0);
+    QCOMPARE(confirmations(), 0);
+
+    // 用户主动“测试链路”的确认仍需写入事件，便于确认主站有回复。
+    QVERIFY(controller.sendTestFrame());
+    QVERIFY(readUntil(peer, fromClient, QByteArray::fromHex("680443000000")));
+    QCOMPARE(peer->write(QByteArray::fromHex("680483000000")), qint64(6));
+    QVERIFY(peer->waitForBytesWritten(1000));
+    QTRY_COMPARE(confirmations(), 1);
+
+    controller.disconnectFromServer();
+    QTRY_VERIFY(!controller.connected());
 }
 
 void Iec104LogDiagnosticsTest::reconnectAttemptsShareGroupUntilManualConnection()
