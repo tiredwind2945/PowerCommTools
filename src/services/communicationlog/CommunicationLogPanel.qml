@@ -840,19 +840,9 @@ Panel {
             visible: root.connectionSummary.length > 0
             onTriggered: connectionStatusDialog.open()
         }
-        AppMenuItem { text: qsTr("复制选中事件"); iconName: "copy"; enabled: root.logController.selectedEventCount > 0; onTriggered: root.logController.copySelectedEvents() }
-        AppMenuItem { text: qsTr("复制完整事件详情"); iconName: "copy"; enabled: !!root.logController.selectedEventData.sequence; onTriggered: root.logController.copySelectedEventDetails() }
-        AppMenuItem { text: qsTr("复制选中报文"); iconName: "copy"; enabled: root.logController.selectedFrameCount > 0; onTriggered: root.logController.copySelectedFrames() }
         MenuRule {}
-        AppMenuItem { text: qsTr("报文筛选…"); iconName: "settings"; onTriggered: extraFilters.open() }
         AppMenuItem { text: qsTr("重置所有筛选"); iconName: "refresh"; onTriggered: root.resetFilters() }
         AppMenuItem { text: qsTr("定位关联事件"); iconName: "link"; enabled: root.logController.selectedFrameCorrelationId.length > 0; onTriggered: root.logController.showRelatedEvents() }
-        MenuRule {}
-        AppMenuItem { text: qsTr("上一个异常"); iconName: "chevron"; onTriggered: root.logController.selectAdjacentAnomaly(false) }
-        AppMenuItem { text: qsTr("下一个异常"); iconName: "chevron"; onTriggered: root.logController.selectAdjacentAnomaly(true) }
-        MenuRule {}
-        AppMenuItem { text: qsTr("查看事件详情"); iconName: "report"; onTriggered: root.showDetails(0) }
-        AppMenuItem { text: qsTr("查看报文详情"); iconName: "document"; onTriggered: root.showDetails(1) }
         AppMenuItem { text: qsTr("收起详情"); iconName: "chevron"; visible: root.inlineDetails; onTriggered: root.detailsExpanded = false }
         MenuRule {}
         AppMenuItem { objectName: "btn_communicationlog_logsettings"; text: qsTr("日志设置…"); iconName: "settings"; visible: !root.logController.offline; onTriggered: root.openLogSettings() }
@@ -874,7 +864,7 @@ Panel {
         }
     }
     Popup {
-        id: extraFilters
+        id: frameFiltersDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: 320; padding: 18; modal: true
@@ -883,7 +873,7 @@ Panel {
             FilterBox { objectName: "cmb_communicationlog_direction"; Layout.fillWidth: true; caption: qsTr("全部方向"); choices: ["TX", "RX"]; labels: ({"TX": qsTr("发送"), "RX": qsTr("接收")}); filterValue: root.logController.frameDirectionFilter; onChosen: value => root.logController.frameDirectionFilter = value }
             FilterBox { Layout.fillWidth: true; caption: qsTr("全部层级"); choices: root.logController.frameLayerOptions; labels: root.logController.frameLayerLabels; filterValue: root.logController.frameLayerFilter; onChosen: value => root.logController.frameLayerFilter = value }
             FilterBox { Layout.fillWidth: true; caption: qsTr("全部功能"); choices: root.logController.frameFunctionOptions; labels: root.logController.frameFunctionLabels; filterValue: root.logController.frameFunctionFilter; onChosen: value => root.logController.frameFunctionFilter = value }
-            Action { text: qsTr("完成"); Layout.alignment: Qt.AlignRight; onClicked: extraFilters.close() }
+            Action { text: qsTr("完成"); Layout.alignment: Qt.AlignRight; onClicked: frameFiltersDialog.close() }
         }
     }
     ColumnLayout {
@@ -1254,6 +1244,7 @@ ListView {
                             }
                         }
                         Item { Layout.fillWidth: true }
+                        Action { objectName: "btn_communicationlog_framefilters"; text: qsTr("筛选…"); onClicked: frameFiltersDialog.open() }
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
                 }
