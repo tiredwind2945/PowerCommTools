@@ -1420,6 +1420,13 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     window.show();
     auto *importDialog = page->findChild<QObject *>("dlg_104_point_import");
     QVERIFY(importDialog);
+    // 点表字段与客户端同款：展示当前表、监听中禁用更换入口。
+    auto *pointTableField = page->findChild<QObject *>("lbl_104srv_point_table");
+    QVERIFY(pointTableField);
+    auto *pointTableAction = page->findChild<QObject *>("btn_104srv_import_point_table");
+    QVERIFY(pointTableAction);
+    QCOMPARE(pointTableField->property("text").toString(), QString());
+    QCOMPARE(pointTableField->property("placeholderText").toString(), QStringLiteral("未导入"));
     auto *pointHeader = page->findChild<QObject *>("header_104srv_points");
     QVERIFY(pointHeader);
     const QVariantList pointLabels = pointHeader->property("labels").toList();
@@ -1493,6 +1500,10 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QTRY_COMPARE(c->pointCount(), 2);
     QTRY_VERIFY(c->running());
     QTRY_VERIFY(!importDialog->property("visible").toBool());
+    // 导入后字段显示当前表名；监听中更换入口必须禁用（导入要求先停止监听）。
+    QTRY_VERIFY(pointTableField->property("text").toString().endsWith(
+        QStringLiteral("serverpoints.csv")));
+    QVERIFY(!pointTableAction->property("enabled").toBool());
     QVERIFY(!page->property("connectionPanelCollapsed").toBool());
     QVERIFY(!port->property("enabled").toBool());
 

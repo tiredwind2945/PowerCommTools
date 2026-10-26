@@ -2,6 +2,8 @@
 
 #include "iec104pointimporter.h"
 
+#include <powercomm/iec104/iec104types.h>
+
 #include <QAbstractListModel>
 #include <QDateTime>
 #include <QHash>
@@ -29,13 +31,21 @@ public:
         TimestampRole,
         UnitRole,
         QualityRawRole,
-        /// 遥信/遥控行的原始布尔值（无数据时 false），供命令面板不依赖翻译文本取默认命令值。
+        /// 遥信/遥控行的原始布尔值（无数据或双点不确定态时 false），
+        /// 供命令面板不依赖翻译文本取默认命令值。
         ValueOnRole,
         /// 源模型内的四遥类型顺序；界面“序号”按代理模型当前行号动态生成，
         /// 本角色和全局 sequence 都不参与 IOA 计算。
         TypeSequenceRole,
         /// 原始点表点号；-1 表示来源只提供绝对 IOA 或该点由通信动态发现。
-        PointNoRole
+        PointNoRole,
+        /// “类型”列的悬浮说明：TypeID 名称、时标类型、传送原因、公共地址与本机接收时间。
+        /// 无协议上下文（旧接口写入的行）时为空串，界面据此不显示浮层。
+        TypeDetailRole,
+        /// “质量”列的悬浮说明：质量码、命中的品质位与本行最后更新时标。
+        QualityDetailRole,
+        /// 双点遥信的 2/3 态（不确定/故障）：值不按分/合着色。
+        ValueUncertainRole
     };
     Q_ENUM(Role)
 
@@ -51,6 +61,10 @@ public:
                   const QDateTime &timestamp);
     void updateYc(quint32 ioa, float value, quint8 quality,
                   const QDateTime &timestamp);
+    /// 使用 Core 的完整点位样本更新：保留 TypeID、COT、公共地址与双点原值。
+    /// TEST 位置位的样本与累计量不进入实时数据表（与兼容接口的行为一致），返回 false。
+    bool updateSample(const PowerComm::Iec104::PointSample &sample);
+
     Q_INVOKABLE void clear();
     void setPointDefinitions(const QVector<Iec104PointDefinition> &points);
     int pointDefinitionCount() const { return m_definitions.size(); }
@@ -70,16 +84,28 @@ private:
         quint32 ioa = 0;
         PointKind kind = PointKind::Yx;
         QString value;
-        quint8 quality = 0;
+        quint8 quality = 0x80;
         QDateTime timestamp;
+        // 协议上下文：只有经过 updateSample 的行才有，旧接口写入时保持 0。
+        quint8 typeId = 0;
+        quint8 cause = 0;
+        quint16 commonAddress = 0;
+        bool hasDoublePoint = false;
+        quint8 doublePoint = 0;
+        QDateTime receivedAt;
     };
 
     void updatePoint(PointKind kind, quint32 ioa, const QString &value,
-                     quint8 quality, const QDateTime &timestamp);
+                     quint8 quality, const QDateTime &timestamp,
+                     const PowerComm::Iec104::PointSample *sample = nullptr,
+                     bool hasDoublePoint = false, quint8 doublePoint = 0);
     bool hasDefinition(PointKind kind, quint32 ioa) const;
     void trimOldestRows();
     static quint64 pointKey(PointKind kind, quint32 ioa);
     static QString timestampText(const QDateTime &timestamp);
+    static QString timestampKindText(int typeId);
+    QString typeDetailText(const Row &row) const;
+    QString qualityDetailText(const Row &row) const;
 
     QVector<Row> m_rows;
     QVector<Iec104PointDefinition> m_definitions;

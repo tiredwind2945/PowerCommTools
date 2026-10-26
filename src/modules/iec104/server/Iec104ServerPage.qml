@@ -254,6 +254,73 @@ Item {
                                     text: String(controller.maximumClients)
                                     enabled: portField.enabled
                                 }
+                                // 点表：与客户端同款字段，现场可直接确认服务端当前用的是哪张表。
+                                // 导入要求先停止监听，因此监听中禁用入口并在浮层说明原因。
+                                FormField {
+                                    objectName: "lbl_104srv_point_table"
+                                    Layout.fillWidth: true
+                                    label: qsTr("点表")
+                                    display: true
+                                    readOnly: true
+                                    text: controller.importing ? qsTr("正在导入…")
+                                                               : controller.pointTableName
+                                    placeholderText: qsTr("未导入")
+                                    onDoubleClicked: {
+                                        if (pointTableAction.enabled && !controller.importing)
+                                            importDialog.open()
+                                    }
+                                    readonly property string detailText: {
+                                        const base = controller.importMessage.length > 0
+                                            ? controller.importMessage
+                                            : controller.pointTableName.length > 0
+                                                ? controller.pointTableName
+                                                : qsTr("未选择点表文件")
+                                        return base + "\n"
+                                            + (pointTableAction.enabled
+                                               ? qsTr("双击字段或点右侧图标更换点表")
+                                               : qsTr("停止监听后可更换点表"))
+                                    }
+                                    toolTipText: detailText
+
+                                    AppToolButton {
+                                        id: pointTableAction
+                                        objectName: "btn_104srv_import_point_table"
+                                        Layout.preferredWidth: 26
+                                        Layout.preferredHeight: 26
+                                        visible: !controller.importing
+                                        padding: 0
+                                        // 监听中与参数编辑同一条红线：先停止监听再换表。
+                                        enabled: !controller.running && !controller.busy
+                                        Accessible.name: controller.pointTableName.length > 0
+                                                         ? qsTr("更换点表") : qsTr("选择点表")
+                                        onClicked: importDialog.open()
+                                        contentItem: Item {
+                                            ModernIcon {
+                                                anchors.centerIn: parent
+                                                name: controller.pointTableName.length > 0
+                                                      ? "swap" : "folder-plus"
+                                                iconSize: 18
+                                                iconColor: pointTableAction.enabled
+                                                           ? (pointTableAction.hovered
+                                                              ? Theme.accent : Theme.secondaryText)
+                                                           : Theme.mutedText
+                                            }
+                                        }
+                                    }
+                                    Item {
+                                        Layout.preferredWidth: 26
+                                        Layout.preferredHeight: 26
+                                        visible: controller.importing
+                                        BusyIndicator {
+                                            anchors.centerIn: parent
+                                            width: 16
+                                            height: 16
+                                            running: parent.visible
+                                            palette.dark: Theme.accent
+                                            palette.mid: Theme.divider
+                                        }
+                                    }
+                                }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 4

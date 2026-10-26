@@ -55,4 +55,18 @@ QString loadPointTableDirectory();
 /// 记录最近导入点表的目录。写失败不影响导入本身，仅下次选择文件时回到默认位置。
 bool savePointTableDirectory(const QString &directory);
 
+// ---------------------------------------------------------------------------
+// 显示设置
+// ---------------------------------------------------------------------------
+
+struct DisplaySettings
+{
+    /// 实时数据表是否在“类型/质量”列显示协议详情浮层。
+    /// 现场长时间盯表时浮层会成为噪音，因此允许关闭；关闭只影响提示，不影响数据。
+    bool dataToolTips = true;
+};
+
+DisplaySettings loadDisplaySettings();
+bool saveDisplaySettings(const DisplaySettings &settings);
+
 }

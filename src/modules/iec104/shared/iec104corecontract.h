@@ -3,6 +3,8 @@
 #include <QDateTime>
 #include <QString>
 
+#include <powercomm/iec104/iec104types.h>
+
 // 应用侧对 PowerCommCore 协议约定的唯一具名入口。此前这些约定散落在业务代码里用
 // 魔法值表达（如 QDate(2000, 1, 1)、0x4000、整型 2/3/4），Core 调整时无法定位；
 // 统一放这里便于逐条对照 Core 实现核查：
@@ -66,5 +68,27 @@ int fixedSegmentBaseForType(int pointType);
 
 /// 使用默认分段时该类型允许的最大 IOA。
 int fixedSegmentLimitForType(int pointType);
+
+// ---------------------------------------------------------------------------
+// 报文类型与数据点上下文（只用于显示，不参与协议编解码）
+// ---------------------------------------------------------------------------
+
+/// TypeID 的标准类型标识文本，例如 30 → M_SP_TB_1；未知返回空串。
+QString typeIdName(int typeId);
+
+/// TypeID 是否属于遥信（1/2/3/4/30/31）；双点类型单独判断，供四态显示使用。
+bool isStatusTypeId(int typeId);
+bool isDoublePointTypeId(int typeId);
+
+/// 传送原因基础码文本，例如 3 → 自发、20 → 响应站召唤；未知码返回原始编号。
+QString causeOfTransmissionText(int cause);
+
+/// PointSample 的结构化时标转 QDateTime。
+/// CP24 使用既有哨兵日期与 0 时（见 Cp24Sentinel*）；IV 置位或无时标时返回无效值，
+/// 与 Core 为无时标类型给出的 QDateTime 语义一致。
+QDateTime sampleTimestamp(const PowerComm::Iec104::Timestamp &timestamp);
+
+/// 双点遥信原值文本：0 分、1 合、2 不确定、3 故障；越界返回空串。
+QString doublePointText(int value);
 
 }

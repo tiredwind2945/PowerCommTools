@@ -30,7 +30,6 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(QString connectionSummary READ connectionSummary NOTIFY connectionSummaryChanged)
     Q_PROPERTY(QString connectionSummaryDetail READ connectionSummaryDetail NOTIFY connectionSummaryChanged)
     Q_PROPERTY(QString emptyFrameHint READ emptyFrameHint NOTIFY connectionSummaryChanged)
-    Q_PROPERTY(QString statusDetail READ statusDetail NOTIFY statusDetailChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY errorTextChanged)
     Q_PROPERTY(QString onlineTimeText READ onlineTimeText NOTIFY statisticsChanged)
     Q_PROPERTY(quint32 receiveCount READ receiveCount NOTIFY statisticsChanged)
@@ -40,6 +39,8 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(int receivedDataCount READ receivedDataCount NOTIFY dataCountChanged)
     Q_PROPERTY(int visibleDataCount READ visibleDataCount NOTIFY dataCountChanged)
     Q_PROPERTY(int pointDefinitionCount READ pointDefinitionCount NOTIFY dataCountChanged)
+    /// 实时数据表是否在“类型/质量”列显示协议详情浮层。关闭只影响提示，不影响数据。
+    Q_PROPERTY(bool dataToolTips READ dataToolTips NOTIFY dataToolTipsChanged)
     Q_PROPERTY(QAbstractItemModel *realTimeDataModel READ realTimeDataModel CONSTANT)
     Q_PROPERTY(QString serverAddress READ serverAddress NOTIFY configurationChanged)
     Q_PROPERTY(int serverPort READ serverPort NOTIFY configurationChanged)
@@ -87,7 +88,6 @@ public:
     QString connectionSummary() const;
     QString connectionSummaryDetail() const;
     QString emptyFrameHint() const;
-    QString statusDetail() const;
     QString errorText() const;
     QString onlineTimeText() const;
     quint32 receiveCount() const;
@@ -97,6 +97,9 @@ public:
     int receivedDataCount() const;
     int visibleDataCount() const;
     int pointDefinitionCount() const;
+    bool dataToolTips() const { return m_dataToolTips; }
+    /// 切换悬浮说明并立即持久化；只影响界面提示。
+    Q_INVOKABLE void setDataToolTips(bool enabled);
     QAbstractItemModel *realTimeDataModel();
 
     QString serverAddress() const;
@@ -155,15 +158,18 @@ public:
 
 signals:
     void importChanged();
+    /// 一次导入结束（含自动恢复）：true 表示点表已替换。
+    /// 界面据此在成功时关闭导入对话框，失败时保留对话框就地显示原因。
+    void importFinished(bool success);
     /// 总召成功结束（失败仍走 errorText）：界面据此给出可见完成提示，
-    /// 避免结果只落在左侧状态行或通信日志里。
+    /// 避免结果只落在通信日志里。
     void generalInterrogationCompleted(int receivedCount);
     void connectionStateChanged();
     void connectionSummaryChanged();
-    void statusDetailChanged();
     void errorTextChanged();
     void statisticsChanged();
     void dataCountChanged();
+    void dataToolTipsChanged();
     void configurationChanged();
     void typeFilterChanged();
     void dataArrived();
@@ -186,6 +192,8 @@ private:
     quint64 submitGeneralInterrogation();
     void setRetryPending(bool pending);
     void loadConfiguration();
+    /// 显示设置：实时数据表的协议详情浮层开关。
+    void loadDisplaySettings();
     /// 把当前内存中的完整连接配置写回设置；成功返回 true。
     bool persistClientSettings();
     /// 启动后异步恢复上次成功导入的点表；文件缺失或解析失败只提示，不产生错误事件。
@@ -197,7 +205,6 @@ private:
                   const PowerComm::Error *error = nullptr);
     void logFrame(const PowerComm::Iec104::FrameObservation &frame);
     void appendConnectionMetadata(QVariantMap &metadata) const;
-    void updateStatusDetail(const QString &detail);
     enum CommandResultKind {
         ResultNone,
         RemoteSelectSent,
@@ -241,7 +248,6 @@ private:
     bool m_interrogationFailed = false;
     QString m_connectionError;
     QHash<quint64, CommunicationEventRecord> m_interrogationLogContexts;
-    QString m_statusDetail;
     QString m_errorText;
     QString m_serverAddress = QStringLiteral("192.168.1.100");
     int m_serverPort = 2404;
@@ -249,6 +255,7 @@ private:
     int m_commonAddress = 1;
     bool m_autoReconnect = true;
     int m_reconnectIntervalMs = 5000;
+    bool m_dataToolTips = true;
     QString m_typeFilter;
     bool applyConfiguration(const QString &serverAddress, int serverPort,
                             QString *error);

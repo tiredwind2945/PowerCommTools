@@ -21,6 +21,28 @@ AppDialog {
     closePolicy: targetController.importing ? Popup.NoAutoClose : Popup.CloseOnEscape
     // Reset the "导入后自动连接/启动" 标记，避免用户取消后再做无关导入时被误触发。
     onClosed: startAfterImport = false
+    /// 本次导入是否由本对话框发起。启动时的自动恢复不经过这里，
+    /// 因此不会在无弹窗时弹出摘要；该标记也不在 onClosed 里清除：
+    /// “导入后自动连接”会先由页面关闭弹窗，清掉会让摘要丢失。
+    property bool importInitiated: false
+    onOpened: importInitiated = false
+    /// 导入成功后把摘要交给页面展示：对话框此时已关闭，不能只靠弹窗内的文字。
+    signal imported(string summary)
+
+    // 导入成功后对话框没有后续动作可做，直接关闭；失败必须留在原地显示原因，
+    // 让用户能改文件或改编码重试。
+    Connections {
+        target: root.targetController
+        function onImportFinished(success) {
+            if (!success || !root.importInitiated)
+                return
+            root.importInitiated = false
+            const summary = root.targetController.importMessage
+            root.close()
+            if (summary.length > 0)
+                root.imported(summary)
+        }
+    }
 
     FileDialog {
         id: filePicker
@@ -97,11 +119,15 @@ AppDialog {
             Item { Layout.fillWidth: true }
             AppButton { text: qsTr("关闭"); enabled: !root.targetController.importing; onClicked: root.close() }
             AppButton {
+                objectName: "btn_104_point_import_start"
                 primary: true
                 text: root.targetController.importing ? qsTr("正在导入…") : qsTr("开始导入")
                 enabled: root.sourceFile.toString().length > 0 && !root.targetController.importing
-                onClicked: root.targetController.importPointTable(
-                    root.sourceFile, encoding.currentText)
+                onClicked: {
+                    root.importInitiated = true
+                    root.targetController.importPointTable(
+                        root.sourceFile, encoding.currentText)
+                }
             }
         }
     }

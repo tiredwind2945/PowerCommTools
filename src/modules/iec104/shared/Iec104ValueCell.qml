@@ -12,6 +12,8 @@ Item {
     property bool qualityGood: false
     property bool hasValue: true
     property bool pending: false
+    /// 双点遥信的不确定/故障态：既不是合也不是分，不能用分/合颜色表达。
+    property bool uncertain: false
 
     readonly property string displayText: valueText
         + (unitText.length > 0 ? " " + unitText : "")
@@ -26,9 +28,9 @@ Item {
         width: Math.min(Math.max(0, parent.width - 16), statusLabel.implicitWidth + 20)
         height: 24
         radius: Theme.radiusSmall
-        color: !root.qualityGood ? Theme.surfaceMuted
+        color: !root.qualityGood || root.uncertain ? Theme.surfaceMuted
             : root.closed ? Theme.successSoft : Theme.dangerSoft
-        border.color: !root.qualityGood ? Theme.border
+        border.color: !root.qualityGood || root.uncertain ? Theme.border
             : root.closed ? Theme.success : Theme.danger
 
         Label {
@@ -37,7 +39,8 @@ Item {
             anchors.leftMargin: 10
             anchors.rightMargin: 10
             text: root.displayText
-            color: root.qualityGood ? Theme.primaryText : Theme.secondaryText
+            color: root.qualityGood && !root.uncertain ? Theme.primaryText
+                                                       : Theme.secondaryText
             font.pixelSize: Theme.fontBody
             font.weight: Font.DemiBold
             horizontalAlignment: Text.AlignHCenter

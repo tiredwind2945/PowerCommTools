@@ -31,12 +31,10 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
         if (!result.error.isEmpty()) {
             m_importMessage = result.error;
-            if (m_restoringPointTable) {
-                // 自动恢复失败不是用户这次操作的错误：只在状态行说明，不写错误事件。
-                updateStatusDetail(tr("上次点表恢复失败：%1").arg(result.error));
-            } else {
+            // 自动恢复失败不是用户这次操作的错误：不写错误事件，
+            // 原因保留在导入消息里，随点表字段的悬浮说明呈现。
+            if (!m_restoringPointTable)
                 setErrorText(result.error, false);
-            }
         } else {
             QVector<Iec104PointDefinition> definitions = result.points;
             definitions += result.controls;
@@ -56,14 +54,17 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             // 记住这次成功导入的路径，下次启动直接恢复。
             m_savedPointTablePath = m_pendingPointTablePath;
             Iec104Shared::saveClientPointTablePath(m_savedPointTablePath);
-            updateStatusDetail(m_importMessage);
         }
+        const bool succeeded = result.error.isEmpty();
         m_restoringPointTable = false;
         m_pendingPointTableName.clear();
         m_pendingPointTablePath.clear();
         emit importChanged();
+        // 成功与否分开通知：对话框在成功时关闭，失败时必须留在原地显示原因。
+        emit importFinished(succeeded);
     });
     loadConfiguration();
+    loadDisplaySettings();
     m_client.setAutoReconnect(m_autoReconnect);
     m_client.setReconnectIntervalMs(m_reconnectIntervalMs);
     // 构造期间 QML 尚未绑定，恢复点表放到事件循环首轮，避免信号早于界面。
@@ -170,12 +171,10 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         if (!currentSession)
             return;
         setErrorText({});
-        updateStatusDetail(tr("总召完成，已接收实时数据 %1 点。").arg(receivedDataCount()));
         emit generalInterrogationCompleted(receivedDataCount());
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::diagnosticOccurred,
             this, [this](const PowerComm::Iec104::ProtocolDiagnostic &diagnostic) {
-        updateStatusDetail(diagnostic.message);
         auto record = Iec104Shared::makeDiagnosticRecord(
             Iec104Shared::LogEndpoint::client(m_logSession ? QString::number(m_logSession) : QString(),
                 diagnostic.endpoint.isEmpty() ? m_logRemoteEndpoint : diagnostic.endpoint, m_logLocalEndpoint),
@@ -194,15 +193,12 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             this, [this] { emit statisticsChanged(); });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::frameSent,
             this, [this] { emit statisticsChanged(); });
-    connect(&m_client, &PowerComm::Iec104::Iec104Client::yxDataReceived,
-            this, [this](quint32 ioa, bool value, quint8 quality,
-                         const QDateTime &timestamp) {
-        m_dataModel.updateYx(ioa, value, quality, timestamp);
-    });
-    connect(&m_client, &PowerComm::Iec104::Iec104Client::ycDataReceived,
-            this, [this](quint32 ioa, float value, quint8 quality,
-                         const QDateTime &timestamp) {
-        m_dataModel.updateYc(ioa, value, quality, timestamp);
+    // 逐点使用 Core 的完整样本：TypeID、COT、公共地址与双点原值都在这里保留下来，
+    // 表格的“类型/质量”悬浮说明因此不需要回查报文。
+    // 兼容的 yx/ycDataReceived 不带类型信息，且会把双点遥信的 2/3 态折叠成“分”。
+    connect(&m_client, &PowerComm::Iec104::Iec104Client::pointSampleReceived,
+            this, [this](const PowerComm::Iec104::PointSample &sample) {
+        m_dataModel.updateSample(sample);
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::commandFinished,
             this, [this](quint8 type, quint32 ioa, bool ok,
@@ -329,11 +325,6 @@ QString Iec104ClientController::stateText() const
     if (retryPending())
         return tr("等待自动重连");
     return tr("未连接");
-}
-
-QString Iec104ClientController::statusDetail() const
-{
-    return m_statusDetail;
 }
 
 QString Iec104ClientController::errorText() const
@@ -763,7 +754,6 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
         return false;
     }
     setErrorText({});
-    updateStatusDetail(tr("连接配置已保存"));
     return true;
 }
 
@@ -828,7 +818,6 @@ bool Iec104ClientController::requestGeneralInterrogation()
         return false;
     }
     setErrorText({});
-    updateStatusDetail(tr("已发送总召，等待装置上送。"));
     return true;
 }
 
@@ -870,7 +859,6 @@ bool Iec104ClientController::sendTestFrame()
     }
     m_client.sendTestFrame();
     // 测试帧的收/发结果由 Core 的事件（“发送测试帧”“收到测试帧确认”）补充。
-    updateStatusDetail(tr("已发送链路测试帧，等待 TESTFR_CON。"));
     return true;
 }
 
@@ -934,6 +922,21 @@ void Iec104ClientController::setRetryPending(bool pending)
     emit connectionStateChanged();
 }
 
+void Iec104ClientController::loadDisplaySettings()
+{
+    m_dataToolTips = Iec104Shared::loadDisplaySettings().dataToolTips;
+}
+
+void Iec104ClientController::setDataToolTips(bool enabled)
+{
+    if (m_dataToolTips == enabled)
+        return;
+    m_dataToolTips = enabled;
+    if (!Iec104Shared::saveDisplaySettings({m_dataToolTips}))
+        setErrorText(tr("显示设置保存失败，请检查配置写入权限。"), false);
+    emit dataToolTipsChanged();
+}
+
 void Iec104ClientController::loadConfiguration()
 {
     const Iec104Shared::ClientConnectionSettings settings =
@@ -971,14 +974,6 @@ void Iec104ClientController::restoreLastPointTable()
     m_restoringPointTable = true;
     if (!importPointTable(QUrl::fromLocalFile(m_savedPointTablePath)))
         m_restoringPointTable = false;
-}
-
-void Iec104ClientController::updateStatusDetail(const QString &detail)
-{
-    if (m_statusDetail == detail)
-        return;
-    m_statusDetail = detail;
-    emit statusDetailChanged();
 }
 
 QString Iec104ClientController::formatDuration(qint64 seconds)

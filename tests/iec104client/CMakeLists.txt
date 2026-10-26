@@ -34,7 +34,7 @@ add_test(NAME iec104connectionworkflow COMMAND iec104clienttest
     restoresConnectionOptionsAndLastPointTable
     reconnectsAutomaticallyAfterServerRestart connectsAndReceivesGeneralInterrogationData
     notifiesGeneralInterrogationCompletion generalInterrogationResultsKeepRequestSession
-    loadsIec104Page failedImportKeepsAutoConnectDialogOpen
+    loadsIec104Page failedImportKeepsAutoConnectDialogOpen successfulImportClosesDialog
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-connection-workflow-test.txt,txt)
 set_tests_properties(iec104connectionworkflow PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
@@ -51,6 +51,22 @@ if(WIN32)
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
+endif()
+
+qt_add_executable(iec104datamodeltest tstiec104datamodel.cpp)
+target_link_libraries(iec104datamodeltest PRIVATE
+    powercommtools_iec104client
+    PowerComm::IEC104
+    Qt6::Core
+    Qt6::Test
+)
+add_test(NAME iec104datamodel COMMAND iec104datamodeltest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-data-model-test.txt,txt)
+set_tests_properties(iec104datamodel PROPERTIES TIMEOUT 60
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+if(WIN32)
+    set_tests_properties(iec104datamodel PROPERTIES ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
 qt_add_executable(iec104logdiagnosticstest tstiec104logdiagnostics.cpp)

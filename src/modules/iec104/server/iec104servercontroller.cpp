@@ -62,6 +62,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             m_pendingPointTableName.clear();
             fail(error);
             emit importChanged();
+            emit importFinished(false);
             return;
         }
         m_importApplying = true;
@@ -1238,4 +1239,6 @@ void Iec104ServerController::applyImportBatch()
     m_importApplying = false;
     event(m_importMessage);
     emit importChanged();
+    // 分批提交在这里才真正结束：对话框必须在整表生效后再关闭。
+    emit importFinished(true);
 }

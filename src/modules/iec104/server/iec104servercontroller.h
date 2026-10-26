@@ -195,6 +195,9 @@ signals:
     void manualTestSubmissionFinished(bool success);
     void cachedTestEventsChanged();
     void importChanged();
+    /// 一次点表导入结束：true 表示点表已替换并生效。
+    /// 界面据此在成功时关闭导入对话框，失败时保留对话框就地显示原因。
+    void importFinished(bool success);
     void stateChanged();
     void connectionSummaryChanged();
     void messageChanged();

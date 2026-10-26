@@ -48,6 +48,7 @@ private slots:
     void disconnectDuringCommandFailsStateMachine();
     void loadsIec104Page();
     void failedImportKeepsAutoConnectDialogOpen();
+    void successfulImportClosesDialog();
     void persistsColumnLayout();
 };
 
@@ -1245,6 +1246,58 @@ void Iec104ClientControllerTest::failedImportKeepsAutoConnectDialogOpen()
     controller->disconnectFromServer();
     item->setParentItem(nullptr);
     portProbe.close();
+}
+
+void Iec104ClientControllerTest::successfulImportClosesDialog()
+{
+    // 直接导入成功后对话框没有后续动作，必须自动关闭；摘要改由页面轻提示呈现，
+    // 否则每次都要求用户再点一次“关闭”。
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/IEC104/Iec104Page.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *controller = page->findChild<Iec104ClientController *>();
+    auto *importDialog = page->findChild<QObject *>(QStringLiteral("dlg_104_point_import"));
+    auto *startButton = page->findChild<QObject *>(QStringLiteral("btn_104_point_import_start"));
+    auto *toast = page->findChild<QObject *>(QStringLiteral("toast_104_command_result"));
+    QVERIFY(controller);
+    QVERIFY(importDialog);
+    QVERIFY(startButton);
+    QVERIFY(toast);
+
+    QQuickWindow window;
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(item);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1200, 720));
+    window.show();
+
+    QVERIFY(QMetaObject::invokeMethod(importDialog, "open"));
+    QTRY_VERIFY(importDialog->property("visible").toBool());
+    QVERIFY(!importDialog->property("startAfterImport").toBool());
+
+    const QString path = dir.filePath(QStringLiteral("points.csv"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    const QByteArray csv("ioa,name,type\n1001,status,YX\n1101,measure,YC\n");
+    QCOMPARE(file.write(csv), qint64(csv.size()));
+    file.close();
+
+    // 走真实按钮入口，才覆盖“本次导入由对话框发起”的判定。
+    importDialog->setProperty("sourceFile", QUrl::fromLocalFile(path));
+    QTRY_VERIFY(startButton->property("enabled").toBool());
+    QVERIFY(QMetaObject::invokeMethod(startButton, "clicked"));
+    QTRY_VERIFY(!controller->importing());
+    QTRY_VERIFY(!importDialog->property("visible").toBool());
+    QCOMPARE(controller->pointDefinitionCount(), 2);
+    QVERIFY(!controller->connecting());
+    // 关闭后摘要不能让用户彻底看不到：轻提示接管摘要展示。
+    QTRY_VERIFY(toast->property("visible").toBool());
+
+    item->setParentItem(nullptr);
 }
 
 void Iec104ClientControllerTest::persistsColumnLayout()

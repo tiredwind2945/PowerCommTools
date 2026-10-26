@@ -55,7 +55,12 @@ Item {
         }
     }
 
-    Iec104PointImportDialog { id: importDialog; targetController: controller }
+    // 导入成功即关闭对话框；摘要带到这里常驻可见，不依赖弹窗内的文字。
+    Iec104PointImportDialog {
+        id: importDialog
+        targetController: controller
+        onImported: summary => dataPanel.showToast(summary, false, 6000)
+    }
 
     // 右键"查看点详情"弹窗：展示该点的完整信息与质量位明细。
     AppDialog {
@@ -78,6 +83,7 @@ Item {
         property string detailQuality: ""
         property int detailQualityRaw: 0
         property string detailTimestamp: ""
+        property string detailProtocol: ""
 
         function fill(row) {
             detailIoa = row.ioa
@@ -91,6 +97,7 @@ Item {
             detailQuality = row.qualityText
             detailQualityRaw = row.qualityRaw
             detailTimestamp = row.timestampText
+            detailProtocol = row.typeDetail
         }
 
         // 品质位名称由控制器统一解码（与表格“质量”列同一份位定义），
@@ -116,6 +123,7 @@ Item {
                 qsTr("质量码") + ": 0x"
                     + ("0" + detailQualityRaw.toString(16).toUpperCase()).slice(-2),
                 qsTr("质量位明细") + ": " + qualityFlagText(detailQualityRaw),
+                qsTr("协议详情") + ": " + (detailProtocol.length > 0 ? detailProtocol : "—"),
                 qsTr("最后更新") + ": " + detailTimestamp
             ].join("\n")
         }
@@ -137,6 +145,12 @@ Item {
             DetailRow { fieldLabel: qsTr("质量描述"); fieldValue: pointDetailDialog.detailQuality }
             DetailRow { fieldLabel: qsTr("质量码"); fieldValue: "0x" + ("0" + pointDetailDialog.detailQualityRaw.toString(16).toUpperCase()).slice(-2) }
             DetailRow { fieldLabel: qsTr("质量位明细"); fieldValue: pointDetailDialog.qualityFlagText(pointDetailDialog.detailQualityRaw) }
+            DetailRow {
+                // 悬浮说明只能看不能复制，这里给出同一份协议上下文的完整可复制版本。
+                visible: pointDetailDialog.detailProtocol.length > 0
+                fieldLabel: qsTr("协议详情")
+                fieldValue: pointDetailDialog.detailProtocol
+            }
             DetailRow { fieldLabel: qsTr("最后更新"); fieldValue: pointDetailDialog.detailTimestamp }
         }
 
@@ -419,40 +433,73 @@ Item {
                                 enabled: !controller.connecting && !controller.connected
                             }
 
-                            // 点表状态与入口：重启后由控制器自动恢复上次点表，
-                            // 这里明确显示当前生效的文件，并允许随时更换。
-                            RowLayout {
+                            // 点表状态与入口：与上方 IP/端口共用同一字段骨架
+                            // （标签列 76、行高 34），更换入口收在字段内部，
+                            // 文件名因此不会被按钮挤掉；双击字段同样可以更换。
+                            FormField {
+                                objectName: "lbl_104_point_table"
                                 Layout.fillWidth: true
-                                spacing: 6
-                                Label {
-                                    text: qsTr("点表")
-                                    color: Theme.secondaryText
-                                    font.pixelSize: Theme.fontSmall
+                                label: qsTr("点表")
+                                display: true
+                                readOnly: true
+                                text: controller.importing ? qsTr("正在导入…")
+                                                            : controller.pointTableName
+                                placeholderText: qsTr("未导入")
+                                onDoubleClicked: {
+                                    if (!controller.importing)
+                                        importDialog.open()
                                 }
-                                Label {
-                                    objectName: "lbl_104_point_table"
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    text: controller.importing ? qsTr("正在导入…")
-                                          : controller.pointTableName.length > 0
-                                            ? controller.pointTableName : qsTr("未导入")
-                                    color: controller.pointTableName.length > 0
-                                           ? Theme.primaryText : Theme.mutedText
-                                    font.pixelSize: Theme.fontSmall
-                                    elide: Text.ElideMiddle
-                                    ToolTip.visible: pointTableHover.hovered
-                                    ToolTip.text: controller.importMessage.length > 0
-                                        ? controller.importMessage : text
-                                    HoverHandler { id: pointTableHover }
+
+                                // 悬浮给出完整路径与导入摘要（沿用原有 tooltip 内容）。
+                                readonly property string detailText: {
+                                    const base = controller.importMessage.length > 0
+                                        ? controller.importMessage
+                                        : controller.pointTableName.length > 0
+                                            ? controller.pointTableName
+                                            : qsTr("未选择点表文件")
+                                    return base + "\n"
+                                        + qsTr("双击字段或点右侧图标更换点表")
                                 }
-                                AppButton {
+                                toolTipText: detailText
+
+                                AppToolButton {
+                                    id: pointTableAction
                                     objectName: "btn_104_import_point_table"
-                                    subtle: true
-                                    implicitHeight: 26
-                                    text: controller.pointTableName.length > 0
-                                          ? qsTr("更换…") : qsTr("导入…")
-                                    enabled: !controller.importing
+                                    Layout.preferredWidth: 26
+                                    Layout.preferredHeight: 26
+                                    visible: !controller.importing
+                                    padding: 0
+                                    Accessible.name: controller.pointTableName.length > 0
+                                                     ? qsTr("更换点表") : qsTr("选择点表")
                                     onClicked: importDialog.open()
+                                    // 与侧栏标题旁的 ⚙ / ◀ 完全一致：图标 18px、静止次要色、
+                                    // 悬浮强调色。内容必须用 Item 包一层居中——
+                                    // 直接把 ModernIcon 当 contentItem 会被内容区撑满，
+                                    // iconSize 不生效（按 24px 绘制，看起来偏大）。
+                                    contentItem: Item {
+                                        ModernIcon {
+                                            anchors.centerIn: parent
+                                            name: controller.pointTableName.length > 0
+                                                  ? "swap" : "folder-plus"
+                                            iconSize: 18
+                                            iconColor: pointTableAction.hovered
+                                                       ? Theme.accent : Theme.secondaryText
+                                        }
+                                    }
+                                }
+                                // 导入期间占住同一位置：转圈取代图标，行内元素不位移。
+                                Item {
+                                    Layout.preferredWidth: 26
+                                    Layout.preferredHeight: 26
+                                    visible: controller.importing
+                                    BusyIndicator {
+                                        anchors.centerIn: parent
+                                        width: 16
+                                        height: 16
+                                        running: parent.visible
+                                        palette.dark: Theme.accent
+                                        palette.mid: Theme.divider
+                                    }
                                 }
                             }
 
@@ -473,14 +520,9 @@ Item {
                                 }
                             }
 
-                            Label {
-                                Layout.fillWidth: true
-                                visible: controller.statusDetail.length > 0
-                                text: controller.statusDetail
-                                color: Theme.mutedText
-                                font.pixelSize: Theme.fontSmall
-                                wrapMode: Text.Wrap
-                            }
+                            // 连接侧栏不再显示状态明细：导入摘要、恢复失败原因与诊断文本
+                            // 会写成长段落，把侧栏撑高且难读。这些内容改由点表悬浮说明、
+                            // 总召轻提示和通信日志呈现。
 
                             Label {
                                 Layout.topMargin: 4
@@ -754,6 +796,9 @@ Item {
                                 required property bool qualityGood
                                 required property int qualityRaw
                                 required property string timestampText
+                                required property string typeDetail
+                                required property string qualityDetail
+                                required property bool valueUncertain
                                 readonly property var cells: [index + 1, pointNo >= 0 ? pointNo : "—", ioaText, typeName,
                                     pointName, pointValue + (pointUnit.length ? " " + pointUnit : ""), qualityText, timestampText]
 
@@ -785,6 +830,7 @@ Item {
                                                 isStatus: dataRow.pointKind === "yx"
                                                     || dataRow.pointKind === "yk"
                                                 closed: dataRow.valueOn
+                                                uncertain: dataRow.valueUncertain
                                                 qualityGood: dataRow.qualityGood
                                                 hasValue: dataRow.timestampText.length > 0
                                             }
@@ -802,6 +848,26 @@ Item {
                                             }
                                         }
                                     }
+                                }
+                                // 协议详情只在“类型”(第 3 列) 与“质量”(第 6 列) 悬浮出现。
+                                // 每行只建一个处理器与一份弹窗：8 列各建一份会让可见行开销翻八倍。
+                                HoverHandler { id: rowHover }
+                                ToolTip {
+                                    readonly property int hoveredColumn: rowHover.hovered
+                                        ? dataHeader.columnAt(rowHover.point.position.x, tableView.width)
+                                        : -1
+                                    readonly property string detail: {
+                                        if (!controller.dataToolTips)
+                                            return ""
+                                        if (hoveredColumn === 3)
+                                            return dataRow.typeDetail
+                                        if (hoveredColumn === 6)
+                                            return dataRow.qualityDetail
+                                        return ""
+                                    }
+                                    visible: detail.length > 0
+                                    delay: 400
+                                    text: detail
                                 }
                                 TapHandler {
                                     acceptedButtons: Qt.LeftButton
@@ -843,6 +909,19 @@ Item {
                                 color: Theme.secondaryText
                                 font.pixelSize: Theme.fontSmall
                             }
+                            Item { Layout.preferredWidth: 6 }
+                            // 协议详情浮层：长时间盯表时会成为噪音，允许就地关闭；
+                            // 关闭只影响提示，点详情弹窗仍能看到完整信息。
+                            AppCheckBox {
+                                id: dataToolTipsField
+                                objectName: "chk_104_data_tooltips"
+                                text: qsTr("悬浮详情")
+                                checked: controller.dataToolTips
+                                onToggled: controller.setDataToolTips(checked)
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 400
+                                ToolTip.text: qsTr("鼠标停在“类型”或“质量”列时显示 TypeID、传送原因、质量位明细。关闭后点详情弹窗仍可查看。")
+                            }
                             Item {
                                 Layout.fillWidth: true
                             }
@@ -869,43 +948,53 @@ Item {
                         }
                     }
 
-                    // 轻提示：命令成功与“打开操作面板被拒绝”共用一条通道，按类型着色。
+                    // 轻提示：命令结果、导入摘要与“打开操作面板被拒绝”共用一条通道，按类型着色。
+                    // 导入摘要有 2–3 行（点数、跳过行、基址判定），因此提示支持换行与自定义停留时长。
                     property string toastText: ""
                     property bool toastIsError: false
-                    function showToast(text, isError) {
+                    function showToast(text, isError, durationMs) {
                         toastText = text
                         toastIsError = isError
+                        commandToastTimer.interval = durationMs > 0 ? durationMs : 4000
                         commandToast.visible = true
                         commandToastTimer.restart()
                     }
                     Rectangle {
                         id: commandToast
                         objectName: "toast_104_command_result"
+                        readonly property int maximumWidth: 400
                         visible: false
                         anchors.top: parent.top
                         anchors.right: parent.right
                         anchors.topMargin: 52
                         anchors.rightMargin: 16
                         z: 30
-                        implicitWidth: Math.min(360, commandToastRow.implicitWidth + 24)
-                        implicitHeight: 38
+                        width: Math.min(maximumWidth, commandToastRow.implicitWidth + 24)
+                        implicitHeight: Math.max(38, commandToastRow.implicitHeight + 14)
                         radius: Theme.radiusSmall
                         color: dataPanel.toastIsError ? Theme.dangerSoft : Theme.successSoft
                         border.color: dataPanel.toastIsError ? Theme.dangerBorder : Theme.successBorder
                         RowLayout {
                             id: commandToastRow
-                            anchors.centerIn: parent
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
                             spacing: 7
                             ModernIcon {
+                                Layout.alignment: Qt.AlignTop
                                 name: dataPanel.toastIsError ? "close" : "check"
                                 iconSize: Theme.iconControl
                                 iconColor: dataPanel.toastIsError ? Theme.danger : Theme.success
                             }
                             Label {
+                                Layout.fillWidth: true
                                 text: dataPanel.toastText
                                 color: dataPanel.toastIsError ? Theme.danger : Theme.success
                                 font.pixelSize: Theme.fontSmall
                                 font.weight: Font.DemiBold
+                                wrapMode: Text.WordWrap
                             }
                         }
                     }

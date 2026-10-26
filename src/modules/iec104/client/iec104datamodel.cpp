@@ -15,12 +15,13 @@ Iec104DataModel::Iec104DataModel(QObject *parent)
 
 bool Iec104DataModel::eventFilter(QObject *watched, QEvent *event)
 {
-    // ValueRole also carries translated text (合/分) for 遥信/遥控 rows, so it must
+    // ValueRole also carries translated text (合/分/不确定/故障) for 遥信/遥控 rows, so it must
     // be refreshed together with the other text roles.
     if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange
         && !m_rows.isEmpty())
         emit dataChanged(index(0), index(m_rows.size() - 1),
-                         {TypeRole, NameRole, ValueRole, QualityRole, TimestampRole});
+                         {TypeRole, NameRole, ValueRole, QualityRole, TimestampRole,
+                          TypeDetailRole, QualityDetailRole});
     return QAbstractListModel::eventFilter(watched, event);
 }
 
@@ -53,7 +54,8 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
     case IoaTextRole:
         return Iec104Shared::formatIoa(row.ioa);
     case TypeRole:
-        // 四遥名称取共享层映射（PointKind 数值与协议类型编号一致）。
+        // 四遥名称取共享层映射（PointKind 数值与协议类型编号一致）；
+        // 具体 TypeID 与 COT 不占列，放在“类型”列的悬浮说明里。
         return Iec104Shared::pointTypeText(static_cast<int>(row.kind));
     case PointKindRole:
         switch (row.kind) {
@@ -71,21 +73,36 @@ QVariant Iec104DataModel::data(const QModelIndex &index, int role) const
     case ValueRole:
         if (!row.timestamp.isValid())
             return QStringLiteral("—");
-        if (row.kind == PointKind::Yx || row.kind == PointKind::Yk)
+        if (row.kind == PointKind::Yx || row.kind == PointKind::Yk) {
+            // 双点遥信必须保留 2/3 两态：折叠成“分”会让现场把异常位置误判为分闸。
+            if (row.hasDoublePoint) {
+                const QString text = Iec104Shared::doublePointText(row.doublePoint);
+                if (!text.isEmpty())
+                    return text;
+            }
             return row.value == QStringLiteral("1") ? tr("合") : tr("分");
+        }
         return row.value;
     case ValueOnRole:
-        return row.kind == PointKind::Yx || row.kind == PointKind::Yk
-            ? row.value == QStringLiteral("1") : false;
+        if (row.kind != PointKind::Yx && row.kind != PointKind::Yk)
+            return false;
+        return row.hasDoublePoint ? row.doublePoint == 1
+                                  : row.value == QStringLiteral("1");
+    case ValueUncertainRole:
+        return row.hasDoublePoint && row.doublePoint >= 2;
     case QualityRole:
         return row.timestamp.isValid() ? Iec104Shared::qualityText(row.quality)
                                        : tr("待接收");
     case QualityGoodRole:
         return row.timestamp.isValid() && row.quality == 0;
-    case TimestampRole:
-        return timestampText(row.timestamp);
     case QualityRawRole:
         return row.quality;
+    case TimestampRole:
+        return timestampText(row.timestamp);
+    case TypeDetailRole:
+        return typeDetailText(row);
+    case QualityDetailRole:
+        return qualityDetailText(row);
     default:
         return {};
     }
@@ -107,7 +124,10 @@ QHash<int, QByteArray> Iec104DataModel::roleNames() const
             {QualityRawRole, "qualityRaw"},
             {ValueOnRole, "valueOn"},
             {TypeSequenceRole, "typeSequence"},
-            {PointNoRole, "pointNo"}};
+            {PointNoRole, "pointNo"},
+            {TypeDetailRole, "typeDetail"},
+            {QualityDetailRole, "qualityDetail"},
+            {ValueUncertainRole, "valueUncertain"}};
 }
 
 void Iec104DataModel::updateYx(quint32 ioa, bool value, quint8 quality,
@@ -130,6 +150,46 @@ void Iec104DataModel::updateYc(quint32 ioa, float value, quint8 quality,
         updatePoint(PointKind::Yc, ioa, pointValue, quality, timestamp);
     if (commandFeedback)
         updatePoint(PointKind::Yt, ioa, pointValue, quality, timestamp);
+}
+
+bool Iec104DataModel::updateSample(const PowerComm::Iec104::PointSample &sample)
+{
+    // TEST 位置位的样本属于链路核对，不能覆盖实时值（与兼容接口的行为一致）。
+    if (sample.test)
+        return false;
+    const int typeId = sample.typeId;
+    // 累计量（15/16/37）是整型计数量，混进遥测会误导读数；Core 同样不为它发兼容信号。
+    if (typeId == 15 || typeId == 16 || typeId == 37)
+        return false;
+    // 否定确认的 ASDU 由 Core 在发布样本前丢弃，这里不再重复判断。
+
+    const QDateTime timestamp = Iec104Shared::sampleTimestamp(sample.timestamp);
+    if (Iec104Shared::isStatusTypeId(typeId)) {
+        const bool doublePoint = Iec104Shared::isDoublePointTypeId(typeId);
+        const quint8 raw = doublePoint ? sample.doublePoint : quint8(0);
+        const bool on = doublePoint ? raw == 1 : sample.singlePoint;
+        const QString pointValue = on ? QStringLiteral("1") : QStringLiteral("0");
+        // 遥控点与同 IOA 的遥信反馈点共用地址：没有独立遥信定义时写遥控行，
+        // 两者都存在时同时更新，与兼容接口保持一致。
+        const bool commandFeedback = hasDefinition(PointKind::Yk, sample.ioa);
+        if (!commandFeedback || hasDefinition(PointKind::Yx, sample.ioa))
+            updatePoint(PointKind::Yx, sample.ioa, pointValue, sample.quality,
+                        timestamp, &sample, doublePoint, raw);
+        if (commandFeedback)
+            updatePoint(PointKind::Yk, sample.ioa, pointValue, sample.quality,
+                        timestamp, &sample, doublePoint, raw);
+        return true;
+    }
+
+    const QString pointValue = QString::number(sample.measurement, 'g', 7);
+    const bool commandFeedback = hasDefinition(PointKind::Yt, sample.ioa);
+    if (!commandFeedback || hasDefinition(PointKind::Yc, sample.ioa))
+        updatePoint(PointKind::Yc, sample.ioa, pointValue, sample.quality,
+                    timestamp, &sample);
+    if (commandFeedback)
+        updatePoint(PointKind::Yt, sample.ioa, pointValue, sample.quality,
+                    timestamp, &sample);
+    return true;
 }
 
 void Iec104DataModel::clear()
@@ -197,11 +257,14 @@ bool Iec104DataModel::hasDefinition(PointKind kind, quint32 ioa) const
 
 void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
                                   const QString &value, quint8 quality,
-                                  const QDateTime &timestamp)
+                                  const QDateTime &timestamp,
+                                  const PowerComm::Iec104::PointSample *sample,
+                                  bool hasDoublePoint, quint8 doublePoint)
 {
     const quint64 key = pointKey(kind, ioa);
     const QDateTime effectiveTimestamp = timestamp.isValid()
         ? timestamp : QDateTime::currentDateTime();
+    const QDateTime receivedAt = QDateTime::currentDateTime();
     const auto existing = m_rowByKey.constFind(key);
     if (existing != m_rowByKey.cend()) {
         Row &row = m_rows[*existing];
@@ -210,9 +273,19 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
         row.value = value;
         row.quality = quality;
         row.timestamp = effectiveTimestamp;
+        row.receivedAt = receivedAt;
+        if (sample) {
+            row.typeId = sample->typeId;
+            row.cause = sample->causeOfTransmission;
+            row.commonAddress = sample->commonAddress;
+            row.hasDoublePoint = hasDoublePoint;
+            row.doublePoint = doublePoint;
+        }
         const QModelIndex changed = index(*existing);
         emit dataChanged(changed, changed,
-                         {ValueRole, ValueOnRole, QualityRole, QualityGoodRole, TimestampRole});
+                         {ValueRole, ValueOnRole, ValueUncertainRole, QualityRole,
+                          QualityGoodRole, TimestampRole, TypeDetailRole,
+                          QualityDetailRole});
         return;
     }
 
@@ -221,8 +294,17 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
 
     const int rowIndex = m_rows.size();
     beginInsertRows({}, rowIndex, rowIndex);
-    m_rows.append({m_nextSequence++, ++m_typeCounters[int(kind)], ioa, kind,
-                   value, quality, effectiveTimestamp});
+    Row row{m_nextSequence++, ++m_typeCounters[int(kind)], ioa, kind, value,
+            quality, effectiveTimestamp};
+    row.receivedAt = receivedAt;
+    row.hasDoublePoint = hasDoublePoint;
+    row.doublePoint = doublePoint;
+    if (sample) {
+        row.typeId = sample->typeId;
+        row.cause = sample->causeOfTransmission;
+        row.commonAddress = sample->commonAddress;
+    }
+    m_rows.append(row);
     ++m_receivedCount;
     m_rowByKey.insert(key, rowIndex);
     endInsertRows();
@@ -251,6 +333,53 @@ void Iec104DataModel::trimOldestRows()
 quint64 Iec104DataModel::pointKey(PointKind kind, quint32 ioa)
 {
     return (static_cast<quint64>(kind) << 32) | ioa;
+}
+
+QString Iec104DataModel::timestampKindText(int typeId)
+{
+    switch (typeId) {
+    case 30: case 31: case 32: case 33: case 34: case 35: case 36: case 37:
+        return QStringLiteral("CP56Time2a");
+    case 2: case 4: case 6: case 8: case 10: case 12: case 14: case 16:
+        return QStringLiteral("CP24Time2a");
+    default:
+        return {};
+    }
+}
+
+QString Iec104DataModel::typeDetailText(const Row &row) const
+{
+    if (row.typeId == 0)
+        return {};
+    const QString name = Iec104Shared::typeIdName(row.typeId);
+    const QString timestampKind = timestampKindText(row.typeId);
+    QStringList lines;
+    lines << (name.isEmpty() ? tr("TypeID %1").arg(row.typeId)
+                             : tr("%1（TypeID %2）").arg(name).arg(row.typeId));
+    // COT 是“最近一次更新的原因”，不是当前状态：总召结束后会一直停在 20。
+    lines << tr("时标 %1 · 最近更新 COT %2 %3")
+                 .arg(timestampKind.isEmpty() ? tr("无时标") : timestampKind)
+                 .arg(row.cause)
+                 .arg(Iec104Shared::causeOfTransmissionText(row.cause));
+    lines << tr("公共地址 %1").arg(row.commonAddress);
+    if (row.receivedAt.isValid()) {
+        lines << tr("本机接收 %1").arg(
+            row.receivedAt.toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz")));
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+QString Iec104DataModel::qualityDetailText(const Row &row) const
+{
+    if (!row.timestamp.isValid())
+        return tr("尚未收到该点数据");
+    const QString code = QStringLiteral("0x")
+        + QString::number(row.quality, 16).rightJustified(2, QLatin1Char('0')).toUpper();
+    const QString flags = Iec104Shared::qualityFlagText(row.quality);
+    QStringList lines;
+    lines << tr("质量码 %1 · %2").arg(code, flags.isEmpty() ? tr("无标志位") : flags);
+    lines << tr("最后更新 %1").arg(timestampText(row.timestamp));
+    return lines.join(QLatin1Char('\n'));
 }
 
 QString Iec104DataModel::timestampText(const QDateTime &timestamp)
