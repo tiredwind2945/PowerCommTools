@@ -11,6 +11,7 @@ Panel {
     // 同一日志控制器可能被多个页面展示。只有当前可交互的面板可以
     // 自动滚动、确认新增计数或响应控制器发出的定位请求。
     property bool active: true
+    property bool allowOfflineOpen: true
     property int currentTab: 0
     property bool autoScroll: true
     property bool detailsExpanded: false
@@ -801,11 +802,27 @@ Panel {
             FrameDetails {}
         }
     }
+    AppDialog {
+        id: archiveDialog
+        objectName: "dlg_communicationlog_archive"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(1400, parent ? parent.width - 32 : 1200)
+        height: Math.min(950, parent ? parent.height - 32 : 800)
+        title: qsTr("离线通信日志")
+        modal: true
+        standardButtons: Dialog.Close
+        contentItem: Loader {
+            active: archiveDialog.visible
+            source: "CommunicationLogArchiveView.qml"
+            onLoaded: item.openFileDialog()
+        }
+    }
     AppMenu {
         id: exportMenu
         // 连续录制把每条已受理记录写入滚动文件，不受保留上限、暂停和筛选影响。
-        AppMenuItem { objectName: "btn_communicationlog_startrecording"; text: qsTr("开始连续录制"); iconName: "save"; visible: !root.logController.recording; onTriggered: root.logController.startRecording() }
-        AppMenuItem { objectName: "btn_communicationlog_stoprecording"; text: qsTr("停止连续录制"); iconName: "close"; visible: root.logController.recording; onTriggered: root.logController.stopRecording() }
+        AppMenuItem { objectName: "btn_communicationlog_startrecording"; text: qsTr("开始连续录制"); iconName: "save"; visible: !root.logController.offline && !root.logController.recording; onTriggered: root.logController.startRecording() }
+        AppMenuItem { objectName: "btn_communicationlog_stoprecording"; text: qsTr("停止连续录制"); iconName: "close"; visible: !root.logController.offline && (root.logController.recording || root.logController.recordingFailed); onTriggered: root.logController.stopRecording() }
         MenuRule {}
         AppMenuItem { text: qsTr("导出事件…"); iconName: "download"; enabled: root.logController.eventCount > 0 && !root.logController.exporting; onTriggered: root.beginExport(0) }
         AppMenuItem { text: qsTr("导出报文…"); iconName: "download"; enabled: root.logController.frameCount > 0 && !root.logController.exporting; onTriggered: root.beginExport(1) }
@@ -815,6 +832,7 @@ Panel {
     }
     AppMenu {
         id: moreMenu
+        AppMenuItem { objectName: "btn_communicationlog_openarchive"; text: qsTr("打开离线日志…"); iconName: "folder"; visible: root.allowOfflineOpen; onTriggered: archiveDialog.open() }
         AppMenuItem {
             objectName: "btn_communicationlog_connectionstatus"
             text: qsTr("当前连接状态…")
@@ -837,10 +855,10 @@ Panel {
         AppMenuItem { text: qsTr("查看报文详情"); iconName: "document"; onTriggered: root.showDetails(1) }
         AppMenuItem { text: qsTr("收起详情"); iconName: "chevron"; visible: root.inlineDetails; onTriggered: root.detailsExpanded = false }
         MenuRule {}
-        AppMenuItem { objectName: "btn_communicationlog_logsettings"; text: qsTr("日志设置…"); iconName: "settings"; onTriggered: root.openLogSettings() }
+        AppMenuItem { objectName: "btn_communicationlog_logsettings"; text: qsTr("日志设置…"); iconName: "settings"; visible: !root.logController.offline; onTriggered: root.openLogSettings() }
         MenuRule {}
-        AppMenuItem { text: qsTr("清空全部事件"); iconName: "trash"; destructive: true; onTriggered: root.logController.clearEvents() }
-        AppMenuItem { text: qsTr("清空全部报文"); iconName: "trash"; destructive: true; onTriggered: root.logController.clearFrames() }
+        AppMenuItem { text: qsTr("清空全部事件"); iconName: "trash"; destructive: true; visible: !root.logController.offline; onTriggered: root.logController.clearEvents() }
+        AppMenuItem { text: qsTr("清空全部报文"); iconName: "trash"; destructive: true; visible: !root.logController.offline; onTriggered: root.logController.clearFrames() }
     }
     Popup {
         id: eventFilters
@@ -1386,6 +1404,16 @@ ListView {
                     Layout.fillWidth: true
                 }
                 Cell {
+                    objectName: "lbl_communicationlog_recordingfailure"
+                    visible: root.logController.recordingFailed
+                    text: qsTr("录制失败：%1").arg(root.logController.recordingError)
+                    color: Theme.danger
+                    Layout.fillWidth: true
+                    ToolTip.visible: recordingFailureHover.hovered
+                    ToolTip.text: text
+                    HoverHandler { id: recordingFailureHover }
+                }
+                Cell {
                     objectName: "lbl_communicationlog_recording"
                     visible: root.logController.recording
                     text: qsTr("● 录制中 %1 条").arg(root.logController.recordingLineCount)
@@ -1418,7 +1446,7 @@ ListView {
                     }
                     color: Theme.secondaryText
                 }
-                Cell { text: root.logController.paused ? qsTr("显示已暂停") : qsTr("实时显示"); color: Theme.secondaryText }
+                Cell { text: root.logController.offline ? qsTr("离线日志") : root.logController.paused ? qsTr("显示已暂停") : qsTr("实时显示"); color: Theme.secondaryText }
             }
         }
     }

@@ -13,6 +13,8 @@
 #include <QStandardPaths>
 #include "iec104servercontroller.h"
 #include "iec104clientcontroller.h"
+#include "applicationlogservice.h"
+#include "communicationlogcontroller.h"
 #include "iec61850clientcontroller.h"
 #include "iec61850servercontroller.h"
 #include "languageservice.h"
@@ -25,6 +27,8 @@
 #include <QTcpServer>
 #include <QUrl>
 
+#include <utility>
+
 class ApplicationNavigationTest : public QObject
 {
     Q_OBJECT
@@ -33,6 +37,7 @@ private slots:
     void assemblesPagesAndRoutesHomeLinks();
     void protocolStartupModeSelector();
     void iec104EngineeringGuide();
+    void iec104DiagnosticEvidenceSources();
     void modbusNavigationRoutesSubPages();
     void modbusRtuLayout();
     void navigationStartsCollapsedOnHome();
@@ -367,6 +372,82 @@ void ApplicationNavigationTest::iec104EngineeringGuide()
     }
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
+}
+
+void ApplicationNavigationTest::iec104DiagnosticEvidenceSources()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+import QtQuick
+import PowerComm.AppSupport
+import PowerComm.IEC104
+
+ProtocolApplicationWindow {
+    visible: false
+    applicationTitle: "PowerComm104 diagnostic test"
+    diagnosticLogControllers: [workspace.clientLogController, workspace.serverLogController]
+    readonly property QtObject diagnosticService: ApplicationLogService
+    readonly property int diagnosticSourceCount: diagnosticLogControllers.length
+    function exportEvidence(target) {
+        return ApplicationLogService.exportDiagnosticBundle(target, diagnosticLogControllers)
+    }
+    Iec104Workspace {
+        id: workspace
+        anchors.fill: parent
+    }
+}
+)", QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTests/Iec104DiagnosticProbe.qml")));
+    QScopedPointer<QObject> window(component.create());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    QCOMPARE(window->property("diagnosticSourceCount").toInt(), 2);
+    auto *client = window->findChild<Iec104ClientController *>();
+    auto *server = window->findChild<Iec104ServerController *>();
+    auto *service = qobject_cast<ApplicationLogService *>(
+        window->property("diagnosticService").value<QObject *>());
+    QVERIFY(client);
+    QVERIFY(server);
+    QVERIFY(service);
+    const auto enqueueEvidence = [](CommunicationLogController *log, const QString &channel,
+                                     const QString &summary) {
+        log->setPaused(true);
+        CommunicationEventRecord event;
+        event.protocol = QStringLiteral("IEC104");
+        event.channelId = channel;
+        event.sessionId = QStringLiteral("diagnostic-integration");
+        event.severity = QStringLiteral("warning");
+        event.categoryKey = QStringLiteral("connection");
+        event.summary = summary;
+        return log->enqueueEvent(std::move(event));
+    };
+    QVERIFY(enqueueEvidence(client->logController(), QStringLiteral("iec104-client"),
+                            QStringLiteral("client diagnostic integration evidence")));
+    QVERIFY(enqueueEvidence(server->logController(), QStringLiteral("iec104-server"),
+                            QStringLiteral("server diagnostic integration evidence")));
+    QSignalSpy completed(service, &ApplicationLogService::diagnosticBundleFinished);
+    const QString target = directory.filePath(QStringLiteral("iec104-diagnostics.zip"));
+    const QVariant targetUrl = QUrl::fromLocalFile(target);
+    QVariant accepted;
+    // Exercise the actual QML list<QtObject> conversion to QList<QObject *>.
+    QVERIFY(QMetaObject::invokeMethod(window.get(), "exportEvidence",
+        Q_RETURN_ARG(QVariant, accepted), Q_ARG(QVariant, targetUrl)));
+    QVERIFY2(accepted.toBool(), qPrintable(service->errorString()));
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 10000);
+    QVERIFY2(completed.first().first().toBool(), qPrintable(service->errorString()));
+    QFile bundle(target);
+    QVERIFY(bundle.open(QIODevice::ReadOnly));
+    const QByteArray bytes = bundle.readAll();
+    QVERIFY(bytes.startsWith("PK\x03\x04"));
+    QVERIFY(bytes.contains("communication/001/snapshot.json"));
+    QVERIFY(bytes.contains("communication/002/snapshot.json"));
+    QVERIFY(bytes.contains("client diagnostic integration evidence"));
+    QVERIFY(bytes.contains("server diagnostic integration evidence"));
+    QVERIFY(client->logController()->paused());
+    QVERIFY(server->logController()->paused());
+    QVERIFY(!client->connected());
+    QVERIFY(!server->running());
 }
 
 void ApplicationNavigationTest::navigationStartsCollapsedOnHome()

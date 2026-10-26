@@ -16,6 +16,7 @@ target_include_directories(powercommtools_applicationlogging PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/app/applicationlogging
 )
 target_link_libraries(powercommtools_applicationlogging PUBLIC
+    powercommtools_communicationlog
     PowerComm::Logging
     Qt6::Core
     Qt6::Gui

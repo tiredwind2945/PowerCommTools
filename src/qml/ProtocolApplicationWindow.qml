@@ -19,6 +19,7 @@ ApplicationWindow {
     property bool modeSelectorVisible: false
     property bool modeSelectionInitialized: false
     property bool documentationButtonVisible: false
+    property list<QtObject> diagnosticLogControllers: []
     property var themeModes: ["standard", "light", "dark"]
     readonly property string activeModeTitle: modeTitle(activeModeId)
     readonly property string titleBarText:
@@ -538,7 +539,7 @@ ApplicationWindow {
         defaultSuffix: "zip"
         nameFilters: [qsTr("ZIP 压缩包 (*.zip)")]
         onAccepted: {
-            if (ApplicationLogService.exportDiagnosticBundle(selectedFile))
+            if (ApplicationLogService.exportDiagnosticBundle(selectedFile, window.diagnosticLogControllers))
                 window.setLogOperationResult("exporting", "")
             else
                 window.setLogOperationResult("failed", ApplicationLogService.errorString)

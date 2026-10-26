@@ -160,6 +160,7 @@ CommunicationLogController::CommunicationLogController(QObject *parent)
         setErrorMessage(message);
         m_recordingTimer.stop();
         emit recordingChanged();
+        emit recordingProgress();
     });
     m_recordingTimer.setInterval(1000);
     connect(&m_recordingTimer, &QTimer::timeout, this, [this] {
@@ -755,6 +756,8 @@ bool CommunicationLogController::selectLatestAnomaly()
 
 bool CommunicationLogController::enqueueEvent(CommunicationEventRecord record)
 {
+    if (m_offline)
+        return false;
     QString error;
     if (!validateEvent(record, &error)) {
         setErrorMessage(error);
@@ -766,8 +769,9 @@ bool CommunicationLogController::enqueueEvent(CommunicationEventRecord record)
         m_nextEventSequence = qMax(m_nextEventSequence, record.sequence + 1);
     fillObservationTime(record);
     // 录制发生在保留上限和暂停判定之前：这正是长时故障复现时需要的完整时间线。
-    if (m_recorder.active())
-        m_recorder.appendEvent(record);
+    m_recorder.appendEvent(record);
+    if (m_recorder.failedState())
+        emit recordingProgress();
     if (m_pendingEvents.size() >= m_pendingLimit) {
         m_pendingEvents.dequeue();
         ++m_queueOmittedEvents;
@@ -811,6 +815,8 @@ bool CommunicationLogController::attachCorrelationToLastFrame(
 
 bool CommunicationLogController::enqueueFrame(ProtocolFrameRecord record)
 {
+    if (m_offline)
+        return false;
     QString error;
     if (!validateFrame(record, &error)) {
         setErrorMessage(error);
@@ -823,8 +829,9 @@ bool CommunicationLogController::enqueueFrame(ProtocolFrameRecord record)
     fillObservationTime(record);
     if (record.originalByteCount <= 0)
         record.originalByteCount = record.rawBytes.size();
-    if (m_recorder.active())
-        m_recorder.appendFrame(record);
+    m_recorder.appendFrame(record);
+    if (m_recorder.failedState())
+        emit recordingProgress();
     if (m_pendingFrames.size() >= m_pendingLimit) {
         m_pendingFrames.dequeue();
         ++m_queueOmittedFrames;
@@ -1187,7 +1194,7 @@ QVariantMap CommunicationLogController::exportContext(const QString &scope) cons
             {QStringLiteral("cleared"), QString::number(cleared)},
             {QStringLiteral("lastAssignedSequence"), QString::number(nextSequence - 1)}};
     };
-    return {
+    QVariantMap context{
         {QStringLiteral("capturedAtUtc"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
         {QStringLiteral("protocolDisplayName"), m_protocolDisplayName},
         {QStringLiteral("scope"), scope}, {QStringLiteral("paused"), m_paused},
@@ -1198,6 +1205,24 @@ QVariantMap CommunicationLogController::exportContext(const QString &scope) cons
             m_eventModel.discardedCount(), m_clearedEvents, m_previousOmittedEvents, m_nextEventSequence)},
         {QStringLiteral("frames"), counts(frameTotalCount(), pendingFrameCount(), m_queueOmittedFrames,
             m_frameModel.discardedCount(), m_clearedFrames, m_previousOmittedFrames, m_nextFrameSequence)}};
+    if (m_offline) {
+        context.insert(QStringLiteral("sourceContext"), m_offlineContext);
+        context.insert(QStringLiteral("captureBoundary"), QStringLiteral("records loaded from an offline log file"));
+        context.insert(QStringLiteral("completeness"), QStringLiteral("offline file; completeness is described by sourceContext"));
+        const auto lastSequence = [](const auto &records) {
+            quint64 result = 0;
+            for (const auto &record : records)
+                result = qMax(result, record.sequence);
+            return QString::number(result);
+        };
+        auto events = context.value(QStringLiteral("events")).toMap();
+        auto frames = context.value(QStringLiteral("frames")).toMap();
+        events.insert(QStringLiteral("lastAssignedSequence"), lastSequence(m_eventModel.retainedRecords()));
+        frames.insert(QStringLiteral("lastAssignedSequence"), lastSequence(m_frameModel.retainedRecords()));
+        context.insert(QStringLiteral("events"), events);
+        context.insert(QStringLiteral("frames"), frames);
+    }
+    return context;
 }
 
 bool CommunicationLogController::prepareExport(const QString &recordKind)
@@ -1271,7 +1296,7 @@ bool CommunicationLogController::preparedExportCaptureExportAvailable() const
             CommunicationLogExporter::Format::PcapNg);
 }
 
-bool CommunicationLogController::captureSnapshot()
+CommunicationLogSnapshot CommunicationLogController::diagnosticSnapshot() const
 {
     CommunicationLogSnapshot snapshot;
     snapshot.kind = QStringLiteral("snapshot");
@@ -1282,6 +1307,12 @@ bool CommunicationLogController::captureSnapshot()
         snapshot.events.append(record);
     for (const auto &record : m_pendingFrames)
         snapshot.frames.append(record);
+    return snapshot;
+}
+
+bool CommunicationLogController::captureSnapshot()
+{
+    auto snapshot = diagnosticSnapshot();
     if (snapshot.events.isEmpty() && snapshot.frames.isEmpty()) {
         setErrorMessage(tr("没有可保存的事件或报文"));
         return false;
@@ -1297,6 +1328,10 @@ QString CommunicationLogController::snapshotSummary() const
 {
     if (!m_snapshot)
         return {};
+    if (m_snapshot->context.contains(QStringLiteral("sourceContext")))
+        return tr("已冻结离线日志：事件 %1 条、报文 %2 条，不受当前筛选影响。\n"
+                  "原始采集的省略、清空、录制错误和保存范围见“来源与范围”；此快照不能恢复源文件中缺失的数据。")
+            .arg(m_snapshot->events.size()).arg(m_snapshot->frames.size());
     const auto eventCounts = m_snapshot->context.value(QStringLiteral("events")).toMap();
     const auto frameCounts = m_snapshot->context.value(QStringLiteral("frames")).toMap();
     const auto omitted = [](const QVariantMap &counts) {
@@ -1331,6 +1366,49 @@ void CommunicationLogController::discardSnapshot()
     emit snapshotChanged();
 }
 
+void CommunicationLogController::replaceOfflineRecords(CommunicationLogSnapshot snapshot)
+{
+    m_flushTimer.stop();
+    m_offline = true;
+    m_offlineContext = std::move(snapshot.context);
+    m_pendingEvents.clear();
+    m_pendingFrames.clear();
+    m_eventModel.clear();
+    m_frameModel.clear();
+    m_fieldModel.clear();
+    m_selectedEventSequence = 0;
+    m_selectedFrameSequence = 0;
+    m_queueOmittedEvents = m_queueOmittedFrames = 0;
+    m_newEventCount = m_newFrameCount = 0;
+    m_clearedEvents = m_clearedFrames = 0;
+    m_previousOmittedEvents = m_previousOmittedFrames = 0;
+    m_nextEventSequence = m_nextFrameSequence = 1;
+    // 离线数据受 Reader 的输入上限约束；浏览偏好不得再次裁掉已导入的证据。
+    m_eventModel.setCapacity(qMax(1, int(snapshot.events.size())), qMax(1, int(snapshot.events.size())));
+    m_frameModel.setCapacity(qMax(1, int(snapshot.frames.size())), qMax(1, int(snapshot.frames.size())));
+    for (const auto &record : snapshot.events)
+        m_nextEventSequence = qMax(m_nextEventSequence,
+            record.sequence == std::numeric_limits<quint64>::max() ? record.sequence : record.sequence + 1);
+    for (const auto &record : snapshot.frames)
+        m_nextFrameSequence = qMax(m_nextFrameSequence,
+            record.sequence == std::numeric_limits<quint64>::max() ? record.sequence : record.sequence + 1);
+    resetFilters();
+    setFrameViewScope(QStringLiteral("all"));
+    setPaused(false);
+    discardSnapshot();
+    discardPreparedExport();
+    m_eventModel.appendBatch(std::move(snapshot.events));
+    m_frameModel.appendBatch(std::move(snapshot.frames));
+    setErrorMessage({});
+    setStatusMessage(tr("离线日志：事件 %1 条，报文 %2 条").arg(eventTotalCount()).arg(frameTotalCount()));
+    emit offlineChanged();
+    emit selectedEventChanged();
+    emit selectedFrameChanged();
+    emit pendingStateChanged();
+    emit countsChanged();
+    emit optionsChanged();
+}
+
 void CommunicationLogController::loadLogSettings()
 {
     const QVariantMap values = SettingsService::readGroup(QString::fromLatin1(logSettingsGroup));
@@ -1352,6 +1430,8 @@ void CommunicationLogController::loadLogSettings()
 
 void CommunicationLogController::applyRetainedLimits()
 {
+    if (m_offline)
+        return;
     m_eventModel.setCapacity(m_retainedEventLimit, trimmedRowsFor(m_retainedEventLimit));
     m_frameModel.setCapacity(m_retainedFrameLimit, trimmedRowsFor(m_retainedFrameLimit));
 }
@@ -1377,12 +1457,15 @@ QString CommunicationLogController::recordingBaseDirectory() const
 
 QString CommunicationLogController::startRecording()
 {
+    if (offline())
+        return tr("离线日志不能开始连续录制。");
     if (m_recorder.active())
         return tr("已有一段连续录制在进行，请先停止。");
     QString error;
     if (!m_recorder.start(recordingBaseDirectory(), m_protocolDisplayName,
                           m_recordingPartBytes, &error)) {
         setErrorMessage(error);
+        emit recordingChanged();
         return error;
     }
     setErrorMessage({});
@@ -1390,22 +1473,27 @@ QString CommunicationLogController::startRecording()
                          .arg(QDir::toNativeSeparators(m_recorder.directory())));
     m_recordingTimer.start();
     emit recordingChanged();
+    emit recordingProgress();
     return {};
 }
 
 void CommunicationLogController::stopRecording()
 {
-    if (!m_recorder.active())
-        return;
     m_recorder.stop();
     m_recordingTimer.stop();
-    setStatusMessage(m_recorder.summary());
+    if (!m_recorder.summary().isEmpty())
+        setStatusMessage(m_recorder.summary());
+    if (m_recorder.failedState())
+        setErrorMessage(m_recorder.errorString());
     emit recordingChanged();
+    emit recordingProgress();
 }
 
 
 void CommunicationLogController::setRetainedEventLimit(int limit)
 {
+    if (m_offline)
+        return;
     limit = qBound(minimumRetainedRows, limit, maximumRetainedRows);
     if (limit == m_retainedEventLimit)
         return;
@@ -1418,6 +1506,8 @@ void CommunicationLogController::setRetainedEventLimit(int limit)
 
 void CommunicationLogController::setRetainedFrameLimit(int limit)
 {
+    if (m_offline)
+        return;
     limit = qBound(minimumRetainedRows, limit, maximumRetainedRows);
     if (limit == m_retainedFrameLimit)
         return;
@@ -1525,9 +1615,11 @@ void CommunicationLogController::setStatusMessage(const QString &message)
 
 void CommunicationLogController::setErrorMessage(const QString &message)
 {
-    if (m_errorMessage == message)
+    const QString displayedMessage = message.isEmpty() && m_recorder.failedState()
+        ? m_recorder.errorString() : message;
+    if (m_errorMessage == displayedMessage)
         return;
-    m_errorMessage = message;
+    m_errorMessage = displayedMessage;
     emit errorMessageChanged();
 }
 

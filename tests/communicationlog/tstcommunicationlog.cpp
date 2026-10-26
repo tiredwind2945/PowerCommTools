@@ -1399,10 +1399,15 @@ void CommunicationLogTest::loadsReusableQmlPanel()
 int main(int argc, char **argv)
 {
     QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     QGuiApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("PowerCommTests"));
     QCoreApplication::setApplicationName(QStringLiteral("CommunicationLogTest"));
+    QTemporaryDir settings;
+    if (!settings.isValid()) return 1;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
 #ifdef Q_OS_WIN
     QFontDatabase::addApplicationFont(QStringLiteral("C:/Windows/Fonts/msyh.ttc"));
     QFontDatabase::addApplicationFont(QStringLiteral("C:/Windows/Fonts/msyhbd.ttc"));

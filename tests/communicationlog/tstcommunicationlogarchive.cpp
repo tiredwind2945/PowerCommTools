@@ -1,0 +1,273 @@
+#include "communicationlogarchivecontroller.h"
+#include "communicationlogexporter.h"
+#include "communicationlogjson.h"
+
+#include <QFile>
+#include <QGuiApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <limits>
+
+namespace {
+CommunicationLogSnapshot snapshot(int count = 1)
+{
+    CommunicationLogSnapshot result;
+    result.kind = QStringLiteral("snapshot");
+    result.context = {{QStringLiteral("scope"), QStringLiteral("filtered-displayed-records")},
+                      {QStringLiteral("omitted"), QStringLiteral("17")}};
+    CommunicationEventRecord event;
+    event.sequence = 9007199254740993ULL;
+    event.protocol = QStringLiteral("IEC104");
+    event.channelId = QStringLiteral("client");
+    event.sessionId = QStringLiteral("attempt-2");
+    event.severity = QStringLiteral("warning");
+    event.categoryKey = QStringLiteral("interrogation");
+    event.summary = QStringLiteral("interrogation timeout");
+    event.correlationId = QStringLiteral("request-2");
+    event.observedAtUtc = QDateTime::fromString(QStringLiteral("2026-10-26T01:02:03.004Z"), Qt::ISODateWithMs);
+    event.monotonicOffsetUs = 500;
+    event.timestampSource = event.monotonicSource = QStringLiteral("protocol-callback");
+    event.monotonicClock = QStringLiteral("source-clock");
+    result.events.append(event);
+    for (int index = 1; index <= count; ++index) {
+        ProtocolFrameRecord frame;
+        frame.sequence = quint64(index);
+        frame.protocol = event.protocol;
+        frame.channelId = event.channelId;
+        frame.sessionId = event.sessionId;
+        frame.direction = QStringLiteral("RX");
+        frame.layerKey = QStringLiteral("APDU");
+        frame.functionKey = QStringLiteral("U");
+        frame.summary = QStringLiteral("STARTDT_CON");
+        frame.rawBytes = QByteArray::fromHex("68040b000000");
+        frame.originalByteCount = frame.rawBytes.size();
+        frame.correlationId = event.correlationId;
+        frame.observedAtUtc = event.observedAtUtc;
+        frame.monotonicOffsetUs = index * 100;
+        frame.timestampSource = frame.monotonicSource = event.timestampSource;
+        frame.monotonicClock = event.monotonicClock;
+        frame.parseState = QStringLiteral("parsed");
+        frame.fields.append({QStringLiteral("APCI.Function"), QStringLiteral("STARTDT_CON"), {}, 0, 2, 1, true});
+        result.frames.append(frame);
+    }
+    return result;
+}
+
+bool save(const CommunicationLogSnapshot &records, const QString &path)
+{
+    return CommunicationLogExporter::writeSnapshot(records, path, CommunicationLogExporter::Format::Json);
+}
+}
+
+class CommunicationLogArchiveTest final : public QObject
+{
+    Q_OBJECT
+private slots:
+    void opensAllRecordsAndPreservesEvidence();
+    void failedOpenPreservesDocumentAndRejectsRepeatedLoad();
+    void sourceContextSurvivesExport();
+    void singleJsonlSourceRangeSurvivesExportAndReopen();
+    void destroyedWhileReadingDoesNotWaitForGuiCallback();
+    void viewOpensAndShowsErrorsWithoutChangingOnlineLog();
+};
+
+void CommunicationLogArchiveTest::opensAllRecordsAndPreservesEvidence()
+{
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("snapshot.json"));
+    const auto original = snapshot(750);
+    QVERIFY(save(original, path));
+    CommunicationLogArchiveController archive;
+    QSignalSpy completed(&archive, &CommunicationLogArchiveController::openFinished);
+    QVERIFY(archive.openFile(QUrl::fromLocalFile(path)));
+    QVERIFY(archive.loading());
+    QTRY_COMPARE(completed.count(), 1);
+    QVERIFY(completed.first().first().toBool());
+    auto *log = archive.logController();
+    QVERIFY(log->offline());
+    QCOMPARE(log->eventTotalCount(), 1);
+    QCOMPARE(log->frameTotalCount(), 750);
+    QVERIFY(log->startRecording().size() > 0);
+    QVERIFY(!log->enqueueFrame(original.frames.first()));
+    log->selectEventRow(0);
+    QCOMPARE(log->selectedEventData().value(QStringLiteral("sequence")).toString(), QStringLiteral("9007199254740993"));
+    log->showRelatedFrames();
+    QCOMPARE(log->frameCount(), 750);
+    log->selectFrameRow(1);
+    QCOMPARE(log->selectedFrameIntervalUs(), qint64(100));
+    QCOMPARE(log->selectedFrameHex().remove(QLatin1Char(' ')).contains(QStringLiteral("68040B000000")), true);
+    QCOMPARE(log->fieldModel()->rowCount(), 1);
+    log->setFrameSearchText(QStringLiteral("does-not-exist"));
+    QCOMPARE(log->frameCount(), 0);
+    log->resetFilters();
+    QCOMPARE(log->frameCount(), 750);
+    log->setRetainedFrameLimit(200);
+    QCOMPARE(log->frameTotalCount(), 750);
+}
+
+void CommunicationLogArchiveTest::failedOpenPreservesDocumentAndRejectsRepeatedLoad()
+{
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("snapshot.json"));
+    QVERIFY(save(snapshot(), path));
+    CommunicationLogArchiveController archive;
+    QSignalSpy completed(&archive, &CommunicationLogArchiveController::openFinished);
+    QVERIFY(!archive.openFile(QUrl(QStringLiteral("https://example.invalid/log.json"))));
+    QVERIFY(!archive.errorMessage().isEmpty());
+    QVERIFY(archive.openFile(QUrl::fromLocalFile(path)));
+    QVERIFY(!archive.openFile(QUrl::fromLocalFile(path)));
+    QTRY_COMPARE(completed.count(), 1);
+    const QString source = archive.sourcePath();
+    archive.logController()->setEventSearchText(QStringLiteral("timeout"));
+    QVERIFY(archive.openFile(QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.json")))));
+    QTRY_COMPARE(completed.count(), 2);
+    QVERIFY(!completed.last().first().toBool());
+    QCOMPARE(archive.sourcePath(), source);
+    QCOMPARE(archive.logController()->eventCount(), 1);
+    QCOMPARE(archive.logController()->eventSearchText(), QStringLiteral("timeout"));
+    QVERIFY(!archive.errorMessage().isEmpty());
+    QVERIFY(archive.openFile(QUrl::fromLocalFile(path)));
+    QTRY_COMPARE(completed.count(), 3);
+    QVERIFY(archive.errorMessage().isEmpty());
+    QVERIFY(archive.logController()->eventSearchText().isEmpty());
+}
+
+void CommunicationLogArchiveTest::sourceContextSurvivesExport()
+{
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("snapshot.json"));
+    auto original = snapshot();
+    original.events.first().sequence = std::numeric_limits<quint64>::max();
+    QVERIFY(save(original, path));
+    CommunicationLogArchiveController archive;
+    QSignalSpy completed(&archive, &CommunicationLogArchiveController::openFinished);
+    QVERIFY(archive.openFile(QUrl::fromLocalFile(path)));
+    QTRY_COMPARE(completed.count(), 1);
+    const auto evidence = archive.logController()->diagnosticSnapshot();
+    QCOMPARE(evidence.context.value(QStringLiteral("events")).toMap()
+                 .value(QStringLiteral("lastAssignedSequence")).toString(), QStringLiteral("18446744073709551615"));
+    QCOMPARE(evidence.context.value(QStringLiteral("sourceContext")).toMap()
+                 .value(QStringLiteral("omitted")).toString(), QStringLiteral("17"));
+    const QString exported = directory.filePath(QStringLiteral("reexported.json"));
+    QVERIFY(archive.logController()->captureSnapshot());
+    QVERIFY(archive.logController()->exportSnapshot(QUrl::fromLocalFile(exported)));
+    QTRY_VERIFY(!archive.logController()->exporting());
+    const auto loaded = CommunicationLogReader::read(exported);
+    QVERIFY2(bool(loaded), qPrintable(loaded.error));
+    QCOMPARE(loaded.snapshot.frames.first().rawBytes, snapshot().frames.first().rawBytes);
+    QCOMPARE(loaded.snapshot.events.first().sequence, std::numeric_limits<quint64>::max());
+    QVERIFY(loaded.snapshot.context.contains(QStringLiteral("sourceContext")));
+}
+
+void CommunicationLogArchiveTest::singleJsonlSourceRangeSurvivesExportAndReopen()
+{
+    QTemporaryDir directory;
+    const QString sourcePath = directory.filePath(QStringLiteral("captured.jsonl"));
+    const auto original = snapshot();
+    const auto line = CommunicationLogJson::line(original.frames.first());
+    QFile file(sourcePath);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(line), line.size());
+    file.close();
+    const auto source = CommunicationLogReader::read(sourcePath);
+    QVERIFY2(bool(source), qPrintable(source.error));
+    QVERIFY(source.sourceDescription.contains(QStringLiteral("only this file is included")));
+
+    CommunicationLogArchiveController archive;
+    QSignalSpy completed(&archive, &CommunicationLogArchiveController::openFinished);
+    QVERIFY(archive.openFile(QUrl::fromLocalFile(sourcePath)));
+    QTRY_COMPARE(completed.count(), 1);
+    QVERIFY2(completed.first().first().toBool(), qPrintable(archive.errorMessage()));
+    const auto context = QJsonDocument::fromJson(archive.sourceContext().toUtf8()).object();
+    QCOMPARE(context.value(QStringLiteral("sourceDescription")).toString(), source.sourceDescription);
+
+    const QString exported = directory.filePath(QStringLiteral("reexported.json"));
+    QVERIFY(archive.logController()->captureSnapshot());
+    QVERIFY(archive.logController()->exportSnapshot(QUrl::fromLocalFile(exported)));
+    QTRY_VERIFY(!archive.logController()->exporting());
+    const auto loaded = CommunicationLogReader::read(exported);
+    QVERIFY2(bool(loaded), qPrintable(loaded.error));
+    const auto sourceContext = loaded.snapshot.context.value(QStringLiteral("sourceContext")).toMap();
+    QCOMPARE(sourceContext.value(QStringLiteral("sourcePath")).toString(), sourcePath);
+    QCOMPARE(sourceContext.value(QStringLiteral("sourceDescription")).toString(), source.sourceDescription);
+    QCOMPARE(loaded.snapshot.frames.size(), 1);
+    QCOMPARE(loaded.snapshot.frames.first().rawBytes, original.frames.first().rawBytes);
+
+    // 再次打开导出文件时，当前 JSON 的说明不能覆盖原 JSONL 的单分卷边界。
+    QVERIFY(archive.openFile(QUrl::fromLocalFile(exported)));
+    QTRY_COMPARE(completed.count(), 2);
+    QVERIFY2(completed.last().first().toBool(), qPrintable(archive.errorMessage()));
+    const auto reopenedContext = QJsonDocument::fromJson(archive.sourceContext().toUtf8()).object();
+    QCOMPARE(reopenedContext.value(QStringLiteral("sourceContext")).toObject()
+                 .value(QStringLiteral("sourceDescription")).toString(), source.sourceDescription);
+}
+
+void CommunicationLogArchiveTest::destroyedWhileReadingDoesNotWaitForGuiCallback()
+{
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("snapshot.json"));
+    QVERIFY(save(snapshot(1500), path));
+    {
+        CommunicationLogArchiveController archive;
+        QVERIFY(archive.openFile(QUrl::fromLocalFile(path)));
+    }
+    // 后台只拥有路径和值；事件循环继续运行，不向已销毁的页面发布数据。
+    QCoreApplication::processEvents();
+    CommunicationLogArchiveController next;
+    QSignalSpy completed(&next, &CommunicationLogArchiveController::openFinished);
+    QVERIFY(next.openFile(QUrl::fromLocalFile(path)));
+    QTRY_COMPARE(completed.count(), 1);
+    QVERIFY(completed.first().first().toBool());
+}
+
+void CommunicationLogArchiveTest::viewOpensAndShowsErrorsWithoutChangingOnlineLog()
+{
+    CommunicationLogController online;
+    QVERIFY(online.enqueueEvent(snapshot().events.first()));
+    const auto onlineBefore = online.diagnosticSnapshot();
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Services/CommunicationLogArchiveView.qml")));
+    QScopedPointer<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *view = qobject_cast<QQuickItem *>(object.data());
+    QVERIFY(view);
+    QQuickWindow window;
+    window.resize(1100, 700);
+    view->setParentItem(window.contentItem());
+    view->setSize(QSizeF(1100, 700));
+    window.show();
+    auto *archive = object->findChild<CommunicationLogArchiveController *>();
+    QVERIFY(archive);
+    QVERIFY(object->findChild<QObject *>(QStringLiteral("btn_communicationlog_archive_open")));
+    QVERIFY(!object->findChild<QObject *>(QStringLiteral("btn_communicationlog_startrecording"))
+                 ->property("visible").toBool());
+    QVERIFY(!archive->openFile(QUrl(QStringLiteral("https://example.invalid/log.json"))));
+    QTRY_VERIFY(object->findChild<QObject *>(QStringLiteral("lbl_communicationlog_archive_error"))
+                    ->property("visible").toBool());
+    QCOMPARE(online.diagnosticSnapshot().events.size(), onlineBefore.events.size());
+    QCOMPARE(online.diagnosticSnapshot().events.first().sequence, onlineBefore.events.first().sequence);
+    view->setParentItem(nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+    QGuiApplication app(argc, argv);
+    QCoreApplication::setOrganizationName(QStringLiteral("PowerCommTests"));
+    QCoreApplication::setApplicationName(QStringLiteral("CommunicationLogArchiveTest"));
+    CommunicationLogArchiveTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
+#include "tstcommunicationlogarchive.moc"

@@ -102,6 +102,9 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(QString exportDirectoryText READ exportDirectoryText NOTIFY exportDirectoryChanged)
     // 连续录制：把已受理事件和报文持续写入滚动文件，不受保留上限与暂停影响。
     Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
+    Q_PROPERTY(bool offline READ offline NOTIFY offlineChanged)
+    Q_PROPERTY(bool recordingFailed READ recordingFailed NOTIFY recordingChanged)
+    Q_PROPERTY(QString recordingError READ recordingError NOTIFY recordingChanged)
     Q_PROPERTY(QString recordingDirectory READ recordingDirectory NOTIFY recordingChanged)
     Q_PROPERTY(QString recordingSummary READ recordingSummary NOTIFY recordingChanged)
     Q_PROPERTY(int recordingLineCount READ recordingLineCount NOTIFY recordingProgress)
@@ -215,10 +218,17 @@ public:
     QUrl exportDirectory() const { return m_exportDirectory; }
     QString exportDirectoryText() const { return m_exportDirectory.toLocalFile(); }
     bool recording() const { return m_recorder.active(); }
+    bool recordingFailed() const { return m_recorder.failedState(); }
+    QString recordingError() const { return m_recorder.errorString(); }
+    QByteArray recordingSessionMetadata() const { return m_recorder.sessionMetadata(); }
     QString recordingDirectory() const { return m_recorder.directory(); }
     QString recordingSummary() const { return m_recorder.summary(); }
     int recordingLineCount() const { return int(m_recorder.lineCount()); }
     int recordingDroppedCount() const { return int(m_recorder.droppedCount()); }
+
+    bool offline() const { return m_offline; }
+    /// 返回独立值快照，不改变筛选、暂停、用户已冻结的导出或在线连接。
+    CommunicationLogSnapshot diagnosticSnapshot() const;
 
     bool enqueueEvent(CommunicationEventRecord record);
     bool enqueueFrame(ProtocolFrameRecord record);
@@ -296,8 +306,11 @@ signals:
     void exportDirectoryChanged();
     void recordingChanged();
     void recordingProgress();
+    void offlineChanged();
 
 private:
+    friend class CommunicationLogArchiveController;
+    void replaceOfflineRecords(CommunicationLogSnapshot snapshot);
     void scheduleFlush();
     void flushPending();
     void updateScopeFilters();
@@ -351,6 +364,8 @@ private:
     std::optional<CommunicationLogSnapshot> m_preparedExport;
     bool m_exportingPrepared = false;
     bool m_exportFailed = false;
+    bool m_offline = false;
+    QVariantMap m_offlineContext;
     QString m_protocolDisplayName = QStringLiteral("通信监视");
     QString m_channelFilter;
     QString m_sessionFilter;

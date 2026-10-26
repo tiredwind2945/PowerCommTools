@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFutureWatcher>
+#include <QList>
 #include <QObject>
 #include <QString>
 #include <QUrl>
@@ -25,7 +26,8 @@ public:
 
     Q_INVOKABLE bool openLogDirectory();
     /// 返回 true 表示已受理并在后台执行；结果经 diagnosticBundleFinished 通知。
-    Q_INVOKABLE bool exportDiagnosticBundle(const QUrl &target);
+    Q_INVOKABLE bool exportDiagnosticBundle(const QUrl &target,
+                                           const QList<QObject *> &communicationLogs = {});
 
 signals:
     void errorStringChanged();

@@ -2,6 +2,33 @@
 chcp 65001 >nul
 setlocal EnableExtensions
 
+rem Keep double-click builds reviewable; subroutine output is preserved even on failure.
+for %%I in ("%~dp0..\..") do set "PROJECT_DIR=%%~fI"
+if not exist "%PROJECT_DIR%\.build" mkdir "%PROJECT_DIR%\.build"
+if not exist "%PROJECT_DIR%\.build" (
+    echo [错误] 无法创建构建日志目录：%PROJECT_DIR%\.build
+    if not "%POWERCOMMTOOLS_NO_PAUSE%"=="1" pause
+    exit /b 1
+)
+set "BUILD_LOG=%PROJECT_DIR%\.build\build-win.log"
+echo [信息] 正在构建，请稍候。完成后会显示结果，窗口将保留。
+echo [信息] 完整日志：%BUILD_LOG%
+set "BUILD_COMPLETED="
+call :run_build %* > "%BUILD_LOG%" 2>&1
+set "BUILD_RESULT=%ERRORLEVEL%"
+type "%BUILD_LOG%"
+echo.
+echo [信息] 完整日志：%BUILD_LOG%
+if "%BUILD_RESULT%"=="0" (
+    if defined BUILD_COMPLETED for %%A in ("%PROJECT_DIR%\install\bin\PowerComm104.exe") do if exist "%%~fA" echo [产物] %%~fA  修改时间：%%~tA  大小：%%~zA 字节
+) else (
+    echo [错误] 构建未完成，退出码：%BUILD_RESULT%。请查看上述日志。
+)
+if not "%POWERCOMMTOOLS_NO_PAUSE%"=="1" pause
+exit /b %BUILD_RESULT%
+
+:run_build
+
 rem ============================================================
 rem PowerCommTools Windows 构建脚本（MSVC x64 + CMake）
 rem 本脚本放在 install\bin 下，与 Linux 的 install/bin/build.sh 对应；
@@ -138,6 +165,7 @@ if defined MISSING_EXE (
     goto :fail
 )
 
+set "BUILD_COMPLETED=1"
 popd
 echo.
 echo [完成] 可执行文件已输出到 %INSTALL_DIR%\bin

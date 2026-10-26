@@ -30,7 +30,9 @@ public:
     /// 停止录制：排空队列、关闭分卷并写会话摘要。可重复调用。
     void stop();
 
-    bool active() const { return m_writer != nullptr; }
+    bool active() const;
+    /// 失败状态持续到成功开始下一次录制，停止操作不会清除失败证据。
+    bool failedState() const;
     void appendEvent(const CommunicationEventRecord &record);
     void appendFrame(const ProtocolFrameRecord &record);
 
@@ -40,6 +42,8 @@ public:
     qint64 bytesWritten() const;
     int partCount() const;
     QString errorString() const;
+    /// 最近一次录制状态的摘要值快照，读取不持有摘要文件句柄。
+    QByteArray sessionMetadata() const { return m_sessionMetadata; }
     /// 最近一次停止后的摘要，供界面在停止时一次性说明结果。
     QString summary() const { return m_summary; }
 
@@ -49,7 +53,8 @@ signals:
 
 private:
     /// 写会话摘要：开始时记录协议与开始时间，结束时补充分卷、行数、丢弃与字节数。
-    void writeSessionFile(bool finished);
+    bool writeSessionFile(bool finished, QString *errorMessage = nullptr);
+    QByteArray encodeSessionMetadata(bool finished) const;
 
     class Writer;
     std::unique_ptr<Writer> m_writer;
@@ -57,4 +62,11 @@ private:
     QString m_protocolName;
     QString m_startedAtUtc;
     QString m_summary;
+    QString m_error;
+    QByteArray m_sessionMetadata;
+    quint64 m_sessionGeneration = 0;
+    quint64 m_lines = 0;
+    quint64 m_dropped = 0;
+    qint64 m_bytes = 0;
+    int m_parts = 0;
 };

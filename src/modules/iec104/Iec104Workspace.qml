@@ -7,6 +7,8 @@ import PowerComm.IEC104
 Item {
     id: root
     property string currentTool: "iec104-client"
+    readonly property CommunicationLogController clientLogController: clientPage.controller.logController
+    readonly property CommunicationLogController serverLogController: serverPage.controller.logController
     signal toolRequested(string toolKey)
 
     function openDocumentation() {

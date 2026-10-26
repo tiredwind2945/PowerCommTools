@@ -12,6 +12,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -923,10 +924,15 @@ void CommunicationLogWorkflowTest::logSettingsDialogAppliesRetainedLimits()
 int main(int argc, char **argv)
 {
     QStandardPaths::setTestModeEnabled(true);
+    QCoreApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     QGuiApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("PowerCommTests"));
     QCoreApplication::setApplicationName(QStringLiteral("CommunicationLogWorkflowTest"));
+    QTemporaryDir settings;
+    if (!settings.isValid()) return 1;
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     CommunicationLogWorkflowTest test;
     return QTest::qExec(&test, argc, argv);
 }

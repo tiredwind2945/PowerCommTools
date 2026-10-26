@@ -1,6 +1,8 @@
 #include "applicationlogservice.h"
 
 #include "applicationlogging.h"
+#include "communicationlogcontroller.h"
+#include "communicationlogexporter.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -8,9 +10,15 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QSysInfo>
+#include <QTemporaryDir>
+#include <QThread>
 #include <QtConcurrentRun>
 
 #include <array>
@@ -18,6 +26,35 @@
 #include <utility>
 
 namespace {
+
+constexpr int maximumBundleFiles = 256;
+constexpr qint64 maximumFileBytes = 64LL * 1024 * 1024;
+constexpr qint64 maximumBundleBytes = 256LL * 1024 * 1024;
+constexpr qint64 maximumRecordingBytes = 128LL * 1024 * 1024;
+
+struct CommunicationEvidence
+{
+    CommunicationLogSnapshot snapshot;
+    QString protocol;
+    QString recordingDirectory;
+    bool recording = false;
+    bool recordingFailed = false;
+    QString recordingError;
+    int recordingDropped = 0;
+    QByteArray recordingMetadata;
+};
+
+struct FrozenFile
+{
+    QString path;
+    QByteArray archiveName;
+    qint64 size = 0;
+    QDateTime modified;
+    bool completeLines = false;
+    int communicationIndex = -1;
+    QByteArray frozenData;
+    bool inlineSource = false;
+};
 
 struct ZipEntry
 {
@@ -213,11 +250,17 @@ QByteArray diagnosticManifest()
         + QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs).toUtf8() + '\n';
     manifest += "Application version: "
         + QCoreApplication::applicationVersion().toUtf8() + '\n';
+    manifest += "Application name: " + QCoreApplication::applicationName().toUtf8() + '\n';
     manifest += "Qt version: " + QByteArray(qVersion()) + '\n';
     manifest += "Operating system: " + QSysInfo::prettyProductName().toUtf8() + '\n';
-    manifest += "\nThis bundle contains process log files only. It does not contain application "
-                "settings or source documents. The newest log may omit entries still queued "
-                "when the bundle was created.\n";
+    manifest += "\nThis bundle contains process logs and explicitly supplied communication-log "
+                "snapshots and recordings. It does not collect application settings or source documents. "
+                "Communication snapshots include retained and pending records, independently of "
+                "display filters. Collection and recording continue during export. Process logs "
+                "and recordings may omit queued writes and data after the frozen file boundary; "
+                "recording JSONL files include complete lines only. See manifest.json for exact "
+                "boundaries, omissions and recording state. These are protocol observations, "
+                "not evidence of network packet capture.\n";
     return manifest;
 }
 
@@ -239,6 +282,230 @@ bool isLinkLike(const QFileInfo &info)
 #endif
 }
 
+bool hasLinkedAncestor(const QString &path)
+{
+    QFileInfo current(QDir::cleanPath(QFileInfo(path).absoluteFilePath()));
+    while (true) {
+        if (isLinkLike(current))
+            return true;
+        const QString parent = current.absolutePath();
+        if (parent == current.absoluteFilePath())
+            return false;
+        current.setFile(parent);
+    }
+}
+
+QString collectDiagnosticBundle(const QString &target, const QString &logDirectory,
+                               const QVector<CommunicationEvidence> &communication,
+                               const QByteArray &description, QJsonObject manifest)
+{
+    QTemporaryDir staging;
+    if (!staging.isValid())
+        return ApplicationLogService::tr("Could not create a temporary diagnostic directory.");
+    QVector<FrozenFile> files;
+    qint64 totalBytes = 0;
+    QString error;
+    const auto reserveFile = [&](qint64 size) {
+        if (size < 0 || size > maximumFileBytes
+            || totalBytes + size > maximumBundleBytes
+            || files.size() + communication.size() + 3 > maximumBundleFiles) {
+            error = ApplicationLogService::tr(
+                "Diagnostic bundle limits exceeded (256 files, 64 MiB per file, 256 MiB total). "
+                "Save the recording separately or select a smaller recording.");
+            return false;
+        }
+        totalBytes += size;
+        return true;
+    };
+    const auto addFile = [&](const QFileInfo &info, const QByteArray &name,
+                             bool completeLines, int communicationIndex = -1) {
+        if (!info.isFile() || hasLinkedAncestor(info.absoluteFilePath())) {
+            error = ApplicationLogService::tr("Diagnostic source is unavailable or is a link: %1")
+                .arg(info.fileName());
+            return false;
+        }
+        if (!reserveFile(info.size()))
+            return false;
+        files.append({info.absoluteFilePath(), name, info.size(), info.lastModified(),
+                      completeLines, communicationIndex});
+        return true;
+    };
+
+    const QDir root(logDirectory);
+    if (hasLinkedAncestor(root.absolutePath()))
+        return ApplicationLogService::tr("The diagnostic log directory must not be a link.");
+    const std::array<QString, 3> subdirectories = {
+        QStringLiteral("system"), QStringLiteral("communication"), QStringLiteral("performance")};
+    for (const QString &subdirectory : subdirectories) {
+        const QString directoryPath = root.filePath(subdirectory);
+        if (hasLinkedAncestor(directoryPath))
+            return ApplicationLogService::tr("The diagnostic log directory must not be a link.");
+        for (const QFileInfo &info : QDir(directoryPath).entryInfoList(
+                 QDir::Files | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System, QDir::Name)) {
+            if (isManagedLogName(info.fileName())
+                && !addFile(info, QStringLiteral("logs/%1/%2").arg(subdirectory, info.fileName()).toUtf8(), false))
+                return error;
+        }
+    }
+    QJsonArray communicationManifest;
+    static const QRegularExpression partPattern(QStringLiteral("^part-\\d{4,}\\.jsonl$"));
+    for (int index = 0; index < communication.size(); ++index) {
+        const auto &evidence = communication.at(index);
+        if (evidence.snapshot.events.size() + evidence.snapshot.frames.size() > 200000)
+            return ApplicationLogService::tr("The communication snapshot exceeds the 200000 record offline reading limit.");
+        const QString prefix = QStringLiteral("communication/%1/").arg(index + 1, 3, 10, QLatin1Char('0'));
+        QJsonObject recording{{QStringLiteral("active"), evidence.recording},
+                              {QStringLiteral("failed"), evidence.recordingFailed},
+                              {QStringLiteral("error"), evidence.recordingError},
+                              {QStringLiteral("droppedRecords"), evidence.recordingDropped},
+                              {QStringLiteral("present"), !evidence.recordingDirectory.isEmpty()},
+                              {QStringLiteral("metadataSource"), QStringLiteral("recorder-memory-snapshot")},
+                              {QStringLiteral("boundary"), QStringLiteral("frozen-file-size-complete-jsonl-lines-no-flush")}};
+        if (!evidence.recordingDirectory.isEmpty()) {
+            const QDir recordingRoot(evidence.recordingDirectory);
+            if (!recordingRoot.isAbsolute() || !recordingRoot.exists()
+                || hasLinkedAncestor(recordingRoot.absolutePath()))
+                return ApplicationLogService::tr("The communication recording directory is unavailable or is a link.");
+            const QString sessionPath = recordingRoot.filePath(QStringLiteral("session.json"));
+            if (hasLinkedAncestor(sessionPath))
+                return ApplicationLogService::tr("The recording session metadata path must not be a link.");
+            const QByteArray sessionBytes = evidence.recordingMetadata;
+            QJsonParseError sessionError;
+            const auto sessionObject = QJsonDocument::fromJson(sessionBytes, &sessionError).object();
+            if (sessionBytes.size() > 1024 * 1024
+                || sessionError.error != QJsonParseError::NoError
+                || sessionObject.value(QStringLiteral("format")).toString() != QStringLiteral("powercomm.communication-log.recording")
+                || sessionObject.value(QStringLiteral("version")).toInt() != 1)
+                return ApplicationLogService::tr("The recording session metadata is invalid or changed during export.");
+            if (!reserveFile(sessionBytes.size()))
+                return error;
+            // Metadata was frozen from the recorder's value cache at the request.
+            // Do not open session.json: Windows readers can block its atomic commit.
+            // A finished session already drained; unfinished counts remain advisory.
+            files.append({sessionPath, (prefix + QStringLiteral("recording/session.json")).toUtf8(),
+                sessionBytes.size(), QDateTime::currentDateTime(), false, index, sessionBytes, true});
+            qint64 recordingBytes = sessionBytes.size();
+            int partIndex = 0;
+            for (const QFileInfo &info : recordingRoot.entryInfoList(
+                     QDir::Files | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System, QDir::Name)) {
+                if (!partPattern.match(info.fileName()).hasMatch())
+                    continue;
+                recordingBytes += info.size();
+                if (recordingBytes > maximumRecordingBytes)
+                    return ApplicationLogService::tr(
+                        "The recording exceeds the 128 MiB offline reading limit. Save it separately or select a smaller recording.");
+                ++partIndex;
+                // The fixed recorder filename grammar contains only a part number;
+                // preserving it also preserves gaps needed by offline diagnosis.
+                const QByteArray name = (prefix + QStringLiteral("recording/") + info.fileName()).toUtf8();
+                if (!addFile(info, name, true, index))
+                    return error;
+            }
+            recording.insert(QStringLiteral("partsAtFreeze"), partIndex);
+        }
+        int truncatedFrames = 0;
+        for (const auto &frame : evidence.snapshot.frames)
+            truncatedFrames += !frame.fullDataAvailable || frame.rawBytes.size() < frame.originalByteCount;
+        communicationManifest.append(QJsonObject{
+            {QStringLiteral("index"), index + 1}, {QStringLiteral("protocol"), evidence.protocol},
+            {QStringLiteral("snapshot"), QJsonObject{
+                {QStringLiteral("path"), prefix + QStringLiteral("snapshot.json")},
+                {QStringLiteral("boundary"), QStringLiteral("all-retained-and-pending-at-request")},
+                {QStringLiteral("events"), evidence.snapshot.events.size()},
+                {QStringLiteral("frames"), evidence.snapshot.frames.size()},
+                {QStringLiteral("truncatedFrames"), truncatedFrames},
+                {QStringLiteral("context"), QJsonObject::fromVariantMap(evidence.snapshot.context)}}},
+            {QStringLiteral("recording"), recording}});
+    }
+    manifest.insert(QStringLiteral("filesFrozenAtUtc"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs));
+    QVector<ZipEntry> entries;
+    const QDateTime generated = QDateTime::currentDateTime();
+    entries.append({QByteArrayLiteral("diagnostics.txt"), {}, description, generated});
+    for (int index = 0; index < communication.size(); ++index) {
+        const QString path = staging.filePath(QStringLiteral("snapshot%1.json").arg(index));
+        if (!CommunicationLogExporter::writeSnapshot(communication.at(index).snapshot, path,
+                CommunicationLogExporter::Format::Json, &error))
+            return ApplicationLogService::tr("Could not encode communication snapshot %1: %2").arg(index + 1).arg(error);
+        const QFileInfo info(path);
+        if (info.size() > maximumFileBytes || totalBytes + info.size() > maximumBundleBytes)
+            return ApplicationLogService::tr("The communication snapshot exceeds the diagnostic bundle size limits.");
+        totalBytes += info.size();
+        entries.append({QStringLiteral("communication/%1/snapshot.json")
+                            .arg(index + 1, 3, 10, QLatin1Char('0')).toUtf8(), path, {}, generated});
+    }
+    QJsonArray fileManifest;
+    QVector<int> recordingRecords(communication.size());
+    for (int index = 0; index < files.size(); ++index) {
+        const auto &file = files.at(index);
+        // Read each source once into a private staging file. ZIP's CRC pass and data
+        // pass must see identical bytes even while the live logs continue growing.
+        if (hasLinkedAncestor(file.path))
+            return ApplicationLogService::tr("A diagnostic source changed into a link during export.");
+        QFile input(file.path);
+        QFile staged(staging.filePath(QStringLiteral("file%1").arg(index)));
+        if ((!file.inlineSource && !input.open(QIODevice::ReadOnly)) || !staged.open(QIODevice::WriteOnly))
+            return ApplicationLogService::tr("Could not read or stage diagnostic source: %1").arg(QFileInfo(file.path).fileName());
+        if (file.inlineSource && staged.write(file.frozenData) != file.frozenData.size())
+            return staged.errorString();
+        qint64 remaining = file.inlineSource ? 0 : file.size;
+        qint64 lastLineEnd = 0;
+        qint64 lineBytes = 0;
+        while (remaining > 0) {
+            const QByteArray chunk = input.read(qMin<qint64>(remaining, 1024 * 1024));
+            if (chunk.isEmpty() || staged.write(chunk) != chunk.size())
+                return ApplicationLogService::tr("A diagnostic source was truncated or could not be copied: %1")
+                    .arg(QFileInfo(file.path).fileName());
+            const qsizetype newline = chunk.lastIndexOf('\n');
+            if (newline >= 0)
+                lastLineEnd = file.size - remaining + newline + 1;
+            if (file.completeLines) {
+                qsizetype start = 0;
+                for (qsizetype end = chunk.indexOf('\n'); end >= 0; end = chunk.indexOf('\n', start)) {
+                    lineBytes += end - start + 1;
+                    if (lineBytes > 16LL * 1024 * 1024
+                        || ++recordingRecords[file.communicationIndex] > 200000)
+                        return ApplicationLogService::tr("The recording exceeds the offline reading limits. Save it separately.");
+                    lineBytes = 0;
+                    start = end + 1;
+                }
+                lineBytes += chunk.size() - start;
+                if (lineBytes > 16LL * 1024 * 1024)
+                    return ApplicationLogService::tr("A recording line exceeds the offline reading limit. Save it separately.");
+            }
+            remaining -= chunk.size();
+        }
+        const qint64 included = file.completeLines ? lastLineEnd : file.size;
+        if (file.completeLines && !staged.resize(included))
+            return staged.errorString();
+        staged.close();
+        entries.append({file.archiveName, staged.fileName(), {}, file.modified});
+        fileManifest.append(QJsonObject{{QStringLiteral("path"), QString::fromUtf8(file.archiveName)},
+            {QStringLiteral("sourceFileName"), QFileInfo(file.path).fileName()},
+            {QStringLiteral("sourceBytesAtFreeze"), QString::number(file.size)},
+            {QStringLiteral("includedBytes"), QString::number(included)},
+            {QStringLiteral("omittedBytesAtFreeze"), QString::number(file.size - included)},
+            {QStringLiteral("additionalBytesObservedAfterFreeze"), QString::number(qMax<qint64>(0,
+                (file.inlineSource ? file.size : input.size()) - file.size))},
+            {QStringLiteral("sourceKind"), file.inlineSource ? QStringLiteral("recorder-metadata-snapshot") : QStringLiteral("file")},
+            {QStringLiteral("completeLinesOnly"), file.completeLines}});
+    }
+    manifest.insert(QStringLiteral("communicationLogs"), communicationManifest);
+    manifest.insert(QStringLiteral("files"), fileManifest);
+    manifest.insert(QStringLiteral("limits"), QJsonObject{
+        {QStringLiteral("files"), maximumBundleFiles}, {QStringLiteral("fileBytes"), QString::number(maximumFileBytes)},
+        {QStringLiteral("totalBytes"), QString::number(maximumBundleBytes)},
+        {QStringLiteral("recordingBytes"), QString::number(maximumRecordingBytes)}});
+    entries.append({QByteArrayLiteral("manifest.json"), {}, QJsonDocument(manifest).toJson(QJsonDocument::Indented), generated});
+    qint64 archiveBytes = 22; // End record plus both ZIP headers for each stored entry.
+    for (const auto &entry : entries)
+        archiveBytes += 76 + 2 * entry.name.size()
+            + (entry.sourcePath.isEmpty() ? entry.inlineData.size() : QFileInfo(entry.sourcePath).size());
+    if (archiveBytes > maximumBundleBytes)
+        return ApplicationLogService::tr("The diagnostic bundle exceeds 256 MiB. Save the recording separately.");
+    writeZip(target, entries, &error);
+    return error;
+}
+
 } // namespace
 
 ApplicationLogService::ApplicationLogService(QObject *parent)
@@ -250,10 +517,10 @@ ApplicationLogService::ApplicationLogService(QString logDirectory, QObject *pare
     : QObject(parent), m_logDirectory(QDir::cleanPath(std::move(logDirectory)))
 {
     connect(&m_exportWatcher, &QFutureWatcher<QString>::finished, this, [this] {
-        m_busy = false;
-        emit busyChanged();
         const QString error = m_exportWatcher.result();
         setErrorString(error);
+        m_busy = false;
+        emit busyChanged();
         emit diagnosticBundleFinished(error.isEmpty(), error);
     });
 }
@@ -286,7 +553,8 @@ bool ApplicationLogService::openLogDirectory()
     return true;
 }
 
-bool ApplicationLogService::exportDiagnosticBundle(const QUrl &target)
+bool ApplicationLogService::exportDiagnosticBundle(const QUrl &target,
+                                                    const QList<QObject *> &communicationLogs)
 {
     if (m_busy) {
         setErrorString(tr("A diagnostic bundle export is already running."));
@@ -297,48 +565,47 @@ bool ApplicationLogService::exportDiagnosticBundle(const QUrl &target)
         return false;
     }
 
-    QVector<ZipEntry> entries;
-    const QDateTime generated = QDateTime::currentDateTime();
-    entries.append({QByteArrayLiteral("diagnostics.txt"), {}, diagnosticManifest(), generated});
-    const QDir root(m_logDirectory);
-    const std::array<QString, 3> subdirectories = {
-        QStringLiteral("system"), QStringLiteral("communication"),
-        QStringLiteral("performance"),
-    };
-    for (const auto &subdirectory : subdirectories) {
-        const QString directoryPath = root.filePath(subdirectory);
-        const QFileInfo directoryInfo(directoryPath);
-        if (directoryInfo.exists() && isLinkLike(directoryInfo))
-            continue;
-        const QDir directory(directoryPath);
-        const QFileInfoList files = directory.entryInfoList(
-            QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
-        for (const auto &info : files) {
-            if (info.isSymbolicLink() || !isManagedLogName(info.fileName()))
-                continue;
-            if (info.size() > std::numeric_limits<quint32>::max()) {
-                setErrorString(tr("Log file is too large to export: %1")
-                                   .arg(info.fileName()));
-                return false;
-            }
-            entries.append({QStringLiteral("logs/%1/%2")
-                                .arg(subdirectory, info.fileName()).toUtf8(),
-                            info.absoluteFilePath(), {}, info.lastModified()});
+    QVector<CommunicationEvidence> evidence;
+    QSet<CommunicationLogController *> seen;
+    for (QObject *source : communicationLogs) {
+        auto *controller = qobject_cast<CommunicationLogController *>(source);
+        if (!controller || controller->thread() != QThread::currentThread()) {
+            setErrorString(tr("A communication diagnostic source is unavailable or belongs to another thread."));
+            return false;
         }
+        if (seen.contains(controller))
+            continue;
+        if (seen.size() >= 16) {
+            setErrorString(tr("Too many communication diagnostic sources."));
+            return false;
+        }
+        seen.insert(controller);
+        evidence.append({controller->diagnosticSnapshot(), controller->protocolDisplayName(),
+            controller->recordingDirectory(), controller->recording(), controller->recordingFailed(),
+            controller->recordingError(), controller->recordingDroppedCount(), controller->recordingSessionMetadata()});
     }
 
     QString path = target.toLocalFile();
     if (!path.endsWith(QStringLiteral(".zip"), Qt::CaseInsensitive))
         path += QStringLiteral(".zip");
-    // 目录枚举在 GUI 线程完成（只读元数据）；打包与读盘可能有数百 MiB，
-    // 放到后台线程执行，界面在此期间保持可用（busy 属性用于禁用重复导出）。
+    const QByteArray description = diagnosticManifest();
+    const QJsonObject manifest{
+        {QStringLiteral("schema"), QStringLiteral("powercomm.diagnostic-bundle")},
+        {QStringLiteral("version"), 2},
+        {QStringLiteral("requestedAtUtc"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+        {QStringLiteral("applicationName"), QCoreApplication::applicationName()},
+        {QStringLiteral("applicationVersion"), QCoreApplication::applicationVersion()},
+        {QStringLiteral("qtVersion"), QString::fromLatin1(qVersion())},
+        {QStringLiteral("operatingSystem"), QSysInfo::prettyProductName()},
+        {QStringLiteral("processLogBoundary"), QStringLiteral("frozen-file-size-no-writer-flush")},
+        {QStringLiteral("collectionContinues"), true}};
+    // Freeze QObject-owned values here; workers never retain a controller. File
+    // enumeration, JSON encoding and bounded copies all run in the background.
     m_busy = true;
     emit busyChanged();
     setErrorString({});
-    m_exportWatcher.setFuture(QtConcurrent::run([path, entries] {
-        QString error;
-        writeZip(path, entries, &error);
-        return error;
+    m_exportWatcher.setFuture(QtConcurrent::run([path, directory = m_logDirectory, evidence, description, manifest] {
+        return collectDiagnosticBundle(path, directory, evidence, description, manifest);
     }));
     return true;
 }

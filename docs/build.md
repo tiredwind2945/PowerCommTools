@@ -19,6 +19,10 @@ install\bin\build.bat Release clean                    :: 清理本脚本构建�
 install\bin\build.bat -qt C:\Qt\6.10.3\msvc2022_64 -jobs 8
 ```
 
+双击脚本后，窗口会等待构建结束并显示完整结果，再按任意键关闭；成功与失败的输出均保存到
+`.build/build-win.log`。自动化调用可设置 `POWERCOMMTOOLS_NO_PAUSE=1`，退出码仍按构建结果返回。
+构建采用增量方式；源码未变化时会复用已有 EXE，文件修改时间也会保留。需要重新编译全部源码时使用 `Release clean`。
+
 脚本使用 `.build\windows-local-<release|debug>` 作为构建目录，与 preset 的
 `.build\windows-msvc-<config>` 互不影响；安装时会把 Qt 运行库、QML 模块以及
 `libexec\libredwg\dwg2dxf.exe` 一并部署到 `install`。

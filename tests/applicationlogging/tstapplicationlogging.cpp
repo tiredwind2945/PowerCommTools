@@ -1,12 +1,22 @@
 #include "applicationlogging.h"
 #include "applicationlogservice.h"
+#include "communicationlogcontroller.h"
+#include "communicationlogreader.h"
 
 #include <QDate>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMap>
+#include <QSettings>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
+
+#include <memory>
 
 namespace {
 
@@ -39,6 +49,37 @@ quint32 read32(const QByteArray &data, qsizetype offset)
         | quint32(read16(data, offset + 2)) << 16;
 }
 
+QMap<QString, QByteArray> zipContents(const QString &path)
+{
+    const QByteArray zip = readFile(path);
+    QMap<QString, QByteArray> result;
+    qsizetype position = 0;
+    while (position + 30 <= zip.size() && read32(zip, position) == 0x04034b50) {
+        const quint32 size = read32(zip, position + 18);
+        const quint16 nameLength = read16(zip, position + 26);
+        const quint16 extraLength = read16(zip, position + 28);
+        const qsizetype dataOffset = position + 30 + nameLength + extraLength;
+        if (dataOffset > zip.size() || size > quint64(zip.size() - dataOffset))
+            return {};
+        result.insert(QString::fromUtf8(zip.mid(position + 30, nameLength)), zip.mid(dataOffset, size));
+        position = dataOffset + size;
+    }
+    return result;
+}
+
+CommunicationEventRecord diagnosticEvent(const QString &summary)
+{
+    CommunicationEventRecord event;
+    event.protocol = QStringLiteral("IEC104");
+    event.channelId = QStringLiteral("client");
+    event.sessionId = QStringLiteral("7");
+    event.severity = QStringLiteral("warning");
+    event.categoryKey = QStringLiteral("connection");
+    event.summary = summary;
+    event.metadata.insert(QStringLiteral("errorCode"), 12);
+    return event;
+}
+
 } // namespace
 
 class ApplicationLoggingTest final : public QObject
@@ -46,11 +87,27 @@ class ApplicationLoggingTest final : public QObject
     Q_OBJECT
 
 private slots:
+    void initTestCase()
+    {
+        QCoreApplication::setOrganizationName(QStringLiteral("PowerCommTests"));
+        QCoreApplication::setApplicationName(QStringLiteral("ApplicationLoggingTest"));
+        QStandardPaths::setTestModeEnabled(true);
+    }
+    void init() { QSettings().clear(); }
     void configuresPlatformCategories();
     void installsWriterAndKeepsPacketsOptIn();
     void appliesEnvironmentOverridesAfterSafeDefaults();
     void prunesByAgeAndCapacityWithoutTouchingUnmanagedFiles();
     void exportsDiagnosticBundleWithoutSettingsOrDocuments();
+    void includesUnfilteredPendingSnapshotsAndStoppedRecording();
+    void exportsWhileRecordingAndRejectsRepeatedRequests();
+    void stoppingRecordingDuringExportKeepsReadableEvidence();
+    void reentrantExportKeepsEachCompletionResult();
+    void rejectsInvalidSourcesAndReportsAsyncWriteFailure();
+    void rejectsOversizedRecordingWithoutReplacingTarget_data();
+    void rejectsOversizedRecordingWithoutReplacingTarget();
+    void rejectsUnsafeRecordingSources();
+    void exportsReadableRecordingAfterSummaryWriteFailure();
 };
 
 void ApplicationLoggingTest::configuresPlatformCategories()
@@ -146,7 +203,7 @@ void ApplicationLoggingTest::exportsDiagnosticBundleWithoutSettingsOrDocuments()
     QVERIFY(!bundle.contains("readme.txt"));
     const qsizetype endRecord = bundle.lastIndexOf("PK\x05\x06");
     QVERIFY(endRecord >= 0);
-    QCOMPARE(read16(bundle, endRecord + 10), quint16(3));
+    QCOMPARE(read16(bundle, endRecord + 10), quint16(4));
     const quint32 centralSize = read32(bundle, endRecord + 12);
     const quint32 centralOffset = read32(bundle, endRecord + 16);
     // CRC 与数据必须来自同一份内容：条目校验失败会让诊断包在解压时报损坏。
@@ -161,7 +218,7 @@ void ApplicationLoggingTest::exportsDiagnosticBundleWithoutSettingsOrDocuments()
     };
     qsizetype position = centralOffset;
     QStringList archivedNames;
-    for (int index = 0; index < 3; ++index) {
+    for (int index = 0; index < 4; ++index) {
         QCOMPARE(read32(bundle, position), quint32(0x02014b50));
         const quint32 centralCrc = read32(bundle, position + 16);
         const quint32 entrySize = read32(bundle, position + 24);
@@ -184,12 +241,353 @@ void ApplicationLoggingTest::exportsDiagnosticBundleWithoutSettingsOrDocuments()
     QCOMPARE(archivedNames,
              QStringList({QStringLiteral("diagnostics.txt"),
                           QStringLiteral("logs/system/20260914.log"),
-                          QStringLiteral("logs/communication/20260914_104.log")}));
+                          QStringLiteral("logs/communication/20260914_104.log"),
+                          QStringLiteral("manifest.json")}));
 
     // 非法目标仍在调用线程立即拒绝，不进入后台任务。
     QVERIFY(!service.exportDiagnosticBundle(QUrl()));
     QVERIFY(!service.errorString().isEmpty());
     QVERIFY(!service.busy());
+}
+
+void ApplicationLoggingTest::includesUnfilteredPendingSnapshotsAndStoppedRecording()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    auto first = std::make_unique<CommunicationLogController>();
+    CommunicationLogController second;
+    first->setProtocolDisplayName(QStringLiteral("104 client ../../untrusted"));
+    first->setExportDirectory(QUrl::fromLocalFile(directory.path()));
+    first->setBufferingLimits(100, 100, 60000);
+    first->setPaused(true);
+    first->setEventSearchText(QStringLiteral("does not match"));
+    QCOMPARE(first->startRecording(), QString());
+    QVERIFY(first->enqueueEvent(diagnosticEvent(QStringLiteral("preserved pending evidence"))));
+    ProtocolFrameRecord frame;
+    frame.protocol = QStringLiteral("IEC104");
+    frame.channelId = QStringLiteral("client");
+    frame.direction = QStringLiteral("RX");
+    frame.layerKey = QStringLiteral("APDU");
+    frame.functionKey = QStringLiteral("U");
+    frame.rawBytes = QByteArray::fromHex("6804");
+    frame.originalByteCount = 6;
+    frame.fullDataAvailable = false;
+    QVERIFY(first->enqueueFrame(frame));
+    first->stopRecording();
+    const QString recording = first->recordingDirectory();
+    const QString part = QDir(recording).filePath(QStringLiteral("part-0001.jsonl"));
+    const QByteArray completePart = readFile(part);
+    QVERIFY(completePart.endsWith('\n'));
+    QFile append(part);
+    QVERIFY(append.open(QIODevice::Append));
+    QCOMPARE(append.write("partial-tail"), qint64(12));
+    append.close();
+    writeFile(QDir(recording).filePath(QStringLiteral("settings.ini")), "must not be bundled");
+    const QByteArray originalSession = readFile(QDir(recording).filePath(QStringLiteral("session.json")));
+    const auto snapshot = first->diagnosticSnapshot();
+    QCOMPARE(snapshot.events.size(), 1);
+    QCOMPARE(first->pendingEventCount(), 1);
+    QVERIFY(!first->snapshotAvailable());
+
+    ApplicationLogService service(directory.filePath(QStringLiteral("process")), nullptr);
+    QSignalSpy completed(&service, &ApplicationLogService::diagnosticBundleFinished);
+    const QString target = directory.filePath(QStringLiteral("bundle.zip"));
+    QVERIFY(service.exportDiagnosticBundle(QUrl::fromLocalFile(target), {first.get(), first.get(), &second}));
+    QVERIFY(first->paused());
+    QCOMPARE(first->pendingEventCount(), 1);
+    QCOMPARE(first->eventSearchText(), QStringLiteral("does not match"));
+    QVERIFY(!first->snapshotAvailable());
+    first.reset(); // Workers own immutable values, not the source QObject.
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    QVERIFY2(completed.first().first().toBool(), qPrintable(service.errorString()));
+    const auto entries = zipContents(target);
+    const QString prefix = QStringLiteral("communication/001/");
+    const auto exported = QJsonDocument::fromJson(entries.value(prefix + QStringLiteral("snapshot.json"))).object();
+    QCOMPARE(exported.value(QStringLiteral("schema")).toString(), QStringLiteral("powercomm.communication-log"));
+    QCOMPARE(exported.value(QStringLiteral("version")).toInt(), 2);
+    QCOMPARE(exported.value(QStringLiteral("events")).toArray().size(), 1);
+    QCOMPARE(exported.value(QStringLiteral("frames")).toArray().size(), 1);
+    QCOMPARE(exported.value(QStringLiteral("events")).toArray().first().toObject()
+                 .value(QStringLiteral("summary")).toString(), QStringLiteral("preserved pending evidence"));
+    QCOMPARE(entries.value(prefix + QStringLiteral("recording/session.json")), originalSession);
+    QCOMPARE(entries.value(prefix + QStringLiteral("recording/part-0001.jsonl")), completePart);
+    QVERIFY(entries.contains(QStringLiteral("communication/002/snapshot.json")));
+    QVERIFY(!entries.contains(QStringLiteral("communication/003/snapshot.json")));
+    QVERIFY(!readFile(target).contains("must not be bundled"));
+    const auto manifest = QJsonDocument::fromJson(entries.value(QStringLiteral("manifest.json"))).object();
+    const auto logs = manifest.value(QStringLiteral("communicationLogs")).toArray();
+    QCOMPARE(logs.size(), 2);
+    QCOMPARE(logs.first().toObject().value(QStringLiteral("snapshot")).toObject()
+                 .value(QStringLiteral("truncatedFrames")).toInt(), 1);
+    bool reportsTail = false;
+    for (const auto &value : manifest.value(QStringLiteral("files")).toArray()) {
+        const auto file = value.toObject();
+        if (file.value(QStringLiteral("path")).toString().endsWith(QStringLiteral("part-0001.jsonl")))
+            reportsTail = file.value(QStringLiteral("omittedBytesAtFreeze")).toString() == QStringLiteral("12");
+    }
+    QVERIFY(reportsTail);
+    const QString offline = directory.filePath(QStringLiteral("offline.json"));
+    writeFile(offline, entries.value(prefix + QStringLiteral("snapshot.json")));
+    const auto reread = CommunicationLogReader::read(offline);
+    QVERIFY2(reread.success, qPrintable(reread.error));
+    QCOMPARE(reread.snapshot.events.size(), 1);
+    QCOMPARE(reread.snapshot.frames.first().rawBytes, frame.rawBytes);
+}
+
+void ApplicationLoggingTest::exportsWhileRecordingAndRejectsRepeatedRequests()
+{
+    QTemporaryDir directory;
+    CommunicationLogController controller;
+    controller.setExportDirectory(QUrl::fromLocalFile(directory.path()));
+    QCOMPARE(controller.startRecording(), QString());
+    QVERIFY(controller.enqueueEvent(diagnosticEvent(QStringLiteral("before export"))));
+    QTRY_COMPARE_WITH_TIMEOUT(controller.recordingLineCount(), 1, 5000);
+    ApplicationLogService service(directory.filePath(QStringLiteral("process")), nullptr);
+    QSignalSpy completed(&service, &ApplicationLogService::diagnosticBundleFinished);
+    const QString target = directory.filePath(QStringLiteral("active.zip"));
+    QVERIFY(service.exportDiagnosticBundle(QUrl::fromLocalFile(target), {&controller}));
+    QVERIFY(service.busy());
+    QVERIFY(!service.exportDiagnosticBundle(QUrl::fromLocalFile(target), {&controller}));
+    QVERIFY(controller.enqueueEvent(diagnosticEvent(QStringLiteral("after export"))));
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    QVERIFY2(completed.first().first().toBool(), qPrintable(service.errorString()));
+    QVERIFY(controller.recording());
+    const auto entries = zipContents(target);
+    const auto manifest = QJsonDocument::fromJson(entries.value(QStringLiteral("manifest.json"))).object();
+    QVERIFY(manifest.value(QStringLiteral("collectionContinues")).toBool());
+    QVERIFY(manifest.value(QStringLiteral("communicationLogs")).toArray().first().toObject()
+                .value(QStringLiteral("recording")).toObject().value(QStringLiteral("active")).toBool());
+    const auto snapshot = QJsonDocument::fromJson(entries.value(QStringLiteral("communication/001/snapshot.json"))).object();
+    QCOMPARE(snapshot.value(QStringLiteral("events")).toArray().size(), 1);
+    const QByteArray part = entries.value(QStringLiteral("communication/001/recording/part-0001.jsonl"));
+    QVERIFY(part.endsWith('\n'));
+    for (const QByteArray &line : part.split('\n')) {
+        if (!line.isEmpty()) {
+            QJsonParseError error;
+            QJsonDocument::fromJson(line, &error);
+            QCOMPARE(error.error, QJsonParseError::NoError);
+        }
+    }
+    controller.stopRecording();
+}
+
+void ApplicationLoggingTest::rejectsInvalidSourcesAndReportsAsyncWriteFailure()
+{
+    QTemporaryDir directory;
+    ApplicationLogService service(directory.path(), nullptr);
+    QSignalSpy completed(&service, &ApplicationLogService::diagnosticBundleFinished);
+    QObject invalid;
+    const QUrl target = QUrl::fromLocalFile(directory.filePath(QStringLiteral("out.zip")));
+    QVERIFY(!service.exportDiagnosticBundle(target, {&invalid}));
+    QVERIFY(!service.exportDiagnosticBundle(target, {nullptr}));
+    QVERIFY(!service.busy());
+    QCOMPARE(completed.count(), 0);
+    CommunicationLogController controller;
+    const QString blocked = directory.filePath(QStringLiteral("blocked"));
+    writeFile(blocked, "a regular file cannot be an output directory");
+    QVERIFY(service.exportDiagnosticBundle(QUrl::fromLocalFile(QDir(blocked).filePath(QStringLiteral("out.zip"))), {&controller}));
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    QVERIFY(!completed.first().first().toBool());
+    QVERIFY(!service.errorString().isEmpty());
+    QVERIFY(!service.busy());
+}
+
+void ApplicationLoggingTest::stoppingRecordingDuringExportKeepsReadableEvidence()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    CommunicationLogController controller;
+    controller.setExportDirectory(QUrl::fromLocalFile(directory.path()));
+    ApplicationLogService service(directory.filePath(QStringLiteral("process")), nullptr);
+    QSignalSpy completed(&service, &ApplicationLogService::diagnosticBundleFinished);
+    for (int iteration = 0; iteration < 4; ++iteration) {
+        QCOMPARE(controller.startRecording(), QString());
+        QVERIFY(controller.enqueueEvent(diagnosticEvent(QStringLiteral("before boundary"))));
+        QTRY_COMPARE_WITH_TIMEOUT(controller.recordingLineCount(), 1, 5000);
+        const QString target = directory.filePath(QStringLiteral("boundary%1.zip").arg(iteration));
+        QVERIFY(service.exportDiagnosticBundle(QUrl::fromLocalFile(target), {&controller}));
+        QVERIFY(controller.enqueueEvent(diagnosticEvent(QStringLiteral("while exporting"))));
+        controller.stopRecording();
+        QTRY_COMPARE_WITH_TIMEOUT(completed.count(), iteration + 1, 5000);
+        QVERIFY2(completed.last().first().toBool(), qPrintable(service.errorString()));
+        const auto entries = zipContents(target);
+        const QString extracted = directory.filePath(QStringLiteral("extracted%1").arg(iteration));
+        const QString prefix = QStringLiteral("communication/001/recording/");
+        for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
+            if (it.key().startsWith(prefix))
+                writeFile(QDir(extracted).filePath(it.key().mid(prefix.size())), it.value());
+        }
+        const auto reread = CommunicationLogReader::read(QDir(extracted).filePath(QStringLiteral("session.json")));
+        QVERIFY2(reread.success, qPrintable(reread.error));
+        QVERIFY(!reread.snapshot.events.isEmpty());
+    }
+}
+
+void ApplicationLoggingTest::reentrantExportKeepsEachCompletionResult()
+{
+    QTemporaryDir directory;
+    ApplicationLogService service(directory.path(), nullptr);
+    QSignalSpy completed(&service, &ApplicationLogService::diagnosticBundleFinished);
+    const QString blocked = directory.filePath(QStringLiteral("blocked"));
+    writeFile(blocked, "not a directory");
+    bool requestedAgain = false;
+    bool acceptedAgain = false;
+    connect(&service, &ApplicationLogService::busyChanged, &service, [&] {
+        if (!service.busy() && !requestedAgain) {
+            requestedAgain = true;
+            acceptedAgain = service.exportDiagnosticBundle(
+                QUrl::fromLocalFile(QDir(blocked).filePath(QStringLiteral("second.zip"))));
+        }
+    });
+    QVERIFY(service.exportDiagnosticBundle(QUrl::fromLocalFile(directory.filePath(QStringLiteral("first.zip")))));
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 2, 5000);
+    QVERIFY(acceptedAgain);
+    QVERIFY(completed.at(0).at(0).toBool());
+    QVERIFY(!completed.at(1).at(0).toBool());
+    QVERIFY(QFile::exists(directory.filePath(QStringLiteral("first.zip"))));
+}
+
+void ApplicationLoggingTest::rejectsOversizedRecordingWithoutReplacingTarget_data()
+{
+    QTest::addColumn<int>("limitKind");
+    QTest::addColumn<QString>("expectedError");
+    QTest::newRow("file-above-64-MiB") << 0 << QStringLiteral("64 MiB");
+    QTest::newRow("recording-above-128-MiB") << 1 << QStringLiteral("128 MiB");
+    QTest::newRow("bundle-above-256-MiB") << 2 << QStringLiteral("256 MiB");
+    QTest::newRow("bundle-above-256-files") << 3 << QStringLiteral("256 files");
+}
+
+void ApplicationLoggingTest::rejectsOversizedRecordingWithoutReplacingTarget()
+{
+    QFETCH(int, limitKind);
+    QFETCH(QString, expectedError);
+    QTemporaryDir directory;
+    CommunicationLogController controller;
+    controller.setExportDirectory(QUrl::fromLocalFile(directory.path()));
+    QCOMPARE(controller.startRecording(), QString());
+    controller.stopRecording();
+    const QString process = directory.filePath(QStringLiteral("process"));
+    const int count = limitKind == 1 ? 3 : limitKind == 2 ? 5 : limitKind == 3 ? 255 : 1;
+    const qint64 bytes = limitKind == 0 ? 64LL * 1024 * 1024 + 1
+        : limitKind == 1 ? 43LL * 1024 * 1024 : limitKind == 2 ? 60LL * 1024 * 1024 : 0;
+    for (int index = 0; index < count; ++index) {
+        const QString filePath = limitKind < 2
+            ? QDir(controller.recordingDirectory()).filePath(
+                QStringLiteral("part-%1.jsonl").arg(index + 1, 4, 10, QLatin1Char('0')))
+            : QDir(process).filePath(QStringLiteral("system/20261026_%1.log").arg(index));
+        QVERIFY(QDir().mkpath(QFileInfo(filePath).absolutePath()));
+        QFile part(filePath);
+        QVERIFY(part.open(QIODevice::WriteOnly));
+        QVERIFY(part.resize(bytes)); // Sparse test sources exercise metadata limits without copying large files.
+    }
+    ApplicationLogService service(process, nullptr);
+    QSignalSpy completed(&service, &ApplicationLogService::diagnosticBundleFinished);
+    const QString target = directory.filePath(QStringLiteral("out.zip"));
+    writeFile(target, "previous export");
+    QVERIFY(service.exportDiagnosticBundle(QUrl::fromLocalFile(target), {&controller}));
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    QVERIFY(!completed.first().first().toBool());
+    QVERIFY2(service.errorString().contains(expectedError), qPrintable(service.errorString()));
+    QCOMPARE(readFile(target), QByteArray("previous export"));
+}
+
+void ApplicationLoggingTest::rejectsUnsafeRecordingSources()
+{
+    QTemporaryDir directory;
+    CommunicationLogController controller;
+    controller.setExportDirectory(QUrl::fromLocalFile(directory.path()));
+    QCOMPARE(controller.startRecording(), QString());
+    controller.stopRecording();
+    const QString session = QDir(controller.recordingDirectory()).filePath(QStringLiteral("session.json"));
+    const QByteArray frozenSession = controller.recordingSessionMetadata();
+    QVERIFY(!frozenSession.isEmpty());
+    writeFile(session, "invalid metadata");
+    QFile oversizedMetadata(session);
+    QVERIFY(oversizedMetadata.open(QIODevice::ReadWrite));
+    QVERIFY(oversizedMetadata.resize(64LL * 1024 * 1024 + 1));
+    oversizedMetadata.close(); // Inline metadata limits apply to the cache, not an unrelated disk replacement.
+    ApplicationLogService service(directory.filePath(QStringLiteral("process")), nullptr);
+    QSignalSpy completed(&service, &ApplicationLogService::diagnosticBundleFinished);
+    const QString target = directory.filePath(QStringLiteral("out.zip"));
+    QVERIFY(service.exportDiagnosticBundle(QUrl::fromLocalFile(target), {&controller}));
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    QVERIFY2(completed.first().first().toBool(), qPrintable(service.errorString()));
+    const QByteArray firstBundle = readFile(target);
+    const auto entries = zipContents(target);
+    QCOMPARE(entries.value(QStringLiteral("communication/001/recording/session.json")), frozenSession);
+    const auto manifest = QJsonDocument::fromJson(entries.value(QStringLiteral("manifest.json"))).object();
+    QCOMPARE(manifest.value(QStringLiteral("communicationLogs")).toArray().first().toObject()
+                 .value(QStringLiteral("recording")).toObject().value(QStringLiteral("metadataSource")).toString(),
+             QStringLiteral("recorder-memory-snapshot"));
+    bool identifiesMetadataSnapshot = false;
+    for (const auto &value : manifest.value(QStringLiteral("files")).toArray()) {
+        const auto file = value.toObject();
+        if (file.value(QStringLiteral("path")).toString() == QStringLiteral("communication/001/recording/session.json"))
+            identifiesMetadataSnapshot = file.value(QStringLiteral("sourceKind")).toString()
+                == QStringLiteral("recorder-metadata-snapshot");
+    }
+    QVERIFY(identifiesMetadataSnapshot);
+#ifndef Q_OS_WIN
+    // QFile::link creates a Windows shortcut; native symlinks are exercised on Unix.
+    const QString secret = directory.filePath(QStringLiteral("private.txt"));
+    writeFile(secret, "must not follow links");
+    const QString linked = QDir(controller.recordingDirectory()).filePath(QStringLiteral("part-0001.jsonl"));
+    QVERIFY(QFile::link(secret, linked));
+    completed.clear();
+    QVERIFY(service.exportDiagnosticBundle(QUrl::fromLocalFile(target), {&controller}));
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    QVERIFY(!completed.first().first().toBool());
+    QCOMPARE(readFile(target), firstBundle);
+#endif
+}
+
+void ApplicationLoggingTest::exportsReadableRecordingAfterSummaryWriteFailure()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    CommunicationLogController controller;
+    controller.setExportDirectory(QUrl::fromLocalFile(directory.path()));
+    QCOMPARE(controller.startRecording(), QString());
+    QVERIFY(controller.enqueueEvent(diagnosticEvent(QStringLiteral("evidence before summary failure"))));
+    QTRY_COMPARE_WITH_TIMEOUT(controller.recordingLineCount(), 1, 5000);
+    const QString sessionPath = QDir(controller.recordingDirectory()).filePath(QStringLiteral("session.json"));
+    QVERIFY(QFile::remove(sessionPath));
+    QVERIFY(QDir().mkdir(sessionPath)); // Prevent QSaveFile from committing the final summary.
+    controller.stopRecording();
+    QVERIFY(controller.recordingFailed());
+    const QString recordingError = controller.recordingError();
+    QVERIFY(!recordingError.isEmpty());
+    const QByteArray frozenSession = controller.recordingSessionMetadata();
+    QCOMPARE(QJsonDocument::fromJson(frozenSession).object().value(QStringLiteral("error")).toString(), recordingError);
+
+    ApplicationLogService service(directory.filePath(QStringLiteral("process")), nullptr);
+    QSignalSpy completed(&service, &ApplicationLogService::diagnosticBundleFinished);
+    for (int iteration = 0; iteration < 2; ++iteration) {
+        if (iteration == 1)
+            QVERIFY(QDir().rmdir(sessionPath)); // A missing on-disk summary also keeps its cached evidence.
+        const QString target = directory.filePath(QStringLiteral("summaryfailure%1.zip").arg(iteration));
+        QVERIFY(service.exportDiagnosticBundle(QUrl::fromLocalFile(target), {&controller}));
+        QTRY_COMPARE_WITH_TIMEOUT(completed.count(), iteration + 1, 5000);
+        QVERIFY2(completed.last().first().toBool(), qPrintable(service.errorString()));
+        const auto entries = zipContents(target);
+        const QString prefix = QStringLiteral("communication/001/recording/");
+        QCOMPARE(entries.value(prefix + QStringLiteral("session.json")), frozenSession);
+        const auto manifest = QJsonDocument::fromJson(entries.value(QStringLiteral("manifest.json"))).object();
+        const auto recording = manifest.value(QStringLiteral("communicationLogs")).toArray().first().toObject()
+            .value(QStringLiteral("recording")).toObject();
+        QVERIFY(recording.value(QStringLiteral("failed")).toBool());
+        QCOMPARE(recording.value(QStringLiteral("error")).toString(), recordingError);
+        const QString extracted = directory.filePath(QStringLiteral("failedrecording%1").arg(iteration));
+        for (auto it = entries.cbegin(); it != entries.cend(); ++it) {
+            if (it.key().startsWith(prefix))
+                writeFile(QDir(extracted).filePath(it.key().mid(prefix.size())), it.value());
+        }
+        const auto reread = CommunicationLogReader::read(QDir(extracted).filePath(QStringLiteral("session.json")));
+        QVERIFY2(reread.success, qPrintable(reread.error));
+        QCOMPARE(reread.snapshot.events.size(), 1);
+        QCOMPARE(reread.snapshot.events.first().summary, QStringLiteral("evidence before summary failure"));
+        QCOMPARE(reread.recordingSummary.value(QStringLiteral("error")).toString(), recordingError);
+    }
 }
 
 void ApplicationLoggingTest::appliesEnvironmentOverridesAfterSafeDefaults()

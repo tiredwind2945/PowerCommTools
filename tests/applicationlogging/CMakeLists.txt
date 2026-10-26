@@ -6,7 +6,8 @@ target_link_libraries(applicationloggingtest PRIVATE
     Qt6::Core
     Qt6::Test
 )
-add_test(NAME applicationlogging COMMAND applicationloggingtest)
+add_test(NAME applicationlogging COMMAND applicationloggingtest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/applicationlogging-test.txt,txt)
 set_tests_properties(applicationlogging PROPERTIES TIMEOUT 20)
 if(WIN32)
     set_tests_properties(applicationlogging PROPERTIES
