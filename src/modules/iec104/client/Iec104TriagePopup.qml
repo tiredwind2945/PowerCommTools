@@ -14,12 +14,55 @@ Window {
     property var ownerWindow: null
 
     // 五步一行要放得下：560 是步骤卡片不折行的下限，700 是宽屏下的阅读上限。
-    width: Math.min(700, Math.max(560, ownerWindow ? ownerWindow.width * 0.62 : 660))
+    readonly property int minimumWidth: 560
+    readonly property int maximumWidth: 700
     readonly property int minimumHeight: 320
     readonly property real maximumHeight: Math.max(minimumHeight,
                                                   ownerWindow ? ownerWindow.height - 80 : 720)
     // 标题栏由系统绘制，窗口内容高度就是结论的自然高度。
-    height: Math.max(minimumHeight, Math.min(maximumHeight, triageView.contentHeight))
+    // 打开时按内容定高定宽并跟随变化；用户手动调整过后不再改写，避免覆盖用户意图。
+    property bool userResized: false
+    property bool syncingHeight: false
+    property bool userResizedWidth: false
+    property bool syncingWidth: false
+
+    function syncHeight() {
+        if (userResized)
+            return
+        syncingHeight = true
+        height = Math.max(minimumHeight, Math.min(maximumHeight, triageView.contentHeight))
+        syncingHeight = false
+    }
+
+    function syncWidth() {
+        if (userResizedWidth)
+            return
+        syncingWidth = true
+        width = Math.min(maximumWidth, Math.max(minimumWidth,
+                                                ownerWindow ? ownerWindow.width * 0.62 : 660))
+        syncingWidth = false
+    }
+
+    Component.onCompleted: {
+        syncWidth()
+        syncHeight()
+    }
+    onVisibleChanged: if (visible) {
+        syncWidth()
+        syncHeight()
+    }
+    onHeightChanged: if (visible && !syncingHeight) userResized = true
+    onWidthChanged: if (visible && !syncingWidth) userResizedWidth = true
+
+    Connections {
+        target: triageView
+        function onContentHeightChanged() { if (root.visible) root.syncHeight() }
+    }
+    // 主窗口变宽/变窄时弹窗宽度按比例跟随；用户手动拖过之后不再跟随。
+    Connections {
+        target: root.ownerWindow
+        function onWidthChanged() { root.syncWidth() }
+    }
 
     title: qsTr("问题排查")
     flags: Qt.Tool | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
@@ -33,6 +76,7 @@ Window {
     function showWindow() {
         if (!placed) {
             placed = true
+            syncWidth()
             if (ownerWindow) {
                 x = ownerWindow.x + ownerWindow.width - width - 24
                 y = ownerWindow.y + 80

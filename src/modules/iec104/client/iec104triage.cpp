@@ -18,6 +18,9 @@ constexpr qint64 staleTimestampThresholdMs = 5 * 60 * 1000;
 constexpr qint64 wholeHourToleranceMs = 90 * 1000;
 /// 总召完成后观察自发上送的时间窗。
 constexpr qint64 spontaneousWindowMs = 60 * 1000;
+/// 判定"报文在送"要求数据流仍在此新鲜窗口内；超过则帧流已停，
+/// 时标落后只是"没有数据"的另一个表现，不能再声称周期报文在到达。
+constexpr qint64 dataFlowFreshnessMs = 2 * 60 * 1000;
 
 QString tr(const char *text)
 {
@@ -55,7 +58,8 @@ QVector<Step> makeSteps(int failedIndex, const QString &failedText,
     return steps;
 }
 
-QVector<Step> pendingSteps(int runningIndex, const QString &runningText)
+QVector<Step> pendingSteps(int runningIndex, const QString &runningText,
+                           const QStringList &doneTexts = {})
 {
     QVector<Step> steps;
     steps.reserve(5);
@@ -63,6 +67,7 @@ QVector<Step> pendingSteps(int runningIndex, const QString &runningText)
         Step step;
         if (index < runningIndex) {
             step.state = StepState::Done;
+            step.text = doneTexts.value(index, QStringLiteral("—"));
         } else if (index == runningIndex) {
             step.state = StepState::Running;
             step.text = runningText;
@@ -145,24 +150,42 @@ Verdict giNone(const Input &input)
     verdict.sceneKey = QStringLiteral("gi-none");
     verdict.severity = Severity::Critical;
     verdict.where = tr("卡在第 3–4 步 · 总召");
-    verdict.headline = tr("总召请求发出后，装置没有任何应答");
-    const QString waited = input.interrogationElapsedMs >= 0
-        ? durationText(input.interrogationElapsedMs)
-        : durationText(interrogationSilenceMs);
-    verdict.reason = tr("请求已发出并等待 %1，既没有激活确认，也没有过程数据；"
-                        "同时链路测试正常，说明连接是活的，是装置没有理会这次请求。"
-                        "最常见的原因是公共地址不一致：装置按自身 CA 过滤，对不上就整帧丢弃。")
-                         .arg(waited);
+    // 两条路径到这里：请求被否定（收到了否定确认）与请求被静默丢弃（超时无应答）。
+    // 前者证明装置收到了请求，文案不能再说"没有任何应答"。
+    const bool rejected = input.interrogationFailed && !input.interrogationTimedOut;
+    if (rejected) {
+        verdict.headline = tr("总召请求被装置否定");
+        verdict.reason = tr("装置对总召请求返回了否定确认：请求到达了，但装置拒绝执行。"
+                            "链路本身是通的，最常见的原因是公共地址不一致——装置按自身 CA 过滤，"
+                            "对不上就整帧丢弃，或在总召未被允许时直接否定。");
+        verdict.excluded = {{tr("TCP 连接正常"), true},
+                            {tr("STARTDT 已确认"), true},
+                            {tr("链路测试正常"), true},
+                            {tr("总召被否定"), false}};
+        verdict.steps = makeSteps(3, tr("请求被否定"), 3,
+                                  {tr("已建立"), tr("已确认"), tr("已发出"), {}, {}});
+    } else {
+        const QString waited = input.interrogationElapsedMs >= 0
+            ? durationText(input.interrogationElapsedMs)
+            : durationText(interrogationSilenceMs);
+        verdict.headline = tr("总召请求发出后，装置没有任何应答");
+        verdict.reason = tr("请求已发出并等待 %1，既没有激活确认，也没有过程数据；"
+                            "同时链路测试正常，说明连接是活的，是装置没有理会这次请求。"
+                            "最常见的原因是公共地址不一致：装置按自身 CA 过滤，对不上就整帧丢弃。")
+                             .arg(waited);
+        verdict.excluded = {{tr("TCP 连接正常"), true},
+                            {tr("STARTDT 已确认"), true},
+                            {tr("链路测试正常"), true},
+                            {tr("总召无任何应答"), false}};
+        verdict.steps = makeSteps(3, tr("15 秒内无应答"), 3,
+                                  {tr("已建立"), tr("已确认"), tr("已发出"), {}, {}});
+    }
     verdict.actions = {tr("核对装置的“主站地址 / 公共地址”，把本工具的公共地址改成一致后重连再总召。"),
                        tr("若装置支持广播地址，可临时用 CA=255 发一次总召；能收到数据就确认是 CA 问题。"),
                        tr("仍无应答时让对端抓包：请求到达但无响应，问题在装置侧参数或通道未投入。")};
-    verdict.excluded = {{tr("TCP 连接正常"), true},
-                        {tr("STARTDT 已确认"), true},
-                        {tr("链路测试正常"), true},
-                        {tr("总召无任何应答"), false}};
-    verdict.steps = makeSteps(3, tr("15 秒内无应答"), 3,
-                              {tr("已建立"), tr("已确认"), tr("已发出"), {}, {}});
-    verdict.boundary = tr("“未见响应”只证明本方没收到；装置是否收到请求需对端抓包才能定论。");
+    verdict.boundary = rejected
+        ? tr("否定确认证明装置收到了请求；拒绝的具体原因需结合装置侧参数与日志定位。")
+        : tr("“未见响应”只证明本方没收到；装置是否收到请求需对端抓包才能定论。");
     return verdict;
 }
 
@@ -387,7 +410,8 @@ Verdict giRunning(const Input &input)
     verdict.where = tr("正在第 3–4 步 · 总召进行中");
     verdict.headline = tr("总召进行中，已收到 %1 个点").arg(input.receivedDataCount);
     verdict.reason = tr("等待激活终止。若长时间没有过程数据，按“总召中断”处理。");
-    verdict.steps = pendingSteps(3, tr("进行中"));
+    verdict.steps = pendingSteps(3, tr("进行中"),
+                                 {tr("已建立"), tr("已确认"), tr("已发出")});
     verdict.boundary = tr("总召过程中不下结论。");
     return verdict;
 }
@@ -434,6 +458,16 @@ Verdict masterKicked(const Input &input)
     return verdict;
 }
 
+/// stale-data 的完整前提：装置给了时标、时标明显落后，且数据流仍在到达。
+/// 数据流停了说明是"没有数据"，"报文在送"的说法不成立。
+bool staleDataApplies(const Input &input)
+{
+    return input.timestampFromDevice
+        && input.lastTimestampAgeMs > staleTimestampThresholdMs
+        && input.lastDataAgeMs >= 0
+        && input.lastDataAgeMs <= dataFlowFreshnessMs;
+}
+
 bool sceneHolds(const QString &key, const Input &input)
 {
     const bool tcpFailure = !input.connected && input.attemptFailed;
@@ -471,8 +505,8 @@ bool sceneHolds(const QString &key, const Input &input)
             && input.giValidQuality == 0;
     }
     if (key == QLatin1String("stale-data")) {
-        return input.connected && input.receivedDataCount > 0 && input.timestampFromDevice
-            && input.lastTimestampAgeMs > staleTimestampThresholdMs;
+        return input.connected && input.receivedDataCount > 0
+            && staleDataApplies(input);
     }
     if (key == QLatin1String("no-spontaneous")) {
         return input.connected && input.receivedDataCount > 0
@@ -627,8 +661,7 @@ Verdict evaluate(const Input &input)
             return allInvalid(input);
         if (input.giDefinedPoints > 0 && input.giMissingPoints > 0)
             return giPartial(input);
-        if (input.timestampFromDevice
-            && input.lastTimestampAgeMs > staleTimestampThresholdMs) {
+        if (staleDataApplies(input)) {
             return staleTimestamp(input);
         }
         if (input.giCompletedAgeMs >= spontaneousWindowMs

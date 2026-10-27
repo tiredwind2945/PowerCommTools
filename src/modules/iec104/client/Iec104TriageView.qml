@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import PowerComm.Controls
+import PowerComm.Services
 
 // 问题排查内容：把当前会话收敛成"卡在哪一步、为什么、怎么办"。
 // 判定全部来自 Iec104Triage（C++）；这里只做编排与呈现，不推断协议状态。
@@ -67,6 +68,9 @@ Item {
     }
 
     readonly property var sceneTitles: {
+        // 引用 LanguageService.language：运行时切换语言后 C++ 标题以新语言重建，
+        // 本绑定必须依赖语言属性才会重算（控制器只重发判定信号，不覆盖这里）。
+        const _languageRevision = LanguageService.language
         const map = ({})
         if (!controller)
             return map
@@ -125,10 +129,7 @@ Item {
         root.contentHeight = contentColumn.implicitHeight + root.contentMargin * 2
     }
 
-    Component.onCompleted: {
-        contentColumn.implicitHeightChanged.connect(root.updateContentHeight)
-        root.updateContentHeight()
-    }
+    Component.onCompleted: root.updateContentHeight()
 
     onManualKeyChanged: refreshManual()
 
@@ -154,6 +155,9 @@ Item {
         radius: 4
         color: selected ? Theme.accentSoft : Theme.surface
         border.color: selected ? Theme.accent : Theme.controlBorder
+        Accessible.role: Accessible.Button
+        Accessible.name: root.titleOf(chip.modelData)
+        Accessible.onPressAction: root.manualKey = chip.modelData
         Label {
             id: chipText
             anchors.centerIn: parent
@@ -174,6 +178,7 @@ Item {
         anchors.fill: parent
         anchors.margins: root.contentMargin
         spacing: 12
+        onImplicitHeightChanged: root.updateContentHeight()
 
         // ---- 选择器：自动/手动 + 大场景 + 回到自动判定 ----
         RowLayout {

@@ -530,7 +530,17 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
                  .value<CommunicationLogController *>(),
              server->logController());
     QVERIFY(troubleshootingPage->property("clientMode").toBool());
-    QVERIFY(troubleshootingPage->property("checks").isValid());
+    // 检查卡是固定实例（不再使用聚合 checks 模型），四张卡必须就位且等级可读。
+    const QStringList troubleshootingCards = {
+        QStringLiteral("card_104_troubleshooting_params"),
+        QStringLiteral("card_104_troubleshooting_link"),
+        QStringLiteral("card_104_troubleshooting_traffic"),
+        QStringLiteral("card_104_troubleshooting_points")};
+    for (const QString &cardName : troubleshootingCards) {
+        auto *card = troubleshootingPage->findChild<QObject *>(cardName);
+        QVERIFY2(card, qPrintable(QStringLiteral("missing check card: %1").arg(cardName)));
+        QVERIFY(card->property("level").isValid());
+    }
     {
         // 服务端点表只能通过导入建立。
         QTemporaryDir serverPoints;

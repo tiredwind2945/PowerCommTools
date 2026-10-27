@@ -284,6 +284,10 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         m_bitsPerSecond = m_bytesSinceLastTick * 8;
         m_bytesSinceLastTick = 0;
         emit statisticsChanged();
+        // 总召静默 15s、自发观察窗 60s、时标陈旧 5min 等排查场景依赖时间流逝，
+        // 但这些时刻本身不产生任何事件；用统计定时器的节拍让时间型结论按时出现，
+        // 时长文案也持续刷新。定时器只在连接期间运行，代价是一次纯函数判定。
+        emit triageChanged();
     });
 }
 
@@ -299,6 +303,8 @@ bool Iec104ClientController::eventFilter(QObject *watched, QEvent *event)
         emit connectionStateChanged();
         emit statisticsChanged();
         emit commandStateChanged();
+        // 排查结论是切换语言时由 evaluate() 重新构建的，必须重发才能刷新窗口里的旧语言文案。
+        emit triageChanged();
     }
     return QObject::eventFilter(watched, event);
 }

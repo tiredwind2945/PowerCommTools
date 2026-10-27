@@ -49,6 +49,8 @@ private slots:
     void keepsPartialWhenSomeQualityValid();
     void classifiesStaleTimestamp();
     void classifiesClockSkewAsTimezone();
+    void staleDataRequiresFreshDataFlow();
+    void generalInterrogationRejectedHasDistinctWording();
     void classifiesMissingSpontaneous();
     void manualSceneRefusesWhenNotHolding();
     void manualSceneWithoutEvidenceIsInsufficient();
@@ -216,6 +218,7 @@ void Iec104TriageTest::classifiesStaleTimestamp()
     input.receivedDataCount = 1290;
     input.timestampFromDevice = true;
     input.lastTimestampAgeMs = 18 * 60 * 1000;   // 18 分钟，且不是整小时
+    input.lastDataAgeMs = 3000;                 // 帧流仍在到达，"报文在送"前提成立
     input.giCompletedAgeMs = 1000;
     input.spontaneousSinceGi = 5;
 
@@ -231,6 +234,7 @@ void Iec104TriageTest::classifiesClockSkewAsTimezone()
     input.receivedDataCount = 1290;
     input.timestampFromDevice = true;
     input.lastTimestampAgeMs = 60 * 60 * 1000 + 2000;  // 整小时 + 2 秒
+    input.lastDataAgeMs = 3000;
     input.giCompletedAgeMs = 1000;
     input.spontaneousSinceGi = 5;
 
@@ -238,6 +242,46 @@ void Iec104TriageTest::classifiesClockSkewAsTimezone()
     QCOMPARE(verdict.sceneKey, QStringLiteral("stale-data"));
     // 同一个检查，两种解释必须分开写，否则会误导现场去重启采集。
     QVERIFY(verdict.reason.contains(QStringLiteral("时区")));
+}
+
+void Iec104TriageTest::staleDataRequiresFreshDataFlow()
+{
+    // 时标落后 18 分钟，但数据流本身 10 分钟前就停了：
+    // "报文在送"前提不成立，不能再按"时标不刷新"误导现场去查采集。
+    Input input = connectedInput();
+    input.interrogationCompleted = true;
+    input.receivedDataCount = 1290;
+    input.timestampFromDevice = true;
+    input.lastTimestampAgeMs = 18 * 60 * 1000;
+    input.lastDataAgeMs = 10 * 60 * 1000;
+    input.giCompletedAgeMs = 1000;
+    input.spontaneousSinceGi = 5;
+    QCOMPARE(evaluate(input).sceneKey, QStringLiteral("healthy"));
+
+    // 手动查看同一场景也必须明确说不成立。
+    const Verdict manual = evaluateScene(QStringLiteral("stale-data"), input);
+    QCOMPARE(manual.applicability, Applicability::DoesNotHold);
+}
+
+void Iec104TriageTest::generalInterrogationRejectedHasDistinctWording()
+{
+    // 被否定 = 装置收到了请求并明确拒绝，文案不能再说"没有任何应答"。
+    Input input = connectedInput();
+    input.interrogationFailed = true;
+    input.interrogationTimedOut = false;
+    const Verdict verdict = evaluate(input);
+    QCOMPARE(verdict.sceneKey, QStringLiteral("gi-none"));
+    QVERIFY(verdict.headline.contains(QStringLiteral("否定")));
+    QVERIFY(!verdict.reason.contains(QStringLiteral("没有任何应答")));
+    QVERIFY(verdict.boundary.contains(QStringLiteral("收到了请求")));
+
+    // 静默路径保持原有措辞。
+    Input silent = connectedInput();
+    silent.interrogationPending = true;
+    silent.interrogationElapsedMs = 20 * 1000;
+    const Verdict quiet = evaluate(silent);
+    QCOMPARE(quiet.sceneKey, QStringLiteral("gi-none"));
+    QVERIFY(quiet.headline.contains(QStringLiteral("没有任何应答")));
 }
 
 void Iec104TriageTest::classifiesMissingSpontaneous()
