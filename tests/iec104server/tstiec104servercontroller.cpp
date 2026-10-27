@@ -1425,7 +1425,6 @@ void Iec104ServerControllerTest::restoresLastPointTable()
     Iec104ServerController restored;
     QTRY_COMPARE(restored.pointCount(), 2);
     QCOMPARE(restored.pointTableName(), QStringLiteral("points.csv"));
-    QVERIFY(restored.importMessage().contains(QStringLiteral("已自动恢复")));
     const QString port = freePort();
     QVERIFY(!port.isEmpty());
     QVERIFY2(startServer(restored, "127.0.0.1", port, "1", "2"),
@@ -1684,7 +1683,7 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
 
 void Iec104ServerControllerTest::triageViewMatchesServerState()
 {
-    // 服务端展开排查同样"先给结论，再给日志"，且手动查看必须改口。
+    // 服务端排查浮层同样"先给结论、日志保持可见"，且手动查看必须改口。
     QQmlEngine engine;
     QSignalSpy warnings(&engine, &QQmlEngine::warnings);
     QQmlComponent component(&engine, QUrl(QStringLiteral(
@@ -1695,13 +1694,19 @@ void Iec104ServerControllerTest::triageViewMatchesServerState()
     auto *controller = page->findChild<Iec104ServerController *>();
     QVERIFY(controller);
     auto *logPanel = page->findChild<QObject *>(QStringLiteral("pnl_104srv_log"));
+    auto *workspace = page->findChild<QObject *>(QStringLiteral("pnl_104srv_workspace"));
     auto *triage = page->findChild<QObject *>(QStringLiteral("pnl_104_triage"));
-    auto *expandButton = page->findChild<QObject *>(QStringLiteral("btn_communicationlog_expand"));
+    auto *triagePopup = page->findChild<QObject *>(QStringLiteral("dlg_104_triage"));
+    auto *expandButton = page->findChild<QObject *>(QStringLiteral("btn_communicationlog_maximize"));
+    auto *triageButton = page->findChild<QObject *>(QStringLiteral("btn_communicationlog_triage"));
     auto *modeLabel = page->findChild<QObject *>(QStringLiteral("lbl_104_triage_mode"));
     auto *headlineLabel = page->findChild<QObject *>(QStringLiteral("lbl_104_triage_headline"));
     QVERIFY(logPanel);
+    QVERIFY(workspace);
     QVERIFY(triage);
+    QVERIFY(triagePopup);
     QVERIFY(expandButton);
+    QVERIFY(triageButton);
     QVERIFY(modeLabel);
     QVERIFY(headlineLabel);
 
@@ -1714,11 +1719,16 @@ void Iec104ServerControllerTest::triageViewMatchesServerState()
     window.show();
 
     QVERIFY(logPanel->property("visible").toBool());
-    QVERIFY(!triage->property("visible").toBool());
+    QVERIFY(!triagePopup->property("visible").toBool());
 
+    // 全屏日志先打开，再点问题排查：必须强制退出全屏，日志留在底部供对照。
     QVERIFY(QMetaObject::invokeMethod(expandButton, "clicked"));
-    QTRY_VERIFY(triage->property("visible").toBool());
-    QVERIFY(!logPanel->property("visible").toBool());
+    QTRY_VERIFY(logPanel->property("expanded").toBool());
+    QVERIFY(QMetaObject::invokeMethod(triageButton, "clicked"));
+    QTRY_VERIFY(triagePopup->property("visible").toBool());
+    QTRY_VERIFY(!logPanel->property("expanded").toBool());
+    QVERIFY(logPanel->property("visible").toBool());
+    QVERIFY(workspace->property("visible").toBool());
     // 未启动监听时必须落到"未启动"结论，而不是"未发现异常"。
     QCOMPARE(controller->triageSceneKey(), QStringLiteral("idle"));
     QCOMPARE(headlineLabel->property("text").toString(),

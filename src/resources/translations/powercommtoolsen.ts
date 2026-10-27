@@ -1240,14 +1240,24 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <translation>All categories</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="878"/>
-        <source>返回工作区</source>
-        <translation>Back to workspace</translation>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="927"/>
+        <source>问题排查</source>
+        <translation>Troubleshoot</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="878"/>
-        <source>展开排查</source>
-        <translation>Show diagnostics</translation>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="906"/>
+        <source>全屏日志</source>
+        <translation>Full-screen log</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="906"/>
+        <source>恢复面板大小</source>
+        <translation>Restore panel size</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="931"/>
+        <source>查看排查结论，日志保持可用</source>
+        <translation>Show the diagnosis; the log stays usable</translation>
     </message>
     <message>
         <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="919"/>
@@ -13360,6 +13370,19 @@ Rollback failed: %1</translation>
         <location filename="../../modules/fileanalysis/ValidationIssuesPanel.qml" line="334"/>
         <source>当前筛选没有校验条目</source>
         <translation>No validation findings match the current filters</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104TriagePopup</name>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104TriagePopup.qml" line="21"/>
+        <source>问题排查</source>
+        <translation>Troubleshoot</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104TriagePopup.qml" line="78"/>
+        <source>关闭</source>
+        <translation>Close</translation>
     </message>
 </context>
 </TS>

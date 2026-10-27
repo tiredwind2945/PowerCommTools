@@ -10,9 +10,20 @@ Item {
     readonly property alias controller: controller
     property bool connectionPanelCollapsed: false
     property bool connectionPanelUserExpanded: false
-    /// 展开排查的两种视图：triage = 结论优先，log = 逐帧日志；收起后回到结论。
-    property string investigationMode: "triage"
     readonly property var columnFractions: [0.06, 0.06, 0.08, 0.10, 0.09, 0.20, 0.15, 0.11, 0.15]
+
+    // 排查窗口与全屏日志互斥：全屏会把工作区收敛成日志，窗口也就没有对照对象了。
+    function toggleTriage() {
+        if (triagePopup.visible) {
+            triagePopup.visible = false
+            return
+        }
+        communicationLog.expanded = false
+        triagePopup.showWindow()
+    }
+
+    // 页面切走时收起独立窗口，避免排查窗口停在其它页面上方。
+    onVisibleChanged: if (!visible) triagePopup.visible = false
 
     function triggerListeningAction() {
         if (controller.running)
@@ -192,10 +203,10 @@ Item {
 
             ColumnLayout {
                 objectName: "pnl_104srv_workspace"
-                visible: !communicationLog.investigationExpanded
-                // 隐藏时不能继续声明 fillHeight，否则剩余空间仍归它，结论区被压回初始高度。
-                SplitView.fillHeight: !communicationLog.investigationExpanded
-                SplitView.maximumHeight: communicationLog.investigationExpanded
+                visible: !communicationLog.expanded
+                // 隐藏时不能继续声明 fillHeight，否则剩余空间仍归它，全屏日志会被压回初始高度。
+                SplitView.fillHeight: !communicationLog.expanded
+                SplitView.maximumHeight: communicationLog.expanded
                                          ? 0 : Number.POSITIVE_INFINITY
                 SplitView.minimumHeight: 320
                 spacing: 8
@@ -760,8 +771,8 @@ Item {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
-                    visible: controller.statusText.length > 0 || controller.testSubmission
-                    Label { Layout.fillWidth: true; text: controller.statusText; elide: Text.ElideRight; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                    // 监听状态已由连接侧栏常驻显示，这里只保留测试位提示，避免重复展示同一信息。
+                    visible: controller.testSubmission
                     // 测试位开启期间常驻提示：主站忽略测试数据时可立即定位原因。
                     Label {
                         objectName: "lbl_104srv_testflag_hint"
@@ -773,36 +784,13 @@ Item {
                 }
             }
 
-            // 展开排查默认给结论：主站能不能连、有没有进入数据传输、数据有没有上送。
-            // 与客户端共用同一套排查视图，只是分组换成服务端五步。
-            Iec104TriageView {
-                id: triageView
-                visible: root.investigationMode === "triage"
-                         && communicationLog.investigationExpanded
-                // 展开后结论区就是主区域：占满剩余空间，且不会被压成一条。
-                SplitView.fillHeight: visible
-                SplitView.preferredHeight: 640
-                SplitView.minimumHeight: 380
-                controller: controller
-                groups: [
-                    { label: qsTr("没启动 / 启动失败"),
-                      keys: ["idle", "busy", "start-failed"] },
-                    { label: qsTr("主站连不上"), keys: ["no-session"] },
-                    { label: qsTr("连上但没数据"),
-                      keys: ["not-active", "no-points", "no-upload"] },
-                    { label: qsTr("未发现异常"), keys: ["healthy"] }
-                ]
-                onLogRequested: root.investigationMode = "log"
-                onCloseRequested: communicationLog.investigationExpanded = false
-            }
-
             CommunicationLogPanel {
                 id: communicationLog
                 objectName: "pnl_104srv_log"
                 expansionEnabled: true
-                // 结论视图占用展开区时让位；未展开时仍是底部实时日志。
-                visible: !(root.investigationMode === "triage" && investigationExpanded)
-                SplitView.fillHeight: investigationExpanded
+                triageEnabled: true
+                triageOpen: triagePopup.visible
+                SplitView.fillHeight: expanded
                 SplitView.preferredHeight: 260
                 SplitView.minimumHeight: 210
                 logController: controller.logController
@@ -811,16 +799,33 @@ Item {
                 emptyFrameHint: controller.emptyFrameHint
                 detailsExpanded: false
                 active: root.visible
+                onTriageRequested: root.toggleTriage()
             }
         }
     }
 
-    // 收起排查区时复位视图：下次展开仍先看到结论。
+    // 问题排查浮层：非模态、贴右上，底部日志保持可见可筛，便于边看边核对。
+    // 与客户端共用同一个独立窗口，只是分组换成服务端五步。
+    Iec104TriagePopup {
+        id: triagePopup
+        ownerWindow: root.Window.window
+        controller: controller
+        groups: [
+            { label: qsTr("没启动 / 启动失败"),
+              keys: ["idle", "busy", "start-failed"] },
+            { label: qsTr("主站连不上"), keys: ["no-session"] },
+            { label: qsTr("连上但没数据"),
+              keys: ["not-active", "no-points", "no-upload"] },
+            { label: qsTr("未发现异常"), keys: ["healthy"] }
+        ]
+    }
+
+    // 全屏会盖住工作区，两者只能留一个。
     Connections {
         target: communicationLog
-        function onInvestigationExpandedChanged() {
-            if (!communicationLog.investigationExpanded)
-                root.investigationMode = "triage"
+        function onExpandedChanged() {
+            if (communicationLog.expanded)
+                triagePopup.visible = false
         }
     }
 }

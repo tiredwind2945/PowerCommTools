@@ -49,8 +49,6 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
                 m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(result.overwrittenRows);
             if (!result.baseSummary.isEmpty())
                 m_importMessage += tr(" %1").arg(result.baseSummary);
-            if (m_restoringPointTable)
-                m_importMessage = tr("已自动恢复上次点表。%1").arg(m_importMessage);
             // 记住这次成功导入的路径，下次启动直接恢复。
             m_savedPointTablePath = m_pendingPointTablePath;
             Iec104Shared::saveClientPointTablePath(m_savedPointTablePath);

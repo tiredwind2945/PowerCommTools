@@ -3,22 +3,29 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import PowerComm.Controls
 
-// 展开排查：把当前会话收敛成"卡在哪一步、为什么、怎么办"。
+// 问题排查内容：把当前会话收敛成"卡在哪一步、为什么、怎么办"。
 // 判定全部来自 Iec104Triage（C++）；这里只做编排与呈现，不推断协议状态。
 // 自动判定与手动查看严格区分：手动切换后不得再显示"自动判定"，且结论按所选场景重算。
+// 只负责内容；窗口外壳（拖动、标题、关闭）由 Iec104TriagePopup 提供。
+// 证据入口直接定位底部日志中的关联帧，不切换视图。
 Item {
     id: root
     objectName: "pnl_104_triage"
 
     property var controller: null
-    /// 切到原始日志视图（同一份数据，允许逐帧核对）。
-    signal logRequested()
-    /// 返回工作区（收起排查区）。
-    signal closeRequested()
+    /// 当前结论需要的自然高度，含本项自身的上下内边距。
+    /// 取外层内容列的 implicitHeight：只算滚动区会漏掉选择器、小场景和手动提示，
+    /// 窗口就会矮一截。滚动区的 fillHeight 不影响列的自然高度。
+    /// 内容列是本项的子对象：外层窗口会在本项构造过程中就读取该高度，
+    /// 此时子对象尚未创建，直接绑定会报 “contentColumn is not defined”，
+    /// 因此先给内边距兜底，创建完成后再取真实高度并跟随其变化。
+    property real contentHeight: contentMargin * 2
+    readonly property int contentMargin: 14
 
     // 场景分组只影响选择器的组织方式；判定与文案仍由 C++ 提供。
-    // 服务端页面会覆盖成服务端五步对应的分组。
-    property var groups: [
+    // 留空时用客户端五步，服务端页面传入服务端五步覆盖。
+    property var groups: []
+    readonly property var defaultGroups: [
         { label: qsTr("未连接 / 连不上"), keys: ["idle", "tcp-refused", "tcp-timeout"] },
         { label: qsTr("连上了但没通"), keys: ["startdt", "gi-none", "gi-aborted",
                                              "heartbeat", "drop-loop", "master-kicked"] },
@@ -26,6 +33,7 @@ Item {
                                              "stale-data", "no-spontaneous"] },
         { label: qsTr("未发现异常"), keys: ["healthy"] }
     ]
+    readonly property var activeGroups: groups.length > 0 ? groups : defaultGroups
 
     property string manualKey: ""
     property var manualVerdict: ({})
@@ -51,8 +59,8 @@ Item {
         return title === undefined || title === null ? key : title
     }
     function groupIndexOf(key) {
-        for (let index = 0; index < root.groups.length; ++index) {
-            if (root.groups[index].keys.indexOf(key) >= 0)
+        for (let index = 0; index < root.activeGroups.length; ++index) {
+            if (root.activeGroups[index].keys.indexOf(key) >= 0)
                 return index
         }
         return 0
@@ -70,10 +78,10 @@ Item {
 
     readonly property int groupIndex: groupIndexOf(currentKey)
     readonly property var groupKeys: {
-        if (root.groups.length === 0)
+        if (root.activeGroups.length === 0)
             return []
-        const index = Math.max(0, Math.min(root.groupIndex, root.groups.length - 1))
-        return root.groups[index].keys
+        const index = Math.max(0, Math.min(root.groupIndex, root.activeGroups.length - 1))
+        return root.activeGroups[index].keys
     }
 
     readonly property string severity: String(root.field("severity"))
@@ -111,6 +119,15 @@ Item {
         if (!controller || manualKey.length === 0)
             return
         manualVerdict = controller.triageScene(manualKey)
+    }
+
+    function updateContentHeight() {
+        root.contentHeight = contentColumn.implicitHeight + root.contentMargin * 2
+    }
+
+    Component.onCompleted: {
+        contentColumn.implicitHeightChanged.connect(root.updateContentHeight)
+        root.updateContentHeight()
     }
 
     onManualKeyChanged: refreshManual()
@@ -153,11 +170,12 @@ Item {
     }
 
     ColumnLayout {
+        id: contentColumn
         anchors.fill: parent
-        anchors.margins: 14
+        anchors.margins: root.contentMargin
         spacing: 12
 
-        // ---- 一行选择器：自动/手动 + 大场景 + 小场景 ----
+        // ---- 选择器：自动/手动 + 大场景 + 回到自动判定 ----
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
@@ -184,24 +202,16 @@ Item {
                 objectName: "cmb_104_triage_group"
                 Layout.preferredWidth: 168
                 Accessible.name: qsTr("场景类别")
-                model: root.groups.map(function (group) { return group.label })
+                model: root.activeGroups.map(function (group) { return group.label })
                 currentIndex: root.groupIndex
                 onActivated: {
-                    const keys = root.groups[currentIndex].keys
+                    const keys = root.activeGroups[currentIndex].keys
                     if (keys.length > 0)
                         root.manualKey = keys[0]
                 }
             }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 6
-                Repeater {
-                    model: root.groupKeys
-                    delegate: SceneChip { }
-                }
-                Item { Layout.fillWidth: true }
-            }
+            Item { Layout.fillWidth: true }
 
             AppButton {
                 objectName: "btn_104_triage_auto"
@@ -215,22 +225,16 @@ Item {
                 ToolTip.text: qsTr("恢复显示本次会话的自动判定结论（%1）")
                                   .arg(root.titleOf(root.autoKey))
             }
-            AppButton {
-                objectName: "btn_104_triage_log"
-                subtle: true
-                compact: true
-                text: qsTr("原始日志")
-                onClicked: root.logRequested()
-                ToolTip.visible: hovered
-                ToolTip.delay: 400
-                ToolTip.text: qsTr("切换到逐帧日志；两个视图共用同一份会话数据与筛选")
-            }
-            AppButton {
-                objectName: "btn_104_triage_back"
-                subtle: true
-                compact: true
-                text: qsTr("返回工作区")
-                onClicked: root.closeRequested()
+        }
+
+        // ---- 当前类别的小场景：单独成行并折返，窄窗口下不横向溢出 ----
+        Flow {
+            Layout.fillWidth: true
+            Layout.preferredHeight: implicitHeight
+            spacing: 6
+            Repeater {
+                model: root.groupKeys
+                delegate: SceneChip { }
             }
         }
 
@@ -263,6 +267,7 @@ Item {
             contentWidth: availableWidth
 
             ColumnLayout {
+                id: bodyColumn
                 width: parent.width
                 spacing: 12
 
@@ -373,10 +378,9 @@ Item {
                                             anchors.margins: -4
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
-                                                // 先定位再切视图：面板此时仍隐藏，
-                                                // 但定位信号已在控制器内发出，切过去就是目标帧。
-                                                if (root.controller.locateTriageEvidence(index))
-                                                    root.logRequested()
+                                                // 浮层与日志同屏：定位后日志直接滚动并选中关联帧，
+                                                // 浮层保持打开，便于对照结论继续核对。
+                                                root.controller.locateTriageEvidence(index)
                                             }
                                         }
                                     }
@@ -497,9 +501,11 @@ Item {
                     Item { Layout.fillWidth: true }
                 }
 
-                // ---- 五步 ----
-                RowLayout {
+                // ---- 五步：一行放满时等分，窗口变窄时折行，避免末尾步骤被裁掉 ----
+                Flow {
+                    id: stepsFlow
                     Layout.fillWidth: true
+                    Layout.preferredHeight: implicitHeight
                     spacing: 8
                     Repeater {
                         model: root.listField("steps")
@@ -507,10 +513,8 @@ Item {
                             required property var modelData
                             required property int index
                             readonly property string stepState: String(modelData.state)
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 120
-                            Layout.minimumHeight: 64
-                            implicitHeight: stepColumn.implicitHeight + 22
+                            width: Math.max(120, (stepsFlow.width - 4 * stepsFlow.spacing) / 5)
+                            height: Math.max(64, stepColumn.implicitHeight + 22)
                             radius: 8
                             color: stepState === "failed" ? Theme.dangerSoft
                                 : stepState === "done" ? Theme.successSoft

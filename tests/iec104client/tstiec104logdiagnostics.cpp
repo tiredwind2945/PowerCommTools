@@ -470,7 +470,7 @@ void Iec104LogDiagnosticsTest::investigationExpansion()
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *panel = page->findChild<QQuickItem *>(serverSide ? "pnl_104srv_log" : "pnl_104_client_log");
     auto *workspace = page->findChild<QQuickItem *>(serverSide ? "pnl_104srv_workspace" : "pnl_104_client_workspace");
-    auto *expand = page->findChild<QQuickItem *>("btn_communicationlog_expand");
+    auto *expand = page->findChild<QQuickItem *>("btn_communicationlog_maximize");
     auto *summary = page->findChild<QQuickItem *>("txb_communicationlog_connectionstatus");
     QVERIFY(panel && workspace && expand && summary);
     QVERIFY(!panel->property("emptyFrameHint").toString().isEmpty());
@@ -534,11 +534,12 @@ void Iec104LogDiagnosticsTest::investigationExpansion()
     };
     for (int repeat = 0; repeat < 3; ++repeat) {
         clickExpand();
-        QTRY_VERIFY(panel->property("investigationExpanded").toBool());
+        QTRY_VERIFY(panel->property("expanded").toBool());
         QTRY_VERIFY(!workspace->isVisible());
         QTRY_VERIFY(panel->height() > compactHeight);
         QVERIFY(expand->isVisible());
-        QCOMPARE(expand->property("text").toString(), QStringLiteral("返回工作区"));
+        // 图标按钮没有可见文字，状态必须靠可读名称/悬浮说明体现。
+        QCOMPARE(expand->property("hint").toString(), QStringLiteral("恢复面板大小"));
         QCOMPARE(panel->property("logController").value<CommunicationLogController *>(), log);
         QCOMPARE(log->eventSearchText(), QStringLiteral("diagnostic-event"));
         QCOMPARE(log->selectedEventData(), selected);
@@ -557,13 +558,13 @@ void Iec104LogDiagnosticsTest::investigationExpansion()
             }
         }
         clickExpand();
-        QTRY_VERIFY(!panel->property("investigationExpanded").toBool());
+        QTRY_VERIFY(!panel->property("expanded").toBool());
         QTRY_VERIFY(workspace->isVisible());
         QTRY_VERIFY(qAbs(panel->height() - compactHeight) < 1);
     }
-    // 展开期间切换页面、调整窗口后仍可返回工作区，关闭时不残留回调。
+    // 全屏期间切换页面、调整窗口后仍可恢复，关闭时不残留回调。
     clickExpand();
-    QTRY_VERIFY(panel->property("investigationExpanded").toBool());
+    QTRY_VERIFY(panel->property("expanded").toBool());
     page->setVisible(false);
     QVERIFY(!panel->property("active").toBool());
     page->setSize(size + QSize(40, 40));

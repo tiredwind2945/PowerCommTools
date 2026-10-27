@@ -633,10 +633,10 @@ void CommunicationLogWorkflowTest::connectionStatusIsAvailableOnDemand()
     QCoreApplication::processEvents();
     QVERIFY(!dialog->property("visible").toBool());
     QVERIFY(!statusText->isVisible());
-    // 仅提供连接状态时，列表可用高度不能缩小；展开排查也不恢复常驻状态行。
+    // 仅提供连接状态时，列表可用高度不能缩小；全屏日志也不恢复常驻状态行。
     QCOMPARE(events->height(), eventHeight);
     QCOMPARE(frames->height(), frameHeight);
-    fixture.panel->setProperty("investigationExpanded", true);
+    fixture.panel->setProperty("expanded", true);
     QVERIFY(!statusText->isVisible());
     for (int repeat = 0; repeat < 2; ++repeat) {
         QVERIFY(QMetaObject::invokeMethod(more, "clicked"));

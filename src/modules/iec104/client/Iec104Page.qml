@@ -12,14 +12,14 @@ Item {
     property bool autoScroll: true
     property bool connectionPanelCollapsed: false
     property bool connectionPanelUserExpanded: false
-    /// 展开排查的两种视图：triage = 结论优先，log = 逐帧日志。
-    /// 收起排查区时回到 triage：下次展开先看到结论，而不是上次停留的日志。
-    property string investigationMode: "triage"
 
     onConnectedChanged: {
         if (connected && !connectionPanelUserExpanded)
             connectionPanelCollapsed = true
     }
+
+    // 页面切走时收起独立窗口，避免排查窗口停在其它页面上方。
+    onVisibleChanged: if (!visible) triagePopup.visible = false
 
     function triggerConnectionAction() {
         // 已建立连接时断开需要确认；取消连接/取消重连只是停止尝试。
@@ -33,6 +33,16 @@ Item {
         } else {
             controller.connectToServer(serverAddress.text, Number(serverPort.text))
         }
+    }
+
+    // 排查窗口与全屏日志互斥：全屏会把工作区收敛成日志，窗口也就没有对照对象了。
+    function toggleTriage() {
+        if (triagePopup.visible) {
+            triagePopup.visible = false
+            return
+        }
+        communicationLog.expanded = false
+        triagePopup.showWindow()
     }
 
     readonly property var columnFractions: [0.05, 0.07, 0.09, 0.13, 0.23, 0.10, 0.11, 0.22]
@@ -363,11 +373,11 @@ Item {
 
             RowLayout {
                 objectName: "pnl_104_client_workspace"
-                visible: !communicationLog.investigationExpanded
+                visible: !communicationLog.expanded
                 // 隐藏时不能继续声明 fillHeight，否则 SplitView 仍把剩余空间留给它，
-                // 展开后的结论区会被压回 260 的初始高度。
-                SplitView.fillHeight: !communicationLog.investigationExpanded
-                SplitView.maximumHeight: communicationLog.investigationExpanded
+                // 全屏日志会被压回 260 的初始高度。
+                SplitView.fillHeight: !communicationLog.expanded
+                SplitView.maximumHeight: communicationLog.expanded
                                          ? 0 : Number.POSITIVE_INFINITY
                 SplitView.minimumHeight: 320
                 spacing: 10
@@ -1013,28 +1023,13 @@ Item {
                 }
             }
 
-            // 展开排查后的默认视图：先给结论（卡在哪一步、为什么、怎么办），
-            // 需要逐帧核对时再切到原始日志。两者共用同一个日志控制器与筛选。
-            Iec104TriageView {
-                id: triageView
-                visible: root.investigationMode === "triage"
-                         && communicationLog.investigationExpanded
-                // 展开后结论区就是主区域：给它剩余空间，并保证不会被压成一条。
-                SplitView.fillHeight: visible
-                SplitView.preferredHeight: 640
-                SplitView.minimumHeight: 380
-                controller: controller
-                onLogRequested: root.investigationMode = "log"
-                onCloseRequested: communicationLog.investigationExpanded = false
-            }
-
             CommunicationLogPanel {
                 id: communicationLog
                 objectName: "pnl_104_client_log"
                 expansionEnabled: true
-                // 未展开时仍然是页面底部的实时日志；结论视图占用展开区时让位。
-                visible: !(root.investigationMode === "triage" && investigationExpanded)
-                SplitView.fillHeight: investigationExpanded
+                triageEnabled: true
+                triageOpen: triagePopup.visible
+                SplitView.fillHeight: expanded
                 SplitView.preferredHeight: 260
                 SplitView.minimumHeight: 210
                 logController: controller.logController
@@ -1043,8 +1038,16 @@ Item {
                 emptyFrameHint: controller.emptyFrameHint
                 detailsExpanded: false
                 active: root.visible
+                onTriageRequested: root.toggleTriage()
             }
         }
+    }
+
+    // 问题排查窗口：独立顶层窗口，可拖到主窗口之外，点表与日志继续可用。
+    Iec104TriagePopup {
+        id: triagePopup
+        ownerWindow: root.Window.window
+        controller: controller
     }
 
     Connections {
@@ -1055,12 +1058,12 @@ Item {
         }
     }
 
-    // 收起排查区时复位视图：下次展开仍然先看到结论。
+    // 全屏会盖住工作区，两者只能留一个。
     Connections {
         target: communicationLog
-        function onInvestigationExpandedChanged() {
-            if (!communicationLog.investigationExpanded)
-                root.investigationMode = "triage"
+        function onExpandedChanged() {
+            if (communicationLog.expanded)
+                triagePopup.visible = false
         }
     }
 

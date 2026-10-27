@@ -1240,14 +1240,24 @@
         <translation>全部分类</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="878"/>
-        <source>返回工作区</source>
-        <translation>返回工作区</translation>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="927"/>
+        <source>问题排查</source>
+        <translation>问题排查</translation>
     </message>
     <message>
-        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="878"/>
-        <source>展开排查</source>
-        <translation>展开排查</translation>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="906"/>
+        <source>全屏日志</source>
+        <translation>全屏日志</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="906"/>
+        <source>恢复面板大小</source>
+        <translation>恢复面板大小</translation>
+    </message>
+    <message>
+        <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="931"/>
+        <source>查看排查结论，日志保持可用</source>
+        <translation>查看排查结论，日志保持可用</translation>
     </message>
     <message>
         <location filename="../../services/communicationlog/CommunicationLogPanel.qml" line="919"/>
@@ -13363,6 +13373,19 @@
         <location filename="../../modules/fileanalysis/ValidationIssuesPanel.qml" line="334"/>
         <source>当前筛选没有校验条目</source>
         <translation>当前筛选没有校验条目</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104TriagePopup</name>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104TriagePopup.qml" line="21"/>
+        <source>问题排查</source>
+        <translation>问题排查</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/client/Iec104TriagePopup.qml" line="78"/>
+        <source>关闭</source>
+        <translation>关闭</translation>
     </message>
 </context>
 </TS>

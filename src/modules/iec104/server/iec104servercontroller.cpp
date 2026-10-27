@@ -1376,8 +1376,6 @@ void Iec104ServerController::applyImportBatch()
     m_importPoints.clear();
     m_importControls.clear();
     m_pointTableName = m_pendingPointTableName;
-    if (m_restoringPointTable)
-        m_importMessage = tr("已自动恢复上次点表。%1").arg(m_importMessage);
     // 整表生效后才记录路径：重启时按同一文件恢复模拟点表。
     // 写失败不影响已生效的点表，仅下次启动回到“未导入”。
     m_savedPointTablePath = m_pendingPointTablePath;

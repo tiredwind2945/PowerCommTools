@@ -21,7 +21,12 @@ Panel {
     property bool frameFollowSuspended: false
     property bool hexWrapEnabled: true
     property bool expansionEnabled: false
-    property bool investigationExpanded: false
+    // 日志面板占满页面：只改变布局，不隐藏日志本身，也不改变通信与筛选状态。
+    property bool expanded: false
+    // 「问题排查」入口只在提供排查结论的协议页面上出现；浮层由页面持有。
+    property bool triageEnabled: false
+    property bool triageOpen: false
+    signal triageRequested()
     // 协议页面提供实时摘要；公共日志面板不推断协议状态，也不随历史筛选改写摘要。
     property string connectionSummary: ""
     property string connectionSummaryDetail: ""
@@ -233,12 +238,20 @@ Panel {
         id: actionControl
         property bool outlined: false
         property bool accent: false
+        // 次级强调：常显浅色底 + 强调文字，用于需要在一排文字里立住的功能入口。
+        property bool filled: false
+        // 纯图标按钮没有可见文字，必须靠它给出可读名称与悬浮说明。
+        property string hint: ""
         implicitHeight: root.toolbarControlHeight
         leftPadding: 10; rightPadding: 10
         font.pixelSize: root.bodySize
+        Accessible.name: hint.length > 0 ? hint : text
+        ToolTip.visible: hovered && hint.length > 0
+        ToolTip.text: hint
         contentItem: Text {
             text: actionControl.text
-            color: actionControl.accent ? Theme.accent : root.ink
+            color: actionControl.accent ? Theme.accent
+                 : actionControl.filled ? Theme.accentDark : root.ink
             opacity: actionControl.enabled ? 1 : 0.4
             font: actionControl.font
             verticalAlignment: Text.AlignVCenter
@@ -247,9 +260,15 @@ Panel {
         }
         background: Rectangle {
             radius: Theme.radiusSmall
-            color: actionControl.down || actionControl.hovered ? Theme.accentSoft : "transparent"
-            border.width: actionControl.outlined || actionControl.activeFocus ? 1 : 0
-            border.color: actionControl.accent || actionControl.activeFocus ? Theme.accent : root.ruleColor
+            // 描边按钮沿用浅底高亮；填充按钮常态即有底色，靠略深的同色底给悬停反馈。
+            color: !actionControl.filled
+                   ? (actionControl.down || actionControl.hovered ? Theme.accentSoft : "transparent")
+                   : actionControl.down ? Qt.darker(Theme.accentSoft, 1.12)
+                     : actionControl.hovered ? Qt.darker(Theme.accentSoft, 1.06)
+                     : Theme.accentSoft
+            // 键盘焦点才画焦点环：鼠标点过之后不再留一圈蓝色外框。
+            border.width: actionControl.outlined || actionControl.visualFocus ? 1 : 0
+            border.color: actionControl.accent || actionControl.visualFocus ? Theme.accent : root.ruleColor
         }
     }
     component FilterBox: AppComboBox {
@@ -886,14 +905,27 @@ Panel {
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter
                 spacing: root.compact ? 8 : 12
-                Cell { text: qsTr("通信日志"); font.pixelSize: root.compact ? Theme.fontSection : 16; font.weight: Font.Bold }
-                Action {
-                    objectName: "btn_communicationlog_expand"
-                    visible: root.expansionEnabled
-                    text: root.investigationExpanded ? qsTr("返回工作区") : qsTr("展开排查")
-                    accent: true
-                    outlined: true
-                    onClicked: root.investigationExpanded = !root.investigationExpanded
+                // 标题与展开按钮算同一组：间距收紧，避免图标漂在标题右远处。
+                RowLayout {
+                    spacing: 4
+                    Cell { text: qsTr("通信日志"); font.pixelSize: root.compact ? Theme.fontSection : 16; font.weight: Font.Bold }
+                    // 只负责版面：占满页面 / 恢复原高度，不牵动日志内容与筛选。
+                    Action {
+                        objectName: "btn_communicationlog_maximize"
+                        visible: root.expansionEnabled
+                        implicitWidth: 24
+                        // 纯图标按钮：内边距会压掉内容区，图标将按剩余宽度等比缩小；
+                        // 这里不给内边距，箭头按 16px 正常绘制。
+                        leftPadding: 0; rightPadding: 0
+                        hint: root.expanded ? qsTr("恢复面板大小") : qsTr("全屏日志")
+                        onClicked: root.expanded = !root.expanded
+                        contentItem: ModernIcon {
+                            // 收起时箭头向上（面板将向上占满），展开时向下（还原高度）。
+                            name: root.expanded ? "chevron-down" : "chevron-up"
+                            iconSize: 16
+                            iconColor: root.expanded ? Theme.accent : root.ink
+                        }
+                    }
                 }
                 Cell {
                     objectName: "lbl_communicationlog_scope"
@@ -904,6 +936,38 @@ Panel {
                     Accessible.name: text
                 }
                 Item { Layout.fillWidth: true }
+                // 排查结论在浮层里给出，日志保持可见可筛，便于边看边核对。
+                Action {
+                    id: triageAction
+                    objectName: "btn_communicationlog_triage"
+                    visible: root.triageEnabled
+                    filled: true
+                    accent: root.triageOpen
+                    outlined: root.triageOpen
+                    text: qsTr("问题排查")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("查看排查结论，日志保持可用")
+                    onClicked: root.triageRequested()
+                    contentItem: RowLayout {
+                        spacing: 6
+                        ModernIcon {
+                            name: "alert"
+                            iconSize: 15
+                            iconColor: root.triageOpen ? Theme.accent : Theme.accentDark
+                        }
+                        Text {
+                            text: triageAction.text
+                            color: root.triageOpen ? Theme.accent : Theme.accentDark
+                            font: triageAction.font
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
+                Rectangle {
+                    visible: root.triageEnabled
+                    width: 1; height: root.compact ? 18 : 22
+                    color: root.ruleColor
+                }
                 Action {
                     id: searchToggle
                     objectName: "btn_communicationlog_search"
