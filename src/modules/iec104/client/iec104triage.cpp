@@ -384,8 +384,49 @@ Verdict idle()
     verdict.headline = tr("还没有连接，没有可判定的通信过程");
     verdict.reason = tr("点「连接」后这里给出卡在第几步、原因与下一步动作。"
                         "未连接时不会把“没有报文”当成异常。");
-    verdict.steps = pendingSteps(0, tr("未开始"));
+    // 未连接时没有任何步骤在执行：全部按"未开始"呈现，
+    // 不能把第一步标成 running（界面会画成"正在建立连接"）。
+    verdict.steps = makeSteps(-1, {}, 0, {tr("未开始")});
     verdict.boundary = tr("未发起连接时不下任何通信结论。");
+    return verdict;
+}
+
+/// 用户主动断开或取消连接：会话正常结束，不能给出任何失败结论。
+Verdict manualDisconnect()
+{
+    Verdict verdict;
+    verdict.sceneKey = QStringLiteral("manual-disconnect");
+    verdict.severity = Severity::Ok;
+    verdict.where = tr("本次会话已结束");
+    verdict.headline = tr("连接由你手动断开或取消，不做失败判定");
+    verdict.reason = tr("上一次会话是主动结束的，不是连接失败，也不是装置无响应。"
+                        "重新连接后，这里会重新给出卡在哪一步的结论。");
+    verdict.actions = {tr("需要继续排查时重新点「连接」，等自动总召结束后再看结论。")};
+    verdict.steps = makeSteps(-1, {}, 0, {});
+    verdict.boundary = tr("主动断开不构成故障证据；该会话的收发记录仍保留在通信日志里。");
+    return verdict;
+}
+
+/// 会话曾经建立、之后断开：这是掉线，不是"连接尝试失败"。
+/// 反复掉线由 drop-loop 覆盖，这里只解释第一次中断。
+Verdict linkLost()
+{
+    Verdict verdict;
+    verdict.sceneKey = QStringLiteral("link-lost");
+    verdict.severity = Severity::Warning;
+    verdict.where = tr("连接中断（不落在单一步骤）");
+    verdict.headline = tr("已建立的连接断开了");
+    verdict.reason = tr("本次会话已经连上并进入数据传输，随后连接被断开。"
+                        "断链本身不能说明原因：可能是对端关闭、网络中断，"
+                        "也可能是两侧超时参数不一致导致对端回收。");
+    verdict.actions = {tr("看断链前的最后几帧：有没有收到 FIN/RST，或长时间没有确认。"),
+                       tr("核对两侧 t1/t2/t3 与 k/w；本方 t1 到期也会表现为对端回收。"),
+                       tr("已开启自动重连时先等重连结果；反复断开再按“连上又断”排查。")};
+    verdict.excluded = {{tr("TCP 曾建立"), true},
+                        {tr("STARTDT 曾确认"), true},
+                        {tr("会话已中断"), false}};
+    verdict.steps = makeSteps(-1, {}, 2, {tr("已建立"), tr("已确认")});
+    verdict.boundary = tr("本方只能观察到断开时刻；“对端主动关闭”与“链路中断”需两侧抓包区分。");
     return verdict;
 }
 
@@ -521,7 +562,14 @@ bool sceneHolds(const QString &key, const Input &input)
     }
     if (key == QLatin1String("idle")) {
         return !input.connected && !input.connecting && !input.attemptFailed
-            && input.disconnectCount < 2;
+            && !input.manualDisconnect && input.disconnectCount < 2;
+    }
+    if (key == QLatin1String("manual-disconnect")) {
+        return !input.connected && !input.connecting && input.manualDisconnect;
+    }
+    if (key == QLatin1String("link-lost")) {
+        return !input.connected && !input.connecting && !input.manualDisconnect
+            && input.linkLost;
     }
     if (key == QLatin1String("connecting")) {
         return input.connecting && !input.connected && !input.attemptFailed;
@@ -565,6 +613,10 @@ Verdict buildScene(const QString &key, const Input &input)
         return masterKicked(input);
     if (key == QLatin1String("idle"))
         return idle();
+    if (key == QLatin1String("manual-disconnect"))
+        return manualDisconnect();
+    if (key == QLatin1String("link-lost"))
+        return linkLost();
     if (key == QLatin1String("connecting"))
         return connecting();
     if (key == QLatin1String("gi-running"))
@@ -576,7 +628,11 @@ Verdict buildScene(const QString &key, const Input &input)
 
 QStringList sceneKeys()
 {
+    // connecting / gi-running 也是 evaluate() 能给出的结论，必须出现在目录里：
+    // 否则选择器找不到当前键，会把"正在连接"显示成"未连接 / 连不上"。
     return {QStringLiteral("idle"),
+            QStringLiteral("manual-disconnect"), QStringLiteral("link-lost"),
+            QStringLiteral("connecting"), QStringLiteral("gi-running"),
             QStringLiteral("tcp-refused"), QStringLiteral("tcp-timeout"),
             QStringLiteral("startdt"), QStringLiteral("gi-none"),
             QStringLiteral("gi-aborted"), QStringLiteral("gi-partial"),
@@ -614,6 +670,10 @@ QString sceneTitle(const QString &sceneKey)
         return tr("我一连主站就断");
     if (sceneKey == QLatin1String("idle"))
         return tr("未连接");
+    if (sceneKey == QLatin1String("manual-disconnect"))
+        return tr("已手动断开");
+    if (sceneKey == QLatin1String("link-lost"))
+        return tr("连接中断");
     if (sceneKey == QLatin1String("connecting"))
         return tr("正在连接");
     if (sceneKey == QLatin1String("gi-running"))
@@ -631,6 +691,13 @@ Verdict evaluate(const Input &input)
     // 断链反复时它是最需要先解决的问题，优先于其它判定。
     if (input.disconnectCount >= 2)
         return dropLoop(input);
+    // 主动断开/取消连接不是失败：必须排在失败判定之前，否则会拿整个会话时长
+    // 和清零后的收帧数判成"连接无响应"。
+    if (!input.connected && !input.connecting && input.manualDisconnect)
+        return manualDisconnect();
+    // 会话曾建立后断开属掉线：不能退化成"连接无响应"（Core 已把收帧计数清零）。
+    if (!input.connected && !input.connecting && !input.manualDisconnect && input.linkLost)
+        return linkLost();
     if (!input.connected && input.attemptFailed) {
         if (input.attemptReceivedFrames > 0)
             return startdt(input);
@@ -683,10 +750,17 @@ Verdict evaluateScene(const QString &sceneKey, const Input &input)
         return verdict;
     }
 
-    // 手动查看但不成立：保留该场景的步骤结构，明确说明本会话的实际情况，
-    // 绝不复用自动判定的证据。
+    // 手动查看但不成立：保留五步骨架说明"这个场景对应哪几步"，但必须清掉
+    // "假设成立时"的失败步骤与已排除结论——否则界面会同时出现绿色的
+    // "本次会话不满足该情况"和红色的"第 1 步失败 / 端口无可用服务"。
     verdict.applicability = Applicability::DoesNotHold;
     verdict.severity = Severity::Ok;
+    verdict.where = tr("手动查看 · 本次会话不成立");
+    verdict.excluded.clear();
+    for (Step &step : verdict.steps) {
+        step.state = StepState::Skipped;
+        step.text = QStringLiteral("—");
+    }
     QString observed;
     if (input.connected) {
         observed = tr("本次会话已连接（STARTDT 已确认）");

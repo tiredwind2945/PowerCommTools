@@ -286,10 +286,15 @@ private:
     bool m_dataToolTips = true;
     // --- 快速排查所需的会话事实（只记录，不做判定；判定逻辑在 Iec104Triage）---
     QElapsedTimer m_attemptTimer;
-    quint32 m_attemptRxFramesAtStart = 0;
+    /// 本次连接尝试收到的帧数。不能读 Core 的 rxCount：Core 在通知失败状态前
+    /// 已把计数清零，"TCP 通了但 STARTDT 未确认"会因此退化成"端口拒绝"。
+    quint32 m_attemptFrames = 0;
     bool m_attemptFailed = false;
     qint64 m_attemptDurationMs = -1;
     int m_disconnectCount = 0;
+    /// 本次会话收到过业务数据的 IOA：排查要说"本次会话收到多少点"，
+    /// 不能拿实时数据表（跨会话保留）的行数冒充。
+    QSet<quint32> m_sessionIoas;
     QDateTime m_lastDataAtUtc;
     QDateTime m_interrogationStartedAtUtc;
     bool m_interrogationTimedOut = false;
@@ -310,6 +315,10 @@ private:
     void resetInterrogationWindow();
     void finishInterrogationWindow();
     QVariantMap triageToMap(const Iec104Triage::Verdict &verdict) const;
+    /// 只在判定内容真正变化时发 triageChanged：1 秒节拍会持续触发重算，
+    /// 无条件重发会让界面每秒销毁重建全部结论委托。
+    void refreshTriage();
+    QVariantMap m_publishedTriage;
     QString m_typeFilter;
     bool applyConfiguration(const QString &serverAddress, int serverPort,
                             QString *error);

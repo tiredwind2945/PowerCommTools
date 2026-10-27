@@ -27,9 +27,14 @@ Item {
     // 留空时用客户端五步，服务端页面传入服务端五步覆盖。
     property var groups: []
     readonly property var defaultGroups: [
-        { label: qsTr("未连接 / 连不上"), keys: ["idle", "tcp-refused", "tcp-timeout"] },
+        // 主动断开与"从来没连过"是两种状态，必须分开归类，不能混进失败类别。
+        { label: qsTr("未连接 / 已断开"), keys: ["idle", "manual-disconnect"] },
+        { label: qsTr("连不上"), keys: ["tcp-refused", "tcp-timeout"] },
+        // 进行中也是自动判定会给出的结论：必须归组，否则选择器找不到当前键。
+        { label: qsTr("进行中"), keys: ["connecting", "gi-running"] },
         { label: qsTr("连上了但没通"), keys: ["startdt", "gi-none", "gi-aborted",
-                                             "heartbeat", "drop-loop", "master-kicked"] },
+                                             "heartbeat", "master-kicked"] },
+        { label: qsTr("断开 / 不稳定"), keys: ["link-lost", "drop-loop"] },
         { label: qsTr("有数据但不对"), keys: ["gi-partial", "all-invalid",
                                              "stale-data", "no-spontaneous"] },
         { label: qsTr("未发现异常"), keys: ["healthy"] }
@@ -90,6 +95,9 @@ Item {
 
     readonly property string severity: String(root.field("severity"))
     readonly property string applicability: String(root.field("applicability"))
+    /// 手动查看一个"不成立"的场景时，该场景的核对数据与总召证据都不属于本次会话，
+    /// 必须收起，避免把假设当成现场证据。
+    readonly property bool conclusionApplies: applicability !== "doesNotHold"
     readonly property color verdictFill: severity === "critical" ? Theme.dangerSoft
         : severity === "warning" ? Theme.warningSoft : Theme.successSoft
     readonly property color verdictStroke: severity === "critical" ? Theme.dangerBorder
@@ -154,10 +162,17 @@ Item {
         implicitHeight: 26
         radius: 4
         color: selected ? Theme.accentSoft : Theme.surface
-        border.color: selected ? Theme.accent : Theme.controlBorder
+        border.width: chip.activeFocus ? 2 : 1
+        border.color: selected || chip.activeFocus ? Theme.accent : Theme.controlBorder
+        // 胶囊本身就是选择入口：必须能 Tab 到，并用回车/空格激活，
+        // 否则只有鼠标能用，键盘和读屏都无法切换场景。
+        activeFocusOnTab: true
         Accessible.role: Accessible.Button
         Accessible.name: root.titleOf(chip.modelData)
         Accessible.onPressAction: root.manualKey = chip.modelData
+        Keys.onReturnPressed: root.manualKey = chip.modelData
+        Keys.onSpacePressed: root.manualKey = chip.modelData
+        Keys.onEnterPressed: root.manualKey = chip.modelData
         Label {
             id: chipText
             anchors.centerIn: parent
@@ -169,7 +184,10 @@ Item {
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: root.manualKey = chip.modelData
+            onClicked: {
+                chip.forceActiveFocus()
+                root.manualKey = chip.modelData
+            }
         }
     }
 
@@ -346,7 +364,7 @@ Item {
                             Layout.fillWidth: true
                             Layout.topMargin: 2
                             spacing: 3
-                            visible: root.evidenceList.length > 0
+                            visible: root.evidenceList.length > 0 && root.conclusionApplies
                             Label {
                                 text: qsTr("证据")
                                 color: Theme.mutedText
@@ -355,6 +373,7 @@ Item {
                             Repeater {
                                 model: root.evidenceList
                                 delegate: RowLayout {
+                                    id: evidenceRow
                                     required property int index
                                     required property var modelData
                                     Layout.fillWidth: true
@@ -374,18 +393,30 @@ Item {
                                     Label {
                                         objectName: "btn_104_triage_evidence"
                                         text: qsTr("查看报文")
-                                        color: evidenceHover.hovered
+                                        color: evidenceHover.hovered || activeFocus
                                                ? Theme.accent : Theme.accentDark
                                         font.pixelSize: Theme.fontSmall
                                         font.underline: true
+                                        activeFocusOnTab: true
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: qsTr("查看关联报文")
+                                        Accessible.onPressAction: locate()
+                                        Keys.onReturnPressed: locate()
+                                        Keys.onSpacePressed: locate()
+                                        Keys.onEnterPressed: locate()
+                                        function locate() {
+                                            // 浮层与日志同屏：定位后日志直接滚动并选中关联帧，
+                                            // 浮层保持打开，便于对照结论继续核对。
+                                            if (root.controller)
+                                                root.controller.locateTriageEvidence(evidenceRow.index)
+                                        }
                                         MouseArea {
                                             anchors.fill: parent
                                             anchors.margins: -4
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: {
-                                                // 浮层与日志同屏：定位后日志直接滚动并选中关联帧，
-                                                // 浮层保持打开，便于对照结论继续核对。
-                                                root.controller.locateTriageEvidence(index)
+                                                parent.forceActiveFocus()
+                                                locate()
                                             }
                                         }
                                     }
@@ -398,8 +429,9 @@ Item {
                 // ---- 总召点数与质量位：把"缺哪几个点"从一句话里拿出来 ----
                 Rectangle {
                     Layout.fillWidth: true
-                    visible: root.currentKey === "gi-partial"
-                             || root.currentKey === "all-invalid"
+                    visible: root.conclusionApplies
+                             && (root.currentKey === "gi-partial"
+                                 || root.currentKey === "all-invalid")
                     implicitHeight: detailColumn.implicitHeight + 20
                     radius: Theme.radiusSmall
                     color: Theme.surface

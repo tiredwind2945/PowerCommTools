@@ -56,6 +56,9 @@ private slots:
     void manualSceneWithoutEvidenceIsInsufficient();
     void alwaysProducesFiveSteps();
     void exposesSceneCatalog();
+    void catalogCoversTransientScenes();
+    void manualDisconnectIsNotAFailure();
+    void droppedSessionIsReportedAsLinkLost();
 };
 
 void Iec104TriageTest::classifiesFastTcpFailureAsRefused()
@@ -120,6 +123,9 @@ void Iec104TriageTest::reportsIdleBeforeAnyConnection()
     QCOMPARE(verdict.sceneKey, QStringLiteral("idle"));
     QCOMPARE(verdict.severity, Severity::Ok);
     QCOMPARE(verdict.steps.size(), 5);
+    // 未连接时没有任何步骤在执行：出现 running 会让界面画成"正在建立连接"。
+    for (const Step &step : verdict.steps)
+        QVERIFY(step.state != StepState::Running);
 }
 
 void Iec104TriageTest::reportsHeartbeatWhenNoData()
@@ -311,6 +317,14 @@ void Iec104TriageTest::manualSceneRefusesWhenNotHolding()
     QVERIFY(verdict.reason.contains(QStringLiteral("不成立")));
     QVERIFY(verdict.actions.isEmpty());
     QCOMPARE(verdict.steps.size(), 5);
+    // 不成立的场景只能保留五步骨架：不能保留"假设成立时"的失败步骤与已排除结论，
+    // 否则界面会同时出现绿色"不成立"和红色"第 1 步失败"。
+    QVERIFY(verdict.excluded.isEmpty());
+    QVERIFY(verdict.where.contains(QStringLiteral("不成立")));
+    for (const Step &step : verdict.steps) {
+        QCOMPARE(step.state, StepState::Skipped);
+        QCOMPARE(step.text, QStringLiteral("—"));
+    }
 
     // 反过来：场景成立时不能被误标。
     Input giInput = connectedInput();
@@ -346,9 +360,85 @@ void Iec104TriageTest::exposesSceneCatalog()
     QVERIFY(keys.contains(QStringLiteral("stale-data")));
     QVERIFY(keys.contains(QStringLiteral("no-spontaneous")));
     QVERIFY(keys.contains(QStringLiteral("idle")));
-    QCOMPARE(keys.size(), 14);
+    QCOMPARE(keys.size(), 18);
     for (const QString &key : keys)
         QVERIFY(!sceneTitle(key).isEmpty());
+}
+
+void Iec104TriageTest::catalogCoversTransientScenes()
+{
+    // 自动判定会给出"正在连接 / 总召进行中"，这两个键必须出现在场景目录里：
+    // 否则选择器找不到当前类别，会退回第一组"未连接 / 连不上"。
+    Input connectingInput;
+    connectingInput.connecting = true;
+    QCOMPARE(evaluate(connectingInput).sceneKey, QStringLiteral("connecting"));
+
+    Input interrogationInput = connectedInput();
+    interrogationInput.interrogationPending = true;
+    QCOMPARE(evaluate(interrogationInput).sceneKey, QStringLiteral("gi-running"));
+
+    const QStringList keys = sceneKeys();
+    QVERIFY(keys.contains(QStringLiteral("connecting")));
+    QVERIFY(keys.contains(QStringLiteral("gi-running")));
+    QVERIFY(!sceneTitle(QStringLiteral("connecting")).isEmpty());
+    QVERIFY(!sceneTitle(QStringLiteral("gi-running")).isEmpty());
+}
+
+void Iec104TriageTest::manualDisconnectIsNotAFailure()
+{
+    // 用户主动断开/取消连接是正常结束：不能给"连接超时""STARTDT 未确认"这类失败结论。
+    Input input;
+    input.manualDisconnect = true;
+    input.attemptDurationMs = 180000;   // 整个会话的时长，不能被当成连接耗时
+    input.receivedDataCount = 1290;
+    const Verdict verdict = evaluate(input);
+    QCOMPARE(verdict.sceneKey, QStringLiteral("manual-disconnect"));
+    QCOMPARE(verdict.severity, Severity::Ok);
+    QVERIFY(!verdict.headline.contains(QStringLiteral("超时")));
+    QVERIFY(!verdict.headline.contains(QStringLiteral("STARTDT")));
+
+    // 即使控制器漏标了失败位，主动断开也必须排在失败判定之前。
+    Input stale = input;
+    stale.attemptFailed = true;
+    QCOMPARE(evaluate(stale).sceneKey, QStringLiteral("manual-disconnect"));
+
+    // 手动查看该场景时判定为成立。
+    QCOMPARE(evaluateScene(QStringLiteral("manual-disconnect"), input).applicability,
+             Applicability::Holds);
+
+    // 重新连接过程中不能再显示"已手动断开"。
+    Input reconnecting = input;
+    reconnecting.connecting = true;
+    QCOMPARE(evaluate(reconnecting).sceneKey, QStringLiteral("connecting"));
+}
+
+void Iec104TriageTest::droppedSessionIsReportedAsLinkLost()
+{
+    // 会话曾建立后断开：不能退化成"连接无响应/被拒绝"。
+    Input input;
+    input.linkLost = true;
+    input.receivedDataCount = 300;
+    input.attemptReceivedFrames = 0;    // Core 在通知断开前已清零收帧计数
+    input.attemptDurationMs = 300000;   // 整个会话时长，不是连接耗时
+    const Verdict verdict = evaluate(input);
+    QCOMPARE(verdict.sceneKey, QStringLiteral("link-lost"));
+    QCOMPARE(verdict.severity, Severity::Warning);
+    QVERIFY(!verdict.headline.contains(QStringLiteral("超时")));
+
+    // 反复掉线仍优先给"连上又断"。
+    Input loop = input;
+    loop.disconnectCount = 2;
+    QCOMPARE(evaluate(loop).sceneKey, QStringLiteral("drop-loop"));
+
+    // 主动断开优先于掉线解释。
+    Input manual = input;
+    manual.manualDisconnect = true;
+    QCOMPARE(evaluate(manual).sceneKey, QStringLiteral("manual-disconnect"));
+
+    // 自动重连过程中回到"正在连接"。
+    Input reconnecting = input;
+    reconnecting.connecting = true;
+    QCOMPARE(evaluate(reconnecting).sceneKey, QStringLiteral("connecting"));
 }
 
 int main(int argc, char **argv)

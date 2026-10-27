@@ -150,6 +150,7 @@ private slots:
     void loadsAndOperatesPage();
     void loadsAndOperatesConformancePage();
     void triageViewMatchesServerState();
+    void runtimeErrorIsNotReportedAsStartFailure();
 };
 
 static QString freePort()
@@ -2493,6 +2494,21 @@ void Iec104ServerControllerTest::conformanceFileCatalog()
 
     controller.stop();
     QTRY_VERIFY(!controller.busy());
+}
+
+void Iec104ServerControllerTest::runtimeErrorIsNotReportedAsStartFailure()
+{
+    // 运行期错误（未启动监听就立即上送）写入的是通用错误位：
+    // 排查结论必须是"未启动监听"，不能误报"监听没有启动成功"。
+    Iec104ServerController controller;
+    QVERIFY(!controller.assignStatusValue(1, true, 0, true, false));
+    QVERIFY(!controller.errorText().isEmpty());
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("idle"));
+
+    // 真正的启动失败（端口非法）仍要给出第 1 步失败结论。
+    Iec104ServerController failing;
+    QVERIFY(!failing.start(QStringLiteral("0"), QStringLiteral("1")));
+    QCOMPARE(failing.triageSceneKey(), QStringLiteral("start-failed"));
 }
 
 int main(int argc, char **argv)

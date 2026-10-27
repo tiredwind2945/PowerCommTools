@@ -22,6 +22,10 @@ struct Input
     /// STARTDT 已确认（Core 的 Connected 状态）。
     bool connected = false;
     bool retryPending = false;
+    /// 本次会话由用户主动结束（断开或取消连接）：不是连接失败，不能给失败结论。
+    bool manualDisconnect = false;
+    /// 会话曾建立、之后断开：属于"掉线"，不能按"连接尝试失败"解释。
+    bool linkLost = false;
     /// 最近一次连接尝试是否以失败结束。
     bool attemptFailed = false;
     /// 该尝试从发起到失败（或到现在）的耗时。

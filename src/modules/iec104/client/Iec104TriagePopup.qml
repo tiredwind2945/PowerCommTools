@@ -14,36 +14,39 @@ Window {
     property var ownerWindow: null
 
     // 五步一行要放得下：560 是步骤卡片不折行的下限，700 是宽屏下的阅读上限。
-    readonly property int minimumWidth: 560
-    readonly property int maximumWidth: 700
-    readonly property int minimumHeight: 320
-    readonly property real maximumHeight: Math.max(minimumHeight,
-                                                  ownerWindow ? ownerWindow.height - 80 : 720)
-    // 标题栏由系统绘制，窗口内容高度就是结论的自然高度。
-    // 打开时按内容定高定宽并跟随变化；用户手动调整过后不再改写，避免覆盖用户意图。
-    property bool userResized: false
-    property bool syncingHeight: false
-    property bool userResizedWidth: false
-    property bool syncingWidth: false
+    // 这些只用于计算自动尺寸，不能与 Window 内置的 minimum*/maximum* 同名：
+    // 声明同名属性会遮蔽窗口真实的尺寸限制，用户拖动时布局仍会被压到裁切。
+    readonly property int autoMinimumWidth: 560
+    readonly property int autoMaximumWidth: 700
+    readonly property int autoMinimumHeight: 320
+    readonly property real autoMaximumHeight: Math.max(autoMinimumHeight,
+                                                      ownerWindow ? ownerWindow.height - 80 : 720)
+    /// 正常宽度按主窗口比例取，夹在阅读下限与上限之间。
+    readonly property int autoWidth: Math.min(autoMaximumWidth,
+                                              Math.max(autoMinimumWidth,
+                                                       ownerWindow ? ownerWindow.width * 0.62 : 660))
+    /// 窗口内容高度就是结论的自然高度；超过上限时交给内部滚动区。
+    readonly property real autoHeight: Math.max(autoMinimumHeight,
+                                                Math.min(autoMaximumHeight, triageView.contentHeight))
 
-    function syncHeight() {
-        if (userResized)
-            return
-        syncingHeight = true
-        height = Math.max(minimumHeight, Math.min(maximumHeight, triageView.contentHeight))
-        syncingHeight = false
-    }
+    // 打开时按内容定高定宽并跟随变化；用户手动调整过后不再改写，避免覆盖用户意图。
+    property bool userResizedWidth: false
+    property bool userResizedHeight: false
 
     function syncWidth() {
-        if (userResizedWidth)
-            return
-        syncingWidth = true
-        width = Math.min(maximumWidth, Math.max(minimumWidth,
-                                                ownerWindow ? ownerWindow.width * 0.62 : 660))
-        syncingWidth = false
+        if (!userResizedWidth)
+            width = autoWidth
+    }
+
+    function syncHeight() {
+        if (!userResizedHeight)
+            height = autoHeight
     }
 
     Component.onCompleted: {
+        // 最小尺寸交给窗口本身：用户拖动时顶部选择器与五步不会被压坏。
+        minimumWidth = autoMinimumWidth
+        minimumHeight = autoMinimumHeight
         syncWidth()
         syncHeight()
     }
@@ -51,18 +54,16 @@ Window {
         syncWidth()
         syncHeight()
     }
-    onHeightChanged: if (visible && !syncingHeight) userResized = true
-    onWidthChanged: if (visible && !syncingWidth) userResizedWidth = true
-
-    Connections {
-        target: triageView
-        function onContentHeightChanged() { if (root.visible) root.syncHeight() }
-    }
-    // 主窗口变宽/变窄时弹窗宽度按比例跟随；用户手动拖过之后不再跟随。
-    Connections {
-        target: root.ownerWindow
-        function onWidthChanged() { root.syncWidth() }
-    }
+    onAutoWidthChanged: syncWidth()
+    onAutoHeightChanged: if (visible) syncHeight()
+    // 与自动尺寸不一致才算用户调整过：窗口管理器在显示时的尺寸修正也要能识别，
+    // 只看"height 变了"会把一次系统修正当成用户拖动，此后永久关闭自适应。
+    onWidthChanged: if (visible && !userResizedWidth
+                         && Math.abs(width - autoWidth) > 1)
+                        userResizedWidth = true
+    onHeightChanged: if (visible && !userResizedHeight
+                          && Math.abs(height - autoHeight) > 1)
+                         userResizedHeight = true
 
     title: qsTr("问题排查")
     flags: Qt.Tool | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
@@ -90,5 +91,13 @@ Window {
         anchors.fill: parent
         controller: root.controller
         groups: root.groups
+
+        // 与系统关闭按钮同义：只收起窗口，不改变页面、连接与日志状态。
+        // 用 sequences 绑定 Cancel 的全部映射：单个 sequence 只会取其中一种，
+        // Qt 会因此打印"Only binding to one of multiple key bindings"告警。
+        Shortcut {
+            sequences: [StandardKey.Cancel]
+            onActivated: root.visible = false
+        }
     }
 }

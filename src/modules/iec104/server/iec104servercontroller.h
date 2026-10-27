@@ -233,6 +233,10 @@ signals:
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     QVariantMap triageToMap(const Iec104ServerTriage::Verdict &verdict) const;
+    /// 只在判定内容真正变化时发 triageChanged：统计节拍会持续触发重算，
+    /// 无条件重发会让界面每秒销毁重建全部结论委托。
+    void refreshTriage();
+    QVariantMap m_publishedTriage;
     Iec104PointImporter m_importer;
     QString m_importMessage;
     QString m_pointTableName;
@@ -345,6 +349,9 @@ private:
     bool m_clockSync = true;
     QString m_error;
     QString m_listenerError;
+    /// 只记录"启动监听"失败的原因：排查窗口据此判定第 1 步，
+    /// 不能复用 m_error（赋值失败等运行期错误会让停止后误报启动失败）。
+    QString m_startError;
     QString m_status;
     bool m_commandVisible = false;
     bool m_commandApplied = false;

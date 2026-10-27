@@ -88,11 +88,15 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             m_interrogationCompleted = false;
             m_interrogationFailed = false;
             m_connectionError.clear();
-            // 排查用事实：一次连接尝试从这里开始计时。
+            // 排查用事实：一次连接尝试从这里开始计时、重新计帧。
             m_attemptTimer.start();
-            m_attemptRxFramesAtStart = receiveCount();
+            m_attemptFrames = 0;
             m_attemptFailed = false;
             m_attemptDurationMs = -1;
+            // 新会话不继承上一会话的收点与"最近数据时间"：
+            // 否则重连后没收到任何数据也会被判成"已收到 N 点"或"变位不上送"。
+            m_sessionIoas.clear();
+            m_lastDataAtUtc = {};
             // 关联号只在同一会话内有效：新会话不能沿用上一会话的总召证据。
             m_lastInterrogationCorrelationId.clear();
         } else if (state == PowerComm::Iec104::Iec104Client::Connected) {
@@ -105,7 +109,9 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             if (m_linkConfirmed && !m_manualDisconnectRequested)
                 ++m_disconnectCount;
             m_attemptDurationMs = m_attemptTimer.isValid() ? m_attemptTimer.elapsed() : -1;
-            m_attemptFailed = true;
+            // 手动断开/取消连接不是失败：标记为失败会让排查窗口把一次正常结束
+            // 判成"连接无响应"或"STARTDT 未确认"。
+            m_attemptFailed = !m_manualDisconnectRequested;
             m_retryPending = !m_manualDisconnectRequested;
             m_interrogationPending = false;
         }
@@ -127,7 +133,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         emit connectionStateChanged();
         emit statisticsChanged();
         // 连接阶段是排查结论的主输入：每次阶段变化都要重算一次。
-        emit triageChanged();
+        refreshTriage();
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::errorOccurred,
             this, [this](const PowerComm::Error &error) {
@@ -158,7 +164,6 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             // 超时与"被否定/被拒绝"要分开：前者是中断，后者是请求被拒。
             m_interrogationTimedOut = error.isError()
                 && error.code == PowerComm::ErrorCode::Timeout;
-            emit triageChanged();
             if (error.isError()) {
                 if (!m_manualDisconnectRequested)
                     m_connectionError = tr("总召失败：%1").arg(error.message);
@@ -168,6 +173,8 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
                 // 总召成功结束才结算完整性/质量，并开始观察自发上送。
                 finishInterrogationWindow();
             }
+            // 结算完成后再判定：提前发结论会先用空的总召窗口数据报一次"未发现异常"。
+            refreshTriage();
             emit connectionSummaryChanged();
         }
         if (error.isError()) {
@@ -209,7 +216,11 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     });
     // Core 在兼容计数通知之前发布详细帧；等待计数已更新再刷新页面统计。
     connect(&m_client, &PowerComm::Iec104::Iec104Client::frameReceived,
-            this, [this] { emit statisticsChanged(); });
+            this, [this] {
+        // 本次尝试是否收到过对端帧，只能自己累计：Core 通知失败状态前已经清零 rxCount。
+        ++m_attemptFrames;
+        emit statisticsChanged();
+    });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::frameSent,
             this, [this] { emit statisticsChanged(); });
     // 逐点使用 Core 的完整样本：TypeID、COT、公共地址与双点原值都在这里保留下来，
@@ -217,7 +228,9 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     // 兼容的 yx/ycDataReceived 不带类型信息，且会把双点遥信的 2/3 态折叠成“分”。
     connect(&m_client, &PowerComm::Iec104::Iec104Client::pointSampleReceived,
             this, [this](const PowerComm::Iec104::PointSample &sample) {
-        const bool firstData = m_dataModel.receivedDataCount() == 0;
+        // 实时数据表跨会话保留，不能用它的行数判断"本次会话是否收到数据"。
+        const bool firstData = m_sessionIoas.isEmpty();
+        m_sessionIoas.insert(sample.ioa);
         m_dataModel.updateSample(sample);
 
         // --- 排查用的会话事实：只记录，不判断（判断在 Iec104Triage）---
@@ -242,11 +255,12 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
                 m_lastDeviceTimestamp = deviceTimestamp;
         }
 
-        // 排查只看"首次收到业务数据"这个转折点，不按每帧刷新结论。
-        if (firstData && m_dataModel.receivedDataCount() > 0) {
-            m_lastDataAtUtc = QDateTime::currentDateTimeUtc();
-            emit triageChanged();
-        }
+        // 最近一帧业务数据的到达时间必须按帧推进：时标新鲜度要用它判断
+        // "报文是否仍在到达"，只在会话首帧记一次会让该判定在 2 分钟后永远不成立。
+        m_lastDataAtUtc = QDateTime::currentDateTimeUtc();
+        // 排查只看"本次会话首次收到业务数据"这个转折点，不按每帧刷新结论。
+        if (firstData)
+            refreshTriage();
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::commandFinished,
             this, [this](quint8 type, quint32 ioa, bool ok,
@@ -286,8 +300,8 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         emit statisticsChanged();
         // 总召静默 15s、自发观察窗 60s、时标陈旧 5min 等排查场景依赖时间流逝，
         // 但这些时刻本身不产生任何事件；用统计定时器的节拍让时间型结论按时出现，
-        // 时长文案也持续刷新。定时器只在连接期间运行，代价是一次纯函数判定。
-        emit triageChanged();
+        // 时长文案也持续刷新。只在结论内容真正变化时通知，避免界面每秒整批重建。
+        refreshTriage();
     });
 }
 
@@ -304,7 +318,7 @@ bool Iec104ClientController::eventFilter(QObject *watched, QEvent *event)
         emit statisticsChanged();
         emit commandStateChanged();
         // 排查结论是切换语言时由 evaluate() 重新构建的，必须重发才能刷新窗口里的旧语言文案。
-        emit triageChanged();
+        refreshTriage();
     }
     return QObject::eventFilter(watched, event);
 }
@@ -747,6 +761,9 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
     m_manualDisconnectRequested = false;
     ++m_connectionGroup;
     m_connectionAttempt = 0;
+    // 手动建连开启新一轮观测：断链次数属于上一段会话，
+    // 带进来会把"连上又断"判成新会话的事实。
+    m_disconnectCount = 0;
     setRetryPending(false);
     setErrorText({});
     m_bytesSinceLastTick = 0;
@@ -906,7 +923,7 @@ quint64 Iec104ClientController::submitGeneralInterrogation()
         m_interrogationStartedAtUtc = QDateTime::currentDateTimeUtc();
         resetInterrogationWindow();
         emit connectionSummaryChanged();
-        emit triageChanged();
+        refreshTriage();
     }
     return requestId;
 }
@@ -1082,16 +1099,16 @@ Iec104Triage::Input Iec104ClientController::triageInput() const
     input.connecting = connecting();
     input.connected = connected();
     input.retryPending = retryPending();
+    input.manualDisconnect = m_manualDisconnectRequested;
     input.attemptFailed = m_attemptFailed;
+    // 会话曾经建立、现在已断开：这是"掉线"，不是"连接尝试失败"。
+    input.linkLost = m_linkConfirmed && !input.connected && !input.manualDisconnect;
     if (m_attemptFailed) {
         input.attemptDurationMs = m_attemptDurationMs;
     } else if (m_attemptTimer.isValid()) {
         input.attemptDurationMs = m_attemptTimer.elapsed();
     }
-    // 用差值而不是绝对值：统计可能在会话之间清零，差值在两种情况下都成立。
-    const quint32 received = receiveCount();
-    input.attemptReceivedFrames = received > m_attemptRxFramesAtStart
-        ? received - m_attemptRxFramesAtStart : 0;
+    input.attemptReceivedFrames = m_attemptFrames;
     input.interrogationPending = m_interrogationPending;
     input.interrogationCompleted = m_interrogationCompleted;
     input.interrogationFailed = m_interrogationFailed;
@@ -1100,7 +1117,8 @@ Iec104Triage::Input Iec104ClientController::triageInput() const
         input.interrogationElapsedMs = m_interrogationStartedAtUtc.msecsTo(
             QDateTime::currentDateTimeUtc());
     }
-    input.receivedDataCount = receivedDataCount();
+    // 只统计本次会话收到过的点：结论里的"已收到 N 点"必须与会话一致。
+    input.receivedDataCount = int(m_sessionIoas.size());
     if (m_lastDataAtUtc.isValid()) {
         input.lastDataAgeMs = m_lastDataAtUtc.msecsTo(QDateTime::currentDateTimeUtc());
     }
@@ -1195,6 +1213,15 @@ QVariantMap Iec104ClientController::triageToMap(const Iec104Triage::Verdict &ver
 QVariantMap Iec104ClientController::triage() const
 {
     return triageToMap(Iec104Triage::evaluate(triageInput()));
+}
+
+void Iec104ClientController::refreshTriage()
+{
+    const QVariantMap current = triage();
+    if (current == m_publishedTriage)
+        return;
+    m_publishedTriage = current;
+    emit triageChanged();
 }
 
 QString Iec104ClientController::triageSceneKey() const

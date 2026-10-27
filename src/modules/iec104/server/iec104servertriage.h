@@ -17,8 +17,10 @@ struct Input
 {
     bool running = false;
     bool busy = false;
-    /// 最近一次启动/停止失败的原因；为空表示没有失败记录。
-    QString lastError;
+    /// 最近一次"启动监听"失败的原因；为空表示启动没有失败。
+    /// 只承载启动动作的结果，不能塞入赋值失败、配置保存失败等运行期错误，
+    /// 否则停止监听后会被误报成"监听没有启动成功"。
+    QString startError;
     int clientCount = 0;
     int activeClientCount = 0;
     int maximumClients = 5;

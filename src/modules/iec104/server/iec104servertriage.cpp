@@ -72,9 +72,9 @@ Verdict startFailed(const Input &input)
     verdict.severity = Severity::Critical;
     verdict.where = tr("卡在第 1 步 · 监听建立");
     verdict.headline = tr("监听没有启动成功");
-    verdict.reason = input.lastError.isEmpty()
+    verdict.reason = input.startError.isEmpty()
         ? tr("启动监听失败，但没有拿到具体原因。")
-        : tr("启动监听失败：%1").arg(input.lastError);
+        : tr("启动监听失败：%1").arg(input.startError);
     verdict.actions = {tr("端口被占用时换一个端口，或先停掉占用该端口的程序。"),
                        tr("确认监听地址属于本机网卡；一般留空表示监听全部地址。"),
                        tr("1024 以下端口在部分系统需要提权。")};
@@ -192,12 +192,12 @@ Verdict healthy(const Input &input)
 bool sceneHolds(const QString &key, const Input &input)
 {
     if (key == QLatin1String("idle")) {
-        return !input.running && !input.busy && input.lastError.isEmpty();
+        return !input.running && !input.busy && input.startError.isEmpty();
     }
     if (key == QLatin1String("busy"))
         return input.busy;
     if (key == QLatin1String("start-failed")) {
-        return !input.running && !input.busy && !input.lastError.isEmpty();
+        return !input.running && !input.busy && !input.startError.isEmpty();
     }
     if (key == QLatin1String("no-session"))
         return input.running && input.clientCount == 0;
@@ -270,7 +270,7 @@ Verdict evaluate(const Input &input)
 {
     if (input.busy)
         return busy();
-    if (!input.running && !input.lastError.isEmpty())
+    if (!input.running && !input.startError.isEmpty())
         return startFailed(input);
     if (!input.running)
         return idle();
@@ -293,11 +293,19 @@ Verdict evaluateScene(const QString &sceneKey, const Input &input)
         return verdict;
     }
 
+    // 不成立时不能保留该场景"假设成立时"的失败步骤与已排除结论：
+    // 那会让界面同时出现绿色"不满足该情况"和红色的"第 N 步失败"。
     verdict.applicability = Applicability::DoesNotHold;
     verdict.severity = Severity::Ok;
+    verdict.where = tr("手动查看 · 本次会话不成立");
+    verdict.excluded.clear();
+    for (Step &step : verdict.steps) {
+        step.state = StepState::Skipped;
+        step.text = QStringLiteral("—");
+    }
     QString observed;
     if (!input.running) {
-        observed = input.lastError.isEmpty() ? tr("本端尚未启动监听")
+        observed = input.startError.isEmpty() ? tr("本端尚未启动监听")
                                              : tr("本端监听启动失败");
     } else if (input.clientCount == 0) {
         observed = tr("本端正在监听，但没有主站连接");

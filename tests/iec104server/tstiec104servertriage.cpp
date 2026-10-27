@@ -56,7 +56,7 @@ void Iec104ServerTriageTest::reportsIdleBeforeListening()
 void Iec104ServerTriageTest::reportsStartFailureWithReason()
 {
     Input input;
-    input.lastError = QStringLiteral("端口 2404 已被占用");
+    input.startError = QStringLiteral("端口 2404 已被占用");
     const Verdict verdict = evaluate(input);
     QCOMPARE(verdict.sceneKey, QStringLiteral("start-failed"));
     QVERIFY(verdict.reason.contains(QStringLiteral("2404")));
@@ -118,6 +118,14 @@ void Iec104ServerTriageTest::manualSceneRefusesWhenNotHolding()
     QVERIFY(verdict.headline.contains(QStringLiteral("不满足")));
     QVERIFY(verdict.actions.isEmpty());
     QCOMPARE(verdict.steps.size(), 5);
+    // 不成立的场景不能保留假设的失败步骤与已排除结论：
+    // 界面会因此同时出现绿色"不成立"和红色"第 N 步失败"。
+    QVERIFY(verdict.excluded.isEmpty());
+    QVERIFY(verdict.where.contains(QStringLiteral("不成立")));
+    for (const Step &step : verdict.steps) {
+        QCOMPARE(step.state, StepState::Skipped);
+        QCOMPARE(step.text, QStringLiteral("—"));
+    }
 
     // 反过来：监听中确实没有会话时必须成立。
     const Verdict holding = evaluateScene(QStringLiteral("no-session"), listening());

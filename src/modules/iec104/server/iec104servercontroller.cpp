@@ -47,13 +47,13 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     QCoreApplication::instance()->installEventFilter(this);
     // 排查结论依赖监听状态、会话、点表与上送计数：任一变化都重新判定。
     connect(this, &Iec104ServerController::stateChanged,
-            this, [this] { emit triageChanged(); });
+            this, [this] { refreshTriage(); });
     connect(this, &Iec104ServerController::sessionsChanged,
-            this, [this] { emit triageChanged(); });
+            this, [this] { refreshTriage(); });
     connect(this, &Iec104ServerController::pointsChanged,
-            this, [this] { emit triageChanged(); });
+            this, [this] { refreshTriage(); });
     connect(this, &Iec104ServerController::statisticsChanged,
-            this, [this] { emit triageChanged(); });
+            this, [this] { refreshTriage(); });
     connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ServerController::importChanged);
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
         QString error = result.error;
@@ -126,6 +126,8 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         // 页面上的“接收/发送 APDU”才是本次监听的收发量。
         m_rxBaseline = m_server.rxCount();
         m_txBaseline = m_server.txCount();
+        // 真正进入监听才清掉上一次的启动失败记录。
+        m_startError.clear();
         setPhase(Listening);
     });
     connect(&m_server, &Iec104Server::startFailed, this, [this](const PowerComm::Error &error) {
@@ -135,6 +137,8 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_listenerError = error.message.isEmpty()
             ? tr("IEC104 错误（错误码 %1）").arg(int(error.code)) : error.message;
         setPhase(Stopped);
+        // 只有启动动作本身的失败才进入排查的第 1 步结论。
+        m_startError = m_listenerError;
         fail(m_listenerError, &error);
     });
     connect(&m_server, &Iec104Server::stopped, this, [this] {
@@ -530,7 +534,7 @@ Iec104ServerTriage::Input Iec104ServerController::triageInput() const
     Iec104ServerTriage::Input input;
     input.running = running();
     input.busy = busy();
-    input.lastError = m_error;
+    input.startError = m_startError;
     input.clientCount = clientCount();
     input.activeClientCount = activeClientCount();
     input.maximumClients = maximumClients();
@@ -611,6 +615,15 @@ QVariantMap Iec104ServerController::triageToMap(
 QVariantMap Iec104ServerController::triage() const
 {
     return triageToMap(Iec104ServerTriage::evaluate(triageInput()));
+}
+
+void Iec104ServerController::refreshTriage()
+{
+    const QVariantMap current = triage();
+    if (current == m_publishedTriage)
+        return;
+    m_publishedTriage = current;
+    emit triageChanged();
 }
 
 QString Iec104ServerController::triageSceneKey() const
@@ -832,6 +845,8 @@ bool Iec104ServerController::fail(const QString &message, const PowerComm::Error
 void Iec104ServerController::clearError()
 {
     m_error.clear();
+    // 用户已经改过参数/导入点表/重新操作：上一次启动失败的原因不再代表当前状态。
+    m_startError.clear();
     emit messageChanged();
 }
 
@@ -1005,9 +1020,15 @@ QString Iec104ServerController::applyAdvancedSettings(const QString &listenAddre
 bool Iec104ServerController::start(const QString &port, const QString &maximum)
 {
     if (m_phase != Stopped || importing()) return false;
-    if (!applyConfiguration(port, maximum)) return false;
-    if (!m_conformanceMode && m_points.rowCount() == 0)
-        return fail(tr("请先导入点表，再启动监听"));
+    if (!applyConfiguration(port, maximum)) {
+        // applyConfiguration 已把原因写入 m_error；排查窗口只认启动结果，这里单独留存。
+        m_startError = m_error;
+        return false;
+    }
+    if (!m_conformanceMode && m_points.rowCount() == 0) {
+        m_startError = tr("请先导入点表，再启动监听");
+        return fail(m_startError);
+    }
     // 启动监听即持久化“最后使用”的主参数（端口/客户端数/响应开关）；
     // 写失败不阻断启动，仅记录错误提示。监听 IP 与公共地址不持久化。
     if (!Iec104Shared::saveServerOptions({m_port, m_maximum,

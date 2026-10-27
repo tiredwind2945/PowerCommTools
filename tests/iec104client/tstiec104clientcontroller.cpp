@@ -363,6 +363,8 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
 
     controller.disconnectFromServer();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
+    // 主动断开是正常结束：排查结论必须是"已手动断开"，不能是"连接无响应/STARTDT 未确认"。
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("manual-disconnect"));
     const int previousFrames = log->frameModelObject()->rowCount();
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
@@ -1325,6 +1327,18 @@ void Iec104ClientControllerTest::triageViewMatchesSession()
     triage->setProperty("manualKey", QStringLiteral("gi-none"));
     QTRY_COMPARE(modeLabel->property("text").toString(), QStringLiteral("手动查看"));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_104_triage_auto")));
+
+    // 手动查看一个本次不成立的场景：核对数据必须收起，不能把假设的点数当成本次会话的证据。
+    auto *detailCount = page->findChild<QObject *>(QStringLiteral("lbl_104_triage_detail_count"));
+    QVERIFY(detailCount);
+    auto *detailCountItem = qobject_cast<QQuickItem *>(detailCount);
+    QVERIFY(detailCountItem);
+    // 同一窗口里的可见控件必须报告可见，否则下面的"收起"断言会变成空验证。
+    auto *modeItem = qobject_cast<QQuickItem *>(modeLabel);
+    QVERIFY(modeItem);
+    QTRY_VERIFY(modeItem->isVisible());
+    triage->setProperty("manualKey", QStringLiteral("gi-partial"));
+    QTRY_VERIFY(!detailCountItem->isVisible());
 
     triage->setProperty("manualKey", QString());
     QTRY_COMPARE(modeLabel->property("text").toString(), QStringLiteral("自动判定"));
