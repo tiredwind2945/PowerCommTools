@@ -3,13 +3,18 @@
 #include "iec104datamodel.h"
 #include "communicationlogcontroller.h"
 #include "iec104pointimporter.h"
+#include "iec104triage.h"
 
 #include <powercomm/iec104/iec104client.h>
 
 #include <QAbstractItemModel>
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
+#include <QSet>
 #include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
 
 #include <functional>
 
@@ -41,6 +46,14 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(int pointDefinitionCount READ pointDefinitionCount NOTIFY dataCountChanged)
     /// 实时数据表是否在“类型/质量”列显示协议详情浮层。关闭只影响提示，不影响数据。
     Q_PROPERTY(bool dataToolTips READ dataToolTips NOTIFY dataToolTipsChanged)
+    /// 快速排查：本次会话的自动判定结论（场景键、五步状态、原因、建议）。
+    Q_PROPERTY(QVariantMap triage READ triage NOTIFY triageChanged)
+    Q_PROPERTY(QString triageSceneKey READ triageSceneKey NOTIFY triageChanged)
+    /// 排查结论文本背后的可核对数据：总召点数对比、缺失清单、质量位分布。
+    /// 数值由总召窗口结算，界面只呈现，不重新统计。
+    Q_PROPERTY(QVariantMap triageDetails READ triageDetails NOTIFY triageChanged)
+    /// 结论对应的证据入口（目前是总召相关的关联报文）。
+    Q_PROPERTY(QVariantList triageEvidence READ triageEvidence NOTIFY triageChanged)
     Q_PROPERTY(QAbstractItemModel *realTimeDataModel READ realTimeDataModel CONSTANT)
     Q_PROPERTY(QString serverAddress READ serverAddress NOTIFY configurationChanged)
     Q_PROPERTY(int serverPort READ serverPort NOTIFY configurationChanged)
@@ -100,6 +113,19 @@ public:
     bool dataToolTips() const { return m_dataToolTips; }
     /// 切换悬浮说明并立即持久化；只影响界面提示。
     Q_INVOKABLE void setDataToolTips(bool enabled);
+    Iec104Triage::Input triageInput() const;
+    QVariantMap triage() const;
+    QString triageSceneKey() const;
+    QVariantMap triageDetails() const;
+    QVariantList triageEvidence() const;
+    /// 把第 index 条证据定位到原始日志（切到报文页签并选中关联帧）；失败返回 false。
+    Q_INVOKABLE bool locateTriageEvidence(int index);
+    /// 复制总召缺失点清单（每行 "IOA 名称"）；无缺失时返回 false。
+    Q_INVOKABLE bool copyTriageMissingList();
+    /// 手动查看指定场景：按该场景规则重算，明确返回成立 / 不成立 / 证据不足。
+    Q_INVOKABLE QVariantMap triageScene(const QString &sceneKey) const;
+    /// 可供下拉展示的场景清单（sceneKey + title）。
+    Q_INVOKABLE QVariantList triageScenes() const;
     QAbstractItemModel *realTimeDataModel();
 
     QString serverAddress() const;
@@ -170,6 +196,8 @@ signals:
     void statisticsChanged();
     void dataCountChanged();
     void dataToolTipsChanged();
+    /// 排查结论变化（连接阶段、总召结果或数据到达）。
+    void triageChanged();
     void configurationChanged();
     void typeFilterChanged();
     void dataArrived();
@@ -256,6 +284,32 @@ private:
     bool m_autoReconnect = true;
     int m_reconnectIntervalMs = 5000;
     bool m_dataToolTips = true;
+    // --- 快速排查所需的会话事实（只记录，不做判定；判定逻辑在 Iec104Triage）---
+    QElapsedTimer m_attemptTimer;
+    quint32 m_attemptRxFramesAtStart = 0;
+    bool m_attemptFailed = false;
+    qint64 m_attemptDurationMs = -1;
+    int m_disconnectCount = 0;
+    QDateTime m_lastDataAtUtc;
+    QDateTime m_interrogationStartedAtUtc;
+    bool m_interrogationTimedOut = false;
+    /// 最近一次总召请求的关联号：排查结论据此定位"请求及应答"那组报文。
+    QString m_lastInterrogationCorrelationId;
+    // --- 总召窗口统计（完整性 / 质量位）---
+    QSet<quint32> m_giIoas;
+    int m_giValidQuality = 0;
+    int m_giInvalidQuality = 0;
+    int m_giDefinedPoints = 0;
+    int m_giMissingPoints = 0;
+    QStringList m_giMissingExamples;
+    // --- 自发上送观察窗与时标新鲜度 ---
+    QDateTime m_giCompletedAtUtc;
+    int m_spontaneousSinceGi = 0;
+    QDateTime m_lastDeviceTimestamp;
+    bool m_timestampFromDevice = false;
+    void resetInterrogationWindow();
+    void finishInterrogationWindow();
+    QVariantMap triageToMap(const Iec104Triage::Verdict &verdict) const;
     QString m_typeFilter;
     bool applyConfiguration(const QString &serverAddress, int serverPort,
                             QString *error);

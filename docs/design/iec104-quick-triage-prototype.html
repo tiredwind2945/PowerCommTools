@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>IEC104 快速排查原型 · PowerCommTools</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #f3f8ff; --surface: #ffffff; --surface-muted: #f7faff; --surface-blue: #edf6ff;
+    --border: #dce8f7; --divider: #e8f0fa;
+    --primary: #0b2d67; --secondary: #5a739d; --muted: #8ea3c4;
+    --accent: #1677ff; --accent-dark: #0e56c8; --accent-soft: #e8f2ff;
+    --success: #1c7a4b; --success-soft: #e8f7ee; --success-border: #c9ecd8;
+    --danger: #e13b52; --danger-soft: #fdeef0; --danger-border: #f6c8cf;
+    --warn: #a86400; --warn-soft: #fff6e5; --warn-border: #f0dbb0;
+  }
+  body {
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif; background: #e9f1fc;
+    color: var(--primary); padding: 20px 16px 44px; display: flex;
+    flex-direction: column; align-items: center; gap: 12px;
+  }
+  .scnbar {
+    width: 1040px; max-width: 100%; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 7px 10px; display: flex; align-items: center; gap: 8px;
+    flex-wrap: wrap;
+  }
+  .scnbar .auto {
+    display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700;
+    color: var(--success); background: var(--success-soft); border: 1px solid var(--success-border);
+    border-radius: 4px; padding: 1px 6px; white-space: nowrap;
+  }
+  /* 手动查看：去掉绿色，避免与"自动判定"混淆 */
+  .scnbar .auto.manual {
+    color: var(--secondary); background: var(--surface-muted); border-color: var(--border);
+    font-weight: 600;
+  }
+  .scnbar .back {
+    height: 22px; padding: 0 8px; border-radius: 4px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--accent-dark); font-family: inherit;
+    font-size: 10.5px; cursor: pointer; white-space: nowrap;
+  }
+  .notice {
+    display: flex; align-items: center; gap: 7px; padding: 7px 11px; border-radius: 6px;
+    background: var(--warn-soft); border: 1px solid var(--warn-border);
+    color: var(--warn); font-size: 11.5px; line-height: 1.6;
+  }
+  .notice b { color: var(--warn); }
+  .scnbar select {
+    height: 26px; border-radius: 5px; border: 1px solid var(--control-border, #bdcbdc);
+    background: var(--surface); color: var(--primary); font-family: inherit; font-size: 11.5px;
+    padding: 0 6px; max-width: 210px;
+  }
+  .scnbar .chips { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+  .scnbar .spacer { flex: 1; }
+  .scnbar .hint { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .scn {
+    height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--secondary); font-family: inherit;
+    font-size: 11.5px; cursor: pointer; white-space: nowrap;
+  }
+  .scn:hover { background: var(--surface-blue); }
+  .scn.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+  .card {
+    width: 1040px; max-width: 100%; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden; box-shadow: 0 10px 26px rgba(11,45,103,.12);
+  }
+  .head {
+    height: 42px; background: var(--surface); border-bottom: 1px solid var(--divider);
+    display: flex; align-items: center; gap: 8px; padding: 0 14px;
+  }
+  .head .t { font-size: 13px; font-weight: 700; }
+  .head .meta { font-size: 11px; color: var(--muted); }
+  .head .spacer { flex: 1; }
+  .btn {
+    height: 28px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--accent-dark); font-family: inherit;
+    font-size: 11.5px; font-weight: 600; display: inline-flex; align-items: center; gap: 5px;
+    cursor: pointer;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+
+  .verdict { border-radius: 10px; border: 1px solid var(--danger-border); background: var(--danger-soft); padding: 13px 16px; }
+  .verdict.ok { border-color: var(--success-border); background: var(--success-soft); }
+  .verdict.warn { border-color: var(--warn-border); background: var(--warn-soft); }
+  .verdict .where { font-size: 11px; font-weight: 700; color: var(--danger); letter-spacing: .3px; }
+  .verdict.ok .where { color: var(--success); }
+  .verdict.warn .where { color: var(--warn); }
+  .verdict h2 { font-size: 16.5px; margin-top: 5px; line-height: 1.45; }
+  .verdict .why { font-size: 12.5px; color: var(--secondary); margin-top: 8px; line-height: 1.8; }
+  .verdict .why b { color: var(--primary); }
+  .verdict .act { margin-top: 10px; padding: 9px 11px; background: #ffffffcc; border-radius: 6px; border: 1px solid #fff; font-size: 12px; line-height: 1.85; }
+  .verdict .act .k { color: var(--muted); font-size: 11px; }
+  .verdict .act ol { margin: 3px 0 0 18px; }
+
+  .ruled { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11.5px; color: var(--secondary); }
+  .chip { font-size: 10.5px; border-radius: 4px; padding: 1px 6px; border: 1px solid var(--border); background: var(--surface-muted); color: var(--secondary); white-space: nowrap; }
+  .chip.ok { color: var(--success); background: var(--success-soft); border-color: var(--success-border); }
+  .chip.bad { color: var(--danger); background: var(--danger-soft); border-color: var(--danger-border); }
+  .chip.warn { color: var(--warn); background: var(--warn-soft); border-color: var(--warn-border); }
+
+  .steps { display: flex; gap: 8px; }
+  .step { flex: 1; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; display: flex; flex-direction: column; gap: 3px; position: relative; }
+  .step .n { font-size: 10px; color: var(--muted); }
+  .step .name { font-size: 12px; font-weight: 700; }
+  .step .st { font-size: 11px; color: var(--secondary); }
+  .step.done { border-color: var(--success-border); background: var(--success-soft); }
+  .step.done .st { color: var(--success); font-weight: 600; }
+  .step.fail { border-color: var(--danger); border-width: 2px; background: var(--danger-soft); }
+  .step.fail .st { color: var(--danger); font-weight: 700; }
+  .step.skip { opacity: .5; }
+  .step.fail::after {
+    content: "问题在这里"; position: absolute; right: 8px; top: -9px; font-size: 9.5px;
+    font-weight: 700; color: #fff; background: var(--danger); border-radius: 3px; padding: 1px 5px;
+  }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .panel-head { height: 32px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-bottom: 1px solid var(--divider); font-size: 11.5px; font-weight: 700; }
+  .panel-head .spacer { flex: 1; }
+  .panel-head .hint { font-weight: 400; color: var(--muted); font-size: 11px; }
+  .ev { display: grid; grid-template-columns: 96px 22px 62px 1fr auto auto; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--divider); font-size: 11.5px; }
+  .ev:last-child { border-bottom: none; }
+  .ev .tm { font-family: Consolas, monospace; font-size: 11px; color: var(--secondary); }
+  .ev .dir { text-align: center; font-weight: 700; }
+  .ev .dir.up { color: var(--success); }
+  .ev .dir.down { color: var(--accent); }
+  .ev .frame { font-family: Consolas, monospace; font-size: 10.5px; }
+  .ev .txt { color: var(--secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ev .txt b { color: var(--danger); }
+  .ev.miss .txt { color: var(--danger); }
+  .ev .link { color: var(--accent-dark); font-size: 11px; text-decoration: underline dotted; cursor: pointer; }
+
+  /* 附加检查块 */
+  .extra { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .extra-head { height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-bottom: 1px solid var(--divider); font-size: 11.5px; font-weight: 700; }
+  .extra-head .spacer { flex: 1; }
+  .extra-head .hint { font-weight: 400; color: var(--muted); font-size: 11px; }
+  .extra-body { padding: 10px 12px; font-size: 11.5px; }
+
+  .droprow { display: grid; grid-template-columns: 88px 1fr 110px 1fr; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px dashed var(--divider); font-size: 11px; }
+  .droprow:last-child { border-bottom: none; }
+  .droprow .tm { font-family: Consolas, monospace; color: var(--secondary); }
+  .barwrap { height: 6px; background: var(--surface-muted); border-radius: 3px; overflow: hidden; border: 1px solid var(--border); }
+  .barwrap i { display: block; height: 100%; background: var(--accent); }
+  .barwrap i.warn { background: var(--warn); }
+
+  .kv { display: flex; gap: 10px; font-size: 11.5px; line-height: 1.95; }
+  .kv .k { width: 84px; color: var(--muted); flex: none; }
+  .kv .v { color: var(--primary); }
+  .kv .v.mono { font-family: Consolas, monospace; }
+  .mono { font-family: Consolas, monospace; }
+
+  .chain { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .chain .node { border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; font-size: 11px; background: var(--surface-muted); }
+  .chain .node.ok { border-color: var(--success-border); background: var(--success-soft); color: var(--success); }
+  .chain .node.bad { border-color: var(--danger-border); background: var(--danger-soft); color: var(--danger); font-weight: 700; }
+  .chain .arrow { color: var(--muted); }
+
+  table.map { width: 100%; border-collapse: collapse; font-size: 11px; }
+  table.map th { text-align: left; color: var(--muted); font-weight: 400; padding: 3px 6px; border-bottom: 1px solid var(--divider); }
+  table.map td { padding: 4px 6px; border-bottom: 1px solid var(--divider); color: var(--secondary); }
+  table.map td.mono { font-family: Consolas, monospace; color: var(--primary); }
+  table.map tr:last-child td { border-bottom: none; }
+
+  .foot { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-top: 1px solid var(--border); background: var(--surface); font-size: 11px; color: var(--muted); }
+  .foot .spacer { flex: 1; }
+
+  .note { width: 1040px; max-width: 100%; background: #ffffffcc; border: 1px solid var(--border); border-radius: 10px; padding: 12px 18px; font-size: 12.5px; line-height: 1.95; color: var(--secondary); }
+  .note b { color: var(--primary); }
+  .note ol { margin: 4px 0 0 18px; }
+  .note li { margin-bottom: 3px; }
+</style>
+</head>
+<body>
+
+<div class="scnbar" id="scnbar"></div>
+
+<div class="card">
+  <div class="head">
+    <span class="t">快速排查</span>
+    <span class="meta">客户端 · 192.168.1.20:2404 · 公共地址 1 · 仅当前会话</span>
+    <span class="spacer"></span>
+    <button class="btn">重新检查</button>
+    <button class="btn">导出证据</button>
+    <button class="btn primary">返回工作区</button>
+  </div>
+  <div class="body" id="body"></div>
+  <div class="foot">
+    <span id="boundary">证据范围：协议日志（本方视角）</span>
+    <span class="spacer"></span>
+    <span>结论仅基于已观测证据；未见响应 ≠ 对端未发送</span>
+  </div>
+</div>
+
+<div class="note">
+  <b>17 个场景共用一套骨架</b>
+  <ol>
+    <li><b>顶部一行</b>：左侧「自动判定」+ 大场景下拉，右侧只放当前类别的小场景。默认进入不要求用户先分类——系统按五步状态直接给出结论，下拉只是"看其它情况"的旁路。</li>
+    <li><b>自动判定与手动查看严格区分</b>：一旦手动切换，绿色标签立刻变成灰色「手动查看」，并显示黄色提示条 + 「回到自动判定：XXX」按钮（按钮上带真正的判定结果）。真实实现里，手动切换后必须<b>按该情况的规则重新判定</b>并标注"成立 / 不成立"，不能拿自动判定的证据去套别的结论。</li>
+    <li><b>五步主干</b>：TCP 建立 → STARTDT → 总召请求 → 总召过程 → 数据更新。连不上、传不了、总召没反应都落在这条线上。</li>
+    <li><b>三条分支</b>：抖动（反复断链）、完整性（收到多少 / 点表多少 / 有没有结束帧）、正确性（质量位、值、时标、命令应答）。只在检出时出现，不常驻。</li>
+    <li><b>每屏固定五段</b>：结论 → 已排除 → 五步/断链 → 证据 → 证据边界。位置固定，学一次就够。</li>
+    <li><b>能定论与不能定论分开写</b>：变位不上送、主站不显示、t1/t2/t3 不匹配这几条，界面上明确写“只能证明我们没收到”，并给出取得证据的动作。</li>
+    <li><b>不堆界面</b>：17 个场景里，右栏、独立诊断列表、多标签页一个都没有。附加检查块最多出现一个。</li>
+  </ol>
+  <br>
+  <b>本轮新增的 5 条（按现场频率排序）</b>
+  <ol>
+    <li><b>我一连主站就断</b>：装置只允许一个主站连接，本工具把后台挤掉——现场最容易背锅的场景。</li>
+    <li><b>数据全无效</b>：总召完整但 100% IV/NT，问题在装置侧采集/通道，不在通信。</li>
+    <li><b>总召中断</b>：与"部分数据"分开——没有 COT 10 就是中断，结论完全不同。</li>
+    <li><b>遥控回读未变</b>：协议肯定确认但机构没动，最高频的"遥控失败"其实是这个。</li>
+    <li><b>时标不刷新</b>：报文在送、数据是旧的，按网络查永远查不出来。</li>
+  </ol>
+</div>
+
+<script>
+const STEP_NAMES = ['TCP 建立', 'STARTDT', '总召请求', '总召过程', '数据更新'];
+
+const GROUPS = [
+  { key: 'A', label: '连不上（TCP 层）', items: ['tcp-refused', 'tcp-timeout'] },
+  { key: 'B', label: '连上了但没通（STARTDT / 总召 / 链路）', items: ['startdt', 'gi-none', 'gi-aborted', 'heartbeat', 'drop-loop', 'master-kicked'] },
+  { key: 'C', label: '有数据但不对（质量 / 完整性 / 新鲜度）', items: ['gi-partial', 'all-invalid', 'no-spontaneous', 'stale-data'] },
+  { key: 'D', label: '值或时间不对', items: ['wrong-value', 'soe-time'] },
+  { key: 'E', label: '命令不成功（遥控 / 遥调）', items: ['command-fail', 'command-no-effect'] },
+  { key: 'F', label: '主站看不到点位', items: ['master-no-points'] }
+];
+
+const SCENARIOS = {
+  'tcp-refused': {
+    tab: 'TCP 被拒绝',
+    level: 'bad',
+    where: '卡在第 1 步 · TCP 建立',
+    headline: '对方主动拒绝了连接（收到 RST）',
+    why: '目标 IP 可路由，但 <b>192.168.1.20:2404</b> 回了 RST。这不是超时，是明确拒绝——端口上没有 104 服务在监听，或对端在握手阶段就关闭了连接。',
+    actions: [
+      '确认装置 104 服务已启用，端口确实是 2404（部分现场用 2405 或经网关映射）。',
+      '在本机 <b>telnet 192.168.1.20 2404</b> 复测；同样被拒说明问题不在本工具。',
+      '装置若限制主站 IP，确认本机地址已加入白名单。'
+    ],
+    ruled: [['本机网络栈正常', 'ok'], ['目标 IP 可路由', 'ok'], ['端口拒绝连接', 'bad']],
+    steps: [['fail', '被拒绝（RST）'], ['skip', '未开始'], ['skip', '未开始'], ['skip', '未开始'], ['skip', '未开始']],
+    evidence: [
+      ['10:23:01.226', 'up', 'TCP', '连接请求 → 192.168.1.20:2404', ['应用层', ''], '查看'],
+      ['10:23:01.227', 'down', 'TCP', '连接被对方复位（RST），连接阶段结束', ['应用层', ''], '查看', true]
+    ],
+    boundary: '证据为应用层错误码，未抓包；如需证明对端未监听，请两端同时抓包。'
+  },
+
+  'tcp-timeout': {
+    tab: 'TCP 无响应',
+    level: 'bad',
+    where: '卡在第 1 步 · TCP 建立',
+    headline: '连接请求没有任何回应（超时）',
+    why: '3 次连接请求（1s / 2s / 4s 重试）均无响应，也没收到 RST。典型是网络不通或防火墙静默丢弃——<b>“没理”和“拒绝”是两回事</b>，处理方向不同。',
+    actions: [
+      '先 ping 目标 IP，确认三层可达；不通就看路由与网段。',
+      'telnet 2404 复测：ICMP 通而端口不通，通常是防火墙或装置未监听。',
+      '多网卡现场确认绑定了正确网卡；可在高级设置里显式指定本地 IP 再试。'
+    ],
+    ruled: [['本机已选路', 'ok'], ['ICMP 未验证', 'warn'], ['TCP 无响应', 'bad']],
+    steps: [['fail', '无响应（超时）'], ['skip', '未开始'], ['skip', '未开始'], ['skip', '未开始'], ['skip', '未开始']],
+    evidence: [
+      ['10:23:01.226', 'up', 'TCP', '连接请求 → 192.168.1.20:2404', ['应用层', ''], '查看'],
+      ['10:23:02.230', 'up', 'TCP', '第 2 次重试，仍无响应', ['应用层', ''], '查看'],
+      ['10:23:04.232', 'up', 'TCP', '第 3 次重试，仍无响应（累计 4s）', ['应用层', ''], '查看', true]
+    ],
+    boundary: '无抓包时无法区分“防火墙丢弃”与“路由黑洞”，建议在装置侧抓包确认 SYN 是否到达。'
+  },
+
+  'startdt': {
+    tab: 'STARTDT 无确认',
+    level: 'bad',
+    where: '卡在第 2 步 · STARTDT',
+    headline: 'TCP 已建立，但启动数据传输没有被确认',
+    why: '发出 <b>STARTDT act</b> 后没有收到 <b>STARTDT con</b>，17 秒后对端直接断开（FIN）。端口上有服务在应答 TCP，但它不按 104 规则回应——常见于端口被别的服务占用，或中间有协议网关。',
+    actions: [
+      '确认连的是装置 104 端口，而不是同机上的 Web / 维护端口。',
+      '让对端配合抓包，确认 STARTDT act 是否到达装置。',
+      '若中间有网关 / 串口服务器，确认它原样透传 104，而不是只转发 TCP。'
+    ],
+    ruled: [['TCP 三次握手完成', 'ok'], ['对端端口有服务', 'ok'], ['STARTDT 无确认', 'bad']],
+    steps: [['done', '已建立'], ['fail', '无确认，17s 后断开'], ['skip', '未开始'], ['skip', '未开始'], ['skip', '未开始']],
+    evidence: [
+      ['10:23:02.001', 'up', 'U', 'STARTDT act（启动数据传输请求）', ['协议日志', ''], '查看报文'],
+      ['10:23:02.001', 'down', '—', '未收到 STARTDT con（按 T1 重试 2 次）', ['缺失', 'bad'], '查看', true],
+      ['10:23:17.002', 'down', 'TCP', '对端断开（FIN），连接阶段结束', ['应用层', ''], '查看']
+    ],
+    boundary: '证据等级：协议日志（本方视角）。对端是否收到 act 需要抓包确认。'
+  },
+
+  'gi-none': {
+    tab: '总召没反应',
+    level: 'bad',
+    where: '卡在第 3–4 步 · 总召',
+    headline: '总召请求发出后，装置没有任何应答',
+    why: '请求 <b>C_IC_NA_1 · COT 6 · CA 1</b> 已发出，15 秒内没有激活确认、没有过程数据、也没有激活终止；同时 TESTFR 正常往返，说明<b>连接是活的，是装置不理这次请求</b>。最常见原因是公共地址不一致：装置按自身 CA 过滤，CA 对不上就整帧丢弃。',
+    actions: [
+      '核对装置“主站地址 / 公共地址”，把本工具的高级设置 CA 改成一致后重连再总召。',
+      '若装置支持广播地址，可临时用 CA=255 发一次总召；能收到数据就确认是 CA 问题。',
+      '仍无应答时让对端抓包：请求到达但无响应，问题在装置侧参数或通道未投入。'
+    ],
+    ruled: [['TCP 连接正常', 'ok'], ['STARTDT 已确认', 'ok'], ['链路测试正常', 'ok'], ['总召无任何应答', 'bad']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出（CA=1）'], ['fail', '15s 无应答'], ['skip', '未开始']],
+    evidence: [
+      ['10:23:03.003', 'up', 'I', '站总召请求 · C_IC_NA_1 · COT 6 激活 · CA 1 · QOI 20', ['协议日志', ''], '查看报文'],
+      ['10:23:03.010', 'down', '—', '无激活确认（期望 COT 7）', ['缺失', 'bad'], '查看', true],
+      ['10:23:03.520', 'down', '—', '无过程数据（期望 COT 20）', ['缺失', 'bad'], '查看', true],
+      ['10:23:12.116', 'up', 'U', 'TESTFR act → con，链路仍然正常', ['正常', 'ok'], '查看报文']
+    ],
+    boundary: '“未见响应”只证明本方没收到；装置是否收到请求需对端抓包才能定论。'
+  },
+
+  'gi-aborted': {
+    tab: '总召中断',
+    level: 'bad',
+    where: '卡在第 4 步 · 总召过程',
+    headline: '总召收到一半就停了，没有结束帧',
+    why: '收到激活确认（COT 7）和 642 点过程数据（COT 20），随后过程帧停止，<b>始终没有 COT 10 激活终止</b>。这和“装置认为完成”是两回事——总召在装置侧没走完，常见于装置采集忙、通道中断或本方 t1 到期。',
+    actions: [
+      '先等满超时窗口再判断（大站全量总召可能几十秒），不要 8 秒就下结论。',
+      '看这段时间有没有 TESTFR 失败或断链——链路抖动会让总召半途而废。',
+      '若装置支持分组总召（QOI 1–16），分 16 组逐组发起，避免一次全量超时。'
+    ],
+    ruled: [['TCP / STARTDT 正常', 'ok'], ['请求已确认（COT 7）', 'ok'], ['无激活终止（COT 10）', 'bad'], ['过程帧在 8s 处停止', 'warn']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['fail', '642 点后中断'], ['skip', '未开始']],
+    extra: { kind: 'completeness', ended: false },
+    evidence: [
+      ['10:23:03.003', 'up', 'I', '总召请求 QOI 20 · CA 1', ['协议日志', ''], '查看报文'],
+      ['10:23:03.020', 'down', 'I', '激活确认 COT 7', ['肯定', 'ok'], '查看报文'],
+      ['10:23:11.204', 'down', 'I', '最后一帧过程数据 · IOA 0x0040B2', ['协议日志', ''], '查看报文'],
+      ['10:23:26.220', 'down', '—', '未收到 COT 10 激活终止（已等 23s）', ['缺失', 'bad'], '查看', true]
+    ],
+    boundary: '“没有结束帧”只对本方观察成立；装置侧是否已完成总召需看装置日志或对端抓包。'
+  },
+
+  'heartbeat': {
+    tab: '只有心跳没数据',
+    level: 'warn',
+    where: '卡在第 5 步 · 数据更新',
+    headline: '链路正常，但已经 4 分 12 秒没有业务数据',
+    why: '连接、STARTDT、TESTFR 全部正常，<b>本会话累计业务数据 0 条</b>。“有心跳”只能证明链路活着，不能证明装置在送数据——多数情况是没发起总召，或装置侧没有配置上送点。',
+    actions: [
+      '先手动发起一次总召：<b>有过程数据</b> → 问题在装置上送配置；<b>没有</b> → 按“总召没反应”排查。',
+      '确认装置侧该通道已投入运行，而不是停在调试态。',
+      '点表未导入时数据仍会到，但看不到点名；先导入点表再核对。'
+    ],
+    ruled: [['TCP 连接正常', 'ok'], ['STARTDT 已确认', 'ok'], ['链路测试正常', 'ok'], ['无业务数据', 'warn']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '未发起'], ['skip', '—'], ['fail', '4 分 12 秒无数据']],
+    evidence: [
+      ['10:19:15.002', 'down', 'I', '最后一次业务数据 · M_SP_TB_1 · 距今 4 分 12 秒', ['协议日志', ''], '查看报文'],
+      ['10:23:12.116', 'up', 'U', 'TESTFR act → con（30s 周期，正常）', ['正常', 'ok'], '查看报文'],
+      ['—', 'dot', 'I', '本会话累计业务数据 0 条，总召从未发起', ['本机', 'warn'], '去总召', true]
+    ],
+    boundary: '“有心跳无数据”只说明没有业务帧，不能据此判断装置故障。'
+  },
+
+  'drop-loop': {
+    tab: '连上又断',
+    level: 'bad',
+    where: '反复断链（不落在单一步骤）',
+    headline: '每次连上 4–12 秒就被断开，共 3 次',
+    why: '三次会话都完成了 TCP 握手与 STARTDT，但都在收到第一批总召数据后断开，<b>总召三次都没走到 COT 10 结束</b>。断链前最后交互都是 I 帧，之后没有捕获到 FIN/RST → 更像链路中断或对端静默释放。同时符合“本方 t1 到期后对端回收”的特征。',
+    actions: [
+      '核对两侧 T1（常见 15s）与 k/w：先按 k=12、w=8、t1=15s 的保守值试一次。',
+      '断链时两端同时抓包，确认是否有 RST/FIN 到达——这是区分“对端关闭”与“链路中断”的唯一证据。',
+      '若装置侧限制最大未确认帧数，与本机 k 值对齐。'
+    ],
+    ruled: [['TCP 握手正常', 'ok'], ['STARTDT 均确认', 'ok'], ['总召三次未完成', 'warn']],
+    steps: [['done', '已建立 ×3'], ['done', '已确认 ×3'], ['done', '已发出 ×3'], ['fail', '三次都未结束'], ['skip', '未开始']],
+    extra: { kind: 'reconnect' },
+    evidence: [
+      ['10:23:04.118', 'down', 'I', '第 1 次断链前最后一帧 · COT 20 过程数据', ['协议日志', ''], '查看报文'],
+      ['10:23:16.220', 'down', 'I', '第 2 次断链前最后一帧 · 序号 N(S)=7', ['协议日志', ''], '查看报文'],
+      ['10:23:28.004', 'down', '—', '第 3 次断链：无 FIN/RST 到达记录', ['缺失', 'bad'], '查看', true]
+    ],
+    boundary: '对端 t1/t2/t3 与 k/w 无法直接观测，“疑似确认超时”属推断，请以两侧参数核对为准。'
+  },
+
+  'master-kicked': {
+    tab: '我一连主站就断',
+    level: 'warn',
+    where: '连接被占用 / 顶替（不落在步骤内）',
+    headline: '本工具连上后，原主站的连接被断开了',
+    why: '装置只允许一个主站连接（或最大连接数已满）。本工具完成 STARTDT 后，装置释放了原主站连接；反过来也可能是本工具被顶掉。现场表现就是<b>“我一连，后台就断”</b>——这不是装置故障，是端口被抢。',
+    actions: [
+      '确认后台主站是否必须在线：调试应在停役或检修窗口做，或先申请退出。',
+      '若装置支持多连接，确认最大连接数与当前占用数（有的装置是 1，有的是 4）。',
+      '改用服务端模式在本机模拟，完全不占用装置端口。',
+      '连上后尽快完成核对并主动断开，减少占用时间。'
+    ],
+    ruled: [['本工具连接成功', 'ok'], ['原主站连接被释放', 'warn'], ['装置限单连接', 'warn']],
+    steps: [['done', '已建立'], ['done', '已确认（随后可能被踢）'], ['done', '已发出'], ['done', '已完成'], ['done', '正常']],
+    extra: { kind: 'conns' },
+    evidence: [
+      ['10:20:11.004', 'down', 'TCP', '原主站（192.168.1.50）建立连接并 STARTDT', ['应用层', ''], '查看'],
+      ['10:23:02.001', 'up', 'TCP', '本工具（192.168.1.10）建立连接', ['应用层', ''], '查看'],
+      ['10:23:02.118', 'down', 'TCP', '原主站连接被 RST（装置侧释放）', ['应用层', 'bad'], '查看', true]
+    ],
+    boundary: '装置侧连接数策略不可见；请与运行人员确认是否允许临时并发连接。'
+  },
+
+  'gi-partial': {
+    tab: '总召部分数据',
+    level: 'warn',
+    where: '卡在第 4 步 · 总召过程',
+    headline: '总召结束，但只收到 1187 / 1290 点',
+    why: '收到了激活确认（COT 7）、过程数据（COT 20）和**激活终止（COT 10）**，装置认为总召已完成。缺失的 103 点本次从未出现，且集中在遥测段——更像装置配置与本站点表不一致，而不是链路丢帧（丢帧会表现为序号缺口，本次没有）。',
+    actions: [
+      '点「查看缺失点」导出清单，与装置实际配置逐段比对。',
+      '装置可能只响应 QOI=20 的部分组：改用分组总召（QOI 1–16）逐组试一次。',
+      '若缺失点集中在同一 IOA 段，检查点表分段规则与装置地址规划是否一致。'
+    ],
+    ruled: [['TCP / STARTDT 正常', 'ok'], ['总召请求已确认', 'ok'], ['无序号缺口', 'ok'], ['与点表差异 103 点', 'bad']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['fail', '1187 / 1290'], ['done', '—']],
+    extra: { kind: 'completeness' },
+    evidence: [
+      ['10:23:03.003', 'up', 'I', '总召请求 QOI 20 · CA 1', ['协议日志', ''], '查看报文'],
+      ['10:23:09.882', 'down', 'I', 'COT 20 过程数据：遥测段首帧（IOA 0x004001）', ['协议日志', ''], '查看报文'],
+      ['10:23:15.004', 'down', 'I', 'COT 10 激活终止：装置认为已完成', ['协议日志', ''], '查看报文']
+    ],
+    boundary: '结论基于本方点表；点表本身也可能不全，缺失清单需与装置侧核对后才能定责。'
+  },
+
+  'all-invalid': {
+    tab: '数据全无效',
+    level: 'warn',
+    where: '数据核对（质量位）',
+    headline: '数据都到了，但全部是无效或非当前值',
+    why: '1290 个点全部收到，但质量位全是 <b>IV（无效）</b> 或 <b>NT（非当前值）</b>，有效点为 0。链路与总召都正常，说明<b>装置侧采集或通道没投入</b>，不是通信问题。',
+    actions: [
+      '确认装置侧该通道是否投入运行，是否停在检修/调试态。',
+      '看装置本地是否显示这些点有效；装置自己也是 IV 就不是主站侧问题。',
+      '刚上电时等采集完成再总召一次，别急着判故障。',
+      '导出 IV/NT 清单交装置侧，按采集单元定位。'
+    ],
+    ruled: [['总召完整（1290 点）', 'ok'], ['有效点 0 个', 'bad'], ['链路正常', 'ok']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '1290 点'], ['done', '周期上送']],
+    extra: { kind: 'quality' },
+    evidence: [
+      ['10:24:31.882', 'down', 'I', 'M_ME_TF_1 · IOA 0x004001 · 220.4 · 质量 0x80 IV', ['无效', 'bad'], '查看报文'],
+      ['10:24:32.004', 'down', 'I', 'M_SP_TB_1 · IOA 0x006001 · 合 · 质量 0x40 NT', ['非当前', 'warn'], '查看报文'],
+      ['10:24:32.100', 'dot', '—', '统计：IV 1186 · NT 104 · 有效 0', ['本机', 'warn'], '导出清单']
+    ],
+    boundary: '质量位由装置给出；本工具只如实呈现，无法判断采集内部原因。'
+  },
+
+  'no-spontaneous': {
+    tab: '变位不上送',
+    level: 'warn',
+    where: '第 4 → 5 步之间',
+    headline: '总召正常，但 60 秒内没有任何自发上送',
+    why: '总召数据完整，说明采集与链路正常；但观察窗内没有 <b>COT = 3 的自发报文</b>。这只能证明“我们没收到”，<b>不能证明装置没发</b>——需要现场配合变位或对端抓包。',
+    actions: [
+      '请现场对某台断路器实际变位（或让装置侧触发 SOE），再观察同一 60 秒窗口。',
+      '变位同时两端抓包：抓包有 COT 3 而本工具没收到 → 检查 CA 过滤 / 是否被 ACD 抑制。',
+      '确认装置侧“变化上送”已投入，而不是只开了总召。'
+    ],
+    ruled: [['总召数据完整', 'ok'], ['未观察到 COT 3', 'warn'], ['无抓包证据', 'warn']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '1187 点'], ['fail', '60s 无 COT 3']],
+    extra: { kind: 'pin-watch', changes: 0 },
+    evidence: [
+      ['10:23:20.118', 'down', 'I', '总召结束，随后进入静默', ['协议日志', ''], '查看报文'],
+      ['10:24:20.118', 'down', '—', '观察窗 60s 内无 COT 3 自发帧', ['缺失', 'bad'], '查看', true]
+    ],
+    boundary: '“未见响应 ≠ 对端未发送”：需对端抓包或现场变位记录才能定论。'
+  },
+
+  'stale-data': {
+    tab: '时标不刷新',
+    level: 'warn',
+    where: '数据核对（新鲜度）',
+    headline: '报文按周期到达，但时标一动不动',
+    why: '连续 3 个周期（10s / 20s / 30s）收到的 <b>CP56Time2a 都是 10:05:31.882</b>，值也完全相同。说明装置数据库没有刷新，把同一个缓存值反复上送——<b>链路没问题，是数据本身是旧的</b>。',
+    actions: [
+      '连续看两三个周期的同一帧，对比时标是否推进（本页可直接盯点）。',
+      '确认装置采集是否卡死：装置重启采集/重启装置后再看。',
+      '若只有部分点这样，按采集单元/装置分组定位，而不是查网络。'
+    ],
+    ruled: [['周期帧正常到达', 'ok'], ['时标未推进', 'bad'], ['链路正常', 'ok']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '已结束'], ['done', '周期上送']],
+    extra: { kind: 'pin-stale' },
+    evidence: [
+      ['10:24:30.004', 'down', 'I', 'M_ME_TF_1 · 220.4 · CP56Time2a 10:05:31.882', ['时标未变', 'warn'], '查看报文'],
+      ['10:24:40.004', 'down', 'I', 'M_ME_TF_1 · 220.4 · CP56Time2a 10:05:31.882', ['时标未变', 'warn'], '查看报文'],
+      ['10:24:50.004', 'down', 'I', 'M_ME_TF_1 · 220.4 · CP56Time2a 10:05:31.882', ['时标未变', 'bad'], '查看报文', true]
+    ],
+    boundary: '时标由装置给出；"未刷新"只能说明装置送的是同一个时标，不能说明其采集完全停止。'
+  },
+
+  'wrong-value': {
+    tab: '值不对',
+    level: 'warn',
+    where: '数据核对（不落在链路步骤）',
+    headline: '遥测显示 510.0，原始报文是 51.0',
+    why: '解析值与报文一致（<b>51.0</b>），界面显示 <b>510.0</b> 是因为点表“变比/系数”为 10 并启用了换算。若该点现场量程系数实为 1，则是点表配置错误，不是通信问题。',
+    actions: [
+      '在点详情里核对“点表变比”，以及“是否已用于显示换算”。',
+      '关掉“按点表变比换算”对比读数：一致则问题在点表系数。',
+      '与主站显示值比对，确认哪一侧的系数正确。'
+    ],
+    ruled: [['报文解析正确', 'ok'], ['显示值受变比影响', 'warn'], ['链路正常', 'ok']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '已完成'], ['done', '正常']],
+    extra: { kind: 'pin-value' },
+    evidence: [
+      ['10:24:31.882', 'down', 'I', 'M_ME_TF_1 · IOA 0x004001 · 原始 0x 00 00 4C 42', ['协议日志', ''], '查看报文'],
+      ['10:24:31.882', 'dot', '—', '解析 51.0 × 变比 10 = 显示 510.0', ['本机', 'warn'], '点详情']
+    ],
+    boundary: '变比来自点表；本工具无法判断现场真实量程，需与装置/主站系数核对。'
+  },
+
+  'soe-time': {
+    tab: 'SOE 时间错',
+    level: 'warn',
+    where: '数据核对（时标）',
+    headline: 'SOE 时标比实际时间慢整 1 小时',
+    why: '报文时标为 <b>CP56Time2a 09:24:31.882</b>（装置提供），与本机接收时间差 <b>3600.000s</b>，分秒完全一致——典型的时区或设备时钟问题，不是传输延迟（延迟不会恰好整小时）。',
+    actions: [
+      '检查装置时钟与时区：是否按 UTC 存储、按本地时间上送。',
+      '用本工具发一次时钟同步（对时）后再观察。',
+      '若装置只用 CP24Time2a，注意它不含日期与小时，界面会按“无日期/小时”渲染。'
+    ],
+    ruled: [['时标由装置提供', 'ok'], ['差值恰为整小时', 'warn'], ['传输延迟已排除', 'ok']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '已完成'], ['done', '正常']],
+    extra: { kind: 'pin-soe' },
+    evidence: [
+      ['10:24:31.882', 'down', 'I', 'M_SP_TB_1 · CP56Time2a 09:24:31.882', ['协议日志', ''], '查看报文'],
+      ['10:24:31.884', 'dot', '—', '本机接收 10:24:31.884 · 差值 3600.000s', ['本机', 'warn'], '详情']
+    ],
+    boundary: '时区解释依赖装置实现；本工具按本地时区渲染，UTC 上送需在装置侧确认。'
+  },
+
+  'command-fail': {
+    tab: '遥控失败',
+    level: 'bad',
+    where: '数据核对（命令）',
+    headline: '遥控执行被拒绝（否定确认）',
+    why: '选择阶段正常（COT 7 肯定确认），执行阶段返回 <b>否定确认（COT 47）</b>，PCS=3 表示命令因闭锁 / 远方就地 / 参数不匹配被拒。具体原因需装置侧给出解释码。',
+    actions: [
+      '确认装置是否处于“远方”位置，有无检修压板 / 闭锁。',
+      '核对遥控点地址与控制类型（单点/双点、直接/选择执行）。',
+      '让装置侧提供否定原因，或对照装置说明书解释 PCS 码。'
+    ],
+    ruled: [['选择成功', 'ok'], ['执行被拒', 'bad'], ['链路正常', 'ok']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '—'], ['done', '—'], ['done', '正常']],
+    extra: { kind: 'chain' },
+    evidence: [
+      ['10:25:10.001', 'up', 'I', '遥控选择 C_SC_NA_1 · IOA 0x006001 · S/E=1', ['协议日志', ''], '查看报文'],
+      ['10:25:10.028', 'down', 'I', '选择确认 COT 7（肯定）', ['肯定', 'ok'], '查看报文'],
+      ['10:25:11.204', 'up', 'I', '遥控执行 C_SC_NA_1 · S/E=0', ['协议日志', ''], '查看报文'],
+      ['10:25:11.226', 'down', 'I', '执行确认 COT 47（否定）· PCS=3 闭锁', ['否定', 'bad'], '查看报文']
+    ],
+    boundary: 'PCS 否定原因码的具体含义由装置实现决定，标准只定义类别。'
+  },
+
+  'command-no-effect': {
+    tab: '遥控回读未变',
+    level: 'bad',
+    where: '数据核对（命令结果）',
+    headline: '遥控协议成功，但对应遥信没有变位',
+    why: '选择与执行都收到<b>肯定确认（COT 7 / COT 10）</b>，但 10 秒内对应遥信（0x006001）没有变位，也没有 COT 3 自发帧。协议层已经通了，<b>问题在一次设备、机构或就地位置</b>。',
+    actions: [
+      '现场确认机构是否动作（就地/远方把手、储能、机械闭锁）。',
+      '核对回读点是否配错（同一 IOA 的另一路，或用了不带时标的旧点）。',
+      '确认装置是否需要"执行后回读确认"配置，才会上送变化。'
+    ],
+    ruled: [['选择肯定确认', 'ok'], ['执行肯定确认', 'ok'], ['回读未变位', 'bad']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '—'], ['done', '—'], ['fail', '10s 内回读未变']],
+    extra: { kind: 'chain', readback: true },
+    evidence: [
+      ['10:25:10.001', 'up', 'I', '遥控选择 · IOA 0x006001 · S/E=1', ['协议日志', ''], '查看报文'],
+      ['10:25:10.028', 'down', 'I', '执行确认 COT 10（肯定终止）', ['肯定', 'ok'], '查看报文'],
+      ['10:25:20.028', 'down', '—', '10s 内无 COT 3 变位，回读仍为"分"', ['缺失', 'bad'], '查看', true]
+    ],
+    boundary: '协议确认不等于一次设备动作；机构状态需现场确认，本工具只能证明"没收到变位"。'
+  },
+
+  'master-no-points': {
+    tab: '主站不显示点位',
+    level: 'warn',
+    where: '数据核对（映射）',
+    headline: '本工具解析正常，主站却不显示这些点位',
+    why: '我方收到的 <b>CA / IOA / TypeID</b> 与点表映射一致，报文解析无异常。差异只能出在主站点表或主站侧过滤——这部分不在本工具的证据范围内。',
+    actions: [
+      '导出“点位映射清单”（CA / IOA / TI / 名称），交给主站工程师比对。',
+      '核对主站点表是否包含这些 IOA 与类型。',
+      '确认主站没有按 CA 或点号范围过滤。'
+    ],
+    ruled: [['报文解析正确', 'ok'], ['点表映射一致', 'ok'], ['主站侧不可见', 'warn']],
+    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '已完成'], ['done', '正常']],
+    extra: { kind: 'mapping' },
+    evidence: [
+      ['10:24:31.882', 'down', 'I', 'M_SP_TB_1 · CA 1 · IOA 0x006001 · 合', ['协议日志', ''], '查看报文'],
+      ['10:24:32.004', 'down', 'I', 'M_ME_TF_1 · CA 1 · IOA 0x004001 · 220.4', ['协议日志', ''], '查看报文']
+    ],
+    boundary: '主站内部映射不可见；清单只证明“我方发出并正确解析”的内容。'
+  }
+};
+
+const EXTRAS = {
+  reconnect() {
+    const rows = [
+      ['10:23:00.004', '4s', '无 FIN/RST 记录', 'COT 20 过程数据 N(S)=3'],
+      ['10:23:14.118', '12s', '收到 RST', 'N(S)=7 之后无确认'],
+      ['10:23:26.220', '6s', '无 FIN/RST 记录', 'COT 20 过程数据 N(S)=2']
+    ].map(([tm, dur, how, last]) => `
+      <div class="droprow">
+        <span class="tm">${tm}</span>
+        <span><span class="barwrap" style="display:inline-block;width:88px;vertical-align:middle"><i class="warn" style="width:${parseInt(dur) / 12 * 100}%"></i></span>
+          <span style="margin-left:6px">存活 ${dur}</span></span>
+        <span style="color:${how.startsWith('收到') ? 'var(--danger)' : 'var(--muted)'}">${how}</span>
+        <span style="color:var(--secondary)">${last}</span>
+      </div>`).join('');
+    return { title: '断链记录（3 次）', hint: '按建链顺序', body: rows };
+  },
+  completeness(cfg) {
+    const ended = !cfg || cfg.ended !== false;
+    const received = ended ? 1187 : 642;
+    const percent = ended ? 92 : 50;
+    return {
+      title: '总召完整性',
+      hint: `点表 1290 点 · 收到 ${received} 点`,
+      body: `
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="barwrap" style="flex:1"><i class="${ended ? '' : 'warn'}" style="width:${percent}%"></i></span>
+          <span style="color:var(--warn);font-weight:700">${ended ? '缺 103 点（8.0%）' : `停在 ${received} 点（${100 - percent}%）`}</span>
+        </div>
+        <div style="margin-top:8px;color:var(--secondary);line-height:1.9">
+          ${ended
+            ? `缺失集中在遥测段，示例：<span class="mono">0x004003</span> 主变油温、
+               <span class="mono">0x004004</span> 绕组温度、<span class="mono">0x004011</span> 有功功率。
+               <br>已收到 <b>COT 10 激活终止</b>：装置认为总召已完成，因此更可能是配置差异而不是丢帧。`
+            : `过程帧在 <b>10:23:11.204</b> 后停止，最后一点 <span class="mono">0x0040B2</span>；
+               <br><b>没有 COT 10 激活终止</b>：装置侧总召没有走完，先按“中断”处理，不要当配置差异。`}
+        </div>
+        <div style="margin-top:6px"><span class="link" style="color:var(--accent-dark);text-decoration:underline dotted">${ended ? '查看完整缺失清单（103 行）' : '查看中断前最后 3 帧'}</span></div>`
+    };
+  },
+  'pin-watch'(cfg) {
+    return {
+      title: '盯住一个点',
+      hint: '60 秒观察窗',
+      body: `
+        <div class="kv"><span class="k">点位</span><span class="v mono">0x006001 · 断路器位置 · 遥信</span></div>
+        <div class="kv"><span class="k">观察窗</span><span class="v">60s · 收到总召值 1 次 · 自发 COT 3 <b style="color:var(--danger)">0 次</b></span></div>
+        <div class="kv"><span class="k">当前值</span><span class="v">合（来自总召 COT 20，时标 10:23:18.204）</span></div>`
+    };
+  },
+  'pin-value'() {
+    return {
+      title: '盯住一个点',
+      hint: '原始报文 ↔ 解析 ↔ 显示',
+      body: `
+        <div class="kv"><span class="k">点位</span><span class="v mono">0x004001 · 主变温度 · 遥测</span></div>
+        <div class="kv"><span class="k">原始字节</span><span class="v mono">0x 00 00 4C 42（短浮点）</span></div>
+        <div class="kv"><span class="k">解析值</span><span class="v mono">51.0</span></div>
+        <div class="kv"><span class="k">显示值</span><span class="v mono" style="color:var(--warn);font-weight:700">510.0（× 变比 10）</span></div>
+        <div class="kv"><span class="k">时标</span><span class="v">CP56Time2a 10:24:31.882（装置提供）</span></div>`
+    };
+  },
+  'pin-soe'() {
+    return {
+      title: '盯住一个点',
+      hint: '时标核对',
+      body: `
+        <div class="kv"><span class="k">点位</span><span class="v mono">0x006001 · 断路器位置 · 遥信（带时标）</span></div>
+        <div class="kv"><span class="k">装置时标</span><span class="v mono">CP56Time2a 09:24:31.882</span></div>
+        <div class="kv"><span class="k">本机接收</span><span class="v mono">10:24:31.884</span></div>
+        <div class="kv"><span class="k">差值</span><span class="v" style="color:var(--warn);font-weight:700">3600.002s（整 1 小时）</span></div>
+        <div class="kv"><span class="k">时标类型</span><span class="v">CP56Time2a（含日期与时区位，装置提供）</span></div>`
+    };
+  },
+  chain(cfg) {
+    const readback = cfg && cfg.readback === true;
+    const steps = readback
+      ? [['选择 act', ''], ['选择 con COT 7 肯定', 'ok'], ['执行 act', ''],
+         ['执行 con COT 10 肯定', 'ok'], ['回读变位', 'bad']]
+      : [['选择 act', ''], ['选择 con COT 7 肯定', 'ok'], ['执行 act', ''],
+         ['执行 con COT 47 否定', 'bad']];
+    const nodes = steps.map(([t, k], i) =>
+      `<span class="node ${k}">${t}</span>${i < steps.length - 1 ? '<span class="arrow">→</span>' : ''}`).join('');
+    return {
+      title: '命令应答链',
+      hint: readback ? '协议成功，回读未变' : '选择 / 执行 / 撤销',
+      body: `<div class="chain">${nodes}</div>
+        <div style="margin-top:8px;color:var(--secondary)">${readback
+          ? '执行已肯定确认，但对应遥信 <b>10 秒内没有变位</b>，也没有 COT 3 自发帧。协议层正常，需现场确认机构与就地位置。'
+          : '否定确认 <b>PCS=3</b>：命令因闭锁 / 远方就地 / 参数不匹配被拒。撤销未发生（执行已终止）。'}</div>`
+    };
+  },
+
+  quality() {
+    return {
+      title: '质量位统计',
+      hint: '本次总召 1290 点',
+      body: `
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <span class="chip bad">IV 无效 1186</span>
+          <span class="chip warn">NT 非当前 104</span>
+          <span class="chip ok">有效 0</span>
+        </div>
+        <div style="margin-top:8px;color:var(--secondary);line-height:1.9">
+          遥信 1290 点中 <b>IV/NT 占 100%</b>；时标均为装置上电时刻 09:58:12。
+          <br>链路与总召都正常，这说明装置侧<b>采集或通道未投入</b>，不是通信问题。
+        </div>`
+    };
+  },
+
+  conns() {
+    const rows = [
+      ['10:20:11.004', '192.168.1.50:51020', '原主站', '建立连接', 'ok'],
+      ['10:23:02.001', '192.168.1.10:50771', '本工具', '建立连接 + STARTDT', 'ok'],
+      ['10:23:02.118', '192.168.1.50:51020', '原主站', '被 RST（装置侧释放）', 'bad']
+    ].map(([tm, ep, who, what, kind]) => `
+      <div class="droprow">
+        <span class="tm">${tm}</span>
+        <span class="mono" style="color:var(--primary)">${ep}</span>
+        <span>${who}</span>
+        <span style="color:${kind === 'bad' ? 'var(--danger)' : 'var(--secondary)'}">${what}</span>
+      </div>`).join('');
+    return {
+      title: '同端口的连接时间线',
+      hint: '装置只允许 1 个主站连接',
+      body: rows
+    };
+  },
+
+  'pin-stale'() {
+    return {
+      title: '盯住一个点',
+      hint: '连续 3 个周期',
+      body: `
+        <div class="kv"><span class="k">点位</span><span class="v mono">0x004001 · 主变温度 · 遥测</span></div>
+        <div class="kv"><span class="k">周期</span><span class="v">10s（COT 1 周期上送）</span></div>
+        <div class="kv"><span class="k">时标</span><span class="v mono">10:05:31.882 / 10:05:31.882 / 10:05:31.882</span></div>
+        <div class="kv"><span class="k">值</span><span class="v mono">220.4 / 220.4 / 220.4</span></div>
+        <div class="kv"><span class="k">判断</span><span class="v" style="color:var(--warn);font-weight:700">报文在送，数据未刷新</span></div>`
+    };
+  },
+  mapping() {
+    return {
+      title: '点位映射清单',
+      hint: '可直接导出给主站比对',
+      body: `
+        <table class="map">
+          <tr><th>CA</th><th>IOA</th><th>TypeID</th><th>点表名称</th><th>本次解析</th></tr>
+          <tr><td class="mono">1</td><td class="mono">0x006001</td><td class="mono">30</td><td>断路器位置</td><td>合</td></tr>
+          <tr><td class="mono">1</td><td class="mono">0x004001</td><td class="mono">36</td><td>主变温度</td><td>220.4</td></tr>
+          <tr><td class="mono">1</td><td class="mono">0x005002</td><td class="mono">31</td><td>刀闸位置</td><td>不确定</td></tr>
+        </table>`
+    };
+  }
+};
+
+// mode 决定顶部标签的含义：
+//   auto   = 正在看本次会话的自动判定结果（绿色标签）
+//   manual = 用户手动挑了别的情况，此时不能再宣称"自动判定"（灰色标签 + 提示条 + 一键返回）
+const state = { current: 'tcp-refused', autoKey: 'tcp-refused', mode: 'auto' };
+
+function chip(text, kind) {
+  return `<span class="chip ${kind || ''}">${text}</span>`;
+}
+
+function render() {
+  const s = SCENARIOS[state.current];
+  const rows = s.steps.map(([st, text], i) => `
+    <div class="step ${st}">
+      <span class="n">${['①','②','③','④','⑤'][i]}</span>
+      <span class="name">${STEP_NAMES[i]}</span>
+      <span class="st">${text}</span>
+    </div>`).join('');
+
+  const ruled = s.ruled.map(([t, k]) => chip(t, k)).join('');
+
+  const actions = s.actions.map(a => `<li>${a}</li>`).join('');
+
+  const extra = s.extra ? (() => {
+    const fn = EXTRAS[s.extra.kind];
+    const block = fn(s.extra);
+    return `<div class="extra">
+      <div class="extra-head">${block.title}<span class="spacer"></span><span class="hint">${block.hint}</span></div>
+      <div class="extra-body">${block.body}</div>
+    </div>`;
+  })() : '';
+
+  const evidence = s.evidence.map(([tm, dir, frame, text, chipInfo, link, miss]) => `
+    <div class="ev${miss ? ' miss' : ''}">
+      <span class="tm">${tm}</span>
+      <span class="dir ${dir === 'up' ? 'up' : dir === 'down' ? 'down' : ''}">${dir === 'up' ? '↑' : dir === 'down' ? '↓' : '·'}</span>
+      <span class="frame">${frame}</span>
+      <span class="txt">${text}</span>
+      ${chip(chipInfo[0], chipInfo[1])}
+      <span class="link">${link}</span>
+    </div>`).join('');
+
+  document.getElementById('body').innerHTML = `
+    ${state.mode === 'manual' ? `<div class="notice">
+      <b>以下是手动选择的情况</b>，不是本次会话的自动判定结果（自动判定：${SCENARIOS[state.autoKey].tab}）。
+      若现场与这里不符，请点「回到自动判定」。
+    </div>` : ''}
+    <div class="verdict ${s.level === 'warn' ? 'warn' : s.level === 'ok' ? 'ok' : ''}">
+      <div class="where">${s.where}</div>
+      <h2>${s.headline}</h2>
+      <div class="why">${s.why}</div>
+      <div class="act"><span class="k">建议按顺序做</span><ol>${actions}</ol></div>
+    </div>
+    <div class="ruled"><span>已排除</span>${ruled}</div>
+    <div class="steps">${rows}</div>
+    ${extra}
+    <div class="panel">
+      <div class="panel-head">证据（${s.evidence.length} 条）<span class="spacer"></span>
+        <span class="hint">点「查看」定位到该帧原始报文</span></div>
+      ${evidence}
+    </div>`;
+
+  document.getElementById('boundary').textContent = '证据范围：' + s.boundary;
+}
+
+function renderSelector() {
+  const bar = document.getElementById('scnbar');
+  // 大场景由当前小场景反推，所以默认进入时不需要用户先做分类。
+  const group = GROUPS.find(g => g.items.includes(state.current)) || GROUPS[0];
+  const options = GROUPS.map(g =>
+    `<option value="${g.key}"${g.key === group.key ? ' selected' : ''}>${g.label}</option>`).join('');
+  const chips = group.items.map(key =>
+    `<button class="scn${key === state.current ? ' on' : ''}" data-key="${key}">${SCENARIOS[key].tab}</button>`).join('');
+
+  // 标签必须如实反映"正在看的是不是自动判定结果"：
+  // 手动切换后不能继续挂着绿色标签，同时把真正的自动判定结果保留在按钮上，
+  // 让用户随时知道"系统原本认为是什么"。
+  const badge = state.mode === 'auto'
+    ? `<span class="auto" title="由五步状态自动判定，不需要先选类别">● 自动判定</span>`
+    : `<span class="auto manual" title="当前不是自动判定结果">手动查看</span>
+       <button class="back" id="backAuto">回到自动判定：${SCENARIOS[state.autoKey].tab}</button>`;
+
+  bar.innerHTML = `
+    ${badge}
+    <select id="groupSelect" aria-label="大场景类别">${options}</select>
+    <div class="chips">${chips}</div>
+    <span class="spacer"></span>
+    <span class="hint">共 ${Object.keys(SCENARIOS).length} 种情况 · 下拉可看其它类别</span>`;
+
+  bar.querySelector('#groupSelect').addEventListener('change', event => {
+    const target = GROUPS.find(g => g.key === event.target.value);
+    state.current = target.items[0];
+    state.mode = 'manual';
+    renderSelector();
+    render();
+  });
+
+  bar.querySelectorAll('.scn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.current = btn.dataset.key;
+      state.mode = state.current === state.autoKey ? 'auto' : 'manual';
+      renderSelector();
+      render();
+    });
+  });
+
+  const back = bar.querySelector('#backAuto');
+  if (back) {
+    back.addEventListener('click', () => {
+      state.current = state.autoKey;
+      state.mode = 'auto';
+      renderSelector();
+      render();
+    });
+  }
+}
+
+renderSelector();
+render();
+</script>
+</body>
+</html>

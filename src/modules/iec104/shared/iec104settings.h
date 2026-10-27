@@ -32,8 +32,8 @@ int boundedReconnectIntervalMs(int milliseconds);
 ClientConnectionSettings loadClientConnectionSettings();
 bool saveClientConnectionSettings(const ClientConnectionSettings &settings);
 
-/// 服务端只持久化端口、客户端数与响应开关；监听 IP 与公共地址属于高级配置，
-/// 仍仅当前会话生效（客户端已改为保存完整连接配置，两端语义不同）。
+/// 服务端持久化端口、客户端数、响应开关与最近成功导入的点表路径；
+/// 监听 IP 与公共地址属于高级配置，仍仅当前会话生效。
 struct ServerOptions
 {
     int port = 2404;
@@ -49,6 +49,11 @@ bool saveServerOptions(const ServerOptions &options);
 
 /// 记录客户端最近成功导入的点表路径，供下次启动自动恢复；空路径表示清除记录。
 bool saveClientPointTablePath(const QString &path);
+
+/// 服务端最近一次成功导入的点表路径，供下次启动自动恢复；无记录时返回空串。
+/// 与客户端一致只记录路径：点表本身属于大型结构化数据，不进设置。
+QString loadServerPointTablePath();
+bool saveServerPointTablePath(const QString &path);
 
 /// 最近一次导入点表所在目录，客户端与服务端共用同一份记录；无历史时返回空串。
 QString loadPointTableDirectory();

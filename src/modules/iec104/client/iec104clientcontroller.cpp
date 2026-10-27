@@ -90,11 +90,24 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             m_interrogationCompleted = false;
             m_interrogationFailed = false;
             m_connectionError.clear();
+            // 排查用事实：一次连接尝试从这里开始计时。
+            m_attemptTimer.start();
+            m_attemptRxFramesAtStart = receiveCount();
+            m_attemptFailed = false;
+            m_attemptDurationMs = -1;
+            // 关联号只在同一会话内有效：新会话不能沿用上一会话的总召证据。
+            m_lastInterrogationCorrelationId.clear();
         } else if (state == PowerComm::Iec104::Iec104Client::Connected) {
             m_retryPending = false;
             m_linkConfirmed = true;
             m_connectionError.clear();
+            m_attemptFailed = false;
         } else {
+            // 只有"连上之后又断"才算一次断链；首次建连失败不计入抖动统计。
+            if (m_linkConfirmed && !m_manualDisconnectRequested)
+                ++m_disconnectCount;
+            m_attemptDurationMs = m_attemptTimer.isValid() ? m_attemptTimer.elapsed() : -1;
+            m_attemptFailed = true;
             m_retryPending = !m_manualDisconnectRequested;
             m_interrogationPending = false;
         }
@@ -115,6 +128,8 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         }
         emit connectionStateChanged();
         emit statisticsChanged();
+        // 连接阶段是排查结论的主输入：每次阶段变化都要重算一次。
+        emit triageChanged();
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::errorOccurred,
             this, [this](const PowerComm::Error &error) {
@@ -142,12 +157,18 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         if (currentSession) {
             m_interrogationPending = false;
             m_interrogationFailed = error.isError();
+            // 超时与"被否定/被拒绝"要分开：前者是中断，后者是请求被拒。
+            m_interrogationTimedOut = error.isError()
+                && error.code == PowerComm::ErrorCode::Timeout;
+            emit triageChanged();
             if (error.isError()) {
                 if (!m_manualDisconnectRequested)
                     m_connectionError = tr("总召失败：%1").arg(error.message);
             } else {
                 m_interrogationCompleted = true;
                 m_connectionError.clear();
+                // 总召成功结束才结算完整性/质量，并开始观察自发上送。
+                finishInterrogationWindow();
             }
             emit connectionSummaryChanged();
         }
@@ -198,7 +219,36 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     // 兼容的 yx/ycDataReceived 不带类型信息，且会把双点遥信的 2/3 态折叠成“分”。
     connect(&m_client, &PowerComm::Iec104::Iec104Client::pointSampleReceived,
             this, [this](const PowerComm::Iec104::PointSample &sample) {
+        const bool firstData = m_dataModel.receivedDataCount() == 0;
         m_dataModel.updateSample(sample);
+
+        // --- 排查用的会话事实：只记录，不判断（判断在 Iec104Triage）---
+        // 总召窗口：按"窗口内收到哪些点"统计，包含同期自发帧。
+        // 口径偏保守（宁可少报缺失），避免把"用 COT 3 应答总召"的装置误判成整表缺失。
+        if (m_interrogationPending) {
+            m_giIoas.insert(sample.ioa);
+            if (sample.quality == 0)
+                ++m_giValidQuality;
+            else
+                ++m_giInvalidQuality;
+        }
+        if (m_giCompletedAtUtc.isValid()
+            && sample.causeOfTransmission == 3 /* 自发 */) {
+            ++m_spontaneousSinceGi;
+        }
+        m_timestampFromDevice = sample.timestamp.kind
+            != PowerComm::Iec104::TimestampKind::None;
+        if (m_timestampFromDevice) {
+            const QDateTime deviceTimestamp = Iec104Shared::sampleTimestamp(sample.timestamp);
+            if (deviceTimestamp.isValid())
+                m_lastDeviceTimestamp = deviceTimestamp;
+        }
+
+        // 排查只看"首次收到业务数据"这个转折点，不按每帧刷新结论。
+        if (firstData && m_dataModel.receivedDataCount() > 0) {
+            m_lastDataAtUtc = QDateTime::currentDateTimeUtc();
+            emit triageChanged();
+        }
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::commandFinished,
             this, [this](quint8 type, quint32 ioa, bool ok,
@@ -842,11 +892,17 @@ quint64 Iec104ClientController::submitGeneralInterrogation()
         submitted.categoryLabel = tr("总召");
         submitted.summary = tr("已提交总召请求，等待协议收发");
         submitted.metadata.insert(QStringLiteral("requestState"), tr("已提交"));
+        // 关联号在移入日志前先留存：移出后 submitted 已为空，取不到值。
+        m_lastInterrogationCorrelationId = record.correlationId;
         m_log.enqueueEvent(std::move(submitted));
         m_interrogationLogContexts.insert(requestId, std::move(record));
         m_interrogationPending = true;
         m_interrogationFailed = false;
+        m_interrogationTimedOut = false;
+        m_interrogationStartedAtUtc = QDateTime::currentDateTimeUtc();
+        resetInterrogationWindow();
         emit connectionSummaryChanged();
+        emit triageChanged();
     }
     return requestId;
 }
@@ -974,6 +1030,251 @@ void Iec104ClientController::restoreLastPointTable()
     m_restoringPointTable = true;
     if (!importPointTable(QUrl::fromLocalFile(m_savedPointTablePath)))
         m_restoringPointTable = false;
+}
+
+void Iec104ClientController::resetInterrogationWindow()
+{
+    m_giIoas.clear();
+    m_giValidQuality = 0;
+    m_giInvalidQuality = 0;
+    m_giDefinedPoints = 0;
+    m_giMissingPoints = 0;
+    m_giMissingExamples.clear();
+    m_giCompletedAtUtc = {};
+    m_spontaneousSinceGi = 0;
+}
+
+void Iec104ClientController::finishInterrogationWindow()
+{
+    m_giCompletedAtUtc = QDateTime::currentDateTimeUtc();
+    m_spontaneousSinceGi = 0;
+
+    int defined = 0;
+    int missing = 0;
+    QStringList examples;
+    for (const Iec104PointDefinition &point : m_dataModel.definitions()) {
+        // 只有四遥点在总召范围内；其余类型（步位置、比特串、累计量）不参与完整性比对。
+        if (point.type < 1 || point.type > 4)
+            continue;
+        ++defined;
+        if (m_giIoas.contains(quint32(point.ioa)))
+            continue;
+        ++missing;
+        // 结论正文只引用前 3 个，其余留给界面清单，避免把整表塞进一句话。
+        if (examples.size() < 50) {
+            const QString name = point.name.isEmpty() ? tr("未命名点") : point.name;
+            examples.append(QStringLiteral("%1 %2")
+                                .arg(Iec104Shared::formatIoa(quint32(point.ioa)), name));
+        }
+    }
+    m_giDefinedPoints = defined;
+    m_giMissingPoints = missing;
+    m_giMissingExamples = examples;
+}
+
+Iec104Triage::Input Iec104ClientController::triageInput() const
+{
+    Iec104Triage::Input input;
+    input.connecting = connecting();
+    input.connected = connected();
+    input.retryPending = retryPending();
+    input.attemptFailed = m_attemptFailed;
+    if (m_attemptFailed) {
+        input.attemptDurationMs = m_attemptDurationMs;
+    } else if (m_attemptTimer.isValid()) {
+        input.attemptDurationMs = m_attemptTimer.elapsed();
+    }
+    // 用差值而不是绝对值：统计可能在会话之间清零，差值在两种情况下都成立。
+    const quint32 received = receiveCount();
+    input.attemptReceivedFrames = received > m_attemptRxFramesAtStart
+        ? received - m_attemptRxFramesAtStart : 0;
+    input.interrogationPending = m_interrogationPending;
+    input.interrogationCompleted = m_interrogationCompleted;
+    input.interrogationFailed = m_interrogationFailed;
+    input.interrogationTimedOut = m_interrogationTimedOut;
+    if (m_interrogationStartedAtUtc.isValid()) {
+        input.interrogationElapsedMs = m_interrogationStartedAtUtc.msecsTo(
+            QDateTime::currentDateTimeUtc());
+    }
+    input.receivedDataCount = receivedDataCount();
+    if (m_lastDataAtUtc.isValid()) {
+        input.lastDataAgeMs = m_lastDataAtUtc.msecsTo(QDateTime::currentDateTimeUtc());
+    }
+    input.pointDefinitionCount = pointDefinitionCount();
+    input.disconnectCount = m_disconnectCount;
+    input.lastError = m_connectionError;
+    input.giReceivedPoints = int(m_giIoas.size());
+    input.giDefinedPoints = m_giDefinedPoints;
+    input.giMissingPoints = m_giMissingPoints;
+    input.giMissingExamples = m_giMissingExamples;
+    input.giValidQuality = m_giValidQuality;
+    input.giInvalidQuality = m_giInvalidQuality;
+    input.timestampFromDevice = m_timestampFromDevice;
+    if (m_timestampFromDevice && m_lastDeviceTimestamp.isValid()) {
+        // 装置时标与本机时间的差：整小时附近按"时区/时钟"解释，否则按"数据未刷新"解释。
+        input.lastTimestampAgeMs = m_lastDeviceTimestamp.msecsTo(
+            QDateTime::currentDateTimeUtc());
+    }
+    if (m_giCompletedAtUtc.isValid()) {
+        input.giCompletedAgeMs = m_giCompletedAtUtc.msecsTo(
+            QDateTime::currentDateTimeUtc());
+    }
+    input.spontaneousSinceGi = m_spontaneousSinceGi;
+    return input;
+}
+
+QVariantMap Iec104ClientController::triageToMap(const Iec104Triage::Verdict &verdict) const
+{
+    const auto applicabilityText = [](Iec104Triage::Applicability value) {
+        switch (value) {
+        case Iec104Triage::Applicability::Holds: return QStringLiteral("holds");
+        case Iec104Triage::Applicability::DoesNotHold: return QStringLiteral("doesNotHold");
+        case Iec104Triage::Applicability::Insufficient: return QStringLiteral("insufficient");
+        }
+        return QStringLiteral("insufficient");
+    };
+    const auto severityText = [](Iec104Triage::Severity value) {
+        switch (value) {
+        case Iec104Triage::Severity::Ok: return QStringLiteral("ok");
+        case Iec104Triage::Severity::Warning: return QStringLiteral("warning");
+        case Iec104Triage::Severity::Critical: return QStringLiteral("critical");
+        }
+        return QStringLiteral("ok");
+    };
+    const auto stepStateText = [](Iec104Triage::StepState value) {
+        switch (value) {
+        case Iec104Triage::StepState::Done: return QStringLiteral("done");
+        case Iec104Triage::StepState::Failed: return QStringLiteral("failed");
+        case Iec104Triage::StepState::Running: return QStringLiteral("running");
+        case Iec104Triage::StepState::Skipped: return QStringLiteral("skipped");
+        }
+        return QStringLiteral("skipped");
+    };
+
+    // 步骤名称属于产品用语，放在控制器这一层，判定引擎只负责状态。
+    static const QStringList stepNames{tr("TCP 建立"), tr("STARTDT"),
+                                       tr("总召请求"), tr("总召过程"),
+                                       tr("数据更新")};
+    QVariantList steps;
+    steps.reserve(verdict.steps.size());
+    for (int index = 0; index < verdict.steps.size(); ++index) {
+        const auto &step = verdict.steps.at(index);
+        steps.append(QVariantMap{
+            {QStringLiteral("index"), index},
+            {QStringLiteral("name"), stepNames.value(index)},
+            {QStringLiteral("state"), stepStateText(step.state)},
+            {QStringLiteral("text"), step.text}});
+    }
+
+    QVariantList excluded;
+    excluded.reserve(verdict.excluded.size());
+    for (const auto &item : verdict.excluded) {
+        excluded.append(QVariantMap{{QStringLiteral("text"), item.text},
+                                    {QStringLiteral("passed"), item.passed}});
+    }
+
+    QVariantMap map;
+    map.insert(QStringLiteral("sceneKey"), verdict.sceneKey);
+    map.insert(QStringLiteral("title"), Iec104Triage::sceneTitle(verdict.sceneKey));
+    map.insert(QStringLiteral("applicability"), applicabilityText(verdict.applicability));
+    map.insert(QStringLiteral("severity"), severityText(verdict.severity));
+    map.insert(QStringLiteral("where"), verdict.where);
+    map.insert(QStringLiteral("headline"), verdict.headline);
+    map.insert(QStringLiteral("reason"), verdict.reason);
+    map.insert(QStringLiteral("actions"), verdict.actions);
+    map.insert(QStringLiteral("excluded"), excluded);
+    map.insert(QStringLiteral("steps"), steps);
+    map.insert(QStringLiteral("boundary"), verdict.boundary);
+    return map;
+}
+
+QVariantMap Iec104ClientController::triage() const
+{
+    return triageToMap(Iec104Triage::evaluate(triageInput()));
+}
+
+QString Iec104ClientController::triageSceneKey() const
+{
+    return Iec104Triage::evaluate(triageInput()).sceneKey;
+}
+
+QVariantMap Iec104ClientController::triageDetails() const
+{
+    QVariantList missing;
+    missing.reserve(m_giMissingExamples.size());
+    for (const QString &example : m_giMissingExamples)
+        missing.append(example);
+
+    QVariantMap details;
+    details.insert(QStringLiteral("definedCount"), m_giDefinedPoints);
+    details.insert(QStringLiteral("receivedCount"), int(m_giIoas.size()));
+    details.insert(QStringLiteral("missingCount"), m_giMissingPoints);
+    details.insert(QStringLiteral("missingExamples"), missing);
+    details.insert(QStringLiteral("qualityValid"), m_giValidQuality);
+    details.insert(QStringLiteral("qualityInvalid"), m_giInvalidQuality);
+    details.insert(QStringLiteral("spontaneousCount"), m_spontaneousSinceGi);
+    return details;
+}
+
+QVariantList Iec104ClientController::triageEvidence() const
+{
+    QVariantList items;
+    // 关联号在建链时清空，非空即代表"本次会话最近一次总召"；
+    // 断链之后仍可回看这组报文，因此不再按场景过滤。
+    if (!m_lastInterrogationCorrelationId.isEmpty()) {
+        items.append(QVariantMap{
+            {QStringLiteral("summary"), tr("最近一次总召请求及其应答")},
+            {QStringLiteral("detail"), tr("按关联号定位，只显示本次总召相关的报文")},
+            {QStringLiteral("kind"), QStringLiteral("correlation")},
+            {QStringLiteral("anchor"), m_lastInterrogationCorrelationId}});
+    }
+    return items;
+}
+
+bool Iec104ClientController::locateTriageEvidence(int index)
+{
+    const QVariantList items = triageEvidence();
+    if (index < 0 || index >= items.size())
+        return false;
+    const QVariantMap item = items.at(index).toMap();
+    if (item.value(QStringLiteral("kind")).toString() != QLatin1String("correlation"))
+        return false;
+    return m_log.navigateToRelatedFrames(
+        QStringLiteral("IEC104"),
+        QString::fromLatin1(Iec104Shared::ClientChannelId),
+        QString::number(m_logSession),
+        item.value(QStringLiteral("anchor")).toString());
+}
+
+bool Iec104ClientController::copyTriageMissingList()
+{
+    if (m_giMissingExamples.isEmpty())
+        return false;
+    QStringList lines;
+    lines.reserve(m_giMissingExamples.size() + 1);
+    lines.append(tr("点表 %1 点，本次总召收到 %2 点，缺 %3 点（前 %4 个）：")
+                     .arg(m_giDefinedPoints)
+                     .arg(m_giIoas.size())
+                     .arg(m_giMissingPoints)
+                     .arg(m_giMissingExamples.size()));
+    lines.append(m_giMissingExamples);
+    Iec104Shared::copyTextToClipboard(lines.join(QLatin1Char('\n')));
+    return true;
+}
+
+QVariantMap Iec104ClientController::triageScene(const QString &sceneKey) const
+{
+    return triageToMap(Iec104Triage::evaluateScene(sceneKey, triageInput()));
+}
+
+QVariantList Iec104ClientController::triageScenes() const
+{
+    QVariantList scenes;
+    for (const QString &key : Iec104Triage::sceneKeys()) {
+        scenes.append(QVariantMap{{QStringLiteral("sceneKey"), key},
+                                  {QStringLiteral("title"), Iec104Triage::sceneTitle(key)}});
+    }
+    return scenes;
 }
 
 QString Iec104ClientController::formatDuration(qint64 seconds)

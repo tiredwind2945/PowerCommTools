@@ -45,6 +45,15 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
 {
     m_filter.setSourceModel(&m_points);
     QCoreApplication::instance()->installEventFilter(this);
+    // 排查结论依赖监听状态、会话、点表与上送计数：任一变化都重新判定。
+    connect(this, &Iec104ServerController::stateChanged,
+            this, [this] { emit triageChanged(); });
+    connect(this, &Iec104ServerController::sessionsChanged,
+            this, [this] { emit triageChanged(); });
+    connect(this, &Iec104ServerController::pointsChanged,
+            this, [this] { emit triageChanged(); });
+    connect(this, &Iec104ServerController::statisticsChanged,
+            this, [this] { emit triageChanged(); });
     connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ServerController::importChanged);
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
         QString error = result.error;
@@ -59,8 +68,13 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         }
         if (!error.isEmpty()) {
             m_importMessage = error;
+            // 自动恢复失败不是用户这次操作的错误：不写错误事件，
+            // 原因保留在导入消息里，随点表字段的悬浮说明呈现。
+            if (!m_restoringPointTable)
+                fail(error);
+            m_restoringPointTable = false;
             m_pendingPointTableName.clear();
-            fail(error);
+            m_pendingPointTablePath.clear();
             emit importChanged();
             emit importFinished(false);
             return;
@@ -102,6 +116,10 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_interrogation = options.automaticInterrogation;
         m_clockSync = options.clockSync;
     }
+    // 设置里只记点表路径：模拟点表数据仍由文件承载，重启后按同一文件重建。
+    m_savedPointTablePath = Iec104Shared::loadServerPointTablePath();
+    // 构造期间 QML 尚未绑定，恢复点表放到事件循环首轮，避免信号早于界面。
+    QTimer::singleShot(0, this, [this] { restoreLastPointTable(); });
     connect(&m_server, &Iec104Server::stateChanged, this, [this](bool running) {
         if (!running || m_phase != Starting) return;
         // Core 的 APDU 计数是对象级累计值：每次开始监听重新取基线，
@@ -505,6 +523,115 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         }
         emit pointsChanged();
     });
+}
+
+Iec104ServerTriage::Input Iec104ServerController::triageInput() const
+{
+    Iec104ServerTriage::Input input;
+    input.running = running();
+    input.busy = busy();
+    input.lastError = m_error;
+    input.clientCount = clientCount();
+    input.activeClientCount = activeClientCount();
+    input.maximumClients = maximumClients();
+    input.listenPort = listenPort();
+    input.pointCount = pointCount();
+    input.sentFrames = quint64(sendCount());
+    input.receivedFrames = quint64(receiveCount());
+    return input;
+}
+
+QVariantMap Iec104ServerController::triageToMap(
+    const Iec104ServerTriage::Verdict &verdict) const
+{
+    const auto applicabilityText = [](Iec104ServerTriage::Applicability value) {
+        switch (value) {
+        case Iec104ServerTriage::Applicability::Holds: return QStringLiteral("holds");
+        case Iec104ServerTriage::Applicability::DoesNotHold:
+            return QStringLiteral("doesNotHold");
+        case Iec104ServerTriage::Applicability::Insufficient:
+            return QStringLiteral("insufficient");
+        }
+        return QStringLiteral("insufficient");
+    };
+    const auto severityText = [](Iec104ServerTriage::Severity value) {
+        switch (value) {
+        case Iec104ServerTriage::Severity::Ok: return QStringLiteral("ok");
+        case Iec104ServerTriage::Severity::Warning: return QStringLiteral("warning");
+        case Iec104ServerTriage::Severity::Critical: return QStringLiteral("critical");
+        }
+        return QStringLiteral("ok");
+    };
+    const auto stepStateText = [](Iec104ServerTriage::StepState value) {
+        switch (value) {
+        case Iec104ServerTriage::StepState::Done: return QStringLiteral("done");
+        case Iec104ServerTriage::StepState::Failed: return QStringLiteral("failed");
+        case Iec104ServerTriage::StepState::Running: return QStringLiteral("running");
+        case Iec104ServerTriage::StepState::Skipped: return QStringLiteral("skipped");
+        }
+        return QStringLiteral("skipped");
+    };
+
+    // 服务端五步名称与客户端不同：子站是被动方，点表就绪在上送之前。
+    static const QStringList stepNames{tr("监听建立"), tr("主站会话"), tr("数据传输"),
+                                       tr("点表就绪"), tr("数据上送")};
+    QVariantList steps;
+    steps.reserve(verdict.steps.size());
+    for (int index = 0; index < verdict.steps.size(); ++index) {
+        const auto &step = verdict.steps.at(index);
+        steps.append(QVariantMap{
+            {QStringLiteral("index"), index},
+            {QStringLiteral("name"), stepNames.value(index)},
+            {QStringLiteral("state"), stepStateText(step.state)},
+            {QStringLiteral("text"), step.text}});
+    }
+
+    QVariantList excluded;
+    excluded.reserve(verdict.excluded.size());
+    for (const auto &item : verdict.excluded) {
+        excluded.append(QVariantMap{{QStringLiteral("text"), item.text},
+                                    {QStringLiteral("passed"), item.passed}});
+    }
+
+    QVariantMap map;
+    map.insert(QStringLiteral("sceneKey"), verdict.sceneKey);
+    map.insert(QStringLiteral("title"), Iec104ServerTriage::sceneTitle(verdict.sceneKey));
+    map.insert(QStringLiteral("applicability"), applicabilityText(verdict.applicability));
+    map.insert(QStringLiteral("severity"), severityText(verdict.severity));
+    map.insert(QStringLiteral("where"), verdict.where);
+    map.insert(QStringLiteral("headline"), verdict.headline);
+    map.insert(QStringLiteral("reason"), verdict.reason);
+    map.insert(QStringLiteral("actions"), verdict.actions);
+    map.insert(QStringLiteral("excluded"), excluded);
+    map.insert(QStringLiteral("steps"), steps);
+    map.insert(QStringLiteral("boundary"), verdict.boundary);
+    return map;
+}
+
+QVariantMap Iec104ServerController::triage() const
+{
+    return triageToMap(Iec104ServerTriage::evaluate(triageInput()));
+}
+
+QString Iec104ServerController::triageSceneKey() const
+{
+    return Iec104ServerTriage::evaluate(triageInput()).sceneKey;
+}
+
+QVariantMap Iec104ServerController::triageScene(const QString &sceneKey) const
+{
+    return triageToMap(Iec104ServerTriage::evaluateScene(sceneKey, triageInput()));
+}
+
+QVariantList Iec104ServerController::triageScenes() const
+{
+    QVariantList scenes;
+    for (const QString &key : Iec104ServerTriage::sceneKeys()) {
+        scenes.append(QVariantMap{{QStringLiteral("sceneKey"), key},
+                                  {QStringLiteral("title"),
+                                   Iec104ServerTriage::sceneTitle(key)}});
+    }
+    return scenes;
 }
 
 QString Iec104ServerController::stateText() const
@@ -1160,15 +1287,29 @@ bool Iec104ServerController::importPointTable(const QUrl &url, const QString &en
     m_importMessage = tr("正在解析点表…");
     const QFileInfo fileInfo(url.toLocalFile());
     m_pendingPointTableName = fileInfo.fileName();
+    m_pendingPointTablePath = fileInfo.absoluteFilePath();
     const bool started = m_importer.load(url, encoding,
                                          Iec104ServerPointModel::MaximumPoints, true, true);
     if (!started) {
         m_pendingPointTableName.clear();
+        m_pendingPointTablePath.clear();
         return false;
     }
     // 记下本次点表所在目录，下次“选择点表”直接回到该位置。
     Iec104Shared::savePointTableDirectory(fileInfo.absolutePath());
     return true;
+}
+
+void Iec104ServerController::restoreLastPointTable()
+{
+    if (m_savedPointTablePath.isEmpty() || importing() || m_points.rowCount() > 0)
+        return;
+    // 文件被移动或删除时保持空点表：用户手动选择即可，不把它当成启动错误。
+    if (!QFileInfo::exists(m_savedPointTablePath))
+        return;
+    m_restoringPointTable = true;
+    if (!importPointTable(QUrl::fromLocalFile(m_savedPointTablePath)))
+        m_restoringPointTable = false;
 }
 
 void Iec104ServerController::applyImportBatch()
@@ -1235,7 +1376,15 @@ void Iec104ServerController::applyImportBatch()
     m_importPoints.clear();
     m_importControls.clear();
     m_pointTableName = m_pendingPointTableName;
+    if (m_restoringPointTable)
+        m_importMessage = tr("已自动恢复上次点表。%1").arg(m_importMessage);
+    // 整表生效后才记录路径：重启时按同一文件恢复模拟点表。
+    // 写失败不影响已生效的点表，仅下次启动回到“未导入”。
+    m_savedPointTablePath = m_pendingPointTablePath;
+    Iec104Shared::saveServerPointTablePath(m_savedPointTablePath);
+    m_restoringPointTable = false;
     m_pendingPointTableName.clear();
+    m_pendingPointTablePath.clear();
     m_importApplying = false;
     event(m_importMessage);
     emit importChanged();

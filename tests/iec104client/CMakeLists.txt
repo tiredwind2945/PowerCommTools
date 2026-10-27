@@ -1,3 +1,25 @@
+qt_add_executable(iec104triagetest
+    tstiec104triage.cpp
+)
+target_include_directories(iec104triagetest PRIVATE
+    ../../src/modules/iec104/client
+)
+target_link_libraries(iec104triagetest PRIVATE
+    powercommtools_iec104client
+    PowerComm::IEC104
+    Qt6::Core
+    Qt6::Test
+)
+add_test(NAME iec104triage COMMAND iec104triagetest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-triage-test.txt,txt)
+set_tests_properties(iec104triage PROPERTIES TIMEOUT 60
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+if(WIN32)
+    # 纯 C++ 用例不构建 Quick 插件，运行期仍需 Qt 运行库在 PATH 中。
+    set_tests_properties(iec104triage PROPERTIES ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
+
 qt_add_executable(iec104clienttest
     tstiec104clientcontroller.cpp
 )
@@ -34,7 +56,8 @@ add_test(NAME iec104connectionworkflow COMMAND iec104clienttest
     restoresConnectionOptionsAndLastPointTable
     reconnectsAutomaticallyAfterServerRestart connectsAndReceivesGeneralInterrogationData
     notifiesGeneralInterrogationCompletion generalInterrogationResultsKeepRequestSession
-    loadsIec104Page failedImportKeepsAutoConnectDialogOpen successfulImportClosesDialog
+    loadsIec104Page triageViewMatchesSession failedImportKeepsAutoConnectDialogOpen
+    successfulImportClosesDialog
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-connection-workflow-test.txt,txt)
 set_tests_properties(iec104connectionworkflow PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

@@ -1,0 +1,567 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import PowerComm.Controls
+
+// 展开排查：把当前会话收敛成"卡在哪一步、为什么、怎么办"。
+// 判定全部来自 Iec104Triage（C++）；这里只做编排与呈现，不推断协议状态。
+// 自动判定与手动查看严格区分：手动切换后不得再显示"自动判定"，且结论按所选场景重算。
+Item {
+    id: root
+    objectName: "pnl_104_triage"
+
+    property var controller: null
+    /// 切到原始日志视图（同一份数据，允许逐帧核对）。
+    signal logRequested()
+    /// 返回工作区（收起排查区）。
+    signal closeRequested()
+
+    // 场景分组只影响选择器的组织方式；判定与文案仍由 C++ 提供。
+    // 服务端页面会覆盖成服务端五步对应的分组。
+    property var groups: [
+        { label: qsTr("未连接 / 连不上"), keys: ["idle", "tcp-refused", "tcp-timeout"] },
+        { label: qsTr("连上了但没通"), keys: ["startdt", "gi-none", "gi-aborted",
+                                             "heartbeat", "drop-loop", "master-kicked"] },
+        { label: qsTr("有数据但不对"), keys: ["gi-partial", "all-invalid",
+                                             "stale-data", "no-spontaneous"] },
+        { label: qsTr("未发现异常"), keys: ["healthy"] }
+    ]
+
+    property string manualKey: ""
+    property var manualVerdict: ({})
+
+    readonly property string autoKey: controller ? controller.triageSceneKey : ""
+    readonly property string currentKey: manualKey.length > 0 ? manualKey : autoKey
+    readonly property bool manualMode: manualKey.length > 0
+    readonly property var verdict: manualMode ? manualVerdict
+                                              : (controller ? controller.triage : ({}))
+
+    // 结论字段一律经由取值函数访问：QVariantMap 缺键时直接绑定会打印
+    // "Unable to assign [undefined] to QString"，页面加载用例会因此失败。
+    function field(key) {
+        const value = root.verdict ? root.verdict[key] : undefined
+        return value === undefined || value === null ? "" : value
+    }
+    function listField(key) {
+        const value = root.verdict ? root.verdict[key] : undefined
+        return value === undefined || value === null ? [] : value
+    }
+    function titleOf(key) {
+        const title = root.sceneTitles[key]
+        return title === undefined || title === null ? key : title
+    }
+    function groupIndexOf(key) {
+        for (let index = 0; index < root.groups.length; ++index) {
+            if (root.groups[index].keys.indexOf(key) >= 0)
+                return index
+        }
+        return 0
+    }
+
+    readonly property var sceneTitles: {
+        const map = ({})
+        if (!controller)
+            return map
+        const scenes = controller.triageScenes()
+        for (let index = 0; index < scenes.length; ++index)
+            map[scenes[index].sceneKey] = scenes[index].title
+        return map
+    }
+
+    readonly property int groupIndex: groupIndexOf(currentKey)
+    readonly property var groupKeys: {
+        if (root.groups.length === 0)
+            return []
+        const index = Math.max(0, Math.min(root.groupIndex, root.groups.length - 1))
+        return root.groups[index].keys
+    }
+
+    readonly property string severity: String(root.field("severity"))
+    readonly property string applicability: String(root.field("applicability"))
+    readonly property color verdictFill: severity === "critical" ? Theme.dangerSoft
+        : severity === "warning" ? Theme.warningSoft : Theme.successSoft
+    readonly property color verdictStroke: severity === "critical" ? Theme.dangerBorder
+        : severity === "warning" ? Theme.warningBorder : Theme.successBorder
+    readonly property color verdictInk: severity === "critical" ? Theme.danger
+        : severity === "warning" ? Theme.warningText : Theme.successText
+    // 结论卡背靠的核对数据（总召点数对比 / 缺失清单 / 质量位分布）。
+    readonly property var details: controller ? controller.triageDetails : ({})
+    readonly property int definedCount: details && details.definedCount !== undefined
+        ? Number(details.definedCount) : 0
+    readonly property int receivedCount: details && details.receivedCount !== undefined
+        ? Number(details.receivedCount) : 0
+    readonly property int missingCount: details && details.missingCount !== undefined
+        ? Number(details.missingCount) : 0
+    readonly property int qualityValid: details && details.qualityValid !== undefined
+        ? Number(details.qualityValid) : 0
+    readonly property int qualityInvalid: details && details.qualityInvalid !== undefined
+        ? Number(details.qualityInvalid) : 0
+    readonly property var missingList: details && details.missingExamples !== undefined
+        ? details.missingExamples : []
+    /// 结论对应的证据入口；点开后切到原始日志并定位到关联帧。
+    readonly property var evidenceList: controller ? controller.triageEvidence : []
+    property string copyHint: ""
+
+    readonly property string manualHint: !manualMode ? ""
+        : applicability === "holds" ? qsTr("手动选择的场景在本次会话成立")
+        : applicability === "doesNotHold" ? qsTr("本次会话不满足该场景，详见下方判定")
+        : qsTr("证据不足，无法判定该场景")
+
+    function refreshManual() {
+        if (!controller || manualKey.length === 0)
+            return
+        manualVerdict = controller.triageScene(manualKey)
+    }
+
+    onManualKeyChanged: refreshManual()
+
+    Connections {
+        target: root.controller
+        function onTriageChanged() { root.refreshManual() }
+    }
+
+    // 选择器若被内部赋值打断绑定，这里补一次同步，避免显示与内容不一致。
+    Connections {
+        target: root
+        function onCurrentKeyChanged() { groupField.currentIndex = root.groupIndex }
+    }
+
+    // Repeater 的委托根一旦声明 required 属性，就不再注入 index/modelData 上下文属性；
+    // 因此把 modelData 声明成 required，由 Repeater 直接绑定，而不是在外面引用 modelData。
+    component SceneChip: Rectangle {
+        id: chip
+        required property string modelData
+        readonly property bool selected: modelData === root.currentKey
+        implicitWidth: chipText.implicitWidth + 18
+        implicitHeight: 26
+        radius: 4
+        color: selected ? Theme.accentSoft : Theme.surface
+        border.color: selected ? Theme.accent : Theme.controlBorder
+        Label {
+            id: chipText
+            anchors.centerIn: parent
+            text: root.titleOf(chip.modelData)
+            color: chip.selected ? Theme.accentDark : Theme.secondaryText
+            font.pixelSize: Theme.fontSmall
+            font.weight: chip.selected ? Font.DemiBold : Font.Normal
+        }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.manualKey = chip.modelData
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 14
+        spacing: 12
+
+        // ---- 一行选择器：自动/手动 + 大场景 + 小场景 ----
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Rectangle {
+                Layout.preferredWidth: badge.implicitWidth + 16
+                Layout.preferredHeight: 22
+                radius: 4
+                color: root.manualMode ? Theme.surfaceMuted : Theme.successSoft
+                border.color: root.manualMode ? Theme.border : Theme.successBorder
+                Label {
+                    id: badge
+                    objectName: "lbl_104_triage_mode"
+                    anchors.centerIn: parent
+                    text: root.manualMode ? qsTr("手动查看") : qsTr("自动判定")
+                    color: root.manualMode ? Theme.secondaryText : Theme.successText
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.DemiBold
+                }
+            }
+
+            AppComboBox {
+                id: groupField
+                objectName: "cmb_104_triage_group"
+                Layout.preferredWidth: 168
+                Accessible.name: qsTr("场景类别")
+                model: root.groups.map(function (group) { return group.label })
+                currentIndex: root.groupIndex
+                onActivated: {
+                    const keys = root.groups[currentIndex].keys
+                    if (keys.length > 0)
+                        root.manualKey = keys[0]
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Repeater {
+                    model: root.groupKeys
+                    delegate: SceneChip { }
+                }
+                Item { Layout.fillWidth: true }
+            }
+
+            AppButton {
+                objectName: "btn_104_triage_auto"
+                visible: root.manualMode
+                subtle: true
+                compact: true
+                text: qsTr("回到自动判定")
+                onClicked: root.manualKey = ""
+                ToolTip.visible: hovered
+                ToolTip.delay: 400
+                ToolTip.text: qsTr("恢复显示本次会话的自动判定结论（%1）")
+                                  .arg(root.titleOf(root.autoKey))
+            }
+            AppButton {
+                objectName: "btn_104_triage_log"
+                subtle: true
+                compact: true
+                text: qsTr("原始日志")
+                onClicked: root.logRequested()
+                ToolTip.visible: hovered
+                ToolTip.delay: 400
+                ToolTip.text: qsTr("切换到逐帧日志；两个视图共用同一份会话数据与筛选")
+            }
+            AppButton {
+                objectName: "btn_104_triage_back"
+                subtle: true
+                compact: true
+                text: qsTr("返回工作区")
+                onClicked: root.closeRequested()
+            }
+        }
+
+        // 手动模式必须说明"这不是自动判定结果"，否则结论会被当成系统判定。
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: manualNotice.implicitHeight + 12
+            visible: root.manualMode
+            radius: 4
+            color: root.applicability === "holds" ? Theme.successSoft : Theme.warningSoft
+            border.color: root.applicability === "holds" ? Theme.successBorder : Theme.warningBorder
+            Label {
+                id: manualNotice
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: 6
+                text: root.manualHint + qsTr("（自动判定：%1）").arg(root.titleOf(root.autoKey))
+                color: root.applicability === "holds" ? Theme.successText : Theme.warningText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            contentWidth: availableWidth
+
+            ColumnLayout {
+                width: parent.width
+                spacing: 12
+
+                // ---- 结论 ----
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: verdictColumn.implicitHeight + 24
+                    radius: Theme.radiusSmall
+                    color: root.verdictFill
+                    border.color: root.verdictStroke
+
+                    ColumnLayout {
+                        id: verdictColumn
+                        anchors.fill: parent
+                        anchors.margins: 14
+                        spacing: 8
+
+                        Label {
+                            objectName: "lbl_104_triage_where"
+                            Layout.fillWidth: true
+                            text: String(root.field("where"))
+                            color: root.verdictInk
+                            font.pixelSize: Theme.fontSmall
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            objectName: "lbl_104_triage_headline"
+                            Layout.fillWidth: true
+                            text: String(root.field("headline"))
+                            color: Theme.primaryText
+                            font.pixelSize: Theme.fontSection
+                            font.weight: Font.DemiBold
+                            wrapMode: Text.WordWrap
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: String(root.field("reason"))
+                            color: Theme.bodyText
+                            font.pixelSize: Theme.fontSmall
+                            wrapMode: Text.WordWrap
+                            lineHeight: 1.35
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 2
+                            spacing: 3
+                            visible: root.listField("actions").length > 0
+                            Label {
+                                text: qsTr("建议按顺序做")
+                                color: Theme.mutedText
+                                font.pixelSize: Theme.fontSmall
+                            }
+                            Repeater {
+                                model: root.listField("actions")
+                                delegate: Label {
+                                    required property int index
+                                    required property string modelData
+                                    Layout.fillWidth: true
+                                    text: (index + 1) + ". " + modelData
+                                    color: Theme.bodyText
+                                    font.pixelSize: Theme.fontSmall
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+
+                        // 证据入口：只有能明确定位到关联报文的场景才给出，
+                        // 避免出现"点了没反应"的链接。
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 2
+                            spacing: 3
+                            visible: root.evidenceList.length > 0
+                            Label {
+                                text: qsTr("证据")
+                                color: Theme.mutedText
+                                font.pixelSize: Theme.fontSmall
+                            }
+                            Repeater {
+                                model: root.evidenceList
+                                delegate: RowLayout {
+                                    required property int index
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 8
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.summary
+                                        color: Theme.bodyText
+                                        font.pixelSize: Theme.fontSmall
+                                        elide: Text.ElideRight
+                                        ToolTip.visible: evidenceHover.hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: modelData.detail !== undefined
+                                                      ? String(modelData.detail) : ""
+                                        HoverHandler { id: evidenceHover }
+                                    }
+                                    Label {
+                                        objectName: "btn_104_triage_evidence"
+                                        text: qsTr("查看报文")
+                                        color: evidenceHover.hovered
+                                               ? Theme.accent : Theme.accentDark
+                                        font.pixelSize: Theme.fontSmall
+                                        font.underline: true
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            anchors.margins: -4
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                // 先定位再切视图：面板此时仍隐藏，
+                                                // 但定位信号已在控制器内发出，切过去就是目标帧。
+                                                if (root.controller.locateTriageEvidence(index))
+                                                    root.logRequested()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ---- 总召点数与质量位：把"缺哪几个点"从一句话里拿出来 ----
+                Rectangle {
+                    Layout.fillWidth: true
+                    visible: root.currentKey === "gi-partial"
+                             || root.currentKey === "all-invalid"
+                    implicitHeight: detailColumn.implicitHeight + 20
+                    radius: Theme.radiusSmall
+                    color: Theme.surface
+                    border.color: Theme.border
+
+                    ColumnLayout {
+                        id: detailColumn
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 4
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Label {
+                                objectName: "lbl_104_triage_detail_count"
+                                Layout.fillWidth: true
+                                text: root.currentKey === "gi-partial"
+                                    ? qsTr("点表 %1 点 · 收到 %2 点 · 缺 %3 点")
+                                          .arg(root.definedCount)
+                                          .arg(root.receivedCount)
+                                          .arg(root.missingCount)
+                                    : qsTr("有效 %1 点 · 无效或非当前 %2 点")
+                                          .arg(root.qualityValid)
+                                          .arg(root.qualityInvalid)
+                                color: Theme.primaryText
+                                font.pixelSize: Theme.fontSmall
+                                font.weight: Font.DemiBold
+                            }
+                            Label {
+                                visible: root.copyHint.length > 0
+                                text: root.copyHint
+                                color: Theme.successText
+                                font.pixelSize: Theme.fontSmall
+                            }
+                            AppButton {
+                                objectName: "btn_104_triage_copy_missing"
+                                visible: root.currentKey === "gi-partial"
+                                         && root.missingList.length > 0
+                                subtle: true
+                                compact: true
+                                text: qsTr("复制清单")
+                                onClicked: {
+                                    if (root.controller.copyTriageMissingList()) {
+                                        root.copyHint = qsTr("已复制")
+                                        copyHintTimer.restart()
+                                    }
+                                }
+                            }
+                        }
+
+                        Repeater {
+                            model: root.missingList.slice(0, 8)
+                            delegate: Label {
+                                required property string modelData
+                                Layout.fillWidth: true
+                                text: "· " + modelData
+                                color: Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        Label {
+                            visible: root.currentKey === "gi-partial"
+                                     && root.missingCount > root.missingList.length
+                            text: qsTr("共 %1 个缺失点；复制清单可拿到前 %2 个")
+                                      .arg(root.missingCount)
+                                      .arg(root.missingList.length)
+                            color: Theme.mutedText
+                            font.pixelSize: Theme.fontSmall
+                        }
+                    }
+                }
+
+                // ---- 已排除 ----
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: root.listField("excluded").length > 0
+                    Label {
+                        text: qsTr("已排除")
+                        color: Theme.mutedText
+                        font.pixelSize: Theme.fontSmall
+                    }
+                    Repeater {
+                        model: root.listField("excluded")
+                        delegate: Rectangle {
+                            required property var modelData
+                            implicitWidth: excludedText.implicitWidth + 14
+                            implicitHeight: 22
+                            radius: 4
+                            color: modelData.passed ? Theme.successSoft : Theme.dangerSoft
+                            border.color: modelData.passed ? Theme.successBorder : Theme.dangerBorder
+                            Label {
+                                id: excludedText
+                                anchors.centerIn: parent
+                                text: modelData.text
+                                color: modelData.passed ? Theme.successText : Theme.danger
+                                font.pixelSize: Theme.fontSmall
+                            }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                }
+
+                // ---- 五步 ----
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Repeater {
+                        model: root.listField("steps")
+                        delegate: Rectangle {
+                            required property var modelData
+                            required property int index
+                            readonly property string stepState: String(modelData.state)
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 120
+                            Layout.minimumHeight: 64
+                            implicitHeight: stepColumn.implicitHeight + 22
+                            radius: 8
+                            color: stepState === "failed" ? Theme.dangerSoft
+                                : stepState === "done" ? Theme.successSoft
+                                : stepState === "running" ? Theme.accentSoft : Theme.surface
+                            border.width: stepState === "failed" ? 2 : 1
+                            border.color: stepState === "failed" ? Theme.danger
+                                : stepState === "done" ? Theme.successBorder
+                                : stepState === "running" ? Theme.accent : Theme.border
+
+                            ColumnLayout {
+                                id: stepColumn
+                                anchors.fill: parent
+                                anchors.margins: 10
+                                spacing: 4
+                                Label {
+                                    text: (index + 1) + " · " + modelData.name
+                                    color: Theme.mutedText
+                                    font.pixelSize: Theme.fontSmall
+                                }
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: modelData.text.length > 0 ? modelData.text : "—"
+                                    color: stepState === "failed" ? Theme.danger
+                                        : stepState === "done" ? Theme.successText
+                                        : Theme.secondaryText
+                                    font.pixelSize: Theme.fontSmall
+                                    font.weight: stepState === "failed" ? Font.DemiBold : Font.Normal
+                                    wrapMode: Text.WordWrap
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // ---- 证据边界 ----
+                Label {
+                    Layout.fillWidth: true
+                    visible: String(root.field("boundary")).length > 0
+                    text: qsTr("证据边界：") + String(root.field("boundary"))
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WordWrap
+                }
+            }
+        }
+    }
+
+    // 复制反馈就地显示，不借页面级轻提示，避免排查视图依赖外层页面。
+    Timer {
+        id: copyHintTimer
+        interval: 2000
+        onTriggered: root.copyHint = ""
+    }
+}

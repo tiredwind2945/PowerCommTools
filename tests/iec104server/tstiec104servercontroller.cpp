@@ -146,8 +146,10 @@ private slots:
     void startPersistsListenOptions();
     void failureCancelRestartAndRelease();
     void reimportsPointTable();
+    void restoresLastPointTable();
     void loadsAndOperatesPage();
     void loadsAndOperatesConformancePage();
+    void triageViewMatchesServerState();
 };
 
 static QString freePort()
@@ -1405,6 +1407,42 @@ void Iec104ServerControllerTest::reimportsPointTable()
     QCOMPARE(c.pointTableName(), QStringLiteral("serverpoints2.csv"));
 }
 
+void Iec104ServerControllerTest::restoresLastPointTable()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n4001,voltage,YC\n"));
+    QVERIFY(!path.isEmpty());
+
+    {
+        Iec104ServerController controller;
+        QVERIFY(importPoints(controller, path));
+        QCOMPARE(controller.pointCount(), 2);
+    }
+
+    // 重启后按上次成功导入的文件重建模拟点表：无需重新导入即可启动监听。
+    Iec104ServerController restored;
+    QTRY_COMPARE(restored.pointCount(), 2);
+    QCOMPARE(restored.pointTableName(), QStringLiteral("points.csv"));
+    QVERIFY(restored.importMessage().contains(QStringLiteral("已自动恢复")));
+    const QString port = freePort();
+    QVERIFY(!port.isEmpty());
+    QVERIFY2(startServer(restored, "127.0.0.1", port, "1", "2"),
+             qPrintable(restored.errorText()));
+    QTRY_VERIFY(restored.running());
+    restored.stop();
+    QTRY_VERIFY(!restored.busy());
+
+    // 点表被移动或删除时保持空点表，且不产生错误事件：这不是用户本次操作的失败。
+    QVERIFY(QFile::remove(path));
+    Iec104ServerController missing;
+    QTest::qWait(200);
+    QCOMPARE(missing.pointCount(), 0);
+    QVERIFY(missing.errorText().isEmpty());
+    QCOMPARE(missing.logController()->eventTotalCount(), 0);
+}
+
 void Iec104ServerControllerTest::loadsAndOperatesPage()
 {
     QQmlEngine engine;
@@ -1642,6 +1680,57 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     commandClient.disconnect();
     QCoreApplication::processEvents();
     QVERIFY2(warnings.isEmpty(), "QML emitted warnings while loading or operating the server page");
+}
+
+void Iec104ServerControllerTest::triageViewMatchesServerState()
+{
+    // 服务端展开排查同样"先给结论，再给日志"，且手动查看必须改口。
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/IEC104/Iec104ServerPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+
+    auto *controller = page->findChild<Iec104ServerController *>();
+    QVERIFY(controller);
+    auto *logPanel = page->findChild<QObject *>(QStringLiteral("pnl_104srv_log"));
+    auto *triage = page->findChild<QObject *>(QStringLiteral("pnl_104_triage"));
+    auto *expandButton = page->findChild<QObject *>(QStringLiteral("btn_communicationlog_expand"));
+    auto *modeLabel = page->findChild<QObject *>(QStringLiteral("lbl_104_triage_mode"));
+    auto *headlineLabel = page->findChild<QObject *>(QStringLiteral("lbl_104_triage_headline"));
+    QVERIFY(logPanel);
+    QVERIFY(triage);
+    QVERIFY(expandButton);
+    QVERIFY(modeLabel);
+    QVERIFY(headlineLabel);
+
+    QQuickWindow window;
+    window.resize(1200, 720);
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(item);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1200, 720));
+    window.show();
+
+    QVERIFY(logPanel->property("visible").toBool());
+    QVERIFY(!triage->property("visible").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(expandButton, "clicked"));
+    QTRY_VERIFY(triage->property("visible").toBool());
+    QVERIFY(!logPanel->property("visible").toBool());
+    // 未启动监听时必须落到"未启动"结论，而不是"未发现异常"。
+    QCOMPARE(controller->triageSceneKey(), QStringLiteral("idle"));
+    QCOMPARE(headlineLabel->property("text").toString(),
+             controller->triage().value(QStringLiteral("headline")).toString());
+
+    triage->setProperty("manualKey", QStringLiteral("no-session"));
+    QTRY_COMPARE(modeLabel->property("text").toString(), QStringLiteral("手动查看"));
+    triage->setProperty("manualKey", QString());
+    QTRY_COMPARE(modeLabel->property("text").toString(), QStringLiteral("自动判定"));
+
+    QCOMPARE(warnings.count(), 0);
+    item->setParentItem(nullptr);
 }
 
 void Iec104ServerControllerTest::loadsAndOperatesConformancePage()

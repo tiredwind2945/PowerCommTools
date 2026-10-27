@@ -4,10 +4,13 @@
 #include "iec104conformancematrix.h"
 #include "communicationlogcontroller.h"
 #include "iec104pointimporter.h"
+#include "iec104servertriage.h"
 #include <powercomm/iec104/iec104server.h>
 #include <QHash>
 #include <QSet>
 #include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
 
 class Iec104ServerController : public QObject
 {
@@ -27,6 +30,11 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(QString emptyFrameHint READ emptyFrameHint NOTIFY connectionSummaryChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY messageChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY messageChanged)
+    /// 快速排查：服务端五步判定（监听 → 会话 → 数据传输 → 点表 → 上送）。
+    Q_PROPERTY(QVariantMap triage READ triage NOTIFY triageChanged)
+    Q_PROPERTY(QString triageSceneKey READ triageSceneKey NOTIFY triageChanged)
+    Q_PROPERTY(QVariantMap triageDetails READ triageDetails NOTIFY triageChanged)
+    Q_PROPERTY(QVariantList triageEvidence READ triageEvidence NOTIFY triageChanged)
     Q_PROPERTY(QString listenAddress READ listenAddress NOTIFY configurationChanged)
     Q_PROPERTY(int listenPort READ listenPort NOTIFY configurationChanged)
     Q_PROPERTY(int commonAddress READ commonAddress NOTIFY configurationChanged)
@@ -86,6 +94,17 @@ public:
     QString emptyFrameHint() const;
     QString errorText() const { return m_error; }
     QString statusText() const { return m_status; }
+    Iec104ServerTriage::Input triageInput() const;
+    QVariantMap triage() const;
+    QString triageSceneKey() const;
+    Q_INVOKABLE QVariantMap triageScene(const QString &sceneKey) const;
+    Q_INVOKABLE QVariantList triageScenes() const;
+    /// 服务端暂无“点表缺失清单”（子站点表由本地维护，不涉及对端比对）。
+    QVariantMap triageDetails() const { return {}; }
+    /// 服务端暂无关联号级证据入口；保留同名接口，界面可共用一套排查视图。
+    QVariantList triageEvidence() const { return {}; }
+    Q_INVOKABLE bool locateTriageEvidence(int) { return false; }
+    Q_INVOKABLE bool copyTriageMissingList() { return false; }
     QString listenAddress() const { return m_address; }
     int listenPort() const { return m_port; }
     int commonAddress() const { return m_ca; }
@@ -199,6 +218,8 @@ signals:
     /// 界面据此在成功时关闭导入对话框，失败时保留对话框就地显示原因。
     void importFinished(bool success);
     void stateChanged();
+    /// 排查结论变化（监听状态、会话或上送计数）。
+    void triageChanged();
     void connectionSummaryChanged();
     void messageChanged();
     void configurationChanged();
@@ -211,10 +232,17 @@ signals:
     void submissionOptionsChanged();
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    QVariantMap triageToMap(const Iec104ServerTriage::Verdict &verdict) const;
     Iec104PointImporter m_importer;
     QString m_importMessage;
     QString m_pointTableName;
     QString m_pendingPointTableName;
+    /// 本次导入的文件绝对路径：整表生效后才写入设置，供下次启动自动恢复。
+    QString m_pendingPointTablePath;
+    /// 最近一次成功导入的点表路径；空表示没有可恢复的点表。
+    QString m_savedPointTablePath;
+    /// 当前导入是否由启动自动恢复触发：失败时保留空点表且不报启动错误。
+    bool m_restoringPointTable = false;
     bool m_importApplying = false;
     QVector<Iec104PointDefinition> m_importPoints;
     QVector<Iec104PointDefinition> m_importControls;
@@ -224,6 +252,8 @@ private:
     int m_importOverwrittenRows = 0;
     QString m_importBaseSummary;
     void applyImportBatch();
+    /// 按上次成功导入的文件重建模拟点表；文件缺失时保持空点表且不报错。
+    void restoreLastPointTable();
     enum Phase { Stopped, Starting, Listening, Stopping };
     bool applyConfiguration(const QString &port, const QString &maximum);
     void invalidateControlMappingForFeedback(int feedbackIoa, int actualPointType);

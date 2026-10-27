@@ -47,6 +47,7 @@ private slots:
     void cancelCommandRequiresSelectedStage();
     void disconnectDuringCommandFailsStateMachine();
     void loadsIec104Page();
+    void triageViewMatchesSession();
     void failedImportKeepsAutoConnectDialogOpen();
     void successfulImportClosesDialog();
     void persistsColumnLayout();
@@ -372,6 +373,14 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
         QCOMPARE(frame.sessionId, QStringLiteral("2"));
     controller.disconnectFromServer();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
+
+    // 排查结论的证据入口放在最后：定位会改动日志筛选，避免影响前面的计数断言。
+    const QVariantList evidence = controller.triageEvidence();
+    QVERIFY(!evidence.isEmpty());
+    QCOMPARE(evidence.first().toMap().value(QStringLiteral("kind")).toString(),
+             QStringLiteral("correlation"));
+    QVERIFY(controller.locateTriageEvidence(0));
+
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
 }
@@ -1246,6 +1255,86 @@ void Iec104ClientControllerTest::failedImportKeepsAutoConnectDialogOpen()
     controller->disconnectFromServer();
     item->setParentItem(nullptr);
     portProbe.close();
+}
+
+void Iec104ClientControllerTest::triageViewMatchesSession()
+{
+    // 展开排查默认给结论；切到原始日志后结论视图让位；手动选择必须改口，
+    // 不能继续挂着"自动判定"标签。
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/IEC104/Iec104Page.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+
+    auto *controller = page->findChild<Iec104ClientController *>();
+    QVERIFY(controller);
+    auto *logPanel = page->findChild<QObject *>(QStringLiteral("pnl_104_client_log"));
+    auto *triage = page->findChild<QObject *>(QStringLiteral("pnl_104_triage"));
+    auto *expandButton = page->findChild<QObject *>(QStringLiteral("btn_communicationlog_expand"));
+    auto *modeLabel = page->findChild<QObject *>(QStringLiteral("lbl_104_triage_mode"));
+    auto *headlineLabel = page->findChild<QObject *>(QStringLiteral("lbl_104_triage_headline"));
+    QVERIFY(logPanel);
+    QVERIFY(triage);
+    QVERIFY(expandButton);
+    QVERIFY(modeLabel);
+    QVERIFY(headlineLabel);
+
+    QQuickWindow window;
+    window.resize(1200, 720);
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(item);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1200, 720));
+    window.show();
+
+    // 核对数据与结论同源：未总召时计数为 0，但仍需提供完整字段供界面绑定。
+    const QVariantMap details = controller->triageDetails();
+    QCOMPARE(details.value(QStringLiteral("missingCount")).toInt(), 0);
+    QCOMPARE(details.value(QStringLiteral("receivedCount")).toInt(), 0);
+    QVERIFY(details.contains(QStringLiteral("missingExamples")));
+    QVERIFY(!controller->copyTriageMissingList());
+    // 没有总召关联号时不给证据入口，避免出现点了没反应的链接。
+    QVERIFY(controller->triageEvidence().isEmpty());
+    QVERIFY(!controller->locateTriageEvidence(0));
+
+    // 未展开时底部仍是实时日志，结论视图不占位。
+    QVERIFY(logPanel->property("visible").toBool());
+    QVERIFY(!triage->property("visible").toBool());
+    QCOMPARE(modeLabel->property("text").toString(), QStringLiteral("自动判定"));
+
+    QVERIFY(QMetaObject::invokeMethod(expandButton, "clicked"));
+    QTRY_VERIFY(triage->property("visible").toBool());
+    QVERIFY(!logPanel->property("visible").toBool());
+    // 结论必须与控制器判定同源，界面不自行推断。
+    QCOMPARE(headlineLabel->property("text").toString(),
+             controller->triage().value(QStringLiteral("headline")).toString());
+
+    // 手动查看：标签立刻改口，并给出"不是自动判定结果"的提示。
+    triage->setProperty("manualKey", QStringLiteral("gi-none"));
+    QTRY_COMPARE(modeLabel->property("text").toString(), QStringLiteral("手动查看"));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_104_triage_auto")));
+
+    triage->setProperty("manualKey", QString());
+    QTRY_COMPARE(modeLabel->property("text").toString(), QStringLiteral("自动判定"));
+
+    // 切到原始日志：面板回来，结论视图让位。
+    auto *logButton = page->findChild<QObject *>(QStringLiteral("btn_104_triage_log"));
+    QVERIFY(logButton);
+    QVERIFY(QMetaObject::invokeMethod(logButton, "clicked"));
+    QTRY_VERIFY(logPanel->property("visible").toBool());
+    QVERIFY(!triage->property("visible").toBool());
+
+    // 收起后复位：再次展开仍然先看到结论，而不是停留在上次的日志视图。
+    QVERIFY(QMetaObject::invokeMethod(expandButton, "clicked"));
+    QTRY_VERIFY(logPanel->property("visible").toBool());
+    QVERIFY(!triage->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(expandButton, "clicked"));
+    QTRY_VERIFY(triage->property("visible").toBool());
+
+    QCOMPARE(warnings.count(), 0);
+    item->setParentItem(nullptr);
 }
 
 void Iec104ClientControllerTest::successfulImportClosesDialog()

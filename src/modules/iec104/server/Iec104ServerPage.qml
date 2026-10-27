@@ -10,6 +10,8 @@ Item {
     readonly property alias controller: controller
     property bool connectionPanelCollapsed: false
     property bool connectionPanelUserExpanded: false
+    /// 展开排查的两种视图：triage = 结论优先，log = 逐帧日志；收起后回到结论。
+    property string investigationMode: "triage"
     readonly property var columnFractions: [0.06, 0.06, 0.08, 0.10, 0.09, 0.20, 0.15, 0.11, 0.15]
 
     function triggerListeningAction() {
@@ -191,7 +193,10 @@ Item {
             ColumnLayout {
                 objectName: "pnl_104srv_workspace"
                 visible: !communicationLog.investigationExpanded
-                SplitView.fillHeight: true
+                // 隐藏时不能继续声明 fillHeight，否则剩余空间仍归它，结论区被压回初始高度。
+                SplitView.fillHeight: !communicationLog.investigationExpanded
+                SplitView.maximumHeight: communicationLog.investigationExpanded
+                                         ? 0 : Number.POSITIVE_INFINITY
                 SplitView.minimumHeight: 320
                 spacing: 8
                 RowLayout {
@@ -768,10 +773,35 @@ Item {
                 }
             }
 
+            // 展开排查默认给结论：主站能不能连、有没有进入数据传输、数据有没有上送。
+            // 与客户端共用同一套排查视图，只是分组换成服务端五步。
+            Iec104TriageView {
+                id: triageView
+                visible: root.investigationMode === "triage"
+                         && communicationLog.investigationExpanded
+                // 展开后结论区就是主区域：占满剩余空间，且不会被压成一条。
+                SplitView.fillHeight: visible
+                SplitView.preferredHeight: 640
+                SplitView.minimumHeight: 380
+                controller: controller
+                groups: [
+                    { label: qsTr("没启动 / 启动失败"),
+                      keys: ["idle", "busy", "start-failed"] },
+                    { label: qsTr("主站连不上"), keys: ["no-session"] },
+                    { label: qsTr("连上但没数据"),
+                      keys: ["not-active", "no-points", "no-upload"] },
+                    { label: qsTr("未发现异常"), keys: ["healthy"] }
+                ]
+                onLogRequested: root.investigationMode = "log"
+                onCloseRequested: communicationLog.investigationExpanded = false
+            }
+
             CommunicationLogPanel {
                 id: communicationLog
                 objectName: "pnl_104srv_log"
                 expansionEnabled: true
+                // 结论视图占用展开区时让位；未展开时仍是底部实时日志。
+                visible: !(root.investigationMode === "triage" && investigationExpanded)
                 SplitView.fillHeight: investigationExpanded
                 SplitView.preferredHeight: 260
                 SplitView.minimumHeight: 210
@@ -782,6 +812,15 @@ Item {
                 detailsExpanded: false
                 active: root.visible
             }
+        }
+    }
+
+    // 收起排查区时复位视图：下次展开仍先看到结论。
+    Connections {
+        target: communicationLog
+        function onInvestigationExpandedChanged() {
+            if (!communicationLog.investigationExpanded)
+                root.investigationMode = "triage"
         }
     }
 }

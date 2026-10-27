@@ -12,6 +12,8 @@ constexpr auto serverLegacySettingsGroup = "iec104server";
 // 点表目录只是最近使用位置，客户端与服务端共用一个键，结构简单不需要 schema 版本。
 constexpr auto pointTableSettingsGroup = "protocols/iec104/pointtable";
 constexpr auto pointTableDirectoryKey = "directory";
+// 服务端点表路径与监听参数同组：只记录文件位置，点表数据本身不写入设置。
+constexpr auto serverPointTablePathKey = "pointTablePath";
 constexpr auto displaySettingsGroup = "protocols/iec104/display";
 constexpr int settingsSchemaVersion = 1;
 
@@ -76,7 +78,14 @@ bool saveClientPointTablePath(const QString &path)
 
 bool hasStoredServerOptions()
 {
-    return !readGroup(serverSettingsGroup, serverLegacySettingsGroup).isEmpty();
+    const QVariantMap values = readGroup(serverSettingsGroup,
+                                         serverLegacySettingsGroup);
+    // 点表路径与监听参数同组保存：只有点表记录的配置不算“已保存监听参数”，
+    // 否则构造期会多触发一次无意义的参数校验。
+    return values.contains(QStringLiteral("port"))
+        || values.contains(QStringLiteral("maximum"))
+        || values.contains(QStringLiteral("interrogation"))
+        || values.contains(QStringLiteral("clockSync"));
 }
 
 ServerOptions loadServerOptions()
@@ -104,6 +113,21 @@ bool saveServerOptions(const ServerOptions &options)
          {QStringLiteral("maximum"), options.maximumClients},
          {QStringLiteral("interrogation"), options.automaticInterrogation},
          {QStringLiteral("clockSync"), options.clockSync}});
+}
+
+QString loadServerPointTablePath()
+{
+    // 与客户端同构：走版本化分组读取，首次读取时补齐 schemaVersion 并支持旧分组迁移。
+    return readGroup(serverSettingsGroup, serverLegacySettingsGroup)
+        .value(QString::fromLatin1(serverPointTablePathKey)).toString().trimmed();
+}
+
+bool saveServerPointTablePath(const QString &path)
+{
+    // 版本化整组写入只更新传入的键，不影响同组已保存的监听参数。
+    return SettingsService::writeVersionedGroup(
+        QString::fromLatin1(serverSettingsGroup), settingsSchemaVersion,
+        {{QString::fromLatin1(serverPointTablePathKey), path.trimmed()}});
 }
 
 QString loadPointTableDirectory()

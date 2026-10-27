@@ -68,6 +68,8 @@ public:
     Q_INVOKABLE void clear();
     void setPointDefinitions(const QVector<Iec104PointDefinition> &points);
     int pointDefinitionCount() const { return m_definitions.size(); }
+    /// 点表定义（含四遥类型与名称），供"总召完整性"比对缺失点使用。
+    const QVector<Iec104PointDefinition> &definitions() const { return m_definitions; }
     int receivedDataCount() const { return m_receivedCount; }
 
     /// 四遥过滤键（yx/yc/yk/yt），供页面按页签索引取值，避免界面硬编码。
