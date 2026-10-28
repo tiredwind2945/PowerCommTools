@@ -1,6 +1,7 @@
 #include "iec61850clientcontroller.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QHostAddress>
 #include <QFile>
 #include <QJsonDocument>
@@ -215,6 +216,18 @@ private slots:
     void capsBatchReadOfLargeCategories();
     void automaticRefreshReachesLargeCategoryTail();
     void detectsSilentConnectionWhileIdle();
+    void resetsOnlineIdentityOnNewConnection();
+    void reportsSingleReadFailureInStatus();
+    void autoRefreshSuspendsForCommandViews();
+    void buildsOnlineReportControlsFromNameList();
+    void rejectsWriteWithoutOnlineDataType();
+    void reportsModelMismatchDetail();
+    void endpointFieldsFollowSelection();
+    void healthProbeUsesReadablePointsOnly();
+    void filtersReportControlBlocks();
+    void readsStatusPointAfterControl();
+    void exposesUnitsAndEnumLabelsFromScl();
+    void cancelsSelectedControl();
 
 private:
     QTemporaryDir m_settingsDirectory;
@@ -1055,6 +1068,11 @@ void Iec61850ClientControllerTest::keepsModelMatchedWhenConnectedAccessPointPubl
     request = peer->readAll();
     QVERIFY(request.contains("CSWI1$CO$Pos$Oper"));
     peer->write(response(5, 0xA5, QByteArray::fromHex("8100")));
+    // Operate 受理后控制器会回读同一对象的 stVal，这里一并应答以结束忙碌状态。
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY(request.contains("CSWI1$ST$Pos$stVal"));
+    peer->write(response(6, 0xA4, tlv(0xA1, QByteArray::fromHex("850102"))));
     QTRY_VERIFY(!controller.busy());
     QVERIFY(controller.errorText().isEmpty());
     controller.disconnectFromIed();
@@ -1225,8 +1243,18 @@ void Iec61850ClientControllerTest::automaticRefreshReachesLargeCategoryTail()
         replies += response(id, 0xA4, tlv(0xA1, tlv(0x83, QByteArray(1, char(1)))));
     peer->write(replies);
     QTRY_VERIFY(!controller.busy());
-    peer->readAll();
-    QTRY_VERIFY_WITH_TIMEOUT(peer->bytesAvailable() > 0, 2000);
+    // 首轮请求是逐个写入套接字的，最后若干个可能仍在途中；等套接字安静下来再记录边界，
+    // 否则会把首轮尾部的请求误当成第二轮的起点。
+    QElapsedTimer quiet;
+    quiet.start();
+    while (quiet.elapsed() < 150) {
+        if (peer->bytesAvailable() > 0) {
+            peer->readAll();
+            quiet.restart();
+        }
+        QTest::qWait(5);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(peer->bytesAvailable() > 0, 3000);
     const QByteArray next = peer->readAll();
     // 独立校验首轮末尾之外的完整 MMS item，不能只比较字节数。
     const auto *proxy = controller.pointModel();
@@ -1317,6 +1345,544 @@ void Iec61850ClientControllerTest::capsBatchReadOfLargeCategories()
     QVERIFY(controller.statusText().contains(QStringLiteral("512")));
     QCOMPARE(controller.visiblePointCount(), 600);
     QVERIFY(controller.busy());
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::resetsOnlineIdentityOnNewConnection()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("GGIO1$ST$Ind1$stVal")}));
+    QTRY_COMPARE(controller.visiblePointCount(), 1);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(3, 0xA4, tlv(0xA1, QByteArray::fromHex("830101"))));
+    QTRY_VERIFY(!controller.busy());
+    // 在线浏览会为当前连接建一个占位 IED。
+    QCOMPARE(controller.iedCount(), 1);
+    QVERIFY(!controller.currentIedName().isEmpty());
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+
+    // 未加载工程模型时连第二台设备：上一台的 IED 身份与点表不得残留，
+    // 否则界面会把新设备显示成上一台。
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QCOMPARE(controller.iedCount(), 0);
+    QCOMPARE(controller.pointCount(), 0);
+    QVERIFY(controller.currentIedName().isEmpty());
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::reportsSingleReadFailureInStatus()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("GGIO1$ST$Ind1$stVal")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(3, 0xA4, tlv(0xA1, QByteArray::fromHex("830101"))));
+    QTRY_VERIFY(!controller.busy());
+
+    // 单点读取失败必须反映到结束语，不能仍然提示“读取完成”。
+    QVERIFY(controller.readPoint(0));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(4, 0xA4, tlv(0xA1, QByteArray::fromHex("800103"))));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(controller.statusText().contains(QStringLiteral("失败")));
+    QVERIFY(!controller.statusText().contains(QStringLiteral("读取完成")));
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::autoRefreshSuspendsForCommandViews()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(true);
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("GGIO1$ST$Ind1$stVal"),
+                                     QStringLiteral("GGIO1$ST$Ind2$stVal")}));
+    QTRY_COMPARE(controller.visiblePointCount(), 2);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(3, 0xA4, tlv(0xA1, QByteArray::fromHex("830101"))));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(4, 0xA4, tlv(0xA1, QByteArray::fromHex("830100"))));
+    QTRY_VERIFY(!controller.busy());
+
+    // 等到下一轮读取的开始，模拟用户此时进入遥控/报告视图。
+    QTRY_VERIFY_WITH_TIMEOUT(peer->bytesAvailable() > 0, 4000);
+    peer->readAll();
+    controller.setAutoRefreshSuspended(true);
+    QVERIFY(controller.autoRefreshSuspended());
+    // 用户偏好保持不变，方便离开命令视图后恢复。
+    QVERIFY(controller.autoRefresh());
+    // 只在途请求等回调，排队读取必须被丢弃，否则命令按钮会长期不可用。
+    peer->write(response(5, 0xA4, tlv(0xA1, QByteArray::fromHex("830101"))));
+    QTRY_VERIFY(!controller.busy());
+    QTest::qWait(1500);
+    QCOMPARE(peer->bytesAvailable(), 0);
+
+    controller.setAutoRefreshSuspended(false);
+    QTRY_VERIFY_WITH_TIMEOUT(peer->bytesAvailable() > 0, 4000);
+    controller.setAutoRefresh(false);
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::buildsOnlineReportControlsFromNameList()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    // 未加载工程模型时，报告控制块只能从在线变量还原：BR/RP 变量组即缓冲判据。
+    peer->write(nameListResponse(2, {QStringLiteral("LLN0$BR$brcb01$RptEna"),
+                                     QStringLiteral("LLN0$BR$brcb01$ResvTms"),
+                                     QStringLiteral("LLN0$RP$urcb01$RptEna"),
+                                     QStringLiteral("LLN0$RP$urcb01$Resv")}));
+    QTRY_COMPARE(controller.reportCount(), 2);
+
+    const auto *reportModel = controller.reportModel();
+    const auto roles = reportModel->roleNames();
+    QCOMPARE(reportModel->data(reportModel->index(0, 0), roles.key("rcb")).toString(),
+             QStringLiteral("IED1LD0/LLN0.BR.brcb01"));
+    QCOMPARE(reportModel->data(reportModel->index(0, 0), roles.key("kind")).toString(),
+             QStringLiteral("BRCB"));
+    QCOMPARE(reportModel->data(reportModel->index(1, 0), roles.key("kind")).toString(),
+             QStringLiteral("URCB"));
+
+    // 在线浏览同样允许订阅：先按 ResvTms 预留，再置 RptEna。
+    QVERIFY(controller.setReportEnabled(0, true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    QByteArray request = peer->readAll();
+    QVERIFY(request.contains("LLN0$BR$brcb01$ResvTms"));
+    peer->write(response(3, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY(request.contains("LLN0$BR$brcb01$RptEna"));
+    peer->write(response(4, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    QTRY_VERIFY(reportModel->data(reportModel->index(0, 0),
+                                  roles.key("subscribed")).toBool());
+
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::rejectsWriteWithoutOnlineDataType()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("GGIO1$SP$Set1$setVal")}));
+    // 必须等枚举结束（整张表建好）再切换分类，否则会在枚举完成时按新分类发起批量读取。
+    QTRY_COMPARE(controller.pointCount(), 1);
+    QCOMPARE(controller.visiblePointCount(), 0);
+    controller.setCategory(Iec61850PointRow::TeleAdjust);
+    QTRY_COMPARE(controller.visiblePointCount(), 1);
+    QTRY_VERIFY(!controller.busy());
+
+    // 只有引用没有基本类型：不能靠猜编码写入，必须提示加载工程模型。
+    QVERIFY(controller.connected());
+    QVERIFY(!controller.writePoint(0, QStringLiteral("1.0")));
+    QVERIFY2(controller.errorText().contains(QStringLiteral("SCD")),
+             qPrintable(controller.errorText()));
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::reportsModelMismatchDetail()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("client.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    QCOMPARE(modelFile.write(controllerScd()), controllerScd().size());
+    modelFile.close();
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("GGIO1$SP$Set$setVal"),
+                                     QStringLiteral("CSWI1$BR$brcb01$RptEna")}));
+    QTRY_VERIFY(!controller.busy());
+
+    // 只有一句“不匹配”无法定位问题，差异摘要必须给出两侧的域与匹配点数。
+    QVERIFY(controller.errorText().contains(QStringLiteral("不匹配")));
+    const QString detail = controller.modelMismatchDetail();
+    QVERIFY(!detail.isEmpty());
+    QVERIFY(detail.contains(QStringLiteral("IED1LD0")));
+    QVERIFY(detail.contains(QStringLiteral("匹配点")));
+    QVERIFY(detail.contains(QStringLiteral("0 / 期望 2")));
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::endpointFieldsFollowSelection()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("client.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    const QByteArray scd = multiAccessPointAddressScd();
+    QCOMPARE(modelFile.write(scd), scd.size());
+    modelFile.close();
+
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    // 加载模型后地址取第一个访问点的主用地址。
+    QTRY_COMPARE(controller.addressText(), QStringLiteral("192.168.10.11"));
+
+    // 用户手工输入就是当前连接目标，切换访问点之前不能被旧值覆盖。
+    controller.setAddressText(QStringLiteral("10.1.2.3"));
+    QCOMPARE(controller.addressText(), QStringLiteral("10.1.2.3"));
+    QCOMPARE(controller.currentIedAddress(), QStringLiteral("10.1.2.3"));
+
+    // 切换访问点后地址必须跟到新地址，否则输入框与将要连接的目标不一致。
+    controller.setAccessPointIndex(1);
+    QCOMPARE(controller.addressText(), QStringLiteral("192.168.20.11"));
+    controller.setAccessPointIndex(2);
+    QCOMPARE(controller.addressText(), QStringLiteral("192.168.30.11"));
+
+    controller.setPortText(QStringLiteral("2404"));
+    QCOMPARE(controller.portText(), QStringLiteral("2404"));
+}
+
+void Iec61850ClientControllerTest::healthProbeUsesReadablePointsOnly()
+{
+    Iec61850PointRow control;
+    control.reference = QStringLiteral("IED1LD0/CSWI1$CO$Pos$Oper$ctlVal");
+    control.category = Iec61850PointRow::TeleControl;
+    Iec61850PointRow measure;
+    measure.reference = QStringLiteral("IED1LD0/MMXU1$MX$A$phsA$cVal");
+    measure.category = Iec61850PointRow::Telemetry;
+    Iec61850PointRow signal;
+    signal.reference = QStringLiteral("IED1LD0/GGIO1$ST$Ind1$stVal");
+    signal.category = Iec61850PointRow::TeleSignal;
+
+    Iec61850PointModel model;
+    model.setRows({control, measure});
+    // 遥控对象不保证支持 Read：探测点必须跳过它，落到遥测行。
+    QCOMPARE(model.firstProbeRow(), 1);
+    model.setRows({control});
+    QCOMPARE(model.firstProbeRow(), -1);
+    model.setRows({control, signal});
+    QCOMPARE(model.firstProbeRow(), 1);
+}
+
+void Iec61850ClientControllerTest::filtersReportControlBlocks()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("LLN0$BR$brcb01$RptEna"),
+                                     QStringLiteral("LLN0$BR$brcb01$ResvTms"),
+                                     QStringLiteral("LLN0$RP$urcb01$RptEna")}));
+    QTRY_COMPARE(controller.reportCount(), 2);
+    QTRY_COMPARE(controller.visibleReportCount(), 2);
+
+    // 关键字只收敛展示列表，源表与目标解析不受影响。
+    controller.setReportSearchText(QStringLiteral("urcb01"));
+    QTRY_COMPARE(controller.visibleReportCount(), 1);
+    QCOMPARE(controller.reportCount(), 2);
+
+    // 过滤后第 0 行必须是 urcb01：订阅请求要落在被过滤出来的那一行。
+    QVERIFY(controller.setReportEnabled(0, true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    QByteArray request = peer->readAll();
+    QVERIFY(request.contains("LLN0$RP$urcb01$RptEna"));
+    QVERIFY(!request.contains("brcb01"));
+    peer->write(response(3, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+
+    controller.setReportSearchText(QString());
+    QTRY_COMPARE(controller.visibleReportCount(), 2);
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::readsStatusPointAfterControl()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("control.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    const QByteArray scd = multiAccessPointScd();
+    QCOMPARE(modelFile.write(scd), scd.size());
+    modelFile.close();
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("CSWI1$CO$Pos$Oper$ctlVal"),
+                                     QStringLiteral("CSWI1$ST$Pos$stVal")}));
+    QTRY_COMPARE(controller.pointCount(), 2);
+    // 枚举结束时按默认分类（遥信）读了一次状态点。
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(3, 0xA4, tlv(0xA1, QByteArray::fromHex("850101"))));
+    QTRY_VERIFY(!controller.busy());
+
+    controller.setCategory(Iec61850PointRow::TeleControl);
+    QCOMPARE(controller.visiblePointCount(), 1);
+    QVERIFY(controller.operatePoint(0, true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    QByteArray request = peer->readAll();
+    QVERIFY(request.contains("CSWI1$CO$Pos$Oper"));
+    peer->write(response(4, 0xA5, QByteArray::fromHex("8100")));
+
+    // 受理后必须自动回读同一数据对象的 stVal（Dbpos = 2 合闸）。
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY(request.contains("CSWI1$ST$Pos$stVal"));
+    peer->write(response(5, 0xA4, tlv(0xA1, QByteArray::fromHex("850102"))));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY2(controller.statusText().contains(QStringLiteral("状态点已更新")),
+             qPrintable(controller.statusText()));
+
+    controller.setCategory(Iec61850PointRow::TeleSignal);
+    auto *model = controller.pointModel();
+    QTRY_COMPARE(model->data(model->index(0, 0),
+                             model->roleNames().key("pointValue")).toString(),
+                 QStringLiteral("2"));
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::exposesUnitsAndEnumLabelsFromScl()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray model = R"(<SCL xmlns="http://www.iec.ch/61850/2003/SCL"><Header id="units"/>
+<IED name="IED1"><AccessPoint name="S1"><Server><LDevice inst="LD0">
+  <LN lnClass="GGIO" inst="1" lnType="GGIO-T">
+    <DOI name="AnIn1"><SDI name="units">
+      <DAI name="SIUnit"><Val>A</Val></DAI>
+      <DAI name="multiplier"><Val>m</Val></DAI>
+    </SDI></DOI>
+    <DOI name="Ind1"><SDI name="stVal"><DAI name="stVal"><Val>1</Val></DAI></SDI></DOI>
+  </LN>
+</LDevice></Server></AccessPoint></IED>
+<DataTypeTemplates>
+  <LNodeType id="GGIO-T" lnClass="GGIO">
+    <DO name="AnIn1" type="MV-T"/><DO name="Ind1" type="ENS-T"/>
+  </LNodeType>
+  <DOType id="MV-T" cdc="MV"><DA name="mag" bType="Struct" type="AnalogValue" fc="MX"/></DOType>
+  <DOType id="ENS-T" cdc="ENS"><DA name="stVal" bType="Enum" type="Mode" fc="ST"/></DOType>
+  <DAType id="AnalogValue"><BDA name="f" bType="FLOAT32"/></DAType>
+  <EnumType id="Mode"><EnumVal ord="3">检修</EnumVal><EnumVal ord="4">运行</EnumVal></EnumType>
+</DataTypeTemplates></SCL>)";
+    const QString path = directory.filePath(QStringLiteral("units.scd"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(model), model.size());
+    file.close();
+
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    auto *points = controller.pointModel();
+    const auto roles = points->roleNames();
+    QCOMPARE(controller.visiblePointCount(), 1);
+    const QVariantList options =
+        points->data(points->index(0, 0), roles.key("enumOptions")).toList();
+    QCOMPARE(options.size(), 2);
+    QCOMPARE(options.at(1).toMap().value(QStringLiteral("ord")).toInt(), 4);
+    QCOMPARE(options.at(1).toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("运行"));
+
+    controller.setCategory(Iec61850PointRow::Telemetry);
+    QCOMPARE(points->data(points->index(0, 0), roles.key("unit")).toString(),
+             QStringLiteral("mA"));
+}
+
+void Iec61850ClientControllerTest::cancelsSelectedControl()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("control.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    const QByteArray scd = controllerScd();
+    QCOMPARE(modelFile.write(scd), scd.size());
+    modelFile.close();
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("CSWI1$CO$Pos$Oper$ctlVal"),
+                                     QStringLiteral("CSWI1$SP$Set$setVal"),
+                                     QStringLiteral("CSWI1$CO$Pos$SBOw")}));
+    QTRY_COMPARE(controller.pointCount(), 2);
+    QTRY_VERIFY(!controller.busy());
+
+    controller.setCategory(Iec61850PointRow::TeleControl);
+    QCOMPARE(controller.visiblePointCount(), 1);
+    QVERIFY(controller.controlPreview(0, true, -1).value(QStringLiteral("selectionRequired")).toBool());
+
+    // 仅选择：设备侧进入 selected 状态，10 秒内可 Cancel。
+    QVERIFY(controller.operatePoint(0, true, true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    QByteArray request = peer->readAll();
+    QVERIFY(request.contains("CSWI1$CO$Pos$SBOw"));
+    peer->write(response(3, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(controller.hasSelectedControl());
+
+    // Cancel 必须写给 $Cancel，成功后本地选择状态清空。
+    QVERIFY(controller.cancelSelectedControl());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY(request.contains("CSWI1$CO$Pos$Cancel"));
+    peer->write(response(4, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY2(controller.statusText().contains(QStringLiteral("已取消")),
+             qPrintable(controller.statusText()));
+    QVERIFY(!controller.hasSelectedControl());
+
+    // 取消后再执行必须重新发起 Select，而不是复用已失效的选择。
+    QVERIFY(controller.operatePoint(0, true, false));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY(request.contains("CSWI1$CO$Pos$SBOw"));
     controller.disconnectFromIed();
     QTRY_VERIFY(!controller.connected());
 }

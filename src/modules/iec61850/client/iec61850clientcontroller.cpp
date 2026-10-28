@@ -75,6 +75,15 @@ QString displayReference(const QString &domain, const QString &item)
         + path.join(QLatin1Char('.'));
 }
 
+/// 差异摘要里的清单最多列 8 项，避免大工程把提示撑成一页。
+QString joinLimited(const QStringList &values, int limit = 8)
+{
+    if (values.size() <= limit)
+        return values.join(QStringLiteral(", "));
+    return values.mid(0, limit).join(QStringLiteral(", "))
+        + QObject::tr(" 等 %1 个").arg(values.size());
+}
+
 QString errorDetail(const PowerComm::Error &error)
 {
     QVariantMap diagnostic = error.context;
@@ -86,12 +95,13 @@ QString errorDetail(const PowerComm::Error &error)
 } // namespace
 
 Iec61850ClientController::Iec61850ClientController(QObject *parent)
-    : QObject(parent), m_iedFilter(this), m_pointFilter(this), m_log(this)
+    : QObject(parent), m_iedFilter(this), m_pointFilter(this), m_reportFilter(this), m_log(this)
 {
     QCoreApplication::instance()->installEventFilter(this);
     m_iedFilter.setSourceModel(&m_ieds);
     m_points.setReadStatePresentation(true);
     m_pointFilter.setSourceModel(&m_points);
+    m_reportFilter.setSourceModel(&m_reports);
     const auto updateControlContext = [this] {
         ++m_controlContextRevision;
         emit controlContextChanged();
@@ -118,6 +128,8 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
     const QVariantMap settings = SettingsService::readVersionedGroup(
         QString::fromLatin1(settingsGroup), settingsSchemaVersion);
     m_lastAddress = settings.value(QStringLiteral("address")).toString().trimmed();
+    // 地址输入框的初始值来自上次成功连接；加载模型或切换 IED 后由 SCL 地址覆盖。
+    m_addressText = m_lastAddress;
     bool portOk = false;
     const int savedPort = settings.value(QStringLiteral("port")).toString().toInt(&portOk);
     if (portOk && savedPort >= 1 && savedPort <= 65535)
@@ -136,17 +148,19 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
     connect(&m_refreshTimer, &QTimer::timeout, this, [this] {
         if (!connected() || busy())
             return;
-        if (m_autoRefresh) {
+        if (m_autoRefresh && !m_autoRefreshSuspended) {
             readVisiblePoints();
         } else if (m_lastReceivedAt.msecsTo(QDateTime::currentDateTimeUtc()) >= 10000) {
-            const auto *point = m_points.row(0);
+            // 只探测遥信/遥测点：遥控与遥调对象不保证支持 Read，用它们探测会把正常空闲
+            // 误判成断链。没有可读点时按文档只依赖 TCP/关联超时。
+            const auto *point = m_points.row(m_points.firstProbeRow());
             if (!point)
                 return;
             const int separator = point->reference.indexOf(QLatin1Char('/'));
             if (separator <= 0)
                 return;
             m_activeCorrelationId = nextCorrelationId(QStringLiteral("HEALTH"));
-            m_readQueue.enqueue({point->domain, point->reference.mid(separator + 1)});
+            queueRead(point->domain, point->reference.mid(separator + 1));
             startNextRead();
         }
     });
@@ -229,9 +243,12 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             m_points.setReadFailed(m_accessPointFilter, domain, reference);
             if (batching)
                 ++m_readBatchFailed;
+            ++m_readRunFailed;
+            // 单点读取失败必须反映到结束语；批量读取只用它汇总，避免逐条改写状态栏。
+            m_readRunFailureText = tr("读取 %1 失败：%2").arg(reference, error.message);
             // 批量读取只累计失败数，但异常本身仍逐条记录，便于定位具体点。
             appendEvent(QStringLiteral("read"), tr("读取"),
-                        tr("读取 %1 失败：%2").arg(reference, error.message),
+                        m_readRunFailureText,
                         QStringLiteral("error"), errorDetail(error), m_activeCorrelationId);
         } else {
             m_points.setValue(m_accessPointFilter, domain, reference, value,
@@ -257,7 +274,7 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         } else {
             m_errorText.clear();
             setStatus(tr("写入 %1/%2 成功，正在回读确认").arg(domain, item));
-            m_readQueue.enqueue({domain, item});
+            queueRead(domain, item);
             startNextRead();
         }
         emit stateChanged();
@@ -298,6 +315,15 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                 // 仅选择流程结束；随后的 Operate 会使用自己的编号。
                 m_activeCorrelationId.clear();
             }
+        } else if (action == Iec61850Client::ControlAction::Cancel) {
+            m_errorText.clear();
+            clearBusyFlag(BusyCommandPending);
+            m_pendingControl = {};
+            m_selectedControls.remove(key);
+            setStatus(tr("已取消对 %1/%2 的选择").arg(domain, object));
+            appendEvent(QStringLiteral("control"), tr("控制"), m_statusText,
+                        QStringLiteral("info"), {}, m_activeCorrelationId);
+            m_activeCorrelationId.clear();
         } else {
             m_errorText.clear();
             if (action == Iec61850Client::ControlAction::Operate)
@@ -308,6 +334,8 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             appendEvent(QStringLiteral("control"), tr("控制"), m_statusText,
                         QStringLiteral("info"), {}, m_activeCorrelationId);
             m_activeCorrelationId.clear();
+            // 受理不等于已动作：同一数据对象的 stVal 是最直接的结果反馈，主动读一次。
+            requestControlStatusRead(domain, object);
         }
         emit stateChanged();
     });
@@ -439,9 +467,51 @@ QString Iec61850ClientController::currentIedName() const
 
 QString Iec61850ClientController::currentIedAddress() const
 {
-    const QString address = m_iedAddresses.value(currentIedName(), m_connectedAddress);
-    // 没有工程模型也没有连接过时，回退到上次使用的地址，保持与配置一致。
-    return address.isEmpty() ? m_lastAddress : address;
+    return m_addressText;
+}
+
+void Iec61850ClientController::setAddressText(const QString &text)
+{
+    if (m_addressText == text)
+        return;
+    m_addressText = text;
+    emit addressTextChanged();
+}
+
+void Iec61850ClientController::setPortText(const QString &text)
+{
+    if (m_portText == text)
+        return;
+    m_portText = text;
+    emit configurationChanged();
+}
+
+void Iec61850ClientController::setLocalAddressIndex(int index)
+{
+    if (index < 0 || index >= m_localAddressOptions.size())
+        return;
+    // 0 为“自动选择出口网卡”，其余项直接使用列表中的地址。
+    const QString address = index == 0 ? QString() : m_localAddressOptions.at(index);
+    if (address == m_localAddress)
+        return;
+    m_localAddress = address;
+    emit localAddressSelectionChanged();
+    // 与连接时保持一致：本地网卡选择同样属于连接配置。
+    persistConfiguration();
+}
+
+void Iec61850ClientController::syncAddressTextFromSelection()
+{
+    // 优先级与旧实现一致：SCL 地址 → 最近一次连接地址 → 上次配置地址。
+    QString address = m_iedAddresses.value(currentIedName());
+    if (address.isEmpty())
+        address = m_connectedAddress;
+    if (address.isEmpty())
+        address = m_lastAddress;
+    if (address == m_addressText)
+        return;
+    m_addressText = address;
+    emit addressTextChanged();
 }
 
 QStringList Iec61850ClientController::accessPointOptions() const
@@ -473,6 +543,7 @@ void Iec61850ClientController::setAccessPointIndex(int index)
     updateAccessPointSelection(bounded);
     if (!currentIedName().isEmpty())
         m_iedAddresses.insert(currentIedName(), options.at(bounded).address);
+    syncAddressTextFromSelection();
     m_treeRowsDirty = true;
     if (hasModel()) {
         rebuildPoints();
@@ -533,6 +604,8 @@ void Iec61850ClientController::refreshLocalAddressOptions()
         return;
     m_localAddressOptions = std::move(options);
     emit localAddressOptionsChanged();
+    // 列表重建后下标可能变化（原地址消失时回落到“自动”），页面据此重新同步选择。
+    emit localAddressSelectionChanged();
 }
 
 void Iec61850ClientController::persistConfiguration()
@@ -673,6 +746,27 @@ void Iec61850ClientController::setAutoRefresh(bool enabled)
     emit autoRefreshChanged();
 }
 
+void Iec61850ClientController::setAutoRefreshSuspended(bool suspended)
+{
+    if (m_autoRefreshSuspended == suspended)
+        return;
+    m_autoRefreshSuspended = suspended;
+    if (suspended) {
+        // Core 同一时刻只有一个在途请求：暂停刷新时只丢弃尚未提交的排队读取，
+        // 在途请求仍等回调结束，既不改写用户保存的开关，也让控制类操作尽快可用。
+        if (!m_readQueue.isEmpty()) {
+            m_readQueue.clear();
+            m_readBatchTotal = 0;
+            m_readBatchFailed = 0;
+            m_readRunTotal = 0;
+            m_readRunFailed = 0;
+            m_readRunFailureText.clear();
+        }
+    }
+    emit autoRefreshSuspendedChanged();
+    emit stateChanged();
+}
+
 void Iec61850ClientController::openModel(const QUrl &fileUrl)
 {
     if (hasBusyFlag(BusyLoading) || connected() || connecting()) {
@@ -746,6 +840,7 @@ void Iec61850ClientController::applyLoadResult(LoadResult result)
     m_ieds.setRows(std::move(rows));
     m_selectedIed = m_document.ieds.isEmpty() ? -1 : 0;
     updateAccessPointSelection(0);
+    syncAddressTextFromSelection();
     rebuildPoints();
     rebuildReports();
     m_errorText.clear();
@@ -770,6 +865,7 @@ bool Iec61850ClientController::selectIed(int visibleRow)
         return false;
     m_selectedIed = sourceRow;
     updateAccessPointSelection(0);
+    syncAddressTextFromSelection();
     if (hasModel())
         rebuildPoints();
     rebuildReports();
@@ -832,11 +928,27 @@ bool Iec61850ClientController::connectToIed(const QString &address, const QStrin
         setError(tr("本地绑定地址无效或不属于本机网卡"));
         return false;
     }
+    // 在线浏览（未加载工程模型）时 IED 身份来自上一次连接：新连接必须从空白身份开始，
+    // 否则连到另一台设备后 IED 名称与服务地址仍是上一台的。
+    if (!hasModel() && m_ieds.rowCount() > 0) {
+        m_ieds.setRows({});
+        m_selectedIed = -1;
+        m_iedAddresses.clear();
+        m_iedAccessPoints.clear();
+        m_accessPointIndex = 0;
+        m_accessPointFilter.clear();
+        m_points.setRows({});
+        m_treeRowsDirty = true;
+        emit modelChanged();
+        emit selectionChanged();
+    }
     m_connectedAddress = parsedAddress.toString();
     m_connectedPort = parsedPort;
     m_errorText.clear();
     m_lastAddress = m_connectedAddress;
-    m_portText = QString::number(parsedPort);
+    // 地址与端口回填规范化后的值，避免输入框里残留 " 0102 " 之类的写法。
+    setAddressText(m_connectedAddress);
+    setPortText(QString::number(parsedPort));
     m_localAddress = localAddress.trimmed();
     persistConfiguration();
     // 每次连接尝试构成一个通信日志会话；关联编号把建链事件与 AARQ/COTP 报文关联起来。
@@ -854,10 +966,14 @@ bool Iec61850ClientController::connectToIed(const QString &address, const QStrin
 
 void Iec61850ClientController::disconnectFromIed()
 {
+    // 关联成功过才存在“最后一次快照”；取消连接、从未连上时不能这样宣称。
+    const bool wasAssociated = connected();
     m_client.disconnect();
-    setStatus(tr("连接已断开，保留最后一次模型快照"));
-    appendEvent(QStringLiteral("association"), tr("关联"), m_statusText,
-                QStringLiteral("info"), {}, m_associationCorrelationId);
+    if (wasAssociated) {
+        setStatus(tr("连接已断开，保留最后一次模型快照"));
+        appendEvent(QStringLiteral("association"), tr("关联"), m_statusText,
+                    QStringLiteral("info"), {}, m_associationCorrelationId);
+    }
     emit stateChanged();
 }
 
@@ -890,6 +1006,8 @@ void Iec61850ClientController::rebuildPoints()
                             row.fc = attribute.fc;
                             row.basicType = attribute.basicType;
                             row.cdc = object.cdc;
+                            row.unit = object.unit;
+                            row.enumValues = attribute.enumValues;
                             row.category = Iec61850PointRow::Category(category);
                             const QString objectPath = pathWithSeparator(object.name, QLatin1Char('$'));
                             const QString attributePath = pathWithSeparator(attribute.path, QLatin1Char('$'));
@@ -922,7 +1040,48 @@ void Iec61850ClientController::rebuildPoints()
 void Iec61850ClientController::rebuildReports()
 {
     QVector<Iec61850ClientReportRow> rows;
-    if (m_selectedIed >= 0 && m_selectedIed < m_document.ieds.size()) {
+    if (!hasModel()) {
+        // 在线浏览：没有 SCL 时用 `$RptEna` 变量还原 RCB 列表，BR/RP 变量组本身就是
+        // 缓冲/非缓冲的判据。数据集、触发选项和 RptID 无法从名称列表得到，保持为空，
+        // 不按经验推断。
+        if (m_onlineDiscoveryComplete) {
+            QStringList domains = m_onlineVariables.keys();
+            std::sort(domains.begin(), domains.end());
+            for (const QString &domain : std::as_const(domains)) {
+                const QStringList variables = m_onlineVariables.value(domain);
+                QSet<QString> seen;
+                for (const QString &variable : variables) {
+                    const QStringList parts = variable.split(QLatin1Char('$'));
+                    if (parts.size() != 4 || parts.at(3) != QLatin1String("RptEna"))
+                        continue;
+                    const QString group = parts.at(1);
+                    if (group != QLatin1String("BR") && group != QLatin1String("RP"))
+                        continue;
+                    const QString reference = parts.at(0) + QLatin1Char('$') + group
+                        + QLatin1Char('$') + parts.at(2);
+                    if (seen.contains(reference))
+                        continue;
+                    seen.insert(reference);
+                    const bool buffered = group == QLatin1String("BR");
+                    Iec61850ClientReportRow row;
+                    row.domain = domain;
+                    row.reference = reference;
+                    row.displayReference = domain + QLatin1Char('/') + parts.at(0)
+                        + QLatin1Char('.') + group + QLatin1Char('.') + parts.at(2);
+                    row.kind = buffered ? QStringLiteral("BRCB") : QStringLiteral("URCB");
+                    row.reservationSupported = variables.contains(
+                        reference + (buffered ? QStringLiteral("$ResvTms")
+                                              : QStringLiteral("$Resv")));
+                    row.dataset = QStringLiteral("—");
+                    row.triggerOptions = QStringLiteral("—");
+                    rows.append(std::move(row));
+                }
+            }
+            std::sort(rows.begin(), rows.end(), [](const auto &left, const auto &right) {
+                return left.displayReference < right.displayReference;
+            });
+        }
+    } else if (m_selectedIed >= 0 && m_selectedIed < m_document.ieds.size()) {
         const SclIedModel &ied = m_document.ieds.at(m_selectedIed);
         for (const auto &report : m_document.reportControls) {
             if (report.iedName != ied.name)
@@ -962,6 +1121,8 @@ void Iec61850ClientController::startOnlineDiscovery()
     m_activeCorrelationId = nextCorrelationId(QStringLiteral("MODEL"));
     m_onlineDiscoveryComplete = false;
     m_modelMatchesRemote = false;
+    // 上一次核验的差异摘要不能带到本次会话。
+    m_modelMismatchDetail.clear();
     // 上次核验后的展示表可能是裁剪快照，每次必须重新取完整工程基线。
     if (hasModel()) {
         rebuildPoints();
@@ -1065,6 +1226,7 @@ void Iec61850ClientController::finishOnlineDiscovery()
         });
         m_points.setRows(std::move(m_discoveredPoints));
         m_treeRowsDirty = true;
+        rebuildReports();
         emit pointsChanged();
         emit filterChanged();
     } else {
@@ -1134,6 +1296,7 @@ void Iec61850ClientController::reconcileOnlineModel()
             row.basicType = existing->basicType;
             row.cdc = existing->cdc;
             row.unit = existing->unit;
+            row.enumValues = existing->enumValues;
             row.category = existing->category;
             matchedRows.append(std::move(row));
         } else {
@@ -1164,10 +1327,43 @@ void Iec61850ClientController::reconcileOnlineModel()
                 ? reportMatched
                 : scopedPointCount > 0 && matchedPointCount == scopedPointCount);
     if (!m_modelMatchesRemote) {
+        // 只给一句“不匹配”无法定位是 SCD 版本错还是连错设备，这里把两侧的域与点数
+        // 一并留给页面展示；判定逻辑本身不因展示而放宽。
+        QStringList onlineDomains = m_onlineVariables.keys();
+        std::sort(onlineDomains.begin(), onlineDomains.end());
+        QStringList expectedList = expectedDomains.values();
+        std::sort(expectedList.begin(), expectedList.end());
+        QStringList missingDomains;
+        for (const QString &domain : std::as_const(expectedList)) {
+            if (!m_onlineVariables.contains(domain))
+                missingDomains.append(domain);
+        }
+        m_modelMismatchDetail = tr("远端逻辑设备：%1\n工程模型逻辑设备：%2\n未在远端找到的域：%3\n"
+                                   "匹配点：%4 / 期望 %5")
+            .arg(joinLimited(onlineDomains), joinLimited(expectedList),
+                 missingDomains.isEmpty() ? tr("无") : joinLimited(missingDomains))
+            .arg(matchedPointCount).arg(scopedPointCount);
         setError(tr("远端模型与所选 IED 不匹配；已禁止写入、遥控和报告控制"));
+    } else if (!m_modelMismatchDetail.isEmpty()) {
+        m_modelMismatchDetail.clear();
+        emit messageChanged();
     }
     emit pointsChanged();
     emit filterChanged();
+}
+
+void Iec61850ClientController::setReportSearchText(const QString &text)
+{
+    m_reportFilter.setSearchText(text);
+    emit reportsChanged();
+}
+
+const Iec61850ClientReportRow *Iec61850ClientController::visibleReport(int visibleRow) const
+{
+    const QModelIndex proxyIndex = m_reportFilter.index(visibleRow, 0);
+    if (!proxyIndex.isValid())
+        return nullptr;
+    return m_reports.row(m_reportFilter.mapToSource(proxyIndex).row());
 }
 
 const Iec61850PointRow *Iec61850ClientController::visiblePoint(int visibleRow,
@@ -1193,7 +1389,7 @@ bool Iec61850ClientController::readPoint(int visibleRow)
     if (separator <= 0)
         return false;
     m_activeCorrelationId = nextCorrelationId(QStringLiteral("READ"));
-    m_readQueue.enqueue({point->reference.left(separator), point->reference.mid(separator + 1)});
+    queueRead(point->reference.left(separator), point->reference.mid(separator + 1));
     if (!hasModel() || m_modelMatchesRemote)
         m_errorText.clear();
     setStatus(tr("正在读取 %1…").arg(point->displayReference));
@@ -1210,15 +1406,16 @@ bool Iec61850ClientController::readVisiblePoints()
     constexpr int MaxBatchReadPoints = 512;
     int queued = 0;
     const int visibleCount = m_pointFilter.rowCount();
-    const int startRow = m_autoRefresh && visibleCount > 0 ? m_refreshOffset % visibleCount : 0;
+    // 自动刷新与手动批量读取共用同一个续读游标：超过单批上限时再次点击继续读下一段，
+    // 而不是永远重读前 512 点。分类或过滤变化会重置游标。
+    const int startRow = visibleCount > 0 ? m_refreshOffset % visibleCount : 0;
     for (int row = 0; row < visibleCount && queued < MaxBatchReadPoints; ++row) {
         const auto *point = visiblePoint((startRow + row) % visibleCount);
         if (!point)
             continue;
         const int separator = point->reference.indexOf(QLatin1Char('/'));
         if (separator > 0) {
-            m_readQueue.enqueue({point->reference.left(separator),
-                                 point->reference.mid(separator + 1)});
+            queueRead(point->reference.left(separator), point->reference.mid(separator + 1));
             ++queued;
         }
     }
@@ -1230,14 +1427,14 @@ bool Iec61850ClientController::readVisiblePoints()
         m_errorText.clear();
     // 批量读取聚合成一条开始事件 + 一条结果摘要，避免逐点淹没事件列表。
     beginReadBatch(m_readQueue.size());
-    if (m_autoRefresh && visibleCount > 0)
+    if (visibleCount > 0)
         m_refreshOffset = (startRow + queued) % visibleCount;
     setStatus(visibleCount > queued
-        ? (m_autoRefresh
+        ? (m_autoRefresh && !m_autoRefreshSuspended
             ? tr("当前分类共有 %1 个点，本轮从第 %2 个点读取 %3 个，后续轮次继续刷新")
                 .arg(visibleCount).arg(startRow + 1).arg(queued)
-            : tr("当前分类共有 %1 个点，本轮先读取前 %2 个；请用分类或过滤缩小范围")
-                .arg(visibleCount).arg(queued))
+            : tr("当前分类共有 %1 个点，本轮从第 %2 个点读取 %3 个；再次点击“批量读取”继续")
+                .arg(visibleCount).arg(startRow + 1).arg(queued))
         : tr("正在读取 %1 个%2点…").arg(queued).arg(categoryLabel(m_category)));
     startNextRead();
     emit stateChanged();
@@ -1266,6 +1463,17 @@ void Iec61850ClientController::startNextRead()
     emit stateChanged();
 }
 
+void Iec61850ClientController::queueRead(const QString &domain, const QString &item)
+{
+    if (m_readQueue.isEmpty() && m_activeReadReference.isEmpty()) {
+        m_readRunTotal = 0;
+        m_readRunFailed = 0;
+        m_readRunFailureText.clear();
+    }
+    m_readQueue.enqueue({domain, item});
+    ++m_readRunTotal;
+}
+
 void Iec61850ClientController::finishReadQueue()
 {
     if (m_activeReadReference.isEmpty()) {
@@ -1273,7 +1481,27 @@ void Iec61850ClientController::finishReadQueue()
         // 写入回读等读取流程结束后，没有其他在途命令就释放关联编号。
         if (!hasBusyFlag(BusyCommandPending))
             m_activeCorrelationId.clear();
-        setStatus(tr("%1数据读取完成").arg(categoryLabel(m_category)));
+        const int total = m_readRunTotal;
+        const int failed = m_readRunFailed;
+        const QString failureText = m_readRunFailureText;
+        m_readRunTotal = 0;
+        m_readRunFailed = 0;
+        m_readRunFailureText.clear();
+        // 结束语必须反映本轮结果：单点失败直接给出原因，批量失败给出成功/失败计数，
+        // 不能一律提示“读取完成”。
+        if (!m_controlStatusContext.isEmpty()) {
+            // 遥控后的状态点回读：结论要与控制动作相关，而不是“遥信数据读取完成”。
+            setStatus(failed > 0
+                ? tr("控制 %1 已由设备受理，但状态点读取失败").arg(m_controlStatusContext)
+                : tr("控制 %1 已由设备受理，状态点已更新").arg(m_controlStatusContext));
+            m_controlStatusContext.clear();
+        } else if (total <= 1 && !failureText.isEmpty()) {
+            setStatus(failureText);
+        } else if (failed > 0) {
+            setStatus(tr("批量读取完成：成功 %1，失败 %2").arg(total - failed).arg(failed));
+        } else {
+            setStatus(tr("%1数据读取完成").arg(categoryLabel(m_category)));
+        }
         emit stateChanged();
     }
 }
@@ -1282,8 +1510,12 @@ void Iec61850ClientController::clearReadQueue()
 {
     m_readQueue.clear();
     m_activeReadReference.clear();
+    m_controlStatusContext.clear();
     m_readBatchTotal = 0;
     m_readBatchFailed = 0;
+    m_readRunTotal = 0;
+    m_readRunFailed = 0;
+    m_readRunFailureText.clear();
 }
 
 QString Iec61850ClientController::nextCorrelationId(const QString &kind)
@@ -1477,6 +1709,11 @@ bool Iec61850ClientController::writePoint(int visibleRow, const QString &valueTe
         setError(tr("远端模型与所选 IED 不匹配，已拒绝写入"));
         return false;
     }
+    // 在线浏览只拿到引用，没有数据类型：MMS 写入必须按 SCL 的基本类型编码，不能猜。
+    if (point->basicType.trimmed().isEmpty()) {
+        setError(tr("在线浏览模型没有数据类型，无法写入；请先加载对应的 SCD / CID 工程模型"));
+        return false;
+    }
     bool ok = false;
     QString parseError;
     const QVariant value = parsedValue(valueText, point->basicType, &ok, &parseError);
@@ -1658,7 +1895,11 @@ bool Iec61850ClientController::submitControl(
     // 一次控制流程（选择→执行）共用一个编号；执行阶段在 controlFinished 中直接提交。
     setStatus(tr("正在%1 %2/%3…")
                   .arg(action == Iec61850Client::ControlAction::Select
-                           ? tr("选择") : tr("执行"), domain, object));
+                           ? tr("选择")
+                           : action == Iec61850Client::ControlAction::Cancel
+                                 ? tr("取消")
+                                 : tr("执行"),
+                       domain, object));
     appendEvent(QStringLiteral("control"), tr("控制"), m_statusText,
                 QStringLiteral("info"), {}, m_activeCorrelationId);
     emit stateChanged();
@@ -1679,6 +1920,55 @@ Iec61850Client::SelectMode Iec61850ClientController::controlSelectMode(
     return m_onlineVariables.value(domain).contains(object + QStringLiteral("$SBOw"))
         ? Iec61850Client::SelectMode::SelectWithValue
         : Iec61850Client::SelectMode::Normal;
+}
+
+bool Iec61850ClientController::hasSelectedControl() const
+{
+    for (auto it = m_selectedControls.cbegin(); it != m_selectedControls.cend(); ++it) {
+        if (it->expiresAt > QDateTime::currentDateTime())
+            return true;
+    }
+    return false;
+}
+
+bool Iec61850ClientController::cancelSelectedControl()
+{
+    if (!connected() || busy())
+        return false;
+    // 一次只允许一个未执行的选择（SBO 模型本身如此），Cancel 要用与 Select 相同的
+    // ctlVal/SelectMode，否则设备可能以 LastApplError 拒绝。
+    for (auto it = m_selectedControls.begin(); it != m_selectedControls.end(); ++it) {
+        if (it->expiresAt <= QDateTime::currentDateTime())
+            continue;
+        const QString key = it.key();
+        const QString domain = key.section(QLatin1Char('/'), 0, 0);
+        const QString object = key.section(QLatin1Char('/'), 1);
+        const Iec61850Client::ControlCommand command = it->command;
+        const auto selectMode = it->selectMode;
+        m_selectedControls.erase(it);
+        emit stateChanged();
+        return submitControl(domain, object, Iec61850Client::ControlAction::Cancel,
+                             command, selectMode, false);
+    }
+    setStatus(tr("当前没有已选择、可取消的遥控对象"));
+    return false;
+}
+
+void Iec61850ClientController::requestControlStatusRead(const QString &domain,
+                                                        const QString &object)
+{
+    // object 形如 "CSWI1$CO$Pos"：同一数据对象的 ST$...$stVal 就是操作结果最直接的反馈。
+    // 模型里没有这个状态点时不猜引用，按页面提示由报告或人工确认。
+    const QStringList parts = object.split(QLatin1Char('$'), Qt::SkipEmptyParts);
+    if (parts.size() < 3 || parts.at(1) != QLatin1String("CO"))
+        return;
+    const QString item = parts.at(0) + QStringLiteral("$ST$")
+        + parts.mid(2).join(QLatin1Char('$')) + QStringLiteral("$stVal");
+    if (!m_points.rowForReference(domain + QLatin1Char('/') + item))
+        return;
+    m_controlStatusContext = domain + QLatin1Char('/') + object;
+    queueRead(domain, item);
+    startNextRead();
 }
 
 void Iec61850ClientController::clearControlState()
@@ -1708,7 +1998,7 @@ bool Iec61850ClientController::setReportEnabled(int row, bool enabled)
 {
     if (!connected() || busy())
         return false;
-    const auto *report = m_reports.row(row);
+    const auto *report = visibleReport(row);
     if (!report)
         return false;
     if (!m_onlineDiscoveryComplete || !m_modelMatchesRemote) {
@@ -1737,7 +2027,7 @@ bool Iec61850ClientController::triggerGeneralInterrogation(int row)
 {
     if (!connected() || busy())
         return false;
-    const auto *report = m_reports.row(row);
+    const auto *report = visibleReport(row);
     if (!report)
         return false;
     if (!report->enabled) {

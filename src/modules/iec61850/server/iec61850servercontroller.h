@@ -49,6 +49,11 @@ class Iec61850ServerController : public QObject
     Q_PROPERTY(QString selectedAdapterNetmask READ selectedAdapterNetmask NOTIFY networkConfigurationChanged)
     Q_PROPERTY(int networkIedCount READ networkIedCount NOTIFY networkConfigurationChanged)
     Q_PROPERTY(int selectedNetworkIedCount READ selectedNetworkIedCount NOTIFY networkConfigurationChanged)
+    /// 本次实际挂到网卡上的服务地址与承载网卡，供运行态页面展示（清理后为空）。
+    Q_PROPERTY(QVariantList activeServiceAddresses READ activeServiceAddresses
+               NOTIFY networkConfigurationChanged)
+    Q_PROPERTY(QString activeServiceAdapter READ activeServiceAdapter
+               NOTIFY networkConfigurationChanged)
     Q_PROPERTY(bool cleanupNetworkOnStop READ cleanupNetworkOnStop WRITE setCleanupNetworkOnStop NOTIFY networkConfigurationChanged)
     Q_PROPERTY(QVariantList categoryCounts READ categoryCounts NOTIFY pointsChanged)
     Q_PROPERTY(QVariantList modelTreeRows READ modelTreeRows NOTIFY pointsChanged)
@@ -93,6 +98,9 @@ public:
     QString selectedAdapterNetmask() const;
     int networkIedCount() const { return m_networkIeds.availableCount(); }
     int selectedNetworkIedCount() const { return m_networkIeds.selectedCount(); }
+    QVariantList activeServiceAddresses() const;
+    QString activeServiceAdapter() const;
+
     bool cleanupNetworkOnStop() const { return m_cleanupNetworkOnStop; }
     QVariantList categoryCounts() const;
     QVariantList modelTreeRows() const;
@@ -125,6 +133,13 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE bool updatePoint(int visibleRow, const QString &valueText);
     Q_INVOKABLE bool requestClose();
+    /// 服务已停止但辅助 IP 清理失败时，用户确认“保留地址并退出”。
+    /// 地址与管理员侧恢复记录都保留，下次启动或手动清理仍可回收。
+    Q_INVOKABLE void closeKeepingNetworkAddresses();
+    /// 清理失败后重试清理（会再次请求管理员权限）。
+    Q_INVOKABLE void retryNetworkCleanup();
+    /// 仅自动化测试使用：注入一次“关闭过程中清理失败”的结果，不启动提权助手。
+    void simulateCleanupFailureWhileClosing(const QString &message);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -141,6 +156,8 @@ signals:
     void messageChanged();
     void networkConfigurationChanged();
     void networkConfigurationFinished(bool started);
+    /// 关闭过程中辅助 IP 清理失败：必须由用户决定“保留地址退出”还是“重试清理”。
+    void networkCleanupFailedOnClose(const QString &message);
     void closeReady();
 
 private:
@@ -158,6 +175,15 @@ private:
         QString reference;
         QString displayReference;
     };
+    /// 服务未启动时记录的模拟值预设，启动后统一应用。
+    struct PresetValue {
+        QString iedName;
+        QString accessPoint;
+        QString domain;
+        QString reference;
+        QString displayReference;
+        QVariant value;
+    };
 
     void applyLoadResult(LoadResult result);
     void alignSelectionWithIedNames(const QStringList &iedNames);
@@ -165,15 +191,20 @@ private:
     void rebuildModelTreeRows() const;
     void startValueRefresh();
     void refreshValueBatch();
+    /// 服务启动后把未启动时记录的预设值一次性提交给 Core。
+    void applyPresets();
     void checkNetworkHealth();
     bool applyConfiguration(const QString &address, const QString &port);
     bool startConfiguredIeds(
         const QStringList &iedNames,
         const QVector<PowerComm::Iec61850::IedNetworkBinding> &bindings = {});
     void finishNetworkOperation();
+    void applyNetworkOperationResult(const Iec61850NetworkOperationResult &result);
     void beginNetworkCleanup();
     QVariant parsedValue(const Iec61850PointRow &point, const QString &text,
-                         bool *ok) const;
+                         bool *ok, QString *error) const;
+    static QString presetKey(const QString &iedName, const QString &accessPoint,
+                             const QString &reference);
     void appendEvent(const QString &categoryKey, const QString &categoryLabel,
                      const QString &summary, const QString &severity = QStringLiteral("info"),
                      const QString &detail = {}, const QString &remoteEndpoint = {},
@@ -209,6 +240,7 @@ private:
     QTimer m_networkMonitorTimer;
     int m_refreshRow = 0;
     QHash<quint64, PendingUpdate> m_pendingUpdates;
+    QHash<QString, PresetValue> m_presets;
     QString m_listenAddress = QStringLiteral("0.0.0.0");
     int m_listenPort = 102;
     int m_maxMmsConnections = 5;
@@ -222,6 +254,8 @@ private:
     bool m_networkCleanupOperation = false;
     bool m_networkHealthy = true;
     bool m_shutdownRequested = false;
+    // 用户已确认“保留辅助 IP 并退出”：此后关闭不再尝试清理，避免退出被提权失败锁死。
+    bool m_closeKeepingNetworkAddresses = false;
     bool m_aligningSelection = false;
     int m_networkFailureCount = 0;
     mutable QVariantList m_modelTreeRows;

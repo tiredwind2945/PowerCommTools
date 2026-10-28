@@ -38,6 +38,10 @@ private slots:
     void retainsFailedRollbackAddresses();
     void configuresConnectionLimit();
     void duplicateAddressProbeFailsClosed();
+    void allowsCloseAfterCleanupFailure();
+    void rejectsOutOfRangeSimulationValues();
+    void presetsValuesBeforeStart();
+    void readsUnitsAndEnumLabelsFromScl();
     void usesLoadedSnapshotAfterSourceChanged_data();
     void usesLoadedSnapshotAfterSourceChanged();
 
@@ -179,8 +183,13 @@ void Iec61850ServerControllerTest::loadsIedsAndClassifiesFourTelemetryGroups()
     QCOMPARE(controller.pointCount(), 4);
     QVERIFY(!controller.prepareNetworkConfiguration());
     QVERIFY(controller.errorText().contains(QStringLiteral("Communication")));
-    QVERIFY(!controller.updatePoint(0, QStringLiteral("true")));
-    QVERIFY(controller.errorText().contains(QStringLiteral("启动服务")));
+    // 未启动时的编辑记为预设，不直接写协议栈。
+    QVERIFY(controller.updatePoint(0, QStringLiteral("true")));
+    QVERIFY(controller.statusText().contains(QStringLiteral("预设")));
+    const auto roles = controller.pointModel()->roleNames();
+    QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0),
+                                          roles.key("pointValue")).toString(),
+             QStringLiteral("—"));
 }
 
 void Iec61850ServerControllerTest::filtersAndSelectsIedLeaves()
@@ -708,6 +717,160 @@ void Iec61850ServerControllerTest::keepsRecoveryRecordByRule()
     // 没有实际改动（例如地址已存在）→ 无需恢复记录。
     QVERIFY(!iec61850KeepsRecoveryRecord({}, true, true));
     QVERIFY(!iec61850KeepsRecoveryRecord({}, false, false));
+}
+
+void Iec61850ServerControllerTest::allowsCloseAfterCleanupFailure()
+{
+    Iec61850ServerController controller;
+    QSignalSpy closeReady(&controller, &Iec61850ServerController::closeReady);
+    QSignalSpy cleanupFailed(&controller,
+                             &Iec61850ServerController::networkCleanupFailedOnClose);
+    QVERIFY(controller.activeServiceAddresses().isEmpty());
+
+    controller.simulateCleanupFailureWhileClosing(
+        QStringLiteral("已取消管理员授权，网络未修改。"));
+    // 已生效地址必须能在运行态页面展示（清理失败时地址仍在系统里）。
+    QCOMPARE(controller.activeServiceAddresses().size(), 1);
+    QCOMPARE(controller.activeServiceAddresses().at(0).toString(),
+             QStringLiteral("192.0.2.10"));
+
+    // 清理失败不能静默退出，也不能直接关窗：必须先让用户决定。
+    QCOMPARE(cleanupFailed.count(), 1);
+    QCOMPARE(closeReady.count(), 0);
+    // 关闭被拒后用户仍能看到原因，而不是停在“关不掉”的循环里。
+    QVERIFY(controller.errorText().contains(QStringLiteral("已取消管理员授权")));
+
+    // 选择“保留地址并退出”后，关闭流程（含统一版再次询问）必须放行。
+    controller.closeKeepingNetworkAddresses();
+    QCOMPARE(closeReady.count(), 1);
+    QVERIFY(controller.requestClose());
+}
+
+void Iec61850ServerControllerTest::rejectsOutOfRangeSimulationValues()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray model = R"(<SCL xmlns="http://www.iec.ch/61850/2003/SCL"><Header id="int"/>
+<IED name="IED_A"><AccessPoint name="S1"><Server><LDevice inst="LD0">
+  <LN lnClass="GGIO" inst="1" lnType="GGIO-T"/>
+</LDevice></Server></AccessPoint></IED>
+<DataTypeTemplates>
+  <LNodeType id="GGIO-T" lnClass="GGIO"><DO name="Cnt1" type="INS-T"/></LNodeType>
+  <DOType id="INS-T" cdc="INS"><DA name="stVal" bType="INT16" fc="ST"/></DOType>
+</DataTypeTemplates></SCL>)";
+    const QString path = writeFile(directory, QStringLiteral("int.cid"), model);
+    Iec61850ServerController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    controller.setCategory(Iec61850PointRow::TeleSignal);
+    QCOMPARE(controller.visiblePointCount(), 1);
+
+    // 越界值必须在这里拒绝：交给 Core 截断会静默给出与输入不一致的模拟值。
+    QVERIFY(!controller.updatePoint(0, QStringLiteral("40000")));
+    QVERIFY2(controller.errorText().contains(QStringLiteral("范围")),
+             qPrintable(controller.errorText()));
+    QVERIFY(!controller.updatePoint(0, QStringLiteral("abc")));
+    // 未启动时合法输入作为预设保存，不直接写协议栈。
+    QVERIFY(controller.updatePoint(0, QStringLiteral("-12")));
+}
+
+void Iec61850ServerControllerTest::presetsValuesBeforeStart()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = writeFile(directory, QStringLiteral("station.cid"), testScd());
+    Iec61850ServerController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+
+    const auto pointRoles = controller.pointModel()->roleNames();
+    const int valueRole = pointRoles.key("pointValue");
+    const int pendingRole = pointRoles.key("pending");
+    // 服务未启动：点值还没从 Core 回读，显示为“—”。
+    QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0), valueRole).toString(),
+             QStringLiteral("—"));
+
+    // 未启动：值先记入预设，点表标记待应用。
+    QVERIFY(controller.updatePoint(0, QStringLiteral("true")));
+    QVERIFY(controller.statusText().contains(QStringLiteral("预设")));
+    QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0), valueRole).toString(),
+             QStringLiteral("—"));
+    QVERIFY(controller.pointModel()->data(controller.pointModel()->index(0, 0), pendingRole).toBool());
+
+    QTcpServer probe;
+    QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = probe.serverPort();
+    probe.close();
+    QVERIFY2(controller.start(QStringLiteral("127.0.0.1"), QString::number(port)),
+             qPrintable(controller.errorText()));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.running(), 5000);
+    // 启动后预设必须自动生效，不必再手工设置一次。
+    QTRY_COMPARE_WITH_TIMEOUT(
+        controller.pointModel()->data(controller.pointModel()->index(0, 0), valueRole).toString(),
+        QStringLiteral("true"), 5000);
+    controller.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.running() && !controller.busy(), 5000);
+}
+
+void Iec61850ServerControllerTest::readsUnitsAndEnumLabelsFromScl()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    // 单位是 LN 实例值（DOI/SDI units），枚举名称来自 DataTypeTemplates/EnumType。
+    const QByteArray model = R"(<SCL xmlns="http://www.iec.ch/61850/2003/SCL"><Header id="units"/>
+<IED name="IED_A"><AccessPoint name="S1"><Server><LDevice inst="LD0">
+  <LN lnClass="GGIO" inst="1" lnType="GGIO-T">
+    <DOI name="AnIn1">
+      <SDI name="mag"><DAI name="f"><Val>1.500000</Val></DAI></SDI>
+      <SDI name="units">
+        <DAI name="SIUnit"><Val>V</Val></DAI>
+        <DAI name="multiplier"><Val>k</Val></DAI>
+      </SDI>
+    </DOI>
+    <DOI name="Ind1"><SDI name="stVal"><DAI name="stVal"><Val>1</Val></DAI></SDI></DOI>
+  </LN>
+</LDevice></Server></AccessPoint></IED>
+<DataTypeTemplates>
+  <LNodeType id="GGIO-T" lnClass="GGIO">
+    <DO name="AnIn1" type="MV-T" desc="母线电压"/>
+    <DO name="Ind1" type="ENS-T" desc="运行模式"/>
+  </LNodeType>
+  <DOType id="MV-T" cdc="MV"><DA name="mag" bType="Struct" type="AnalogValue" fc="MX"/></DOType>
+  <DOType id="ENS-T" cdc="ENS"><DA name="stVal" bType="Enum" type="Mode" fc="ST"/></DOType>
+  <DAType id="AnalogValue"><BDA name="f" bType="FLOAT32"/></DAType>
+  <EnumType id="Mode"><EnumVal ord="1">就地</EnumVal><EnumVal ord="2">远方</EnumVal></EnumType>
+</DataTypeTemplates></SCL>)";
+    const QString path = writeFile(directory, QStringLiteral("units.cid"), model);
+    Iec61850ServerController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    QCOMPARE(controller.pointCount(), 2);
+
+    auto *points = controller.pointModel();
+    const auto roles = points->roleNames();
+    // 点表按分类过滤：先看遥信（ENS.stVal）的枚举标签。
+    QCOMPARE(controller.visiblePointCount(), 1);
+    QCOMPARE(points->data(points->index(0, 0), roles.key("pointReference")).toString(),
+             QStringLiteral("LD0/GGIO1.Ind1.stVal"));
+    const QVariantList options =
+        points->data(points->index(0, 0), roles.key("enumOptions")).toList();
+    QCOMPARE(options.size(), 2);
+    QCOMPARE(options.at(0).toMap().value(QStringLiteral("ord")).toInt(), 1);
+    QCOMPARE(options.at(0).toMap().value(QStringLiteral("label")).toString(),
+             QStringLiteral("就地"));
+    QCOMPARE(options.at(1).toMap().value(QStringLiteral("ord")).toInt(), 2);
+
+    // 再切到遥测：multiplier "k" + SIUnit "V" → "kV"
+    controller.setCategory(Iec61850PointRow::Telemetry);
+    QCOMPARE(controller.visiblePointCount(), 1);
+    QCOMPARE(points->data(points->index(0, 0), roles.key("pointReference")).toString(),
+             QStringLiteral("LD0/GGIO1.AnIn1.mag.f"));
+    QCOMPARE(points->data(points->index(0, 0), roles.key("unit")).toString(),
+             QStringLiteral("kV"));
+    QVERIFY(points->data(points->index(0, 0), roles.key("enumOptions")).toList().isEmpty());
 }
 
 QTEST_GUILESS_MAIN(Iec61850ServerControllerTest)

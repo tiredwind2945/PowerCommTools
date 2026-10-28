@@ -3,6 +3,7 @@
 #include <QFile>
 #include <QJSValue>
 #include <QQmlComponent>
+#include <QQuickItem>
 #include <QQmlEngine>
 #include <QQuickStyle>
 #include <QSettings>
@@ -15,6 +16,7 @@ class Iec61850ClientPageTest : public QObject
 
 private slots:
     void refreshesPreviewWhenCategoryAndModelChange();
+    void pickerFiltersTargetsAndColumnFilterIsDebounced();
 };
 
 void Iec61850ClientPageTest::refreshesPreviewWhenCategoryAndModelChange()
@@ -74,6 +76,71 @@ void Iec61850ClientPageTest::refreshesPreviewWhenCategoryAndModelChange()
                  QStringLiteral("IED2LD0"));
     controller->setCategory(Iec61850PointRow::Telemetry);
     QTRY_VERIFY(!pageMap("controlPreview").value(QStringLiteral("valid")).toBool());
+}
+
+void Iec61850ClientPageTest::pickerFiltersTargetsAndColumnFilterIsDebounced()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ClientPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *controller = page->findChild<Iec61850ClientController *>();
+    QVERIFY(controller);
+    auto *pageItem = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(pageItem);
+    // 用最小窗口尺寸验证工具条不溢出（长文件名不再进入按钮文本）。
+    pageItem->setWidth(1120);
+    pageItem->setHeight(720);
+    QTest::qWait(50);
+
+    // 三个遥控点：用于验证目标选择器的搜索与下标映射。
+    const QByteArray model = R"(<SCL><IED name="IED1"><AccessPoint name="S1"><Server><LDevice inst="LD0"><LN lnClass="CSWI" inst="1" lnType="L"/></LDevice></Server></AccessPoint></IED><DataTypeTemplates><LNodeType id="L" lnClass="CSWI"><DO name="Pos1" type="D"/><DO name="Pos2" type="D"/><DO name="Pos3" type="D"/></LNodeType><DOType id="D" cdc="SPC"><DA name="Oper" bType="Struct" type="O" fc="CO"/></DOType><DAType id="O"><BDA name="ctlVal" bType="BOOLEAN"/></DAType></DataTypeTemplates></SCL>)";
+    QFile file(directory.filePath(QStringLiteral("model.scd")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(model), model.size());
+    file.close();
+    controller->openModel(QUrl::fromLocalFile(file.fileName()));
+    QTRY_VERIFY(!controller->loading());
+    controller->setCategory(Iec61850PointRow::TeleControl);
+    QTRY_COMPARE(controller->visiblePointCount(), 3);
+
+    auto *picker = page->findChild<QObject *>(QStringLiteral("picker_61850_control_target"));
+    QVERIFY(picker);
+    QTRY_COMPARE(picker->property("optionCount").toInt(), 3);
+    QVERIFY(QMetaObject::invokeMethod(picker, "setSearchText",
+                                      Q_ARG(QVariant, QStringLiteral("Pos2"))));
+    QTRY_COMPARE(picker->property("optionCount").toInt(), 1);
+    // 过滤后仍要回写被过滤前在可见点表中的行下标（Pos2 排第二）。
+    QCOMPARE(picker->property("selectedIndex").toInt(), 1);
+    QTRY_COMPARE(page->property("selectedDataIndex").toInt(), 1);
+
+    // 列过滤防抖：连续输入只提交最后一次，且延迟提交。
+    auto *header = page->findChild<QObject *>(QStringLiteral("header_61850_client_points"));
+    QVERIFY(header);
+    QSignalSpy filterSpy(header, SIGNAL(filterTextEdited(int, QString)));
+    QVERIFY(QMetaObject::invokeMethod(header, "queueFilter",
+                                      Q_ARG(QVariant, 1), Q_ARG(QVariant, QStringLiteral("P"))));
+    QVERIFY(QMetaObject::invokeMethod(header, "queueFilter",
+                                      Q_ARG(QVariant, 1), Q_ARG(QVariant, QStringLiteral("Pos2"))));
+    QCOMPARE(filterSpy.count(), 0);
+    QTRY_COMPARE(filterSpy.count(), 1);
+    QCOMPARE(filterSpy.at(0).at(0).toInt(), 1);
+    QCOMPARE(filterSpy.at(0).at(1).toString(), QStringLiteral("Pos2"));
+
+    // 最小宽度下“连接 IED”必须仍在页面内，不能被工具条挤出可视区。
+    auto *connectButton =
+        page->findChild<QQuickItem *>(QStringLiteral("btn_61850_client_connect"));
+    QVERIFY(connectButton);
+    const QRectF buttonRect = connectButton->mapRectToItem(
+        pageItem, QRectF(0, 0, connectButton->width(), connectButton->height()));
+    QVERIFY2(buttonRect.right() <= pageItem->width() + 1,
+             qPrintable(QStringLiteral("连接按钮右边界 %1 超出页面 %2")
+                            .arg(buttonRect.right()).arg(pageItem->width())));
 }
 
 int main(int argc, char **argv)

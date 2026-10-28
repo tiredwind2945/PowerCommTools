@@ -68,6 +68,8 @@ struct Iec61850PointRow
     QString basicType;
     QString cdc;
     QString unit;
+    /// 枚举类点的 ord → 文本表（来自 SCL EnumType）；为空表示文件未提供定义。
+    QHash<int, QString> enumValues;
     QVariant value;
     QDateTime updatedAt;
     Category category = TeleSignal;
@@ -96,7 +98,9 @@ public:
         PendingRole,
         AttributeRole,
         /// Iec61850PointRow::QualityState 数值：页面按状态着色，不用本地化文本判断。
-        QualityStateRole
+        QualityStateRole,
+        /// 枚举可选值：[{ "ord": int, "label": QString }]，按 ord 排序；非枚举点为空数组。
+        EnumOptionsRole
     };
 
     explicit Iec61850PointModel(QObject *parent = nullptr);
@@ -111,6 +115,11 @@ public:
     void setValue(const QString &accessPoint, const QString &domain,
                   const QString &reference, const QVariant &value,
                   const QDateTime &updatedAt);
+    /// 健康探测可用的点：第一个遥信/遥测行（ST/MX 一定可读），没有则返回 -1。
+    /// 遥控与遥调对象（ctlVal/setVal）不保证支持 Read，不能用它们探测链路。
+    int firstProbeRow() const;
+    /// 按引用查找点（遥控后回读状态点等场景），找不到返回 nullptr。
+    const Iec61850PointRow *rowForReference(const QString &reference) const;
     void setReadFailed(const QString &accessPoint, const QString &domain,
                        const QString &reference);
     void markAllStale();

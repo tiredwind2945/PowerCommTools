@@ -83,6 +83,37 @@ void Iec61850ClientReportModel::refreshTranslations()
         emit dataChanged(index(0), index(m_rows.size() - 1), {StateRole});
 }
 
+Iec61850ClientReportFilterModel::Iec61850ClientReportFilterModel(QObject *parent)
+    : QSortFilterProxyModel(parent)
+{
+    setDynamicSortFilter(true);
+}
+
+void Iec61850ClientReportFilterModel::setSearchText(const QString &text)
+{
+    const QString normalized = text.trimmed();
+    if (m_searchText == normalized)
+        return;
+    m_searchText = normalized;
+    invalidateFilter();
+}
+
+bool Iec61850ClientReportFilterModel::filterAcceptsRow(int sourceRow,
+                                                       const QModelIndex &sourceParent) const
+{
+    if (m_searchText.isEmpty())
+        return true;
+    const QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
+    for (int role : {Iec61850ClientReportModel::ReferenceRole,
+                     Iec61850ClientReportModel::KindRole,
+                     Iec61850ClientReportModel::DatasetRole,
+                     Iec61850ClientReportModel::TriggerRole}) {
+        if (index.data(role).toString().contains(m_searchText, Qt::CaseInsensitive))
+            return true;
+    }
+    return false;
+}
+
 void Iec61850ClientReportModel::markUpdated(const QString &reportId,
                                             const QDateTime &updatedAt)
 {

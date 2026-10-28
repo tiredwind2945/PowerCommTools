@@ -2,6 +2,8 @@
 
 #include <QMetaType>
 
+#include <algorithm>
+
 Iec61850IedModel::Iec61850IedModel(QObject *parent) : QAbstractListModel(parent) {}
 
 int Iec61850IedModel::rowCount(const QModelIndex &parent) const
@@ -108,6 +110,18 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
         return (item->category == Iec61850PointRow::TeleSignal
                 || item->category == Iec61850PointRow::Telemetry)
             ? tr("模拟可改") : tr("客户端请求");
+    case EnumOptionsRole: {
+        // 按 ord 排序后交给页面：页面只按标签显示，写回时用 ord。
+        QList<int> ordinals = item->enumValues.keys();
+        std::sort(ordinals.begin(), ordinals.end());
+        QVariantList options;
+        options.reserve(ordinals.size());
+        for (int ordinal : std::as_const(ordinals)) {
+            options.append(QVariantMap{{QStringLiteral("ord"), ordinal},
+                                       {QStringLiteral("label"), item->enumValues.value(ordinal)}});
+        }
+        return options;
+    }
     default: return {};
     }
 }
@@ -123,7 +137,8 @@ QHash<int, QByteArray> Iec61850PointModel::roleNames() const
             {CategoryRole, "pointCategory"}, {EditableRole, "editable"},
             {EditorKindRole, "editorKind"}, {PendingRole, "pending"},
             {QualityStateRole, "qualityState"},
-            {AttributeRole, "attributeText"}};
+            {AttributeRole, "attributeText"},
+            {EnumOptionsRole, "enumOptions"}};
 }
 
 void Iec61850PointModel::setRows(QVector<Iec61850PointRow> rows)
@@ -171,6 +186,22 @@ void Iec61850PointModel::setValue(const QString &accessPoint, const QString &dom
         emit dataChanged(this->index(index), this->index(index),
                          {ValueRole, QualityRole, QualityStateRole, TimeRole, PendingRole});
     }
+}
+
+int Iec61850PointModel::firstProbeRow() const
+{
+    for (int row = 0; row < m_rows.size(); ++row) {
+        const auto category = m_rows.at(row).category;
+        if (category == Iec61850PointRow::TeleSignal || category == Iec61850PointRow::Telemetry)
+            return row;
+    }
+    return -1;
+}
+
+const Iec61850PointRow *Iec61850PointModel::rowForReference(const QString &reference) const
+{
+    const auto rows = m_referenceRows.value(reference);
+    return rows.isEmpty() ? nullptr : row(rows.first());
 }
 
 void Iec61850PointModel::setReadFailed(const QString &accessPoint, const QString &domain,
@@ -275,7 +306,9 @@ QString Iec61850PointModel::editorKind(const QString &basicType)
     const QString type = basicType.toUpper();
     if (type == QLatin1String("BOOLEAN"))
         return QStringLiteral("boolean");
-    if (type == QLatin1String("ENUM") || type == QLatin1String("CODEDENUM"))
+    // Dbpos 是 IEC 61850 编码枚举（分/合/中间态），按枚举编辑而不是自由文本。
+    if (type == QLatin1String("ENUM") || type == QLatin1String("CODEDENUM")
+        || type == QLatin1String("DBPOS"))
         return QStringLiteral("enum");
     if (type.startsWith(QLatin1String("INT")))
         return QStringLiteral("integer");

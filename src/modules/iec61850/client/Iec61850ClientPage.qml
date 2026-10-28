@@ -21,7 +21,6 @@ Item {
     property int selectedReportIndex: 0
     readonly property string currentIedName: controller.currentIedName.length > 0
         ? controller.currentIedName : qsTr("未选择 IED")
-    readonly property string currentIedAddress: controller.currentIedAddress
     property var selectedPointDetails: controller.pointDetails(selectedDataIndex)
     function refreshSelectedPointDetails() {
         selectedPointDetails = controller.pointDetails(selectedDataIndex)
@@ -31,6 +30,25 @@ Item {
         target: controller
         function onPointsChanged() { root.refreshSelectedPointDetails() }
         function onControlContextChanged() { root.refreshSelectedPointDetails() }
+        // 输入框被用户编辑后声明式绑定即失效：由控制器变化反向同步，
+        // 否则切换 IED/访问点后地址仍指向上一次手工输入的值。
+        function onAddressTextChanged() {
+            if (addressField.text !== controller.addressText)
+                addressField.text = controller.addressText
+        }
+        function onConfigurationChanged() {
+            if (portField.text !== controller.portText)
+                portField.text = controller.portText
+        }
+        function onLocalAddressSelectionChanged() {
+            if (localAddressBox.currentIndex !== controller.localAddressIndex)
+                localAddressBox.currentIndex = controller.localAddressIndex
+        }
+        // 过滤或重建后可见行变少，原来的选中行可能已不存在。
+        function onReportsChanged() {
+            if (root.selectedReportIndex >= controller.visibleReportCount)
+                root.selectedReportIndex = 0
+        }
     }
     // 遥控确认框只展示 controller 的决议结果，不另行推导控制值与来源。
     readonly property var controlPreview: {
@@ -75,11 +93,24 @@ Item {
     // 只有遥控/遥调页需要可见点选项，其余页面不应触发该列表的全量重建。
     readonly property int stackedIndex: root.reportsVisible ? 1
         : [0, 0, 2, 3][controller.category]
+    property bool autoRefreshSuspended: false
+    // 报告、遥控、遥调视图依赖在途请求，自动刷新会让这些页面的按钮长期不可用：
+    // 进入时临时暂停刷新（不改写用户保存的开关偏好），回到数据页后恢复。
+    onStackedIndexChanged: {
+        const commandView = stackedIndex !== 0
+        if (commandView && !autoRefreshSuspended && controller.autoRefresh) {
+            controller.setAutoRefreshSuspended(true)
+            autoRefreshSuspended = true
+        } else if (!commandView && autoRefreshSuspended) {
+            controller.setAutoRefreshSuspended(false)
+            autoRefreshSuspended = false
+        }
+    }
 
     function selectIed(index) {
         if (!controller.selectIed(index))
             return
-        // 地址字段保持与 controller.currentIedAddress 的绑定，不做命令式赋值。
+        // 地址由控制器按新 IED 的 SCL 地址重置，输入框经 onAddressTextChanged 同步。
         selectedDataIndex = 0
         selectedReportIndex = 0
     }
@@ -107,29 +138,17 @@ Item {
     }
 
 
-    component SummaryChip: Rectangle {
-        required property string label
-        required property string value
-        property color tone: Theme.accent
-        implicitWidth: chipRow.implicitWidth + 20
-        implicitHeight: 30
-        radius: 15
-        color: Qt.alpha(tone, 0.09)
-        border.color: Qt.alpha(tone, 0.2)
-        RowLayout {
-            id: chipRow
-            anchors.centerIn: parent
-            spacing: 5
-            Label { text: parent.parent.label; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
-            Label { text: parent.parent.value; color: parent.parent.tone; font.pixelSize: Theme.fontBody; font.weight: Font.Bold }
-        }
-    }
-
     component WorkspaceNavigation: RowLayout {
         property string selectorObjectName
         property string reportButtonObjectName
         spacing: 6
 
+        Label {
+            visible: controller.autoRefreshSuspended
+            text: qsTr("自动刷新已暂停")
+            color: Theme.mutedText
+            font.pixelSize: Theme.fontSmall
+        }
         AppButton {
             objectName: parent.reportButtonObjectName
             text: qsTr("报告订阅  %1").arg(controller.reportCount)
@@ -176,6 +195,37 @@ Item {
                 searchFontPixelSize: 12
                 rowFontPixelSize: 13
                 rowHeight: 34
+            }
+        }
+    }
+
+    AppDialog {
+        id: mismatchDialog
+        objectName: "dlg_61850_client_mismatch"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        implicitWidth: 580
+        title: qsTr("模型差异")
+        modal: true
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("远端模型与工程模型不一致时会禁止写入、遥控和报告控制。以下差异用于判断是 SCD 版本不符，还是连到了另一台装置。")
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                id: mismatchText
+                Layout.fillWidth: true
+                Layout.topMargin: 2
+                text: controller.modelMismatchDetail
+                color: Theme.primaryText
+                font.pixelSize: Theme.fontSmall
+                font.family: "Cascadia Mono"
+                wrapMode: Text.WrapAnywhere
             }
         }
     }
@@ -270,14 +320,21 @@ Item {
                 AppTextField {
                     id: addressField
                     objectName: "le_61850_client_address"
+                    // 窄窗口下允许压缩，最小窗口（1120）里不能把“连接 IED”挤出可视区。
                     Layout.preferredWidth: 154
-                    text: root.currentIedAddress
+                    Layout.minimumWidth: 104
+                    Layout.maximumWidth: 200
+                    text: controller.addressText
+                    // 用户输入即写回控制器，切换 IED/访问点时由控制器给出新的 SCL 地址。
+                    onTextEdited: controller.addressText = text
                     enabled: !root.connected && !controller.connecting && !controller.loading
                 }
                 AppComboBox {
                     id: accessPointBox
                     objectName: "cmb_61850_client_accesspoint"
                     Layout.preferredWidth: 168
+                    Layout.minimumWidth: 96
+                    Layout.maximumWidth: 220
                     // 单个访问点的工程不需要选择；多个访问点或 A/B 网时才出现。
                     visible: controller.accessPointOptions.length > 1
                     model: controller.accessPointOptions
@@ -290,8 +347,11 @@ Item {
                     id: portField
                     objectName: "le_61850_client_port"
                     Layout.preferredWidth: 72
+                    Layout.minimumWidth: 56
+                    Layout.maximumWidth: 90
                     // 默认值与上次使用的端口来自统一配置，不在页面写死。
                     text: controller.portText
+                    onTextEdited: controller.portText = text
                     enabled: !root.connected && !controller.connecting && !controller.loading
                     validator: IntValidator { bottom: 1; top: 65535 }
                 }
@@ -300,9 +360,12 @@ Item {
                     id: localAddressBox
                     objectName: "cmb_61850_client_localaddress"
                     Layout.preferredWidth: 202
+                    Layout.minimumWidth: 120
+                    Layout.maximumWidth: 260
                     model: controller.localAddressOptions
                     currentIndex: controller.localAddressIndex
                     translationContext: "Iec61850ClientController"
+                    onActivated: index => controller.setLocalAddressIndex(index)
                     enabled: !root.connected && !controller.connecting && !controller.loading
                 }
                 AppToolButton {
@@ -318,16 +381,23 @@ Item {
                     }
                 }
                 AppButton {
-                    text: controller.hasModel ? controller.fileName : qsTr("加载工程模型…")
+                    objectName: "btn_61850_client_model"
+                    // 不在按钮里放完整文件名：长文件名会把右侧连接按钮挤出可视区，
+                    // 当前文件名由左侧 IED 列表的文件栏显示。
+                    text: controller.hasModel ? qsTr("更换模型…") : qsTr("加载模型…")
                     iconName: "folder"
                     compact: true
                     subtle: true
+                    Layout.maximumWidth: 132
                     enabled: !root.connected && !controller.connecting && !controller.loading
                     onClicked: modelFileDialog.open()
+                    ToolTip.visible: hovered && controller.hasModel
+                    ToolTip.delay: 400
+                    ToolTip.text: controller.fileName
                 }
                 Item { Layout.fillWidth: true }
                 Rectangle {
-                    implicitWidth: connectionStatus.implicitWidth + 36
+                    implicitWidth: Math.min(connectionStatus.implicitWidth, 190) + 36
                     implicitHeight: 30
                     radius: 15
                     color: root.connected ? Theme.successSoft : Theme.surfaceMuted
@@ -343,16 +413,18 @@ Item {
                         }
                         Label {
                             id: connectionStatus
+                            // IED 名可能很长：限制宽度并省略，避免把右侧连接按钮挤出可视区。
+                            Layout.maximumWidth: 190
                             text: root.connected ? qsTr("%1 · 已关联").arg(root.currentIedName)
                                                  : controller.stateText
                             color: root.connected ? Theme.success : Theme.secondaryText
                             font.pixelSize: Theme.fontSmall
                             font.weight: Font.DemiBold
+                            elide: Text.ElideRight
                         }
                     }
                 }
-                SummaryChip { label: qsTr("模型对象"); value: String(controller.pointCount); tone: Theme.accent }
-                SummaryChip { label: qsTr("IED"); value: String(controller.iedCount); tone: Theme.purple }
+                // 模型对象数与 IED 数已在点表底部与 IED 列表标题展示，工具条不再重复占位。
                 AppButton {
                     objectName: "btn_61850_client_connect"
                     enabled: !controller.loading
@@ -401,6 +473,15 @@ Item {
                     font.pixelSize: Theme.fontSmall
                     elide: Text.ElideRight
                 }
+                // 模型不一致会禁用写入/遥控/报告，必须能进一步查看两侧差异。
+                AppButton {
+                    objectName: "btn_61850_client_mismatchdetail"
+                    visible: controller.modelMismatchDetail.length > 0
+                    text: qsTr("差异详情")
+                    compact: true
+                    subtle: true
+                    onClicked: mismatchDialog.open()
+                }
             }
         }
 
@@ -432,7 +513,11 @@ Item {
                         iedModel: controller.iedModel
                         title: qsTr("IED 列表")
                         statusText: qsTr("%1 个").arg(controller.iedCount)
-                        fileName: controller.fileName || qsTr("尚未加载 SCD / ICD / CID")
+                        // 在线浏览时没有工程文件，文件栏必须说明模型来自远端，而不是“尚未加载”。
+                        fileName: controller.hasModel ? controller.fileName
+                            : controller.iedCount > 0
+                              ? qsTr("在线浏览模型（未加载 SCD / ICD / CID）")
+                              : qsTr("尚未加载 SCD / ICD / CID")
                         currentIedName: root.currentIedName
                         iedCount: controller.iedCount
                         hasModel: controller.hasModel
@@ -447,7 +532,9 @@ Item {
                         searchPlaceholder: qsTr("搜索 IED 名称或描述…")
                         emptyText: qsTr("加载模型后在这里选择要连接的 IED")
                         noMatchText: qsTr("没有匹配的 IED")
-                        footerText: qsTr("已选择 %1").arg(root.currentIedName)
+                        footerText: controller.currentIedName.length > 0
+                            ? qsTr("已选择 %1").arg(controller.currentIedName)
+                            : qsTr("未选择 IED")
                         fullModelActionText: qsTr("查看完整模型")
                         fullModelActionObjectName: "btn_61850_client_fullmodel"
                         onSearchTextEdited: text => controller.setIedSearchText(text)
@@ -530,11 +617,13 @@ Item {
                                             required property string commonDataClass
                                             required property string basicType
                                             required property string pointValue
+                                            required property string unit
                                             required property string qualityText
                                             required property int qualityState
                                             required property string updatedTime
                                             readonly property var cells: [pointName, pointReference,
-                                                functionalConstraint, commonDataClass, pointValue,
+                                                functionalConstraint, commonDataClass,
+                                                unit.length > 0 ? pointValue + " " + unit : pointValue,
                                                 qualityText, updatedTime]
                                             width: dataList.width
                                             height: Theme.tableRowHeight
@@ -629,12 +718,13 @@ Item {
                                     }
                                     Iec61850PropertyTable {
                                         Layout.fillWidth: true
-                                        Layout.preferredHeight: 202
+                                        Layout.preferredHeight: 224
                                         rows: dataList.currentItem ? [
                                             ["Functional constraint", dataList.currentItem.functionalConstraint],
                                             ["Common data class", dataList.currentItem.commonDataClass],
                                             ["Basic type", dataList.currentItem.basicType],
                                             ["Description", dataList.currentItem.pointName],
+                                            [qsTr("单位"), dataList.currentItem.unit || "—"],
                                             [qsTr("读取状态"), dataList.currentItem.qualityText],
                                             [qsTr("本地接收时间"), dataList.currentItem.updatedTime]
                                         ] : []
@@ -689,21 +779,22 @@ Item {
                                     Layout.preferredHeight: Theme.controlHeight
                                     Label {
                                         Layout.fillWidth: true
-                                        text: qsTr("%1 · 报告控制块  ·  %2 项").arg(root.currentIedName).arg(controller.reportCount)
+                                        text: qsTr("%1 · 报告控制块  ·  %2 项").arg(root.currentIedName).arg(controller.visibleReportCount)
                                         color: Theme.primaryText
                                         font.pixelSize: Theme.fontSection
                                         font.weight: Font.Bold
+                                        elide: Text.ElideRight
+                                    }
+                                    // 订阅与 GI 只保留页脚一处入口，避免同一动作两个按钮语义不一致。
+                                    AppTextField {
+                                        objectName: "le_61850_reportsearch"
+                                        Layout.preferredWidth: 190
+                                        Layout.minimumWidth: 120
+                                        placeholderText: qsTr("搜索 RCB…")
+                                        font.pixelSize: Theme.fontSmall
+                                        onTextEdited: controller.setReportSearchText(text)
                                     }
                                     WorkspaceNavigation {}
-                                    AppButton {
-                                        text: qsTr("启用所选")
-                                        iconName: "play"
-                                        primary: true
-                                        compact: true
-                                        enabled: root.connected && reportList.currentItem
-                                            && !reportList.currentItem.subscribed && !controller.busy
-                                        onClicked: controller.setReportEnabled(root.selectedReportIndex, true)
-                                    }
                                 }
                                 Iec61850ResizableHeader {
                                     id: reportHeader
@@ -773,8 +864,15 @@ Item {
                                         Layout.fillWidth: true
                                         text: reportList.currentItem
                                             ? qsTr("选中 %1 · %2").arg(reportList.currentItem.rcb).arg(reportList.currentItem.state)
-                                            : qsTr("当前 IED 没有报告控制块")
+                                            : controller.reportCount > 0
+                                              ? qsTr("没有匹配的报告控制块") : qsTr("当前 IED 没有报告控制块")
                                         color: Theme.secondaryText
+                                        font.pixelSize: Theme.fontSmall
+                                        elide: Text.ElideRight
+                                    }
+                                    Label {
+                                        text: qsTr("状态为本机订阅结果，未回读 RptEna")
+                                        color: Theme.mutedText
                                         font.pixelSize: Theme.fontSmall
                                     }
                                     AppButton {
@@ -819,11 +917,12 @@ Item {
                                         }
                                         WorkspaceNavigation {}
                                     }
-                                    AppComboBox {
+                                    Iec61850PointPicker {
+                                        objectName: "picker_61850_control_target"
                                         Layout.fillWidth: true
                                         // 可见点选项按当前可见分类重建；离开遥控/遥调页后不参与重建。
-                                        model: root.stackedIndex >= 2 ? controller.visiblePointOptions : []
-                                        onCurrentIndexChanged: root.selectedDataIndex = Math.max(0, currentIndex)
+                                        optionLabels: root.stackedIndex >= 2 ? controller.visiblePointOptions : []
+                                        onActivated: index => root.selectedDataIndex = Math.max(0, index)
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true
@@ -871,6 +970,14 @@ Item {
                                             onClicked: controller.operatePoint(root.selectedDataIndex,
                                                 controlValueBox.currentIndex === 1, true,
                                                 controlEncodingBox.currentIndex - 1)
+                                        }
+                                        AppButton {
+                                            objectName: "btn_61850_client_cancelselect"
+                                            text: qsTr("取消选择")
+                                            compact: true
+                                            subtle: true
+                                            enabled: root.connected && controller.hasSelectedControl && !controller.busy
+                                            onClicked: controller.cancelSelectedControl()
                                         }
                                         AppButton {
                                             objectName: "btn_61850_client_operate"
@@ -956,11 +1063,12 @@ Item {
                                         }
                                         WorkspaceNavigation {}
                                     }
-                                    AppComboBox {
+                                    Iec61850PointPicker {
+                                        objectName: "picker_61850_adjust_target"
                                         Layout.fillWidth: true
                                         // 可见点选项按当前可见分类重建；离开遥控/遥调页后不参与重建。
-                                        model: root.stackedIndex >= 2 ? controller.visiblePointOptions : []
-                                        onCurrentIndexChanged: root.selectedDataIndex = Math.max(0, currentIndex)
+                                        optionLabels: root.stackedIndex >= 2 ? controller.visiblePointOptions : []
+                                        onActivated: index => root.selectedDataIndex = Math.max(0, index)
                                     }
                                     RowLayout {
                                         Layout.fillWidth: true

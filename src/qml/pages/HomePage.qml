@@ -29,7 +29,7 @@ Item {
         },
         {
             "toolTitle": "IEC61850",
-            "toolSubtitle": QT_TR_NOOP("模型与报告界面预览 · 协议通信尚未接入"),
+            "toolSubtitle": QT_TR_NOOP("客户端调试与 IED 模拟 · 四遥 / 报告 / 遥控"),
             "toolIcon": "cube",
             "toolAccent": Theme.purple,
             "toolSoft": Theme.purpleSoft,

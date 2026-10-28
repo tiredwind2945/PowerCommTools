@@ -2,6 +2,7 @@
 
 #include <QAbstractListModel>
 #include <QDateTime>
+#include <QSortFilterProxyModel>
 
 struct Iec61850ClientReportRow
 {
@@ -44,4 +45,19 @@ public:
 
 private:
     QVector<Iec61850ClientReportRow> m_rows;
+};
+
+/// 报告控制块的关键字过滤：只在展示层收敛列表，不影响订阅与 GI 的目标解析。
+class Iec61850ClientReportFilterModel : public QSortFilterProxyModel
+{
+    Q_OBJECT
+public:
+    explicit Iec61850ClientReportFilterModel(QObject *parent = nullptr);
+    void setSearchText(const QString &text);
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
+
+private:
+    QString m_searchText;
 };

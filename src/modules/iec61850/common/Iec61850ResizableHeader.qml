@@ -22,6 +22,25 @@ Item {
 
     signal filterTextEdited(int column, string text)
 
+    // 列过滤防抖：大点表下每个字符都会触发代理模型全量重过滤，逐字符提交会明显卡顿。
+    // 同一列连续输入只提交最后一次，不同列各自保留待提交内容。
+    property var pendingFilters: ({})
+    function queueFilter(column, text) {
+        pendingFilters[column] = text
+        filterDelay.restart()
+    }
+    Timer {
+        id: filterDelay
+        interval: 200
+        onTriggered: {
+            const pending = root.pendingFilters
+            root.pendingFilters = ({})
+            const columns = Object.keys(pending)
+            for (let index = 0; index < columns.length; ++index)
+                root.filterTextEdited(Number(columns[index]), pending[columns[index]])
+        }
+    }
+
     function normalizedFractions(source) {
         const count = root.labels.length
         let result = []
@@ -125,7 +144,7 @@ Item {
                     font.pixelSize: Theme.fontSmall
                     Accessible.name: root.filterAccessibleName.length > 0
                         ? root.filterAccessibleName.arg(headerCell.modelData) : ""
-                    onTextEdited: root.filterTextEdited(headerCell.index, text)
+                    onTextEdited: root.queueFilter(headerCell.index, text)
                     background: Rectangle {
                         radius: 4
                         color: parent.activeFocus ? Theme.accentSoft

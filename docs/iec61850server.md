@@ -61,13 +61,26 @@ Settings Service 保存。启动后不可更改。
   `start(address, port)` 是无网络配置的简单监听入口，仅供自动化测试使用，不暴露给 QML。
 - 停止时按设置决定是否移除本次添加的辅助 IP；应用关闭通过 `requestClose()` 串联停止、
   清理与 `closeReady()`，QML 不执行系统命令。
+- 关闭过程中的清理失败不得让应用失去退出能力：页面收到 `networkCleanupFailedOnClose` 后
+  由用户选择「保留地址并退出」或「重试清理」。保留退出会留下辅助 IP 与管理员侧恢复记录，
+  下次启动或再次停止时仍按恢复记录回收；`closeKeepingNetworkAddresses()` 只对本次退出生效，
+  新的网络操作会重新获得清理授权。
 - 服务运行期间持续回读承载网卡与服务地址（连续两次失败才判定中断），中断时点表标记为
   数据陈旧，恢复后重新异步回读并更新状态；停止清理成功不会清除先前的启动错误。
+- 顶部工具条展示本次实际生效的承载网卡与服务地址（`activeServiceAdapter` /
+  `activeServiceAddresses`），清理成功后清空为空；没有 `Communication` 地址的模型仍无法启动，
+  当前不支持手工填写服务地址。
 
 ## 模拟值与客户端写入
 
 - 遥信/遥测通过 `requestDataUpdateAtAccessPoint()` 异步更新，结果按请求编号回填并区分
   已更新/已取消/已超时/已拒绝。
+- 输入按 IEC 61850 基本类型校验：INT8/INT16/INT32 与 INT8U/INT16U/INT24U/INT32U 越界直接拒绝
+  并给出取值范围，不依赖 Core 截断；BOOLEAN、FLOAT32 与枚举各有对应提示。
+- Dbpos（DPC 状态）编辑时给出「中间态/分/合/无效」四个选项；其余枚举优先使用 SCL
+  `EnumType` 定义的 `ord → 文本` 作为可选值（按 ord 排序），SCL 未定义时仍按序号填写。
+- 服务未启动时编辑记为预设，启动后由 `applyPresets()` 一次性提交，避免客户端看到中间状态；
+  未在本次服务中启动的 IED 的预设会被丢弃并记一条事件，更换模型时清空全部预设。
 - 客户端写入带 IED/AccessPoint 身份，按“AccessPoint + 域 + 引用”回填点表并记录事件。
 
 ## 配置持久化

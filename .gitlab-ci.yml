@@ -5,7 +5,7 @@ stages:
 variables:
   BUILD_IMAGE: "local/qt-builder:6.10.2-cpp17-ubuntu22.04"
   NEXTCLOUD_USER: "1"
-  NEXTCLOUD_DAV_URL: "http://172.18.87.100/remote.php/dav/files/1/07%20%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/%E5%AF%B9%E7%82%B9/%E5%8E%82%E7%AB%99%E4%BE%A7"
+  NEXTCLOUD_DAV_URL: "http://172.18.87.100/remote.php/dav/files/1/07%20%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/%E6%B5%8B%E8%AF%95%E5%B7%A5%E5%85%B7"
 
 build_linux:
   stage: build

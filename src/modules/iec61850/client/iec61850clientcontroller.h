@@ -26,9 +26,14 @@ class Iec61850ClientController : public QObject
     Q_PROPERTY(QString stateText READ stateText NOTIFY stateChanged)
     Q_PROPERTY(QString statusText READ statusText NOTIFY messageChanged)
     Q_PROPERTY(QString errorText READ errorText NOTIFY messageChanged)
+    /// 工程模型与远端模型不一致时的差异摘要（为空表示一致或尚未核验）。
+    Q_PROPERTY(QString modelMismatchDetail READ modelMismatchDetail NOTIFY messageChanged)
     Q_PROPERTY(QString fileName READ fileName NOTIFY modelChanged)
     Q_PROPERTY(QString currentIedName READ currentIedName NOTIFY selectionChanged)
     Q_PROPERTY(QString currentIedAddress READ currentIedAddress NOTIFY selectionChanged)
+    /// 地址输入框的可编辑值：随 IED/访问点选择重置，用户输入后以输入为准。
+    Q_PROPERTY(QString addressText READ addressText WRITE setAddressText
+               NOTIFY addressTextChanged)
     Q_PROPERTY(QStringList accessPointOptions READ accessPointOptions NOTIFY selectionChanged)
     Q_PROPERTY(int accessPointIndex READ accessPointIndex WRITE setAccessPointIndex
                NOTIFY selectionChanged)
@@ -36,18 +41,24 @@ class Iec61850ClientController : public QObject
     Q_PROPERTY(int category READ category WRITE setCategory NOTIFY filterChanged)
     Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged)
     Q_PROPERTY(int visiblePointCount READ visiblePointCount NOTIFY filterChanged)
+    Q_PROPERTY(bool hasSelectedControl READ hasSelectedControl NOTIFY stateChanged)
     Q_PROPERTY(bool autoRefresh READ autoRefresh WRITE setAutoRefresh NOTIFY autoRefreshChanged)
+    /// 进入遥控/遥调/报告视图时的临时暂停：只影响定时器，不改写用户保存的开关偏好。
+    Q_PROPERTY(bool autoRefreshSuspended READ autoRefreshSuspended
+               NOTIFY autoRefreshSuspendedChanged)
     Q_PROPERTY(QVariantList iedTreeRows READ iedTreeRows NOTIFY modelChanged)
     Q_PROPERTY(QVariantList modelTreeRows READ modelTreeRows NOTIFY pointsChanged)
     Q_PROPERTY(QVariantList categoryCounts READ categoryCounts NOTIFY pointsChanged)
-    Q_PROPERTY(QString portText READ portText NOTIFY configurationChanged)
-    Q_PROPERTY(int localAddressIndex READ localAddressIndex NOTIFY localAddressOptionsChanged)
+    Q_PROPERTY(QString portText READ portText WRITE setPortText NOTIFY configurationChanged)
+    Q_PROPERTY(int localAddressIndex READ localAddressIndex
+               NOTIFY localAddressSelectionChanged)
     Q_PROPERTY(QStringList localAddressOptions READ localAddressOptions NOTIFY localAddressOptionsChanged)
     Q_PROPERTY(QStringList visiblePointOptions READ visiblePointOptions NOTIFY filterChanged)
     Q_PROPERTY(QAbstractItemModel *iedModel READ iedModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *pointModel READ pointModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *reportModel READ reportModel CONSTANT)
     Q_PROPERTY(int reportCount READ reportCount NOTIFY reportsChanged)
+    Q_PROPERTY(int visibleReportCount READ visibleReportCount NOTIFY reportsChanged)
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
 
 public:
@@ -63,9 +74,15 @@ public:
     QString stateText() const;
     QString statusText() const { return m_statusText; }
     QString errorText() const { return m_errorText; }
+    QString modelMismatchDetail() const { return m_modelMismatchDetail; }
     QString fileName() const;
     QString currentIedName() const;
     QString currentIedAddress() const;
+    QString addressText() const { return m_addressText; }
+    void setAddressText(const QString &text);
+    void setPortText(const QString &text);
+    /// 选择本地绑定网卡：0 表示自动选择出口网卡，其余按 localAddressOptions 下标取值。
+    Q_INVOKABLE void setLocalAddressIndex(int index);
     /// 当前 IED 可选的访问点/网络腿地址（默认第一项为主用地址）。
     QStringList accessPointOptions() const;
     int accessPointIndex() const { return m_accessPointIndex; }
@@ -74,7 +91,11 @@ public:
     int category() const { return m_category; }
     int pointCount() const { return m_points.rowCount(); }
     int visiblePointCount() const { return m_pointFilter.rowCount(); }
+    bool hasSelectedControl() const;
     bool autoRefresh() const { return m_autoRefresh; }
+    bool autoRefreshSuspended() const { return m_autoRefreshSuspended; }
+    /// 已选择（SBO）且未超时的遥控对象可以立即 Cancel，不必等 10 秒超时。
+    Q_INVOKABLE bool cancelSelectedControl();
     QVariantList iedTreeRows() const;
     QVariantList modelTreeRows() const;
     QVariantList categoryCounts() const;
@@ -85,12 +106,16 @@ public:
     QStringList visiblePointOptions() const;
     QAbstractItemModel *iedModel() { return &m_iedFilter; }
     QAbstractItemModel *pointModel() { return &m_pointFilter; }
-    QAbstractItemModel *reportModel() { return &m_reports; }
+    QAbstractItemModel *reportModel() { return &m_reportFilter; }
     int reportCount() const { return m_reports.rowCount(); }
+    int visibleReportCount() const { return m_reportFilter.rowCount(); }
     CommunicationLogController *logController() { return &m_log; }
 
     void setCategory(int category);
     void setAutoRefresh(bool enabled);
+    /// 暂停/恢复自动刷新：页面进入遥控、遥调、报告视图时暂停，避免读取队列长期占用
+    /// 唯一在途请求，使控制类操作按钮持续不可用。
+    Q_INVOKABLE void setAutoRefreshSuspended(bool suspended);
     /// 重新枚举可用出口网卡；网卡热插拔后由页面显式触发。
     Q_INVOKABLE void refreshLocalAddressOptions();
 
@@ -115,8 +140,10 @@ public:
     Q_INVOKABLE bool operateConfirmedPoint(int visibleRow, bool value, int valueKindOverride,
                                            const QVariantMap &preview);
     Q_INVOKABLE QVariantMap pointDetails(int visibleRow) const;
+    /// row 为报告列表（过滤后）的可见行下标。
     Q_INVOKABLE bool setReportEnabled(int row, bool enabled);
     Q_INVOKABLE bool triggerGeneralInterrogation(int row);
+    Q_INVOKABLE void setReportSearchText(const QString &text);
     Q_INVOKABLE bool requestClose();
 
 protected:
@@ -133,8 +160,11 @@ signals:
     void reportsChanged();
     void messageChanged();
     void autoRefreshChanged();
+    void autoRefreshSuspendedChanged();
     void configurationChanged();
     void localAddressOptionsChanged();
+    void localAddressSelectionChanged();
+    void addressTextChanged();
 
 private:
     struct LoadResult {
@@ -183,6 +213,8 @@ private:
     void startNextRead();
     void finishReadQueue();
     void clearReadQueue();
+    /// 入队一个读取并统计本轮结果；队列由空转为非空时开始新一轮统计。
+    void queueRead(const QString &domain, const QString &item);
     void appendEvent(const QString &categoryKey, const QString &categoryLabel,
                      const QString &summary, const QString &severity = QStringLiteral("info"),
                      const QString &detail = {}, const QString &correlationId = {});
@@ -197,6 +229,8 @@ private:
     void setError(const PowerComm::Error &error, const QString &message = {});
     void setStatus(const QString &message);
     void clearControlState();
+    /// 遥控受理后读取同一数据对象的 stVal，作为操作结果的第一手反馈。
+    void requestControlStatusRead(const QString &domain, const QString &object);
     bool submitControl(const QString &domain, const QString &object,
                        PowerComm::Iec61850::Iec61850Client::ControlAction action,
                        const PowerComm::Iec61850::Iec61850Client::ControlCommand &command,
@@ -207,6 +241,8 @@ private:
     PowerComm::Iec61850::Iec61850Client::SelectMode controlSelectMode(
         const QString &domain, const QString &object) const;
     const Iec61850PointRow *visiblePoint(int visibleRow, int *sourceRow = nullptr) const;
+    /// 报告列表（过滤后）的可见行下标 → 报告行；报告订阅与 GI 都以此定位目标。
+    const Iec61850ClientReportRow *visibleReport(int visibleRow) const;
     static QVariant parsedValue(const QString &text, const QString &basicType,
                                 bool *ok, QString *error);
 
@@ -232,11 +268,17 @@ private:
     Iec61850PointModel m_points;
     Iec61850PointFilterModel m_pointFilter;
     Iec61850ClientReportModel m_reports;
+    Iec61850ClientReportFilterModel m_reportFilter;
     PowerComm::Iec61850::Iec61850Client m_client;
     CommunicationLogController m_log;
     QTimer m_refreshTimer;
     bool m_autoRefresh = false;
+    bool m_autoRefreshSuspended = false;
     int m_refreshOffset = 0;
+    // 本轮读取（含单点读取与写后回读）的成功/失败统计，用于结束语与状态栏。
+    int m_readRunTotal = 0;
+    int m_readRunFailed = 0;
+    QString m_readRunFailureText;
     QDateTime m_lastReceivedAt;
     bool m_onlineDiscoveryComplete = false;
     bool m_modelMatchesRemote = false;
@@ -259,6 +301,8 @@ private:
     QString m_accessPointFilter;
     void updateAccessPointSelection(int index);
     QString accessPointAddress(const QString &iedName, int index) const;
+    /// 选择变化后把地址输入值同步为 SCL 地址（无 SCL 地址时回退到最近一次连接/配置值）。
+    void syncAddressTextFromSelection();
     quint64 m_logSession = 0;
     quint64 m_correlationSequence = 0;
     QString m_associationCorrelationId;
@@ -278,6 +322,8 @@ private:
     QString m_connectedAddress;
     // 用户配置经统一 Settings Service 持久化：最后一次使用的地址、端口和出口网卡。
     QString m_lastAddress;
+    // 页面地址输入框的实际值：用户可改，切换 IED/访问点时按 SCL 地址重置。
+    QString m_addressText;
     QString m_localAddress;
     QString m_portText = QStringLiteral("102");
     QStringList m_localAddressOptions;
@@ -285,8 +331,11 @@ private:
     quint8 m_controlNumber = 0;
     QHash<QString, SelectedControl> m_selectedControls;
     PendingControl m_pendingControl;
+    /// 遥控后状态点回读的目标（"域/对象"），用于把结束语归到这次控制上。
+    QString m_controlStatusContext;
     QString m_statusText;
     QString m_errorText;
+    QString m_modelMismatchDetail;
     mutable QVariantList m_iedTreeRows;
     mutable QVariantList m_modelTreeRows;
     mutable bool m_treeRowsDirty = true;

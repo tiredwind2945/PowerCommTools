@@ -18,6 +18,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <limits>
 
 #include <powercomm/data/parser/scdparser.h>
 
@@ -68,6 +69,38 @@ QString categoryLabel(int category)
     case Iec61850PointRow::TeleAdjust: return QObject::tr("遥调");
     default: return QObject::tr("遥信");
     }
+}
+
+// IEC 61850 基本整数类型范围：模拟值越界必须拒绝，不能依赖 Core 侧截断。
+struct IntegerRange
+{
+    qlonglong minimum = 0;
+    qlonglong maximum = 0;
+    bool valid = false;
+};
+
+IntegerRange integerRange(const QString &basicType)
+{
+    const QString type = basicType.trimmed().toUpper();
+    if (type == QLatin1String("INT8"))
+        return {-128, 127, true};
+    if (type == QLatin1String("INT16"))
+        return {-32768, 32767, true};
+    if (type == QLatin1String("INT32"))
+        return {std::numeric_limits<qint32>::min(), std::numeric_limits<qint32>::max(), true};
+    if (type == QLatin1String("INT8U"))
+        return {0, 255, true};
+    if (type == QLatin1String("INT16U"))
+        return {0, 65535, true};
+    if (type == QLatin1String("INT24U"))
+        return {0, 16777215, true};
+    if (type == QLatin1String("INT32U"))
+        return {0, 4294967295LL, true};
+    // ENUM 在 MMS 上按整数传输，具体有效值由 SCL EnumType 决定，这里只拦明显越界。
+    if (type == QLatin1String("ENUM") || type == QLatin1String("CODEDENUM")
+        || type == QLatin1String("DBPOS"))
+        return {0, 255, true};
+    return {};
 }
 
 QString updateResultText(Iec61850Server::DataUpdateResult result)
@@ -169,6 +202,8 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
                                 .arg(currentIedName(), m_listenAddress)
                                 .arg(m_listenPort));
             startValueRefresh();
+            // 未启动时设置的预设值在服务可用后统一提交，避免客户端看到中间状态。
+            applyPresets();
         } else if (state == Iec61850Server::Stopped) {
             m_refreshTimer.stop();
             m_pendingReads.clear();
@@ -446,6 +481,20 @@ QString Iec61850ServerController::currentIedDescription() const
     return ied.desc.isEmpty() ? ied.type : ied.desc;
 }
 
+QVariantList Iec61850ServerController::activeServiceAddresses() const
+{
+    QVariantList result;
+    result.reserve(m_appliedNetworkOperation.addresses.size());
+    for (const QString &address : m_appliedNetworkOperation.addresses)
+        result.append(address);
+    return result;
+}
+
+QString Iec61850ServerController::activeServiceAdapter() const
+{
+    return m_appliedNetworkOperation.displayName;
+}
+
 QVariantMap Iec61850ServerController::iedSessionCounts() const
 {
     QVariantMap counts;
@@ -656,6 +705,8 @@ void Iec61850ServerController::applyLoadResult(LoadResult result)
     m_modelSnapshot = std::move(result.snapshot);
     m_filePath = result.path;
     m_document = std::move(result.model);
+    // 换模型后旧的预设值与新点表不再对应。
+    m_presets.clear();
     QVector<Iec61850ServiceAddressRow> addressRows;
     QHash<QString, QStringList> treeAddresses;
     for (const auto &ied : result.iedAddresses) {
@@ -889,6 +940,8 @@ void Iec61850ServerController::rebuildPoints()
                             row.fc = attribute.fc;
                             row.basicType = attribute.basicType;
                             row.cdc = object.cdc;
+                            row.unit = object.unit;
+                            row.enumValues = attribute.enumValues;
                             row.category = Iec61850PointRow::Category(category);
                             const QString objectPath = pathWithSeparator(object.name, QLatin1Char('$'));
                             const QString attributePath = pathWithSeparator(attribute.path, QLatin1Char('$'));
@@ -1071,6 +1124,8 @@ bool Iec61850ServerController::applyNetworkAndStart(const QString &port)
     }
     m_networkCleanupOperation = false;
     m_networkBusy = true;
+    // 新一次网络操作重新获得清理授权，避免上次“保留地址退出”的决定影响本次停止。
+    m_closeKeepingNetworkAddresses = false;
     m_errorText.clear();
     setStatus(tr("正在申请管理员权限并配置 %1 个 IED 服务地址…").arg(addresses.size()));
     emit stateChanged();
@@ -1090,7 +1145,12 @@ bool Iec61850ServerController::applyNetworkAndStart(const QString &port)
 
 void Iec61850ServerController::finishNetworkOperation()
 {
-    const Iec61850NetworkOperationResult result = m_networkWatcher.result();
+    applyNetworkOperationResult(m_networkWatcher.result());
+}
+
+void Iec61850ServerController::applyNetworkOperationResult(
+    const Iec61850NetworkOperationResult &result)
+{
     const bool wasCleanup = m_networkCleanupOperation;
     const Iec61850NetworkOperation pendingOperation = m_pendingNetworkOperation;
     m_networkBusy = false;
@@ -1098,9 +1158,18 @@ void Iec61850ServerController::finishNetworkOperation()
     if (!result.success) {
         m_pendingNetworkOperation = {};
         if (wasCleanup) {
+            // 关闭过程中清理失败不能让应用静默退出，也不能把用户困在“关不掉”的循环里：
+            // 保留地址与恢复记录，交由页面让用户选择“保留退出”或“重试清理”。
+            const bool closingRequested = m_shutdownRequested;
             setError(tr("服务已停止，但辅助 IP 清理失败：%1").arg(result.error));
             m_activeIedNames.clear();
             m_shutdownRequested = false;
+            emit stateChanged();
+            emit networkConfigurationChanged();
+            emit networkConfigurationFinished(false);
+            if (closingRequested)
+                emit networkCleanupFailedOnClose(m_errorText);
+            return;
         } else {
             if (!result.changedAddresses.isEmpty()) {
                 m_appliedNetworkOperation = pendingOperation;
@@ -1200,6 +1269,8 @@ bool Iec61850ServerController::requestClose()
     }
     if (m_server.state() == Iec61850Server::Stopping)
         return false;
+    if (m_closeKeepingNetworkAddresses)
+        return true;
     if (!m_appliedNetworkOperation.addresses.isEmpty() && m_cleanupNetworkOnStop) {
         beginNetworkCleanup();
         return false;
@@ -1207,10 +1278,43 @@ bool Iec61850ServerController::requestClose()
     return true;
 }
 
+void Iec61850ServerController::closeKeepingNetworkAddresses()
+{
+    if (m_closeKeepingNetworkAddresses)
+        return;
+    m_closeKeepingNetworkAddresses = true;
+    m_shutdownRequested = true;
+    // 地址留在系统里、管理员侧恢复记录保留，下次启动或手动清理仍可回收。
+    setStatus(tr("服务已停止，辅助 IP 按设置保留"));
+    emit closeReady();
+}
+
+void Iec61850ServerController::retryNetworkCleanup()
+{
+    if (m_networkBusy || m_appliedNetworkOperation.addresses.isEmpty())
+        return;
+    m_shutdownRequested = true;
+    beginNetworkCleanup();
+}
+
+void Iec61850ServerController::simulateCleanupFailureWhileClosing(const QString &message)
+{
+    m_appliedNetworkOperation = {};
+    m_appliedNetworkOperation.systemName = QStringLiteral("test0");
+    m_appliedNetworkOperation.addresses = {QStringLiteral("192.0.2.10")};
+    m_networkCleanupOperation = true;
+    m_shutdownRequested = true;
+    Iec61850NetworkOperationResult result;
+    result.success = false;
+    result.error = message;
+    applyNetworkOperationResult(result);
+}
+
 QVariant Iec61850ServerController::parsedValue(
-    const Iec61850PointRow &point, const QString &text, bool *ok) const
+    const Iec61850PointRow &point, const QString &text, bool *ok, QString *error) const
 {
     *ok = true;
+    error->clear();
     const QString value = text.trimmed();
     const QString kind = Iec61850PointModel::editorKind(point.basicType);
     if (kind == QLatin1String("boolean")) {
@@ -1221,28 +1325,36 @@ QVariant Iec61850ServerController::parsedValue(
             || value == QLatin1String("0") || value.compare(QLatin1String("off"), Qt::CaseInsensitive) == 0)
             return false;
         *ok = false;
+        *error = tr("BOOLEAN 仅接受 true、false、on、off、1 或 0");
         return {};
     }
-    if (kind == QLatin1String("integer")) {
+    if (kind == QLatin1String("integer") || kind == QLatin1String("enum")) {
         bool converted = false;
         const qlonglong number = value.toLongLong(&converted);
-        *ok = converted;
-        return converted ? QVariant(number) : QVariant();
-    }
-    if (kind == QLatin1String("enum")) {
-        bool converted = false;
-        const int number = value.toInt(&converted);
-        *ok = converted;
-        return converted ? QVariant(number) : QVariant();
+        const IntegerRange range = integerRange(point.basicType);
+        // 越界值必须在这里拒绝：交给 Core 截断会静默给出与输入不一致的模拟值。
+        if (!converted || (range.valid
+                           && (number < range.minimum || number > range.maximum))) {
+            *ok = false;
+            *error = range.valid
+                ? tr("%1 的取值范围是 %2 到 %3")
+                      .arg(point.basicType).arg(range.minimum).arg(range.maximum)
+                : tr("%1 需要整数").arg(point.basicType);
+            return {};
+        }
+        return kind == QLatin1String("enum") ? QVariant(int(number)) : QVariant(number);
     }
     if (kind == QLatin1String("number")) {
         bool converted = false;
         const double number = value.toDouble(&converted);
         *ok = converted;
+        if (!converted)
+            *error = tr("%1 需要数值").arg(point.basicType);
         return converted ? QVariant(number) : QVariant();
     }
     if (value.isEmpty()) {
         *ok = false;
+        *error = tr("请输入模拟值");
         return {};
     }
     return value;
@@ -1250,10 +1362,6 @@ QVariant Iec61850ServerController::parsedValue(
 
 bool Iec61850ServerController::updatePoint(int visibleRow, const QString &valueText)
 {
-    if (!running()) {
-        setError(tr("请先启动服务再修改模拟值"));
-        return false;
-    }
     const QModelIndex proxyIndex = m_pointFilter.index(visibleRow, 0);
     if (!proxyIndex.isValid())
         return false;
@@ -1265,10 +1373,23 @@ bool Iec61850ServerController::updatePoint(int visibleRow, const QString &valueT
         return false;
     }
     bool valueOk = false;
-    const QVariant value = parsedValue(*point, valueText, &valueOk);
+    QString valueError;
+    const QVariant value = parsedValue(*point, valueText, &valueOk, &valueError);
     if (!valueOk) {
-        setError(tr("%1 的输入值与 %2 类型不匹配").arg(point->name, point->basicType));
+        setError(valueError.isEmpty()
+                     ? tr("%1 的输入值与 %2 类型不匹配").arg(point->name, point->basicType)
+                     : tr("%1：%2").arg(point->displayReference, valueError));
         return false;
+    }
+    if (!running()) {
+        // 未启动时先记入预设，服务起来后统一应用，便于一次准备好整套测试场景。
+        m_presets.insert(presetKey(point->iedName, point->accessPoint, point->reference),
+                         {point->iedName, point->accessPoint, point->domain,
+                          point->reference, point->displayReference, value});
+        m_points.setPending(point->accessPoint, point->domain, point->reference, true);
+        setStatus(tr("已预设 %1 个模拟值，服务启动后自动应用").arg(m_presets.size()));
+        emit pointsChanged();
+        return true;
     }
     const quint64 requestId = m_server.requestDataUpdateAtAccessPoint(
         point->iedName, point->accessPoint, point->reference, value, 0,
@@ -1283,6 +1404,48 @@ bool Iec61850ServerController::updatePoint(int visibleRow, const QString &valueT
     m_points.setPending(point->accessPoint, point->domain, point->reference, true);
     emit pointsChanged();
     return true;
+}
+
+QString Iec61850ServerController::presetKey(const QString &iedName, const QString &accessPoint,
+                                            const QString &reference)
+{
+    return iedName + QLatin1Char('|') + accessPoint + QLatin1Char('|') + reference;
+}
+
+void Iec61850ServerController::applyPresets()
+{
+    if (m_presets.isEmpty())
+        return;
+    int applied = 0;
+    int skipped = 0;
+    const auto presets = m_presets;
+    m_presets.clear();
+    for (const PresetValue &preset : presets) {
+        // 只应用本次真正启动的 IED；未启动的 IED 预设直接丢弃并记事件，
+        // 避免旧预设在下一次启动时突然生效。
+        if (!m_activeIedNames.contains(preset.iedName)) {
+            ++skipped;
+            continue;
+        }
+        const quint64 requestId = m_server.requestDataUpdateAtAccessPoint(
+            preset.iedName, preset.accessPoint, preset.reference, preset.value, 0,
+            QDateTime::currentDateTimeUtc());
+        if (requestId == 0) {
+            ++skipped;
+            continue;
+        }
+        m_pendingUpdates.insert(requestId,
+                                {preset.iedName, preset.accessPoint, preset.domain,
+                                 preset.reference, preset.displayReference});
+        ++applied;
+    }
+    if (applied > 0)
+        setStatus(tr("已应用 %1 个预设模拟值").arg(applied));
+    if (skipped > 0) {
+        appendEvent(QStringLiteral("simulation"), tr("模拟"),
+                    tr("%1 个预设模拟值未应用：对应 IED 未在本次服务中启动").arg(skipped),
+                    QStringLiteral("warning"));
+    }
 }
 
 void Iec61850ServerController::startValueRefresh()

@@ -34,6 +34,7 @@ set(powercommtools_iec61850_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850CategorySelector.qml
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850IedTree.qml
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850ResizableHeader.qml
+    ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850PointPicker.qml
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850NavigationTree.qml)
 
 foreach(_qml_file IN LISTS powercommtools_iec61850_qml_files)

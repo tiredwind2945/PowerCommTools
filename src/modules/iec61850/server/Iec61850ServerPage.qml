@@ -13,7 +13,7 @@ Item {
     readonly property alias controller: controller
     readonly property var categoryLabels: [qsTr("遥信"), qsTr("遥测"), qsTr("遥控"), qsTr("遥调")]
     readonly property var categoryDataLabels: [qsTr("遥信数据"), qsTr("遥测数据"), qsTr("遥控数据"), qsTr("遥调数据")]
-    property string lastPresentedError
+    property string lastCleanupFailure
     signal closeReady()
 
     function requestClose() {
@@ -60,6 +60,64 @@ Item {
         }
     }
     AppDialog {
+        id: cleanupFailureDialog
+        objectName: "dlg_61850_cleanupfailure"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        implicitWidth: 520
+        title: qsTr("辅助 IP 清理失败")
+        modal: true
+        standardButtons: Dialog.NoButton
+        closePolicy: Popup.NoAutoClose
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                text: root.lastCleanupFailure
+                color: Theme.danger
+                font.weight: Font.DemiBold
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("可以保留本次添加的辅助 IP 直接退出，地址与恢复记录会留给下次启动或手动清理；重试会再次请求管理员权限。")
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.WordWrap
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Item { Layout.fillWidth: true }
+                AppButton {
+                    text: qsTr("取消")
+                    compact: true
+                    subtle: true
+                    onClicked: cleanupFailureDialog.close()
+                }
+                AppButton {
+                    objectName: "btn_61850_retrycleanup"
+                    text: qsTr("重试清理")
+                    compact: true
+                    onClicked: {
+                        cleanupFailureDialog.close()
+                        controller.retryNetworkCleanup()
+                    }
+                }
+                AppButton {
+                    objectName: "btn_61850_closekeepaddresses"
+                    text: qsTr("保留地址并退出")
+                    compact: true
+                    primary: true
+                    onClicked: {
+                        cleanupFailureDialog.close()
+                        controller.closeKeepingNetworkAddresses()
+                    }
+                }
+            }
+        }
+    }
+    AppDialog {
         id: fullModelDialog
         objectName: "dlg_61850_server_fullmodel"
         parent: Overlay.overlay
@@ -93,15 +151,11 @@ Item {
     Connections {
         target: controller
         function onCloseReady() { root.closeReady() }
-        function onMessageChanged() {
-            if (controller.errorText && !networkConfigDialog.visible
-                    && !controller.running && !controller.loading
-                    && controller.errorText !== root.lastPresentedError) {
-                root.lastPresentedError = controller.errorText
-                startErrorDialog.open()
-            }
-            if (!controller.errorText)
-                root.lastPresentedError = ""
+        // 关闭过程中辅助 IP 清理失败：必须让用户决定“保留地址退出”还是“重试清理”，
+        // 否则非管理员账号会陷入“永远关不掉”的循环。
+        function onNetworkCleanupFailedOnClose(message) {
+            root.lastCleanupFailure = message
+            cleanupFailureDialog.open()
         }
     }
     Iec61850NetworkConfigDialog {
@@ -187,9 +241,22 @@ Item {
                 }
                 Label { text: qsTr("服务地址"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                 Label {
-                    text: qsTr("由 SCD 与网卡映射决定")
-                    color: Theme.secondaryText
+                    // 运行态要能直接报出本次实际生效的地址，而不是“由配置决定”。
+                    Layout.maximumWidth: 360
+                    text: controller.activeServiceAddresses.length > 0
+                        ? (controller.activeServiceAdapter.length > 0
+                            ? controller.activeServiceAdapter + qsTr("：") : QString())
+                          + controller.activeServiceAddresses.join("、")
+                        : qsTr("未配置（启动时按 SCD 选择）")
+                    color: controller.activeServiceAddresses.length > 0
+                        ? Theme.primaryText : Theme.mutedText
                     font.pixelSize: Theme.fontSmall
+                    elide: Text.ElideRight
+                    ToolTip.visible: serviceAddressHover.hovered
+                        && controller.activeServiceAddresses.length > 0
+                    ToolTip.delay: 400
+                    ToolTip.text: controller.activeServiceAddresses.join("\n")
+                    HoverHandler { id: serviceAddressHover }
                 }
                 Label { text: qsTr("端口"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
                 AppTextField {
@@ -218,6 +285,37 @@ Item {
                                 startErrorDialog.open()
                         }
                     }
+                }
+            }
+        }
+
+        Rectangle {
+            objectName: "banner_61850_server_status"
+            visible: controller.errorText.length > 0 || controller.statusText.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? 36 : 0
+            radius: Theme.radiusSmall
+            color: controller.errorText.length > 0 ? Theme.dangerSoft : Theme.surfaceBlue
+            border.color: controller.errorText.length > 0 ? Theme.danger : Theme.border
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 11
+                anchors.rightMargin: 11
+                spacing: 8
+
+                AppIcon {
+                    name: controller.errorText.length > 0 ? "question" : "bell"
+                    iconSize: Theme.iconSmall
+                    iconColor: controller.errorText.length > 0 ? Theme.danger : Theme.accent
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: controller.errorText.length > 0
+                        ? controller.errorText : controller.statusText
+                    color: controller.errorText.length > 0 ? Theme.danger : Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                    elide: Text.ElideRight
                 }
             }
         }
@@ -303,7 +401,7 @@ Item {
                                 Label {
                                     visible: controller.hasModel
                                     text: controller.category < 2
-                                        ? qsTr("双击当前值可修改模拟值")
+                                        ? qsTr("双击当前值可修改模拟值（未启动时作为预设）")
                                         : qsTr("值由 MMS 客户端请求更新")
                                     color: Theme.mutedText
                                     font.pixelSize: Theme.fontSmall
@@ -356,11 +454,17 @@ Item {
                                 required property string updatedTime
                                 required property bool editable
                                 required property string editorKind
+                                required property var enumOptions
                                 required property bool pending
                                 required property string attributeText
                                 width: pointList.width
                                 height: Theme.tableRowHeight
-                                readonly property bool editing: pointList.currentIndex === index && editable && controller.running
+                                // 未启动服务时也允许编辑：值先记入预设，启动后统一应用。
+                                readonly property bool editing: pointList.currentIndex === index
+                                    && editable && (controller.running || controller.hasModel)
+                                // Dbpos（DPC 状态）取值有固定语义，编辑时给出可选值而不是让用户记数字。
+                                readonly property bool dbposValue: basicType.toLowerCase() === "dbpos"
+                                    || commonDataClass === "DPC"
                                 color: editing || pointHover.hovered ? Theme.accentSoft : index % 2 ? Theme.tableZebra : Theme.surface
                                 border.width: activeFocus ? 2 : 0
                                 border.color: Theme.accent
@@ -439,13 +543,56 @@ Item {
                                             onActivated: if (controller.updatePoint(pointRow.index, currentText)) pointList.currentIndex = -1
                                             Keys.onEscapePressed: pointList.currentIndex = -1
                                         }
+                                        // SCL 自带 EnumType 定义时直接给出可选值与名称。
                                         AppComboBox {
                                             anchors.fill: parent
                                             anchors.margins: 4
                                             visible: pointRow.editing && pointRow.editorKind === "enum"
+                                                && pointRow.enumOptions.length > 0
+                                            model: pointRow.enumOptions
+                                            textRole: "label"
+                                            currentIndex: {
+                                                const current = Number(pointRow.pointValue)
+                                                for (let i = 0; i < pointRow.enumOptions.length; ++i) {
+                                                    if (pointRow.enumOptions[i].ord === current)
+                                                        return i
+                                                }
+                                                return 0
+                                            }
+                                            onActivated: if (controller.updatePoint(
+                                                                pointRow.index,
+                                                                String(pointRow.enumOptions[index].ord)))
+                                                              pointList.currentIndex = -1
+                                            Keys.onEscapePressed: pointList.currentIndex = -1
+                                        }
+                                        AppComboBox {
+                                            anchors.fill: parent
+                                            anchors.margins: 4
+                                            visible: pointRow.editing && pointRow.editorKind === "enum"
+                                                && pointRow.enumOptions.length === 0
+                                                && pointRow.dbposValue
+                                            model: ["0 · 中间态", "1 · 分", "2 · 合", "3 · 无效"]
+                                            currentIndex: {
+                                                const current = Number(pointRow.pointValue)
+                                                return current >= 0 && current <= 3 ? current : 0
+                                            }
+                                            onActivated: if (controller.updatePoint(pointRow.index, String(index)))
+                                                              pointList.currentIndex = -1
+                                            Keys.onEscapePressed: pointList.currentIndex = -1
+                                        }
+                                        AppComboBox {
+                                            anchors.fill: parent
+                                            anchors.margins: 4
+                                            // 既无 EnumType 定义也不是 Dbpos：只能按序号填写。
+                                            visible: pointRow.editing && pointRow.editorKind === "enum"
+                                                && pointRow.enumOptions.length === 0
+                                                && !pointRow.dbposValue
                                             editable: true
                                             model: [pointRow.pointValue === "—" ? "0" : pointRow.pointValue]
                                             currentIndex: 0
+                                            ToolTip.visible: hovered
+                                            ToolTip.delay: 500
+                                            ToolTip.text: qsTr("SCD 未定义 EnumType，按序号填写")
                                             onAccepted: if (controller.updatePoint(pointRow.index, editText)) pointList.currentIndex = -1
                                             Keys.onEscapePressed: pointList.currentIndex = -1
                                         }
@@ -459,12 +606,15 @@ Item {
                                 HoverHandler { id: pointHover }
                                 TapHandler {
                                     acceptedButtons: Qt.LeftButton
-                                    onDoubleTapped: if (pointRow.editable && controller.running)
+                                    onDoubleTapped: if (pointRow.editable
+                                                        && (controller.running || controller.hasModel))
                                         pointList.currentIndex = pointRow.index
                                 }
-                                Keys.onReturnPressed: if (pointRow.editable && controller.running)
+                                Keys.onReturnPressed: if (pointRow.editable
+                                                          && (controller.running || controller.hasModel))
                                     pointList.currentIndex = pointRow.index
-                                Keys.onSpacePressed: if (pointRow.editable && controller.running)
+                                Keys.onSpacePressed: if (pointRow.editable
+                                                         && (controller.running || controller.hasModel))
                                     pointList.currentIndex = pointRow.index
                             }
                             Label {
