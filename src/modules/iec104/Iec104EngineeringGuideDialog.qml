@@ -67,6 +67,7 @@ AppDialog {
                 color: Theme.primaryText
                 font.family: "Cascadia Mono"
                 font.pixelSize: Theme.fontBody
+                wrapMode: Text.Wrap
             }
             Label {
                 Layout.fillWidth: true
@@ -75,6 +76,7 @@ AppDialog {
                 color: Theme.primaryText
                 font.family: "Cascadia Mono"
                 font.pixelSize: Theme.fontBody
+                wrapMode: Text.Wrap
             }
         }
     }
@@ -152,6 +154,9 @@ AppDialog {
         ListElement { rowKey: "operation"; parentKey: "iec104"; title: qsTr("操作与排查"); depth: 1; hasChildren: true; expanded: true; pageIndex: -1; iconName: "folder" }
         ListElement { rowKey: "connection"; parentKey: "operation"; title: qsTr("连接与公共地址"); depth: 2; hasChildren: false; expanded: false; pageIndex: 3; iconName: "document" }
         ListElement { rowKey: "control"; parentKey: "operation"; title: qsTr("控制与反馈"); depth: 2; hasChildren: false; expanded: false; pageIndex: 4; iconName: "document" }
+        ListElement { rowKey: "quickstart"; parentKey: "operation"; title: qsTr("操作与问题排查"); depth: 2; hasChildren: false; expanded: false; pageIndex: 5; iconName: "document" }
+        ListElement { rowKey: "logsession"; parentKey: "operation"; title: qsTr("通信日志与会话"); depth: 2; hasChildren: false; expanded: false; pageIndex: 6; iconName: "document" }
+        ListElement { rowKey: "logsave"; parentKey: "operation"; title: qsTr("日志保存与复盘"); depth: 2; hasChildren: false; expanded: false; pageIndex: 7; iconName: "document" }
     }
 
     contentItem: RowLayout {
@@ -333,12 +338,25 @@ AppDialog {
                     text: qsTr("Excel 声明“104 通道起始位置”时优先作为 BaseIOA；未声明时使用固定分段。RCD 没有独立起始地址时也使用固定分段。")
                 }
                 FormulaCard {
-                    firstFormula: qsTr("遥信 0x0001 · 遥测 0x4001")
-                    secondFormula: qsTr("遥控 0x6001 · 遥调 0x6201")
+                    firstFormula: qsTr("遥信 0x0001–0x4000 · 遥测 0x4001–0x6000")
+                    secondFormula: qsTr("遥控 0x6001–0x6200 · 遥调 0x6201–0xFFFF")
+                }
+                RuleText {
+                    text: qsTr("使用默认分段时，换算后超出对应段的点会被跳过，即使地址仍在 24 位范围内；导入后请查看摘要中的跳过行和基址判定。")
+                }
+                RuleText {
+                    text: qsTr("Excel 点表声明起始地址时按声明地址换算，不受默认分段上限约束；CSV 直接使用绝对 IOA，仍须符合有效范围。")
                 }
                 SectionTitle { text: qsTr("绝对地址") }
                 RuleText {
                     text: qsTr("CSV 的 IOA 列是绝对地址，直接使用，不再做点号换算；没有原始点号时界面显示“—”。")
+                }
+                SectionTitle { text: qsTr("文件与失败处理") }
+                RuleText {
+                    text: qsTr("支持本地 XLS、XLSX、CSV 和 RCD，文件不得超过 32 MiB。CSV 地址列必须命名为 IOA，还需包含 name 和 type；出现冲突的重复 IOA 时整批导入失败。")
+                }
+                RuleText {
+                    text: qsTr("导入失败会保留原点表，并在导入窗口显示原因；修正文件或选择正确编码后重试。导入成功后点表整体替换，请检查点数和跳过行。")
                 }
             }
 
@@ -379,11 +397,73 @@ AppDialog {
 
                 SectionTitle { text: qsTr("同地址反馈") }
                 RuleText {
-                    text: qsTr("模拟服务端中，遥控与同 IOA 的遥信反馈点、遥调与同 IOA 的遥测反馈点共用地址；给控制行赋值时实际更新对应反馈点。")
+                    text: qsTr("普通模拟服务端点表中，遥控与同 IOA 的遥信反馈点、遥调与同 IOA 的遥测反馈点共用地址；给控制行赋值时实际更新对应反馈点。")
+                }
+                SectionTitle { text: qsTr("规约测试反馈") }
+                RuleText {
+                    text: qsTr("PowerComm104Test 规约测试的遥控、遥调可分别配置命令 IOA 和关联反馈 IOA；反馈 IOA 必须与命令 IOA 不同。执行成功后按配置的反馈地址上送。")
                 }
                 SectionTitle { text: qsTr("执行结果") }
                 RuleText {
                     text: qsTr("客户端按预置、执行、撤销流程发送命令。激活确认只表示对端已受理协议阶段，最终状态应以遥信或遥测回读为准。")
+                }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("操作与问题排查")
+                summary: qsTr("先确认连接和数据传输状态，再结合点表及通信日志定位问题。")
+
+                SectionTitle { text: qsTr("客户端") }
+                RuleText {
+                    text: qsTr("填写服务器地址、端口和公共地址，按需导入点表并连接；连接后可执行总召。需要自动恢复时，在连接配置中开启自动重连并设置间隔。")
+                }
+                SectionTitle { text: qsTr("模拟服务端") }
+                RuleText {
+                    text: qsTr("先导入点表，配置监听地址、端口和公共地址，再启动监听。等待主站连接并进入 STARTDT 数据传输状态后，可赋值和主动上送。停止监听后可更换点表。")
+                }
+                SectionTitle { text: qsTr("问题排查") }
+                RuleText {
+                    text: qsTr("从日志工具栏打开“问题排查”，按连接、数据传输、总召或上送等步骤检查结果与证据。日志中的异常和关联报文可帮助进一步定位。")
+                }
+                Callout {
+                    message: qsTr("排查结论基于本端观察，不能单独证明对端收到、处理或导致了问题；必要时结合对端日志或两端抓包。")
+                }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("通信日志与会话")
+                summary: qsTr("连接组方便查看一次连接过程，单次会话用于区分每次连接尝试。")
+
+                SectionTitle { text: qsTr("客户端连接组") }
+                RuleText {
+                    text: qsTr("一次有效的手动连接建立一个连接组，后续自动重连沿用该组；每次尝试都有独立会话号，即使尝试未能连上。手动断开后重新连接或主动更换目标时建立新组，即使 IP 相同也是如此。")
+                }
+                SectionTitle { text: qsTr("筛选范围") }
+                RuleText {
+                    text: qsTr("可根据记录中的来源按连接组、通道和会话筛选；选择连接组可查看其中各次尝试，再选择单次会话可缩小范围。选项来自已显示的保留记录，待刷新或已淘汰记录不会形成额外选项。")
+                }
+                RuleText {
+                    text: qsTr("服务端按连接会话区分主站；同一 IP 的不同连接仍是不同会话。查看历史记录时，请核对会话和端点，避免混淆重连前后的报文。")
+                }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("日志保存与复盘")
+                summary: qsTr("按需要选择当前筛选导出、现场快照或连续录制，并留意保存范围。")
+
+                SectionTitle { text: qsTr("暂停与导出") }
+                RuleText {
+                    text: qsTr("暂停显示只停止界面刷新，不停止通信或采集。普通事件或报文导出仅包含冻结时当前筛选下已显示的记录，暂停期间待刷新的记录不在其中。")
+                }
+                RuleText {
+                    text: qsTr("“现场快照”同时保存全部保留和待刷新的事件与报文，不受当前筛选限制；缓存有上限，已清空或淘汰的记录无法找回。")
+                }
+                SectionTitle { text: qsTr("连续录制与离线查看") }
+                RuleText {
+                    text: qsTr("长时间值守或复现间歇故障时，可在“导出…”中开始连续录制；录制不受显示筛选和缓存上限影响。请留意录制失败或丢弃提示。")
+                }
+                RuleText {
+                    text: qsTr("通过“更多操作 → 打开离线日志…”打开本产品导出的 JSON、JSONL 分卷或录制目录中的 session.json，继续筛选和查看关联报文。转交录制时请保留摘要及全部分卷；诊断包需先解压。")
                 }
             }
         }
