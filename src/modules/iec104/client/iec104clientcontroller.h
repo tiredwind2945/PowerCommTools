@@ -336,6 +336,9 @@ private:
     CommandFailureKind m_commandFailureKind = FailureNone;
     QString m_commandFailureDetail;
     QString m_commandCorrelationId;
+    /// 排查用事实：最近一次命令失败且尚无后续命令动作；新命令提交或新会话时清除。
+    bool m_lastCommandFailed = false;
+    QString m_lastCommandFailure;
     QString m_commandOperationId;
     quint64 m_commandRequestId = 0;
     quint64 m_commandSequence = 0;

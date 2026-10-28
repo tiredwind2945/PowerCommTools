@@ -99,6 +99,10 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             m_lastDataAtUtc = {};
             // 关联号只在同一会话内有效：新会话不能沿用上一会话的总召证据。
             m_lastInterrogationCorrelationId.clear();
+            // 新会话开始，上一会话的命令失败不再作为排查结论。
+            m_lastCommandFailed = false;
+            m_lastCommandFailure.clear();
+            refreshTriage();
         } else if (state == PowerComm::Iec104::Iec104Client::Connected) {
             m_retryPending = false;
             m_linkConfirmed = true;
@@ -577,6 +581,9 @@ bool Iec104ClientController::prepareCommand(int ioa, int pointType)
     m_commandFailureDetail.clear();
     m_commandCorrelationId.clear();
     m_commandRequestId = 0;
+    // 新命令开始准备：上一次的命令失败不再作为排查结论。
+    m_lastCommandFailed = false;
+    m_lastCommandFailure.clear();
     m_commandOperationId = QStringLiteral("CMD-%1-%2")
         .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
         .arg(++m_commandSequence);
@@ -593,6 +600,9 @@ bool Iec104ClientController::beginCommandStep(
         return false;
     m_commandRequestId = 0;
     m_commandCorrelationId.clear();
+    // 新命令提交即覆盖旧结论；若随后失败会重新记录。
+    m_lastCommandFailed = false;
+    m_lastCommandFailure.clear();
     if (!connected()) {
         setCommandFailure(FailureDisconnectedBeforeSend);
         return false;
@@ -739,6 +749,10 @@ void Iec104ClientController::setCommandFailure(CommandFailureKind failure,
     m_commandFailureDetail = detail;
     logEvent(commandResultText(), QStringLiteral("error"), QStringLiteral("command"),
              tr("控制命令"), true, m_commandCorrelationId);
+    // 排查联动：命令失败作为会话事实进入问题排查；healthy 之前单独成场景。
+    m_lastCommandFailed = true;
+    m_lastCommandFailure = commandResultText();
+    refreshTriage();
     emit commandStateChanged();
 }
 
@@ -1125,6 +1139,8 @@ Iec104Triage::Input Iec104ClientController::triageInput() const
     input.pointDefinitionCount = pointDefinitionCount();
     input.disconnectCount = m_disconnectCount;
     input.lastError = m_connectionError;
+    input.lastCommandFailed = m_lastCommandFailed;
+    input.lastCommandFailure = m_lastCommandFailure;
     input.giReceivedPoints = int(m_giIoas.size());
     input.giDefinedPoints = m_giDefinedPoints;
     input.giMissingPoints = m_giMissingPoints;

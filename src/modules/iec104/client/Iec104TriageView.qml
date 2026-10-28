@@ -37,6 +37,7 @@ Item {
         { label: qsTr("断开 / 不稳定"), keys: ["link-lost", "drop-loop"] },
         { label: qsTr("有数据但不对"), keys: ["gi-partial", "all-invalid",
                                              "stale-data", "no-spontaneous"] },
+        { label: qsTr("命令执行"), keys: ["command-failed"] },
         { label: qsTr("未发现异常"), keys: ["healthy"] }
     ]
     readonly property var activeGroups: groups.length > 0 ? groups : defaultGroups

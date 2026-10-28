@@ -1,5 +1,6 @@
 #include "iec104clientcontroller.h"
 #include "iec104datamodel.h"
+#include "iec104triage.h"
 
 #include <powercomm/iec104/iec104server.h>
 
@@ -870,6 +871,10 @@ void Iec104ClientControllerTest::disconnectDuringCommandFailsStateMachine()
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandFailed(), 3000);
     QVERIFY(controller.commandResultText().contains(QStringLiteral("断开")));
+    // 排查联动：命令失败成为会话事实；自动判定给主动断开，手动查看命令场景成立。
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("manual-disconnect"));
+    QCOMPARE(controller.evaluateScene(QStringLiteral("command-failed")).applicability,
+             Iec104Triage::Applicability::Holds);
     // After disconnecting the stage is idle; a new command can be prepared without restart.
     QVERIFY(controller.resetCommand());
 
@@ -877,6 +882,9 @@ void Iec104ClientControllerTest::disconnectDuringCommandFailsStateMachine()
     // for an execute acknowledgement must not leave the state machine stuck.
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+    // 新会话开始后，上一会话的命令失败不再作为排查结论。
+    QCOMPARE(controller.evaluateScene(QStringLiteral("command-failed")).applicability,
+             Iec104Triage::Applicability::DoesNotHold);
     QVERIFY(controller.prepareCommand(6001, PointType::YK));
     QVERIFY(controller.sendRemoteSelect(true));
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);

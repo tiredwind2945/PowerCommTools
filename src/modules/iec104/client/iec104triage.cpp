@@ -457,6 +457,31 @@ Verdict giRunning(const Input &input)
     return verdict;
 }
 
+Verdict commandFailed(const Input &input)
+{
+    Verdict verdict;
+    verdict.sceneKey = QStringLiteral("command-failed");
+    verdict.severity = Severity::Warning;
+    verdict.where = tr("命令执行（不落在五步内）");
+    verdict.headline = input.lastCommandFailure.isEmpty()
+        ? tr("最近一次控制命令执行失败")
+        : input.lastCommandFailure;
+    verdict.reason = tr("连接与数据链路正常，失败发生在命令层面：装置返回否定、超时未确认，"
+                        "或本方校验未通过。常见原因：装置处于就地 / 检修态、点号或值未被装置接受、"
+                        "命令类型不被支持。命令抽屉里有该次命令的完整阶段反馈。");
+    verdict.actions = {tr("在命令抽屉核对该次命令的阶段反馈与失败原因。"),
+                       tr("确认装置未处于就地 / 检修态，遥控或设点参数与装置侧配置一致。"),
+                       tr("需要链路证据时点下方「查看报文」定位该次命令的报文。")};
+    verdict.excluded = {{tr("命令已提交"), true},
+                        {tr("命令未成功"), false}};
+    // 命令不属于五步骨架：链路两步保持完成状态，其余步骤不参与本场景。
+    verdict.steps = makeSteps(-1, {}, 2,
+                              {tr("已建立"), tr("已确认"), {}, {}, {}});
+    verdict.boundary = tr("失败的具体原因以命令抽屉的反馈与装置侧记录为准；"
+                          "本窗口只标注“最近一次命令失败”。新的命令提交或重新连接后清除。");
+    return verdict;
+}
+
 Verdict healthy(const Input &input)
 {
     Verdict verdict;
@@ -511,7 +536,10 @@ bool staleDataApplies(const Input &input)
 
 bool sceneHolds(const QString &key, const Input &input)
 {
-    const bool tcpFailure = !input.connected && input.attemptFailed;
+    // 掉线（linkLost）时 attemptFailed 也为 true，且 attemptReceivedFrames 保留的是
+    // 整个会话的收帧数：那不是"连接尝试"的证据，TCP 类失败场景一律不成立。
+    const bool tcpFailure = !input.connected && input.attemptFailed
+        && !input.linkLost;
     if (key == QLatin1String("tcp-refused")) {
         return tcpFailure && input.attemptReceivedFrames == 0
             && input.attemptDurationMs >= 0 && input.attemptDurationMs < fastFailureThresholdMs;
@@ -556,6 +584,10 @@ bool sceneHolds(const QString &key, const Input &input)
     }
     if (key == QLatin1String("drop-loop")) {
         return input.disconnectCount >= 2;
+    }
+    if (key == QLatin1String("command-failed")) {
+        // 命令失败是已发生的事实：即使之后掉线，手动查看也应成立（链路场景在自动判定中优先）。
+        return input.lastCommandFailed;
     }
     if (key == QLatin1String("master-kicked")) {
         return false; // 只能给"证据不足"，不允许声称成立
@@ -639,7 +671,7 @@ QStringList sceneKeys()
             QStringLiteral("all-invalid"), QStringLiteral("stale-data"),
             QStringLiteral("no-spontaneous"), QStringLiteral("heartbeat"),
             QStringLiteral("drop-loop"), QStringLiteral("master-kicked"),
-            QStringLiteral("healthy")};
+            QStringLiteral("command-failed"), QStringLiteral("healthy")};
 }
 
 QString sceneTitle(const QString &sceneKey)
@@ -678,6 +710,8 @@ QString sceneTitle(const QString &sceneKey)
         return tr("正在连接");
     if (sceneKey == QLatin1String("gi-running"))
         return tr("总召进行中");
+    if (sceneKey == QLatin1String("command-failed"))
+        return tr("控制命令失败");
     return tr("未发现异常");
 }
 
@@ -735,6 +769,10 @@ Verdict evaluate(const Input &input)
             && input.spontaneousSinceGi == 0) {
             return noSpontaneous(input);
         }
+        // 命令失败优先于 healthy，但排在链路与数据核对之后：链路断了命令失败是必然，
+        // 数据不完整比单次命令失败更根本，先修更底层的问题。
+        if (input.lastCommandFailed)
+            return commandFailed(input);
     }
     return healthy(input);
 }

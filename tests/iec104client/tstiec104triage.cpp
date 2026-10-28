@@ -59,6 +59,7 @@ private slots:
     void catalogCoversTransientScenes();
     void manualDisconnectIsNotAFailure();
     void droppedSessionIsReportedAsLinkLost();
+    void commandFailureGetsItsOwnScene();
 };
 
 void Iec104TriageTest::classifiesFastTcpFailureAsRefused()
@@ -360,7 +361,8 @@ void Iec104TriageTest::exposesSceneCatalog()
     QVERIFY(keys.contains(QStringLiteral("stale-data")));
     QVERIFY(keys.contains(QStringLiteral("no-spontaneous")));
     QVERIFY(keys.contains(QStringLiteral("idle")));
-    QCOMPARE(keys.size(), 18);
+    QVERIFY(keys.contains(QStringLiteral("command-failed")));
+    QCOMPARE(keys.size(), 19);
     for (const QString &key : keys)
         QVERIFY(!sceneTitle(key).isEmpty());
 }
@@ -425,6 +427,19 @@ void Iec104TriageTest::droppedSessionIsReportedAsLinkLost()
     QCOMPARE(verdict.severity, Severity::Warning);
     QVERIFY(!verdict.headline.contains(QStringLiteral("超时")));
 
+    // 掉线后 attemptFailed 为 true、attemptReceivedFrames 保留整个会话的收帧数：
+    // "STARTDT 未确认"不能据此判成立——该会话确认过 STARTDT，之后才掉线。
+    Input dropped = input;
+    dropped.attemptFailed = true;
+    dropped.attemptReceivedFrames = 500;
+    QCOMPARE(evaluate(dropped).sceneKey, QStringLiteral("link-lost"));
+    QCOMPARE(evaluateScene(QStringLiteral("startdt"), dropped).applicability,
+             Applicability::DoesNotHold);
+    QCOMPARE(evaluateScene(QStringLiteral("tcp-refused"), dropped).applicability,
+             Applicability::DoesNotHold);
+    QCOMPARE(evaluateScene(QStringLiteral("tcp-timeout"), dropped).applicability,
+             Applicability::DoesNotHold);
+
     // 反复掉线仍优先给"连上又断"。
     Input loop = input;
     loop.disconnectCount = 2;
@@ -439,6 +454,39 @@ void Iec104TriageTest::droppedSessionIsReportedAsLinkLost()
     Input reconnecting = input;
     reconnecting.connecting = true;
     QCOMPARE(evaluate(reconnecting).sceneKey, QStringLiteral("connecting"));
+}
+
+void Iec104TriageTest::commandFailureGetsItsOwnScene()
+{
+    // 命令失败不落在五步骨架内，但在链路与数据核对都干净时给出独立结论。
+    Input input = connectedInput();
+    input.receivedDataCount = 300;
+    input.lastCommandFailed = true;
+    input.lastCommandFailure = QStringLiteral("遥控执行失败：装置否定");
+    const Verdict verdict = evaluate(input);
+    QCOMPARE(verdict.sceneKey, QStringLiteral("command-failed"));
+    QVERIFY(verdict.headline.contains(QStringLiteral("装置否定")));
+    QVERIFY(verdict.actions.size() >= 2);
+    QCOMPARE(verdict.steps.size(), 5);
+    QCOMPARE(verdict.steps.at(0).state, StepState::Done);   // 链路两步保持完成
+    QCOMPARE(verdict.steps.at(2).state, StepState::Skipped); // 命令不属于五步
+
+    // 数据完整性问题仍优先于单次命令失败：先修更根本的问题。
+    input.giDefinedPoints = 300;
+    input.giMissingPoints = 5;
+    QCOMPARE(evaluate(input).sceneKey, QStringLiteral("gi-partial"));
+
+    // 链路场景更优先：掉线后命令失败不再展示。
+    Input lost = input;
+    lost.linkLost = true;
+    lost.connected = false;
+    QCOMPARE(evaluate(lost).sceneKey, QStringLiteral("link-lost"));
+
+    // 手动查看按事实成立——即使已经掉线，命令失败仍是本会话发生过的事。
+    Input dropped = lost;
+    dropped.attemptFailed = true;
+    QCOMPARE(evaluateScene(QStringLiteral("command-failed"), dropped).applicability,
+             Applicability::Holds);
 }
 
 int main(int argc, char **argv)

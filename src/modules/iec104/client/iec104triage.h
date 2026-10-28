@@ -47,6 +47,11 @@ struct Input
     int disconnectCount = 0;
     QString lastError;
 
+    /// 最近一次控制命令是否失败且尚无后续命令动作。命令反馈不落在五步骨架内，单独成场景。
+    bool lastCommandFailed = false;
+    /// 命令失败的一句话摘要（含命令类型与阶段），控制器在失败时快照。
+    QString lastCommandFailure;
+
     // --- 总召完整性（只在总召窗口内统计）---
     /// 本次总召收到的不同 IOA 数。
     int giReceivedPoints = 0;
