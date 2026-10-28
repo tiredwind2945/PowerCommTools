@@ -82,7 +82,7 @@ Item {
     AppDialog {
         id: advancedDialog
         objectName: "dlg_104srv_advanced"
-        implicitWidth: 420
+        implicitWidth: 480
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
@@ -119,6 +119,29 @@ Item {
                 font.pixelSize: Theme.fontSmall
                 wrapMode: Text.Wrap
             }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    Layout.preferredWidth: advancedCa.labelWidth
+                    text: "公共地址长度"
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                }
+                AppComboBox {
+                    id: advancedCaSize
+                    objectName: "cmb_104srv_advanced_ca_size"
+                    Layout.fillWidth: true
+                    model: ["2 字节（默认）", "1 字节"]
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: "选择 1 字节时站地址为 0–254；255 为广播地址。"
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
             Iec104ErrorLabel { message: advancedDialog.applyError }
         }
         // 取消与确定都用 ActionRole：同角色按钮按声明顺序排列，
@@ -141,7 +164,7 @@ Item {
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
                     const message = controller.applyAdvancedSettings(
-                        advancedListenAddress.text, Number(advancedCa.text))
+                        advancedListenAddress.text, Number(advancedCa.text), advancedCaSize.currentIndex === 1 ? 1 : 2)
                     if (message.length === 0)
                         advancedDialog.close()
                     else
@@ -153,6 +176,7 @@ Item {
             applyError = ""
             advancedListenAddress.text = controller.listenAddress
             advancedCa.text = String(controller.commonAddress)
+            advancedCaSize.currentIndex = controller.commonAddressSize === 1 ? 1 : 0
         }
     }
     AppDialog {

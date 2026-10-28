@@ -60,6 +60,8 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(quint64 newFrameCount READ newFrameCount NOTIFY pendingStateChanged)
     Q_PROPERTY(quint64 omittedEventCount READ omittedEventCount NOTIFY pendingStateChanged)
     Q_PROPERTY(quint64 omittedFrameCount READ omittedFrameCount NOTIFY pendingStateChanged)
+    Q_PROPERTY(quint64 queueOmittedCount READ queueOmittedCount NOTIFY pendingStateChanged)
+    Q_PROPERTY(quint64 cacheEvictedCount READ cacheEvictedCount NOTIFY pendingStateChanged)
     Q_PROPERTY(int pendingEventCount READ pendingEventCount NOTIFY pendingStateChanged)
     Q_PROPERTY(int pendingFrameCount READ pendingFrameCount NOTIFY pendingStateChanged)
     Q_PROPERTY(QString selectedEventSummary READ selectedEventSummary NOTIFY selectedEventChanged)
@@ -180,6 +182,8 @@ public:
     quint64 newFrameCount() const { return m_newFrameCount; }
     quint64 omittedEventCount() const;
     quint64 omittedFrameCount() const;
+    quint64 queueOmittedCount() const { return m_queueOmittedEvents + m_queueOmittedFrames; }
+    quint64 cacheEvictedCount() const { return m_eventModel.discardedCount() + m_frameModel.discardedCount(); }
     int pendingEventCount() const { return m_pendingEvents.size(); }
     int pendingFrameCount() const { return m_pendingFrames.size(); }
 
@@ -259,6 +263,7 @@ public:
     Q_INVOKABLE void showRelatedEvents();
     Q_INVOKABLE void clearCorrelationFilter();
     Q_INVOKABLE void acknowledgePendingCounts(bool events = true, bool frames = true);
+    Q_INVOKABLE void dismissErrorMessage();
     // 定位上一条/下一条 warning 或 error 事件；返回是否命中（面板据此滚动到该行）。
     Q_INVOKABLE bool selectAdjacentAnomaly(bool forward);
     /// 定位当前通道/会话已显示缓存中的最近异常；成功时清除事件侧浏览条件。

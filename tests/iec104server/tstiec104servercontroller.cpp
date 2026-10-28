@@ -141,6 +141,7 @@ private slots:
     void statisticsCountPerListeningSession();
     void languageChangeRefreshesQualityText();
     void loopbackInterrogationAndSubmission();
+    void oneByteCommonAddressInterrogation();
     void rejectsOversizedSubmission();
     void reportsConfigurationWriteFailure();
     void startPersistsListenOptions();
@@ -405,6 +406,10 @@ void Iec104ServerControllerTest::validatesConfigurationAndPoints()
     QVERIFY(!c.applyAdvancedSettings(QStringLiteral("::1"), 1).isEmpty());
     QVERIFY(!c.applyAdvancedSettings(QStringLiteral("127.0.0.1"), -1).isEmpty());
     QVERIFY(!c.applyAdvancedSettings(QStringLiteral("127.0.0.1"), 65536).isEmpty());
+    QVERIFY(!c.applyAdvancedSettings(QStringLiteral("127.0.0.1"), 255, 1).isEmpty());
+    QVERIFY(!c.applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1, 0).isEmpty());
+    QVERIFY(c.applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1, 1).isEmpty());
+    QCOMPARE(c.commonAddressSize(), 1);
     QVERIFY(c.applyAdvancedSettings(QStringLiteral("0.0.0.0"), 1).isEmpty());
     QVERIFY(!startServer(c, "127.0.0.1", "", "1", "5"));
     QVERIFY(!startServer(c, "127.0.0.1", "65536", "1", "5"));
@@ -1158,6 +1163,33 @@ void Iec104ServerControllerTest::statisticsCountPerListeningSession()
     c.stop(); QTRY_VERIFY(!c.busy());
 }
 
+void Iec104ServerControllerTest::oneByteCommonAddressInterrogation()
+{
+    Iec104ServerController c;
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString path = writePointTable(dir, "ioa,name,type\n1,breaker,YX\n");
+    QVERIFY(importPoints(c, path));
+    QVERIFY(c.applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1, 1).isEmpty());
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY(c.start(port, QStringLiteral("2")));
+    QTRY_VERIFY(c.running());
+    Iec104ConformancePeer peer;
+    peer.socket.connectToHost("127.0.0.1", port.toInt());
+    QTRY_VERIFY(peer.active);
+    peer.send(protocolHex("64010600ff00000014"));
+    QTRY_COMPARE(peer.count(100, 10), 1);
+    QCOMPARE(peer.first(100, 7), protocolHex("640107000100000014"));
+    QCOMPARE(peer.first(1, 20), protocolHex("010114000101000000"));
+    const auto parsedRequest = [&c] {
+        for (const auto &frame : c.logController()->frameModelObject()->visibleRecords())
+            if (frame.rawBytes == protocolHex("680d0000000064010600ff00000014"))
+                return frame.parseState == QStringLiteral("parsed");
+        return false;
+    };
+    QTRY_VERIFY(parsedRequest());
+    c.stop();
+}
+
 void Iec104ServerControllerTest::loopbackInterrogationAndSubmission()
 {
     Iec104ServerController c;
@@ -1513,11 +1545,16 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QVERIFY(advancedCancel->property("visible").toBool());
     auto *advancedIp = page->findChild<QObject *>("le_104srv_advanced_address"); QVERIFY(advancedIp);
     auto *advancedCa = page->findChild<QObject *>("le_104srv_advanced_ca"); QVERIFY(advancedCa);
+    auto *advancedCaSize = page->findChild<QObject *>("cmb_104srv_advanced_ca_size"); QVERIFY(advancedCaSize);
+    QCOMPARE(advancedCaSize->property("currentIndex").toInt(), 0);
+    QVERIFY(advancedCaSize->setProperty("currentIndex", 1));
     advancedIp->setProperty("text", "127.0.0.1");
     advancedCa->setProperty("text", "1");
     QVERIFY(QMetaObject::invokeMethod(advancedApply, "clicked"));
     QTRY_VERIFY(!advancedDialog->property("visible").toBool());
     QCOMPARE(c->listenAddress(), QStringLiteral("127.0.0.1"));
+    QCOMPARE(c->commonAddressSize(), 1);
+    QVERIFY(c->applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1, 2).isEmpty());
     port->setProperty("text", testPort);
     // 当前生效的监听地址与 CA 常驻展示在启动按钮下方。
     auto *effective = page->findChild<QObject *>("lbl_104srv_effective"); QVERIFY(effective);

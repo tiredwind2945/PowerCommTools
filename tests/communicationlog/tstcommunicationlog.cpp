@@ -354,6 +354,8 @@ void CommunicationLogTest::pauseBuffersWithoutStoppingCapture()
     QCOMPARE(controller.pendingEventCount(), 3);
     QCOMPARE(controller.newEventCount(), quint64(5));
     QCOMPARE(controller.omittedEventCount(), quint64(2));
+    QCOMPARE(controller.queueOmittedCount(), quint64(2));
+    QCOMPARE(controller.cacheEvictedCount(), quint64(0));
 
     controller.setPaused(false);
     QCOMPARE(controller.statusMessage(), QStringLiteral("已恢复显示"));
@@ -368,6 +370,14 @@ void CommunicationLogTest::pauseBuffersWithoutStoppingCapture()
     controller.setPaused(false);
     QTest::qWait(20);
     QCOMPARE(controller.eventTotalCount(), 0);
+
+    controller.eventModelObject()->setCapacity(2, 1);
+    controller.setBufferingLimits(10, 10, 1);
+    for (int i = 0; i < 3; ++i)
+        QVERIFY(controller.enqueueEvent(eventRecord(i)));
+    QTRY_VERIFY(controller.cacheEvictedCount() > 0);
+    QCOMPARE(controller.queueOmittedCount(), quint64(0));
+    QCOMPARE(controller.omittedEventCount(), controller.cacheEvictedCount());
 }
 
 void CommunicationLogTest::rejectsIncompleteRecords()
@@ -381,6 +391,12 @@ void CommunicationLogTest::rejectsIncompleteRecords()
     invalidFrame.direction = QStringLiteral("sideways");
     QVERIFY(!controller.enqueueFrame(invalidFrame));
     QVERIFY(controller.errorMessage().contains(QStringLiteral("方向")));
+    const QString error = controller.errorMessage();
+    QVERIFY(controller.enqueueEvent(eventRecord(1)));
+    QVERIFY(controller.enqueueFrame(frameRecord(1)));
+    QCOMPARE(controller.errorMessage(), error);
+    controller.dismissErrorMessage();
+    QVERIFY(controller.errorMessage().isEmpty());
 }
 
 void CommunicationLogTest::rangeSelectionStaysInsideVisibleRows()
@@ -937,7 +953,11 @@ void CommunicationLogTest::qmlFollowAcknowledgesOnlyViewedRecords()
     window.show();
     auto *controller = panel->findChild<CommunicationLogController *>();
     auto *frames = panel->findChild<QObject *>(QStringLiteral("lsv_communicationlog_frames"));
-    QVERIFY(controller && frames);
+    auto *followStatus = panel->findChild<QQuickItem *>(QStringLiteral("lbl_communicationlog_followstatus"));
+    auto *resume = panel->findChild<QQuickItem *>(QStringLiteral("btn_communicationlog_resumefollow"));
+    QVERIFY(controller && frames && followStatus && resume);
+    QTRY_COMPARE(followStatus->property("text").toString(), QStringLiteral("实时跟随"));
+    QVERIFY(!resume->isVisible());
     controller->setBufferingLimits(20, 20, 1);
     panel->setProperty("active", false);
     QVERIFY(controller->enqueueEvent(eventRecord(1)));
@@ -956,12 +976,15 @@ void CommunicationLogTest::qmlFollowAcknowledgesOnlyViewedRecords()
     panel->setProperty("active", true);
     panel->setProperty("autoScroll", false);
     QTest::qWait(30);
+    QCOMPARE(followStatus->property("text").toString(), QStringLiteral("跟随已关闭"));
+    QVERIFY(resume->isVisible());
     QCOMPARE(controller->newEventCount(), quint64(1));
     QCOMPARE(controller->newFrameCount(), quint64(1));
     panel->setProperty("autoScroll", true);
     QVERIFY(QMetaObject::invokeMethod(panel, "followLatestIfActive"));
     controller->setPaused(true);
     QTest::qWait(30);
+    QCOMPARE(followStatus->property("text").toString(), QStringLiteral("显示已暂停"));
     QCOMPARE(controller->newEventCount(), quint64(1));
     QCOMPARE(controller->newFrameCount(), quint64(1));
     controller->setPaused(false);
@@ -974,9 +997,13 @@ void CommunicationLogTest::qmlFollowAcknowledgesOnlyViewedRecords()
     QVERIFY(QMetaObject::invokeMethod(panel, "followLatestIfActive"));
     QTRY_COMPARE(controller->newEventCount(), quint64(0));
     QTRY_COMPARE(controller->newFrameCount(), quint64(0));
+    const qreal statusX = followStatus->mapToScene(QPointF()).x();
 
     // 展开事件只暂停事件跟随；查看历史报文后，两类新增都必须保留。
     QVERIFY(QMetaObject::invokeMethod(panel, "selectEvent", Q_ARG(QVariant, 0), Q_ARG(QVariant, 0)));
+    QTRY_COMPARE(followStatus->property("text").toString(), QStringLiteral("查看历史"));
+    QTRY_VERIFY(resume->isVisible());
+    QCOMPARE(followStatus->mapToScene(QPointF()).x(), statusX);
     QVERIFY(controller->enqueueEvent(eventRecord(2)));
     QVERIFY(controller->enqueueFrame(frameRecord(2)));
     QTRY_COMPARE(controller->eventTotalCount(), 2);
@@ -991,9 +1018,18 @@ void CommunicationLogTest::qmlFollowAcknowledgesOnlyViewedRecords()
     QTest::qWait(30);
     QCOMPARE(controller->newEventCount(), quint64(2));
     QCOMPARE(controller->newFrameCount(), quint64(1));
-    QVERIFY(QMetaObject::invokeMethod(panel, "scrollToLatest"));
+    QVERIFY(QMetaObject::invokeMethod(resume, "clicked"));
     QCOMPARE(controller->newEventCount(), quint64(0));
     QCOMPARE(controller->newFrameCount(), quint64(0));
+    QVERIFY(!panel->property("eventFollowSuspended").toBool());
+    QVERIFY(!panel->property("frameFollowSuspended").toBool());
+    QTRY_COMPARE(followStatus->property("text").toString(), QStringLiteral("实时跟随"));
+    QCOMPARE(followStatus->mapToScene(QPointF()).x(), statusX);
+    panel->setProperty("autoScroll", false);
+    QTRY_COMPARE(followStatus->property("text").toString(), QStringLiteral("跟随已关闭"));
+    QVERIFY(QMetaObject::invokeMethod(resume, "clicked"));
+    QVERIFY(panel->property("autoScroll").toBool());
+    QTRY_COMPARE(followStatus->property("text").toString(), QStringLiteral("实时跟随"));
 
     // 窄屏只确认当前页；没有新流量时切换页或恢复双栏也要追到最新。
     panel->setSize(QSizeF(760, 420));
@@ -1004,7 +1040,9 @@ void CommunicationLogTest::qmlFollowAcknowledgesOnlyViewedRecords()
     QTRY_COMPARE(controller->frameTotalCount(), 4);
     QTRY_COMPARE(controller->newEventCount(), quint64(0));
     QCOMPARE(controller->newFrameCount(), quint64(1));
-    QVERIFY(QMetaObject::invokeMethod(panel, "scrollToLatest"));
+    panel->setProperty("frameFollowSuspended", true);
+    QVERIFY(QMetaObject::invokeMethod(resume, "clicked"));
+    QVERIFY(!panel->property("frameFollowSuspended").toBool());
     QCOMPARE(controller->newFrameCount(), quint64(1));
     panel->setProperty("currentTab", 1);
     QTRY_COMPARE(controller->newFrameCount(), quint64(0));
@@ -1126,7 +1164,7 @@ void CommunicationLogTest::loadsReusableQmlPanel()
     QVERIFY(scopeLabel);
     // 多来源但未筛选时范围由同屏选择器表达，标题不再重复“全部通道/全部会话”。
     QTRY_VERIFY(!scopeLabel->isVisible());
-    QVERIFY(scopeFilters->isVisible());
+    QVERIFY(!scopeFilters->isVisible());
     auto *sessionSelector = panel->findChild<QQuickItem *>(QStringLiteral("cmb_communicationlog_session"));
     QVERIFY(sessionSelector && sessionSelector->isVisible());
     const auto visibleSourceText = [](QQuickItem *list, const QString &name) {

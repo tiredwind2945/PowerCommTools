@@ -138,6 +138,41 @@ Panel {
         logController.acknowledgePendingCounts(events && logController.pendingEventCount === 0,
                                               frames && logController.pendingFrameCount === 0);
     }
+    function resumeLiveFollow() {
+        autoScroll = true;
+        eventFollowSuspended = false;
+        frameFollowSuspended = false;
+        scrollToLatest();
+    }
+    function followStatusText() {
+        if (logController.offline) return qsTr("离线日志");
+        if (logController.paused) return qsTr("显示已暂停");
+        if (!autoScroll) return qsTr("跟随已关闭");
+        if (eventFollowSuspended || frameFollowSuspended) return qsTr("查看历史");
+        return qsTr("实时跟随");
+    }
+    function statusDetailText() {
+        const parts = [];
+        if (logController.recordingFailed)
+            parts.push(qsTr("录制失败：%1").arg(logController.recordingError));
+        if (logController.errorMessage && logController.errorMessage !== logController.recordingError)
+            parts.push(logController.errorMessage);
+        const pending = logController.pendingEventCount + logController.pendingFrameCount;
+        const unread = logController.newEventCount + logController.newFrameCount;
+        if (logController.paused && pending > 0)
+            parts.push(qsTr("待刷新 %1").arg(pending));
+        else if ((!autoScroll || eventFollowSuspended || frameFollowSuspended) && unread > 0)
+            parts.push(qsTr("未查看 %1").arg(unread));
+        if (logController.queueOmittedCount > 0)
+            parts.push(qsTr("队列丢弃 %1").arg(logController.queueOmittedCount));
+        if (logController.cacheEvictedCount > 0)
+            parts.push(qsTr("缓存淘汰 %1").arg(logController.cacheEvictedCount));
+        if (parts.length === 0 && logController.statusMessage)
+            parts.push(logController.statusMessage);
+        if (parts.length === 0)
+            parts.push(qsTr("协议日志 · 不代表网络交付"));
+        return parts.join(" · ");
+    }
     function followLatestIfActive() {
         Qt.callLater(followVisibleLists);
     }
@@ -927,6 +962,16 @@ Panel {
                         }
                     }
                 }
+                FilterBox {
+                    id: sessionFilterBox
+                    objectName: "cmb_communicationlog_session"
+                    caption: qsTr("全部会话"); choices: root.logController.sessionOptions; labels: root.logController.sessionLabels
+                    filterValue: root.logController.sessionFilter
+                    visible: root.sessionScopeAvailable
+                    Layout.preferredWidth: root.compact ? 176 : 214
+                    Layout.minimumWidth: 120
+                    onChosen: value => root.logController.sessionFilter = value
+                }
                 Cell {
                     objectName: "lbl_communicationlog_scope"
                     visible: text !== ""
@@ -1031,7 +1076,7 @@ Panel {
                     onClicked: root.logController.paused = !root.logController.paused
                     ToolTip.visible: hovered; ToolTip.text: qsTr("暂停显示不会停止协议采集")
                 }
-                Toggle { objectName: "chk_communicationlog_autoscroll"; text: qsTr("自动跟随"); checked: root.autoScroll; onClicked: { root.autoScroll = !root.autoScroll; if (root.autoScroll) root.scrollToLatest(); } }
+                Toggle { objectName: "chk_communicationlog_autoscroll"; text: qsTr("自动跟随"); checked: root.autoScroll; onClicked: { if (root.autoScroll) root.autoScroll = false; else root.resumeLiveFollow(); } }
                 Action {
                     outlined: false
                     text: qsTr("导出…")
@@ -1068,9 +1113,9 @@ Panel {
             objectName: "pnl_communicationlog_scopefilters"
             Layout.fillWidth: true
             Layout.minimumHeight: 0
-            Layout.preferredHeight: root.channelScopeAvailable || root.sessionScopeAvailable || root.groupScopeAvailable ? (root.compact ? 32 : 42) : 0
+            Layout.preferredHeight: root.channelScopeAvailable || root.groupScopeAvailable ? (root.compact ? 32 : 42) : 0
             color: Theme.surface
-            visible: root.channelScopeAvailable || root.sessionScopeAvailable || root.groupScopeAvailable
+            visible: root.channelScopeAvailable || root.groupScopeAvailable
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: root.compact ? 8 : 12
                 Cell { visible: !root.compact; text: qsTr("通信对象"); font.weight: Font.Medium }
@@ -1090,16 +1135,6 @@ Panel {
                     Layout.preferredWidth: root.compact ? 170 : 230
                     Layout.minimumWidth: 120
                     onChosen: value => root.logController.sessionGroupFilter = value
-                }
-                FilterBox {
-                    id: sessionFilterBox
-                    objectName: "cmb_communicationlog_session"
-                    caption: qsTr("全部会话"); choices: root.logController.sessionOptions; labels: root.logController.sessionLabels
-                    filterValue: root.logController.sessionFilter
-                    visible: root.sessionScopeAvailable
-                    Layout.preferredWidth: root.compact ? 176 : 214
-                    Layout.minimumWidth: 120
-                    onChosen: value => root.logController.sessionFilter = value
                 }
                 Item { Layout.fillWidth: true }
             }
@@ -1442,66 +1477,81 @@ ListView {
         }
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: root.compact ? 22 : 38
+            Layout.preferredHeight: root.compact ? 32 : 38
             color: Theme.surface
             Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: root.ruleColor }
             RowLayout {
-                anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: 12
+                anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: 8
                 Cell {
+                    objectName: "lbl_communicationlog_counts"
+                    Layout.preferredWidth: root.compact ? 170 : 210
+                    Layout.maximumWidth: root.compact ? 170 : 210
                     text: root.logController.followSelectedEvent ? qsTr("当前关联条件：所选事件") : root.logController.relatedEventsOnly ? qsTr("当前关联条件：所选报文") : qsTr("事件 %1/%2 · 报文 %3/%4").arg(root.logController.eventCount).arg(root.logController.eventTotalCount).arg(root.logController.frameCount).arg(root.logController.frameTotalCount)
                     color: Theme.secondaryText
-                }
-                Cell { text: qsTr("协议日志 · 不代表网络交付"); color: Theme.secondaryText }
-                Cell {
-                    visible: root.logController.errorMessage.length > 0
-                    text: root.logController.errorMessage
-                    color: Theme.danger
-                    Layout.fillWidth: true
-                }
-                Cell {
-                    objectName: "lbl_communicationlog_recordingfailure"
-                    visible: root.logController.recordingFailed
-                    text: qsTr("录制失败：%1").arg(root.logController.recordingError)
-                    color: Theme.danger
-                    Layout.fillWidth: true
-                    ToolTip.visible: recordingFailureHover.hovered
+                    ToolTip.visible: countsHover.hovered
                     ToolTip.text: text
-                    HoverHandler { id: recordingFailureHover }
+                    HoverHandler { id: countsHover }
                 }
-                Cell {
-                    objectName: "lbl_communicationlog_recording"
-                    visible: root.logController.recording
-                    text: qsTr("● 录制中 %1 条").arg(root.logController.recordingLineCount)
-                          + (root.logController.recordingDroppedCount > 0
-                             ? qsTr(" · 丢弃 %1").arg(root.logController.recordingDroppedCount) : "")
-                    color: Theme.accent
-                    font.pixelSize: Theme.fontSmall
-                    ToolTip.visible: recordingHover.hovered
-                    ToolTip.text: root.logController.recordingDirectory
-                    HoverHandler { id: recordingHover }
-                }
-                Cell {
-                    visible: root.logController.errorMessage.length === 0 && root.logController.statusMessage.length > 0
-                    text: root.logController.statusMessage
-                    color: Theme.secondaryText
+                RowLayout {
                     Layout.fillWidth: true
-                }
-                Action { visible: root.eventFollowSuspended || root.frameFollowSuspended; text: qsTr("跳到最新"); accent: true; onClicked: root.scrollToLatest() }
-                Cell {
-                    readonly property int pendingCount: root.logController.pendingEventCount + root.logController.pendingFrameCount
-                    readonly property int newCount: root.logController.newEventCount + root.logController.newFrameCount
-                    readonly property int omittedCount: root.logController.omittedEventCount + root.logController.omittedFrameCount
-                    visible: pendingCount > 0 || newCount > 0 || omittedCount > 0
-                    text: {
-                        var parts = [];
-                        if (newCount > 0) parts.push(qsTr("新增 %1").arg(newCount));
-                        if (pendingCount > 0) parts.push(qsTr("待刷新 %1").arg(pendingCount));
-                        if (omittedCount > 0) parts.push(qsTr("已省略 %1").arg(omittedCount));
-                        return parts.join(" · ");
+                    Layout.minimumWidth: 0
+                    spacing: 4
+                    Cell {
+                        objectName: "lbl_communicationlog_recording"
+                        visible: root.logController.recording
+                        Layout.maximumWidth: 140
+                        text: qsTr("● 录制中 %1 条").arg(root.logController.recordingLineCount)
+                              + (root.logController.recordingDroppedCount > 0
+                                 ? qsTr(" · 丢弃 %1").arg(root.logController.recordingDroppedCount) : "")
+                        color: root.logController.recordingDroppedCount > 0 ? Theme.danger : Theme.accent
+                        font.pixelSize: Theme.fontSmall
+                        ToolTip.visible: recordingHover.hovered
+                        ToolTip.text: text + " · " + root.logController.recordingDirectory
+                        HoverHandler { id: recordingHover }
                     }
+                    Cell {
+                        objectName: "lbl_communicationlog_statusdetail"
+                        Layout.fillWidth: true
+                        text: root.statusDetailText()
+                        color: root.logController.recordingFailed || root.logController.errorMessage.length > 0
+                               || root.logController.queueOmittedCount > 0 ? Theme.danger : Theme.secondaryText
+                        ToolTip.visible: statusDetailHover.hovered && text.length > 0
+                        ToolTip.text: text
+                        Accessible.name: text
+                        HoverHandler { id: statusDetailHover }
+                    }
+                    Action {
+                        visible: root.logController.errorMessage.length > 0
+                        implicitWidth: 26
+                        leftPadding: 0; rightPadding: 0
+                        text: "×"
+                        hint: qsTr("关闭错误提示")
+                        onClicked: root.logController.dismissErrorMessage()
+                    }
+                }
+                Item {
+                    Layout.preferredWidth: 100
+                    Layout.minimumWidth: 100
+                    Layout.maximumWidth: 100
+                    Layout.fillHeight: true
+                    Action {
+                        objectName: "btn_communicationlog_resumefollow"
+                        anchors.fill: parent
+                        visible: !root.logController.offline && (!root.autoScroll || root.eventFollowSuspended || root.frameFollowSuspended)
+                        text: qsTr("恢复跟随")
+                        accent: true
+                        hint: qsTr("恢复事件和报文的自动跟随；暂停显示时仍需恢复显示")
+                        onClicked: root.resumeLiveFollow()
+                    }
+                }
+                Cell {
+                    objectName: "lbl_communicationlog_followstatus"
+                    Layout.preferredWidth: 86
+                    Layout.minimumWidth: 86
+                    Layout.maximumWidth: 86
+                    text: root.followStatusText()
                     color: Theme.secondaryText
                 }
-                Cell { text: root.logController.offline ? qsTr("离线日志") : root.logController.paused ? qsTr("显示已暂停") : qsTr("实时显示"); color: Theme.secondaryText }
             }
         }
     }

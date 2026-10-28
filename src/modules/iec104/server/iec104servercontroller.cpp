@@ -1052,7 +1052,7 @@ bool Iec104ServerController::applyConfiguration(const QString &port, const QStri
 }
 
 QString Iec104ServerController::applyAdvancedSettings(const QString &listenAddress,
-                                                     int commonAddress)
+                                                     int commonAddress, int commonAddressSize)
 {
     // 与客户端高级设置一致：仅当前会话生效、不写入配置；校验失败返回
     // 可展示的错误文本，成功返回空串。
@@ -1062,8 +1062,13 @@ QString Iec104ServerController::applyAdvancedSettings(const QString &listenAddre
         return tr("请输入有效的监听 IPv4 地址；0.0.0.0 表示监听全部网卡。");
     if (!Iec104Shared::isValidCommonAddress(commonAddress))
         return tr("公共地址必须在 0–65535 之间。");
+    if (commonAddressSize != 1 && commonAddressSize != 2)
+        return QStringLiteral("公共地址长度必须为 1 或 2 字节。");
+    if (commonAddressSize == 1 && commonAddress > 254)
+        return QStringLiteral("1 字节公共地址的站地址必须为 0–254；255 为广播地址。");
     m_address = host.toString();
     m_ca = commonAddress;
+    m_caSize = commonAddressSize;
     clearError();
     emit configurationChanged();
     return {};
@@ -1087,6 +1092,7 @@ bool Iec104ServerController::start(const QString &port, const QString &maximum)
                                           m_interrogation, m_clockSync}))
         fail(tr("监听参数自动保存失败，请检查配置写入权限。"));
     m_server.setServerOptions(m_maximum, true);
+    m_server.setCommonAddressSize(m_caSize);
     m_server.setResponseOptions(m_interrogation, m_clockSync);
     m_listenerError.clear();
     setPhase(Starting);

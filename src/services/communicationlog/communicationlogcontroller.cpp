@@ -781,8 +781,6 @@ bool CommunicationLogController::enqueueEvent(CommunicationEventRecord record)
     // 这样“暂停显示”和“向上滚动暂停跟随”都能提示有 N 条新消息。
     ++m_newEventCount;
     emit pendingStateChanged();
-    if (!m_exportFailed)
-        setErrorMessage({});
     scheduleFlush();
     return true;
 }
@@ -839,8 +837,6 @@ bool CommunicationLogController::enqueueFrame(ProtocolFrameRecord record)
     m_pendingFrames.enqueue(std::move(record));
     ++m_newFrameCount;
     emit pendingStateChanged();
-    if (!m_exportFailed)
-        setErrorMessage({});
     scheduleFlush();
     return true;
 }
@@ -1162,6 +1158,11 @@ void CommunicationLogController::acknowledgePendingCounts(bool events, bool fram
     if (frames)
         m_newFrameCount = 0;
     emit pendingStateChanged();
+}
+
+void CommunicationLogController::dismissErrorMessage()
+{
+    setErrorMessage({});
 }
 
 bool CommunicationLogController::exportCurrent(const QString &recordKind,

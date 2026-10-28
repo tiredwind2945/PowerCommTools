@@ -298,7 +298,8 @@ void CommunicationLogWorkflowTest::scopeSelectorsAppearAfterNewSessionsAndChanne
     second.remoteEndpoint = QStringLiteral("127.0.0.2:2404");
     QVERIFY(controller->enqueueEvent(second));
     QTRY_COMPARE(controller->eventCount(), 2);
-    QTRY_VERIFY(scope->isVisible() && sessions->isVisible());
+    QTRY_VERIFY(sessions->isVisible());
+    QVERIFY(!scope->isVisible());
     QVERIFY(!channels->isVisible());
     QVERIFY(QTest::qWaitForWindowExposed(&fixture.window));
     QTest::mouseClick(&fixture.window, Qt::LeftButton, Qt::NoModifier,
@@ -320,7 +321,8 @@ void CommunicationLogWorkflowTest::scopeSelectorsAppearAfterNewSessionsAndChanne
     QVERIFY(controller->enqueueFrame(firstFrame));
     firstFrame.sessionId = QStringLiteral("session-2");
     QVERIFY(controller->enqueueFrame(firstFrame));
-    QTRY_VERIFY(scope->isVisible() && sessions->isVisible());
+    QTRY_VERIFY(sessions->isVisible());
+    QVERIFY(!scope->isVisible());
     controller->clearFrames();
     QTRY_VERIFY(!scope->isVisible());
     auto otherChannel = eventRecord(QStringLiteral("other-channel"));

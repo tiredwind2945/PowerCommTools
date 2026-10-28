@@ -38,6 +38,7 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(QString listenAddress READ listenAddress NOTIFY configurationChanged)
     Q_PROPERTY(int listenPort READ listenPort NOTIFY configurationChanged)
     Q_PROPERTY(int commonAddress READ commonAddress NOTIFY configurationChanged)
+    Q_PROPERTY(int commonAddressSize READ commonAddressSize NOTIFY configurationChanged)
     Q_PROPERTY(int maximumClients READ maximumClients NOTIFY configurationChanged)
     Q_PROPERTY(bool automaticInterrogation READ automaticInterrogation WRITE setAutomaticInterrogation NOTIFY configurationChanged)
     Q_PROPERTY(bool clockSyncResponse READ clockSyncResponse WRITE setClockSyncResponse NOTIFY configurationChanged)
@@ -108,6 +109,7 @@ public:
     QString listenAddress() const { return m_address; }
     int listenPort() const { return m_port; }
     int commonAddress() const { return m_ca; }
+    int commonAddressSize() const { return m_caSize; }
     int maximumClients() const { return m_maximum; }
     bool automaticInterrogation() const { return m_interrogation; }
     bool clockSyncResponse() const { return m_clockSync; }
@@ -162,7 +164,7 @@ public:
     /// 高级配置：监听 IP 与公共地址校验后仅写入当前会话，不持久化；
     /// 返回空串表示成功，否则返回可在弹窗内展示的错误。监听中禁止修改。
     Q_INVOKABLE QString applyAdvancedSettings(const QString &listenAddress,
-                                              int commonAddress);
+                                              int commonAddress, int commonAddressSize = 2);
     Q_INVOKABLE void disconnectClient(const QString &key);
     /// 从当前结构化命令定位同一会话的通信事件和精确关联报文。
     Q_INVOKABLE bool showCommandRelatedFrames();
@@ -345,6 +347,7 @@ private:
     QString m_address = QStringLiteral("0.0.0.0");
     int m_port = 2404;
     int m_ca = 1;
+    int m_caSize = 2;
     int m_maximum = 5;
     bool m_interrogation = true;
     bool m_clockSync = true;
