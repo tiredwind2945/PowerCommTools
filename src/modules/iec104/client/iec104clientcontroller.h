@@ -54,6 +54,7 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(QVariantMap triageDetails READ triageDetails NOTIFY triageChanged)
     /// 结论对应的证据入口（目前是总召相关的关联报文）。
     Q_PROPERTY(QVariantList triageEvidence READ triageEvidence NOTIFY triageChanged)
+    Q_PROPERTY(QVariantList triageCommandEvidence READ triageCommandEvidence NOTIFY triageCommandEvidenceChanged)
     Q_PROPERTY(QAbstractItemModel *realTimeDataModel READ realTimeDataModel CONSTANT)
     Q_PROPERTY(QString serverAddress READ serverAddress NOTIFY configurationChanged)
     Q_PROPERTY(int serverPort READ serverPort NOTIFY configurationChanged)
@@ -118,6 +119,8 @@ public:
     QString triageSceneKey() const;
     QVariantMap triageDetails() const;
     QVariantList triageEvidence() const;
+    QVariantList triageCommandEvidence() const;
+    Q_INVOKABLE bool locateTriageCommandEvidence(int index);
     /// 把第 index 条证据定位到原始日志（切到报文页签并选中关联帧）；失败返回 false。
     Q_INVOKABLE bool locateTriageEvidence(int index);
     /// 复制总召缺失点清单（每行 "IOA 名称"）；无缺失时返回 false。
@@ -198,6 +201,7 @@ signals:
     void dataToolTipsChanged();
     /// 排查结论变化（连接阶段、总召结果或数据到达）。
     void triageChanged();
+    void triageCommandEvidenceChanged();
     void configurationChanged();
     void typeFilterChanged();
     void dataArrived();
@@ -257,6 +261,7 @@ private:
                            const std::function<bool()> &sender);
     void finishCommand(bool ok, const QString &description);
     void setCommandFailure(CommandFailureKind failure, const QString &detail = {});
+    void setTriageCommandCorrelation(const QString &correlation);
     void invalidateCommandOnDisconnect();
     static QString formatDuration(qint64 seconds);
 
@@ -266,6 +271,9 @@ private:
     QTimer m_statisticsTimer;
     CommunicationLogController m_log;
     quint64 m_logSession = 0;
+    // Core 的连接代次与产品日志会话编号是独立命名空间。
+    quint64 m_coreSession = 0;
+    quint64 m_lastCoreSession = 0;
     quint64 m_connectionGroup = 0;
     quint64 m_connectionAttempt = 0;
     QString m_logRemoteEndpoint;
@@ -286,8 +294,7 @@ private:
     bool m_dataToolTips = true;
     // --- 快速排查所需的会话事实（只记录，不做判定；判定逻辑在 Iec104Triage）---
     QElapsedTimer m_attemptTimer;
-    /// 本次连接尝试收到的帧数。不能读 Core 的 rxCount：Core 在通知失败状态前
-    /// 已把计数清零，"TCP 通了但 STARTDT 未确认"会因此退化成"端口拒绝"。
+    /// 本次连接尝试收到的帧数。Core 在通知失败状态前会清零 rxCount。
     quint32 m_attemptFrames = 0;
     bool m_attemptFailed = false;
     qint64 m_attemptDurationMs = -1;
@@ -298,6 +305,9 @@ private:
     QDateTime m_lastDataAtUtc;
     QDateTime m_interrogationStartedAtUtc;
     bool m_interrogationTimedOut = false;
+    quint64 m_triageInterrogationRequest = 0;
+    Iec104Triage::InterrogationConfirmation m_interrogationConfirmation =
+        Iec104Triage::InterrogationConfirmation::Unknown;
     /// 最近一次总召请求的关联号：排查结论据此定位"请求及应答"那组报文。
     QString m_lastInterrogationCorrelationId;
     // --- 总召窗口统计（完整性 / 质量位）---
@@ -339,6 +349,8 @@ private:
     /// 排查用事实：最近一次命令失败且尚无后续命令动作；新命令提交或新会话时清除。
     bool m_lastCommandFailed = false;
     QString m_lastCommandFailure;
+    QString m_triageCommandCorrelationId;
+    quint64 m_commandSession = 0;
     QString m_commandOperationId;
     quint64 m_commandRequestId = 0;
     quint64 m_commandSequence = 0;

@@ -34,14 +34,14 @@ class Iec104TriageTest : public QObject
     Q_OBJECT
 
 private slots:
-    void classifiesFastTcpFailureAsRefused();
-    void classifiesSlowTcpFailureAsTimeout();
-    void classifiesStartdtWhenPeerSentBytes();
-    void classifiesGeneralInterrogationRejected();
+    void doesNotInferRefusalFromFastFailure();
+    void doesNotInferTimeoutFromSlowFailure();
+    void doesNotInferStartdtFromFrames();
+    void reportsUnknownInterrogationFailure();
     void classifiesGeneralInterrogationTimeout();
     void reportsIdleBeforeAnyConnection();
-    void reportsHeartbeatWhenNoData();
-    void disconnectLoopOutranksOtherScenes();
+    void reportsNoBusinessDataWithoutHeartbeatClaim();
+    void historyDoesNotHideCurrentState();
     void healthyAfterDataArrives();
     void classifiesPartialInterrogation();
     void ignoresPartialWithoutPointTable();
@@ -50,59 +50,61 @@ private slots:
     void classifiesStaleTimestamp();
     void classifiesClockSkewAsTimezone();
     void staleDataRequiresFreshDataFlow();
-    void generalInterrogationRejectedHasDistinctWording();
-    void classifiesMissingSpontaneous();
+    void interrogationUsesCurrentWindowAndUnknownConfirmation();
+    void quietStationIsNotAutomaticallyFaulty();
     void manualSceneRefusesWhenNotHolding();
     void manualSceneWithoutEvidenceIsInsufficient();
     void alwaysProducesFiveSteps();
     void exposesSceneCatalog();
+    void usesObservedConnectionAndInterrogationStages();
     void catalogCoversTransientScenes();
     void manualDisconnectIsNotAFailure();
     void droppedSessionIsReportedAsLinkLost();
     void commandFailureGetsItsOwnScene();
 };
 
-void Iec104TriageTest::classifiesFastTcpFailureAsRefused()
+void Iec104TriageTest::doesNotInferRefusalFromFastFailure()
 {
     const Verdict verdict = evaluate(refusedInput());
-    QCOMPARE(verdict.sceneKey, QStringLiteral("tcp-refused"));
+    QCOMPARE(verdict.sceneKey, QStringLiteral("connection-failed"));
     QCOMPARE(verdict.severity, Severity::Critical);
     QCOMPARE(verdict.steps.size(), 5);
-    QCOMPARE(verdict.steps.at(0).state, StepState::Failed);
     QVERIFY(verdict.reason.contains(QStringLiteral("120")));
-    QVERIFY(!verdict.actions.isEmpty());
-    // 结论不能声称收到了 RST：我们只看到"快速失败"。
-    QVERIFY(!verdict.reason.contains(QStringLiteral("RST")));
+    QVERIFY(verdict.reason.contains(refusedInput().lastError));
+    for (const Step &step : verdict.steps)
+        QVERIFY(step.state != StepState::Done);
+    QCOMPARE(evaluateScene(QStringLiteral("tcp-refused"), refusedInput()).applicability,
+             Applicability::Insufficient);
 }
 
-void Iec104TriageTest::classifiesSlowTcpFailureAsTimeout()
+void Iec104TriageTest::doesNotInferTimeoutFromSlowFailure()
 {
     Input input = refusedInput();
     input.attemptDurationMs = 21000;
     const Verdict verdict = evaluate(input);
-    QCOMPARE(verdict.sceneKey, QStringLiteral("tcp-timeout"));
-    QCOMPARE(verdict.steps.at(0).state, StepState::Failed);
+    QCOMPARE(verdict.sceneKey, QStringLiteral("connection-failed"));
+    QCOMPARE(evaluateScene(QStringLiteral("tcp-timeout"), input).applicability,
+             Applicability::Insufficient);
 }
 
-void Iec104TriageTest::classifiesStartdtWhenPeerSentBytes()
+void Iec104TriageTest::doesNotInferStartdtFromFrames()
 {
     Input input = refusedInput();
-    input.attemptReceivedFrames = 2;   // 对端发过 U 帧，说明 TCP 已通
+    input.attemptReceivedFrames = 2;
     const Verdict verdict = evaluate(input);
-    QCOMPARE(verdict.sceneKey, QStringLiteral("startdt"));
-    // TCP 那一步应标记为已完成，失败点在 STARTDT。
-    QCOMPARE(verdict.steps.at(0).state, StepState::Done);
-    QCOMPARE(verdict.steps.at(1).state, StepState::Failed);
+    QCOMPARE(verdict.sceneKey, QStringLiteral("connection-failed"));
+    QCOMPARE(evaluateScene(QStringLiteral("startdt"), input).applicability,
+             Applicability::Insufficient);
 }
 
-void Iec104TriageTest::classifiesGeneralInterrogationRejected()
+void Iec104TriageTest::reportsUnknownInterrogationFailure()
 {
     Input input = connectedInput();
     input.interrogationFailed = true;
-    input.interrogationTimedOut = false;
     const Verdict verdict = evaluate(input);
     QCOMPARE(verdict.sceneKey, QStringLiteral("gi-none"));
     QCOMPARE(verdict.steps.at(3).state, StepState::Failed);
+    QVERIFY(!verdict.headline.contains(QStringLiteral("否定")));
 }
 
 void Iec104TriageTest::classifiesGeneralInterrogationTimeout()
@@ -111,10 +113,11 @@ void Iec104TriageTest::classifiesGeneralInterrogationTimeout()
     input.interrogationFailed = true;
     input.interrogationTimedOut = true;
     input.receivedDataCount = 642;
+    input.giReceivedPoints = 10;
     const Verdict verdict = evaluate(input);
-    // 超时意味着没有收到结束帧：必须是"中断"，不能混成"部分数据"。
     QCOMPARE(verdict.sceneKey, QStringLiteral("gi-aborted"));
-    QVERIFY(verdict.reason.contains(QStringLiteral("642")));
+    QVERIFY(verdict.reason.contains(QStringLiteral("10")));
+    QVERIFY(!verdict.reason.contains(QStringLiteral("642")));
 }
 
 void Iec104TriageTest::reportsIdleBeforeAnyConnection()
@@ -129,23 +132,33 @@ void Iec104TriageTest::reportsIdleBeforeAnyConnection()
         QVERIFY(step.state != StepState::Running);
 }
 
-void Iec104TriageTest::reportsHeartbeatWhenNoData()
+void Iec104TriageTest::reportsNoBusinessDataWithoutHeartbeatClaim()
 {
     Input input = connectedInput();
     const Verdict verdict = evaluate(input);
     QCOMPARE(verdict.sceneKey, QStringLiteral("heartbeat"));
     QCOMPARE(verdict.severity, Severity::Warning);
-    QCOMPARE(verdict.steps.at(4).state, StepState::Failed);
+    QVERIFY(!verdict.reason.contains(QStringLiteral("链路测试正常")));
+    QVERIFY(verdict.boundary.contains(QStringLiteral("心跳")));
+    QVERIFY(verdict.steps.at(4).state != StepState::Done);
 }
 
-void Iec104TriageTest::disconnectLoopOutranksOtherScenes()
+void Iec104TriageTest::historyDoesNotHideCurrentState()
 {
     Input input = connectedInput();
     input.disconnectCount = 3;
     input.receivedDataCount = 100;
-    const Verdict verdict = evaluate(input);
-    QCOMPARE(verdict.sceneKey, QStringLiteral("drop-loop"));
-    QVERIFY(verdict.headline.contains(QStringLiteral("3")));
+    const Verdict restored = evaluate(input);
+    QCOMPARE(restored.sceneKey, QStringLiteral("healthy"));
+    QVERIFY(restored.reason.contains(QStringLiteral("3")));
+    input.connected = false;
+    input.linkLost = true;
+    QCOMPARE(evaluate(input).sceneKey, QStringLiteral("drop-loop"));
+    input.manualDisconnect = true;
+    QCOMPARE(evaluate(input).sceneKey, QStringLiteral("manual-disconnect"));
+    input.manualDisconnect = false;
+    input.connecting = true;
+    QCOMPARE(evaluate(input).sceneKey, QStringLiteral("connecting"));
 }
 
 void Iec104TriageTest::healthyAfterDataArrives()
@@ -173,10 +186,11 @@ void Iec104TriageTest::classifiesPartialInterrogation()
     const Verdict verdict = evaluate(input);
     QCOMPARE(verdict.sceneKey, QStringLiteral("gi-partial"));
     QCOMPARE(verdict.severity, Severity::Warning);
-    QVERIFY(verdict.headline.contains(QStringLiteral("1187")));
-    QVERIFY(verdict.headline.contains(QStringLiteral("1290")));
+    QVERIFY(verdict.headline.contains(QStringLiteral("103")));
+    QVERIFY(verdict.reason.contains(QStringLiteral("1187")));
+    QVERIFY(verdict.reason.contains(QStringLiteral("1290")));
     QVERIFY(verdict.reason.contains(QStringLiteral("主变油温")));
-    QCOMPARE(verdict.steps.at(3).state, StepState::Failed);
+    QCOMPARE(verdict.steps.at(3).state, StepState::Done);
 }
 
 void Iec104TriageTest::ignoresPartialWithoutPointTable()
@@ -202,6 +216,8 @@ void Iec104TriageTest::classifiesAllInvalidQuality()
     const Verdict verdict = evaluate(input);
     QCOMPARE(verdict.sceneKey, QStringLiteral("all-invalid"));
     QVERIFY(verdict.reason.contains(QStringLiteral("1290")));
+    QVERIFY(verdict.boundary.contains(QStringLiteral("不能一概解释为无效")));
+    QVERIFY(!verdict.reason.contains(QStringLiteral("采集或通道没有投入")));
 }
 
 void Iec104TriageTest::keepsPartialWhenSomeQualityValid()
@@ -231,7 +247,7 @@ void Iec104TriageTest::classifiesStaleTimestamp()
 
     const Verdict verdict = evaluate(input);
     QCOMPARE(verdict.sceneKey, QStringLiteral("stale-data"));
-    QVERIFY(verdict.reason.contains(QStringLiteral("未刷新")));
+    QVERIFY(verdict.reason.contains(QStringLiteral("不能证明数据未刷新")));
 }
 
 void Iec104TriageTest::classifiesClockSkewAsTimezone()
@@ -263,50 +279,59 @@ void Iec104TriageTest::staleDataRequiresFreshDataFlow()
     input.lastDataAgeMs = 10 * 60 * 1000;
     input.giCompletedAgeMs = 1000;
     input.spontaneousSinceGi = 5;
-    QCOMPARE(evaluate(input).sceneKey, QStringLiteral("healthy"));
+    const Verdict noFreshSample = evaluate(input);
+    QCOMPARE(noFreshSample.sceneKey, QStringLiteral("healthy"));
+    QVERIFY(noFreshSample.boundary.contains(QStringLiteral("不能证明持续更新")));
+    QVERIFY(noFreshSample.steps.at(4).state != StepState::Done);
 
     // 手动查看同一场景也必须明确说不成立。
     const Verdict manual = evaluateScene(QStringLiteral("stale-data"), input);
     QCOMPARE(manual.applicability, Applicability::DoesNotHold);
 }
 
-void Iec104TriageTest::generalInterrogationRejectedHasDistinctWording()
+void Iec104TriageTest::interrogationUsesCurrentWindowAndUnknownConfirmation()
 {
-    // 被否定 = 装置收到了请求并明确拒绝，文案不能再说"没有任何应答"。
     Input input = connectedInput();
     input.interrogationFailed = true;
-    input.interrogationTimedOut = false;
-    const Verdict verdict = evaluate(input);
-    QCOMPARE(verdict.sceneKey, QStringLiteral("gi-none"));
-    QVERIFY(verdict.headline.contains(QStringLiteral("否定")));
-    QVERIFY(!verdict.reason.contains(QStringLiteral("没有任何应答")));
-    QVERIFY(verdict.boundary.contains(QStringLiteral("收到了请求")));
+    input.lastError = QStringLiteral("总召失败：连接关闭");
+    const Verdict failed = evaluate(input);
+    QCOMPARE(failed.sceneKey, QStringLiteral("gi-none"));
+    QVERIFY(!failed.headline.contains(QStringLiteral("否定")));
+    QVERIFY(failed.reason.contains(input.lastError));
 
-    // 静默路径保持原有措辞。
-    Input silent = connectedInput();
-    silent.interrogationPending = true;
-    silent.interrogationElapsedMs = 20 * 1000;
-    const Verdict quiet = evaluate(silent);
-    QCOMPARE(quiet.sceneKey, QStringLiteral("gi-none"));
-    QVERIFY(quiet.headline.contains(QStringLiteral("没有任何应答")));
+    input = connectedInput();
+    input.interrogationPending = true;
+    input.interrogationElapsedMs = 15000;
+    input.receivedDataCount = 25; // 之前的业务点不是本次总召结果
+    input.giReceivedPoints = 0;
+    const Verdict pending = evaluate(input);
+    QCOMPARE(pending.sceneKey, QStringLiteral("gi-none"));
+    QVERIFY(pending.boundary.contains(QStringLiteral("激活确认")));
+    QVERIFY(!pending.reason.contains(QStringLiteral("没有激活确认")));
+    input.interrogationElapsedMs = 14999;
+    QCOMPARE(evaluate(input).sceneKey, QStringLiteral("gi-running"));
+    input.interrogationElapsedMs = 15001;
+    input.giReceivedPoints = 1;
+    QCOMPARE(evaluate(input).sceneKey, QStringLiteral("gi-running"));
 }
 
-void Iec104TriageTest::classifiesMissingSpontaneous()
+void Iec104TriageTest::quietStationIsNotAutomaticallyFaulty()
 {
     Input input = connectedInput();
     input.interrogationCompleted = true;
-    input.receivedDataCount = 1290;
-    input.giValidQuality = 1290;
-    input.giCompletedAgeMs = 70 * 1000;
+    input.receivedDataCount = 10;
+    input.giCompletedAgeMs = 70000;
     input.spontaneousSinceGi = 0;
-
-    const Verdict verdict = evaluate(input);
-    QCOMPARE(verdict.sceneKey, QStringLiteral("no-spontaneous"));
-    QVERIFY(verdict.boundary.contains(QStringLiteral("未见响应")));
-
-    // 观察窗未结束前不下结论。
-    input.giCompletedAgeMs = 30 * 1000;
     QCOMPARE(evaluate(input).sceneKey, QStringLiteral("healthy"));
+    const Verdict manual = evaluateScene(QStringLiteral("no-spontaneous"), input);
+    QCOMPARE(manual.applicability, Applicability::Holds);
+    QVERIFY(manual.reason.contains(QStringLiteral("不能确认")));
+    QVERIFY(!manual.reason.contains(QStringLiteral("数据完整")));
+    for (const QString &action : manual.actions)
+        QVERIFY(!action.contains(QStringLiteral("断路器实际变位")));
+    input.giCompletedAgeMs = 59999;
+    QCOMPARE(evaluateScene(QStringLiteral("no-spontaneous"), input).applicability,
+             Applicability::DoesNotHold);
 }
 
 void Iec104TriageTest::manualSceneRefusesWhenNotHolding()
@@ -315,7 +340,7 @@ void Iec104TriageTest::manualSceneRefusesWhenNotHolding()
     const Verdict verdict = evaluateScene(QStringLiteral("gi-none"), refusedInput());
     QCOMPARE(verdict.applicability, Applicability::DoesNotHold);
     QVERIFY(verdict.headline.contains(QStringLiteral("不满足")));
-    QVERIFY(verdict.reason.contains(QStringLiteral("不成立")));
+    QVERIFY(verdict.reason.contains(QStringLiteral("不满足")));
     QVERIFY(verdict.actions.isEmpty());
     QCOMPARE(verdict.steps.size(), 5);
     // 不成立的场景只能保留五步骨架：不能保留"假设成立时"的失败步骤与已排除结论，
@@ -351,6 +376,46 @@ void Iec104TriageTest::alwaysProducesFiveSteps()
     }
 }
 
+void Iec104TriageTest::usesObservedConnectionAndInterrogationStages()
+{
+    Input input;
+    input.connecting = true;
+    input.tcpOpened = true;
+    const Verdict connecting = evaluate(input);
+    QCOMPARE(connecting.sceneKey, QStringLiteral("connecting"));
+    QCOMPARE(connecting.steps.at(0).state, StepState::Done);
+    QCOMPARE(connecting.steps.at(1).state, StepState::Running);
+    input.connecting = false;
+    input.attemptFailed = true;
+    const Verdict startdt = evaluate(input);
+    QCOMPARE(startdt.sceneKey, QStringLiteral("startdt"));
+    QCOMPARE(startdt.steps.at(0).state, StepState::Done);
+    QVERIFY(startdt.boundary.contains(QStringLiteral("不能证明")));
+    QCOMPARE(evaluateScene(QStringLiteral("startdt"), input).applicability, Applicability::Holds);
+    input.tcpOpened = false;
+    QCOMPARE(evaluate(input).sceneKey, QStringLiteral("connection-failed"));
+    QCOMPARE(evaluateScene(QStringLiteral("startdt"), input).applicability, Applicability::Insufficient);
+
+    input = connectedInput();
+    input.interrogationPending = true;
+    input.interrogationElapsedMs = 15000;
+    QCOMPARE(evaluate(input).sceneKey, QStringLiteral("gi-none"));
+    QVERIFY(!evaluate(input).reason.contains(QStringLiteral("肯定确认")));
+    input.interrogationConfirmation = InterrogationConfirmation::Positive;
+    QVERIFY(evaluate(input).reason.contains(QStringLiteral("激活肯定确认")));
+    input.interrogationPending = false;
+    input.interrogationFailed = true;
+    input.interrogationTimedOut = true;
+    const Verdict timedOut = evaluate(input);
+    QCOMPARE(timedOut.sceneKey, QStringLiteral("gi-aborted"));
+    QVERIFY(timedOut.reason.contains(QStringLiteral("激活肯定确认")));
+    input.interrogationTimedOut = false;
+    input.interrogationConfirmation = InterrogationConfirmation::Negative;
+    const Verdict negative = evaluate(input);
+    QCOMPARE(negative.sceneKey, QStringLiteral("gi-none"));
+    QVERIFY(negative.headline.contains(QStringLiteral("否定确认")));
+}
+
 void Iec104TriageTest::exposesSceneCatalog()
 {
     const QStringList keys = sceneKeys();
@@ -362,7 +427,8 @@ void Iec104TriageTest::exposesSceneCatalog()
     QVERIFY(keys.contains(QStringLiteral("no-spontaneous")));
     QVERIFY(keys.contains(QStringLiteral("idle")));
     QVERIFY(keys.contains(QStringLiteral("command-failed")));
-    QCOMPARE(keys.size(), 19);
+    QVERIFY(keys.contains(QStringLiteral("connection-failed")));
+    QCOMPARE(keys.size(), 20);
     for (const QString &key : keys)
         QVERIFY(!sceneTitle(key).isEmpty());
 }
@@ -472,6 +538,7 @@ void Iec104TriageTest::commandFailureGetsItsOwnScene()
     QCOMPARE(verdict.steps.at(2).state, StepState::Skipped); // 命令不属于五步
 
     // 数据完整性问题仍优先于单次命令失败：先修更根本的问题。
+    input.interrogationCompleted = true;
     input.giDefinedPoints = 300;
     input.giMissingPoints = 5;
     QCOMPARE(evaluate(input).sceneKey, QStringLiteral("gi-partial"));

@@ -37,6 +37,25 @@ int commandPointTypeForTypeId(int typeId)
     const int base = typeId >= 58 && typeId <= 64 ? typeId - 13 : typeId;
     return base >= 47 && base <= 50 ? pointYt : pointYk;
 }
+
+bool isKnownBusinessDataType(int typeId)
+{
+    // Core 公共枚举未覆盖所有过程信息类型；未列出的类型保守地不作结论。
+    using PowerComm::Iec104::TypeId;
+    switch (typeId) {
+    case int(TypeId::SinglePoint): case int(TypeId::DoublePoint):
+    case int(TypeId::StepPosition): case int(TypeId::BitString):
+    case int(TypeId::NormalizedMeasured): case int(TypeId::ScaledMeasured):
+    case int(TypeId::ShortFloatMeasured): case int(TypeId::IntegratedTotals):
+    case int(TypeId::IntegratedTotalsWithCp24): case int(TypeId::PackedStatus):
+    case int(TypeId::NormalizedWithoutQuality): case int(TypeId::SinglePointWithCp56):
+    case int(TypeId::DoublePointWithCp56): case int(TypeId::ShortFloatMeasuredWithCp56):
+    case int(TypeId::IntegratedTotalsWithCp56):
+        return true;
+    default:
+        return false;
+    }
+}
 }
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
@@ -153,6 +172,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
                 QStringLiteral("listenerStopped"));
         }
         m_sessions.clear();
+        m_sessionsWithBusinessData.clear();
         m_pendingSubmissions.clear();
         setPhase(Stopped);
         emit sessionsChanged();
@@ -160,6 +180,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         dismissCommand();
     });
     connect(&m_server, &Iec104Server::sessionOpened, this, [this](quint64 id, const QString &endpoint) {
+        m_sessionsWithBusinessData.remove(id);
         m_sessions.add(id, endpoint);
         logSessionEvent(id, endpoint, QStringLiteral("connected"), tr("客户端 TCP 连接已建立"));
         emit sessionsChanged();
@@ -169,6 +190,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_conformanceMatrix.observeSession(id, false);
         m_conformanceMatrix.observeSessionClosed(id, running());
         m_sessions.remove(id);
+        m_sessionsWithBusinessData.remove(id);
         m_commandCaptures.remove(id);
         logSessionEvent(id, endpoint, QStringLiteral("closed"), tr("客户端 TCP 连接已断开"));
         emit sessionsChanged();
@@ -176,6 +198,8 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::sessionActiveChanged, this, [this](quint64 id, bool active) {
         m_conformanceMatrix.observeSession(id, active);
         m_sessions.setActive(id, active);
+        if (!active)
+            m_sessionsWithBusinessData.remove(id);
         logSessionEvent(id, sessionEndpoint(id),
                         active ? QStringLiteral("active") : QStringLiteral("inactive"),
                         active ? tr("链路激活（STARTDT 确认）") : tr("链路去激活（STOPDT）"));
@@ -241,6 +265,19 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
     connect(&m_server, &Iec104Server::frameObservedDetailed, this,
             [this](const PowerComm::Iec104::FrameObservation &frame) {
         m_conformanceMatrix.observeFrame(frame.sessionId, frame.endpoint, frame.rawBytes, frame.sent);
+        // Core 已解析的过程信息帧才作为本会话发送业务数据的证据。
+        // 控制帧、未知类型、未解析帧和已关闭/非活动会话均不能证明上送。
+        const auto &description = frame.description;
+        if (frame.sent && frame.sessionId && m_sessions.isActive(frame.sessionId)
+            && description.format == PowerComm::Iec104::ApduFormat::I
+            && description.parseState == PowerComm::Iec104::FrameParseState::Parsed
+            && isKnownBusinessDataType(description.typeId)
+            && !description.test && !description.negative
+            && !description.ioas.isEmpty()
+            && !m_sessionsWithBusinessData.contains(frame.sessionId)) {
+            m_sessionsWithBusinessData.insert(frame.sessionId);
+            refreshTriage();
+        }
         // 只使用 Core 精确匹配的交换身份；没有身份的帧保持独立。
         m_log.enqueueFrame(Iec104Shared::makeObservedFrameRecord(
             Iec104Shared::LogEndpoint::server(
@@ -542,6 +579,7 @@ Iec104ServerTriage::Input Iec104ServerController::triageInput() const
     input.pointCount = pointCount();
     input.sentFrames = quint64(sendCount());
     input.receivedFrames = quint64(receiveCount());
+    input.sessionsWithBusinessData = m_sessionsWithBusinessData.size();
     return input;
 }
 
@@ -597,6 +635,19 @@ QVariantMap Iec104ServerController::triageToMap(
                                     {QStringLiteral("passed"), item.passed}});
     }
 
+    QVariantList sessionEvidence;
+    sessionEvidence.reserve(m_sessions.rowCount());
+    for (int row = 0; row < m_sessions.rowCount(); ++row) {
+        const auto index = m_sessions.index(row, 0);
+        const quint64 id = index.data(Iec104ServerSessionModel::SessionKeyRole).toULongLong();
+        const bool active = index.data(Iec104ServerSessionModel::ActiveRole).toBool();
+        sessionEvidence.append(QVariantMap{
+            {QStringLiteral("sessionId"), QString::number(id)},
+            {QStringLiteral("endpoint"), index.data(Iec104ServerSessionModel::EndpointRole)},
+            {QStringLiteral("active"), active},
+            {QStringLiteral("businessDataObserved"), active && m_sessionsWithBusinessData.contains(id)}});
+    }
+
     QVariantMap map;
     map.insert(QStringLiteral("sceneKey"), verdict.sceneKey);
     map.insert(QStringLiteral("title"), Iec104ServerTriage::sceneTitle(verdict.sceneKey));
@@ -608,6 +659,7 @@ QVariantMap Iec104ServerController::triageToMap(
     map.insert(QStringLiteral("actions"), verdict.actions);
     map.insert(QStringLiteral("excluded"), excluded);
     map.insert(QStringLiteral("steps"), steps);
+    map.insert(QStringLiteral("sessionEvidence"), sessionEvidence);
     map.insert(QStringLiteral("boundary"), verdict.boundary);
     return map;
 }

@@ -55,7 +55,9 @@ add_test(NAME iec104connectionworkflow COMMAND iec104clienttest
     savingConfigurationCancelsPendingReconnect connectPersistsLastUsedSettings
     restoresConnectionOptionsAndLastPointTable
     reconnectsAutomaticallyAfterServerRestart connectsAndReceivesGeneralInterrogationData
+    triageUsesOnlyCurrentCompleteTimestamp
     notifiesGeneralInterrogationCompletion generalInterrogationResultsKeepRequestSession
+    triageUsesStructuredStages
     loadsIec104Page triageViewMatchesSession failedImportKeepsAutoConnectDialogOpen
     successfulImportClosesDialog
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-connection-workflow-test.txt,txt)

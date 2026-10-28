@@ -29,7 +29,7 @@ Item {
     readonly property var defaultGroups: [
         // 主动断开与"从来没连过"是两种状态，必须分开归类，不能混进失败类别。
         { label: qsTr("未连接 / 已断开"), keys: ["idle", "manual-disconnect"] },
-        { label: qsTr("连不上"), keys: ["tcp-refused", "tcp-timeout"] },
+        { label: qsTr("连不上"), keys: ["connection-failed", "tcp-refused", "tcp-timeout"] },
         // 进行中也是自动判定会给出的结论：必须归组，否则选择器找不到当前键。
         { label: qsTr("进行中"), keys: ["connecting", "gi-running"] },
         { label: qsTr("连上了但没通"), keys: ["startdt", "gi-none", "gi-aborted",
@@ -99,12 +99,13 @@ Item {
     /// 手动查看一个"不成立"的场景时，该场景的核对数据与总召证据都不属于本次会话，
     /// 必须收起，避免把假设当成现场证据。
     readonly property bool conclusionApplies: applicability !== "doesNotHold"
+    readonly property bool verdictCaution: severity === "warning" || applicability === "insufficient"
     readonly property color verdictFill: severity === "critical" ? Theme.dangerSoft
-        : severity === "warning" ? Theme.warningSoft : Theme.successSoft
+        : verdictCaution ? Theme.warningSoft : Theme.successSoft
     readonly property color verdictStroke: severity === "critical" ? Theme.dangerBorder
-        : severity === "warning" ? Theme.warningBorder : Theme.successBorder
+        : verdictCaution ? Theme.warningBorder : Theme.successBorder
     readonly property color verdictInk: severity === "critical" ? Theme.danger
-        : severity === "warning" ? Theme.warningText : Theme.successText
+        : verdictCaution ? Theme.warningText : Theme.successText
     // 结论卡背靠的核对数据（总召点数对比 / 缺失清单 / 质量位分布）。
     readonly property var details: controller ? controller.triageDetails : ({})
     readonly property int definedCount: details && details.definedCount !== undefined
@@ -120,8 +121,15 @@ Item {
     readonly property var missingList: details && details.missingExamples !== undefined
         ? details.missingExamples : []
     /// 结论对应的证据入口；点开后切到原始日志并定位到关联帧。
-    readonly property var evidenceList: controller ? controller.triageEvidence : []
+    // 控制器当前只提供最近一次总召的关联证据，不能用于命令或连接等其他场景。
+    readonly property bool showGiEvidence: conclusionApplies
+        && ["gi-running", "gi-none", "gi-aborted", "gi-partial", "all-invalid"].indexOf(currentKey) >= 0
+    readonly property bool showCommandEvidence: conclusionApplies && currentKey === "command-failed"
+    readonly property var evidenceList: !controller ? []
+        : showGiEvidence ? controller.triageEvidence
+        : showCommandEvidence ? controller.triageCommandEvidence : []
     property string copyHint: ""
+    property string evidenceHint: ""
 
     readonly property string manualHint: !manualMode ? ""
         : applicability === "holds" ? qsTr("手动选择的场景在本次会话成立")
@@ -150,7 +158,11 @@ Item {
     // 选择器若被内部赋值打断绑定，这里补一次同步，避免显示与内容不一致。
     Connections {
         target: root
-        function onCurrentKeyChanged() { groupField.currentIndex = root.groupIndex }
+        function onCurrentKeyChanged() {
+            groupField.currentIndex = root.groupIndex
+            root.evidenceHint = ""
+            root.copyHint = ""
+        }
     }
 
     // Repeater 的委托根一旦声明 required 属性，就不再注入 index/modelData 上下文属性；
@@ -408,8 +420,11 @@ Item {
                                         function locate() {
                                             // 浮层与日志同屏：定位后日志直接滚动并选中关联帧，
                                             // 浮层保持打开，便于对照结论继续核对。
-                                            if (root.controller)
-                                                root.controller.locateTriageEvidence(evidenceRow.index)
+                                            const found = root.controller && (root.showCommandEvidence
+                                                ? root.controller.locateTriageCommandEvidence(evidenceRow.index)
+                                                : root.controller.locateTriageEvidence(evidenceRow.index))
+                                            root.evidenceHint = found ? ""
+                                                : qsTr("无法定位关联报文，记录可能已不在当前日志中。请查看通信日志。")
                                         }
                                         MouseArea {
                                             anchors.fill: parent
@@ -422,6 +437,15 @@ Item {
                                         }
                                     }
                                 }
+                            }
+                            Label {
+                                objectName: "lbl_104_triage_evidence_hint"
+                                Layout.fillWidth: true
+                                visible: root.evidenceHint.length > 0
+                                text: root.evidenceHint
+                                color: Theme.warningText
+                                font.pixelSize: Theme.fontSmall
+                                wrapMode: Text.WordWrap
                             }
                         }
                     }
@@ -455,7 +479,7 @@ Item {
                                           .arg(root.definedCount)
                                           .arg(root.receivedCount)
                                           .arg(root.missingCount)
-                                    : qsTr("有效 %1 点 · 无效或非当前 %2 点")
+                                    : qsTr("质量位为零 %1 条 · 非零 %2 条")
                                           .arg(root.qualityValid)
                                           .arg(root.qualityInvalid)
                                 color: Theme.primaryText
@@ -508,13 +532,42 @@ Item {
                     }
                 }
 
-                // ---- 已排除 ----
+                // 服务端提供当前会话的只读证据；客户端没有此字段时自然隐藏。
+                ColumnLayout {
+                    objectName: "pnl_104_triage_session_evidence"
+                    Layout.fillWidth: true
+                    visible: root.listField("sessionEvidence").length > 0
+                    spacing: 4
+                    Label {
+                        text: qsTr("当前主站会话")
+                        color: Theme.mutedText
+                        font.pixelSize: Theme.fontSmall
+                    }
+                    Repeater {
+                        model: root.listField("sessionEvidence")
+                        delegate: Label {
+                            required property var modelData
+                            objectName: "lbl_104_triage_session_" + modelData.sessionId
+                            Layout.fillWidth: true
+                            text: (modelData.endpoint || qsTr("未知端点")) + " · "
+                                + (modelData.active ? qsTr("数据传输中") : qsTr("等待数据传输"))
+                                + " · " + (modelData.businessDataObserved
+                                    ? qsTr("已观察到本端发送业务数据")
+                                    : qsTr("业务数据发送情况未知"))
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                            wrapMode: Text.WordWrap
+                        }
+                    }
+                }
+
+                // ---- 检查结果（可能包含异常项）----
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 6
                     visible: root.listField("excluded").length > 0
                     Label {
-                        text: qsTr("已排除")
+                        text: qsTr("检查结果")
                         color: Theme.mutedText
                         font.pixelSize: Theme.fontSmall
                     }

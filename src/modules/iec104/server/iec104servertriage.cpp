@@ -10,7 +10,6 @@ constexpr int listeningStep = 0;
 constexpr int sessionStep = 1;
 constexpr int transferStep = 2;
 constexpr int pointTableStep = 3;
-constexpr int uploadStep = 4;
 
 QString tr(const char *text)
 {
@@ -91,8 +90,8 @@ Verdict noSession(const Input &input)
     verdict.severity = Severity::Warning;
     verdict.where = tr("卡在第 2 步 · 主站会话");
     verdict.headline = tr("正在监听，但还没有主站连上来");
-    verdict.reason = tr("本端已在 %1 端口监听（允许 %2 个会话），当前连接数 0。"
-                        "问题在“主站到本机”这一段，不在数据上送。")
+    verdict.reason = tr("本端已在 %1 端口监听（允许 %2 个会话），当前连接数 0；"
+                        "尚不能判断主站是否尝试连接或原因。")
                          .arg(input.listenPort)
                          .arg(input.maximumClients);
     verdict.actions = {tr("核对主站配置的 IP 与端口是否是本机、本端口。"),
@@ -133,14 +132,14 @@ Verdict noPoints(const Input &input)
     verdict.severity = Severity::Warning;
     verdict.where = tr("卡在第 4 步 · 点表就绪");
     verdict.headline = tr("会话已激活，但还没有导入点表");
-    verdict.reason = tr("主站已进入数据传输，本端点表为空。没有点表时，总召应答与上送都没有内容，"
-                        "主站看到的就是“连上了但没有数据”。");
+    verdict.reason = tr("已有主站会话进入数据传输，本端点表为空。"
+                        "基于点表的总召数据和点值上送缺少数据源。");
     verdict.actions = {tr("先停止监听，导入点表后再启动（监听中不允许换表）。"),
                        tr("点表需包含主站要读的点号与类型，否则总召仍为空。")};
-    verdict.excluded = {{tr("监听与数据传输正常"), true}, {tr("点表为空"), false}};
+    verdict.excluded = {{tr("已有活动会话"), true}, {tr("点表为空"), false}};
     verdict.steps = makeSteps(pointTableStep, tr("未导入"), 3,
                               {tr("已监听"), tr("已连接"), tr("已激活"), {}, {}});
-    verdict.boundary = tr("点表为空是本地配置问题，与主站无关。");
+    verdict.boundary = tr("点表为空是本端观察到的配置状态，不能据此判断主站侧情况。");
     return verdict;
 }
 
@@ -149,22 +148,22 @@ Verdict noUpload(const Input &input)
     Verdict verdict;
     verdict.sceneKey = QStringLiteral("no-upload");
     verdict.severity = Severity::Warning;
-    verdict.where = tr("卡在第 5 步 · 数据上送");
-    verdict.headline = tr("会话与点表都正常，但还没有向主站发送过数据");
-    verdict.reason = tr("已激活会话 %1 条、点表 %2 点，累计发送报文 %3 条。"
-                        "若主站发起总召后仍为 0，说明请求没有到达本端或被过滤。")
+    verdict.where = tr("第 5 步 · 数据上送待确认");
+    verdict.applicability = Applicability::Insufficient;
+    verdict.headline = tr("尚未观察到当前活动会话发送业务数据");
+    verdict.reason = tr("已激活会话 %1 条、点表 %2 点；当前活动会话中没有观察到业务数据帧。"
+                        "监听周期累计发送报文 %3 条，其中可能包含控制帧或其他会话的报文。")
                          .arg(input.activeClientCount)
                          .arg(input.pointCount)
                          .arg(input.sentFrames);
     verdict.actions = {tr("让主站发起一次站总召，观察本端是否出现应答。"),
                        tr("核对公共地址（CA）是否与主站一致：不一致的请求会被丢弃。"),
                        tr("手动赋值一个点并选择立即上送，验证上送链路。")};
-    verdict.excluded = {{tr("监听与数据传输正常"), true}, {tr("点表已就绪"), true},
-                        {tr("尚未发送任何报文"), false}};
-    verdict.steps = makeSteps(uploadStep, tr("未上送"), 4,
+    verdict.excluded = {{tr("已有活动会话"), true}, {tr("点表不为空"), true}};
+    verdict.steps = makeSteps(-1, {}, 4,
                               {tr("已监听"), tr("已连接"), tr("已激活"),
-                               tr("%1 点").arg(input.pointCount), {}});
-    verdict.boundary = tr("“本端没发”也可能是主站请求未到；需要两端抓包区分。");
+                               tr("%1 点").arg(input.pointCount), tr("证据不足")});
+    verdict.boundary = tr("未观察到不等于没有发送；请结合本端日志及两端抓包确认请求和响应。");
     return verdict;
 }
 
@@ -172,20 +171,22 @@ Verdict healthy(const Input &input)
 {
     Verdict verdict;
     verdict.sceneKey = QStringLiteral("healthy");
-    verdict.severity = Severity::Ok;
-    verdict.where = tr("五步均已通过");
-    verdict.headline = tr("未发现通信异常");
-    verdict.reason = tr("监听正常，主站在线，点表 %1 点，已发送报文 %2 条、接收 %3 条。")
-                         .arg(input.pointCount)
-                         .arg(input.sentFrames)
-                         .arg(input.receivedFrames);
+    verdict.severity = input.sessionsWithBusinessData < input.activeClientCount
+        ? Severity::Warning : Severity::Ok;
+    verdict.where = tr("已观察到本端发送业务数据");
+    verdict.headline = tr("部分已观察项目未发现异常");
+    verdict.reason = tr("监听中，活动会话 %1 条，其中 %2 条观察到本端发送业务数据帧；"
+                        "点表 %3 点。其他会话及主站处理结果仍需核实。")
+                         .arg(input.activeClientCount)
+                         .arg(input.sessionsWithBusinessData)
+                         .arg(input.pointCount);
     verdict.excluded = {{tr("监听已建立"), true}, {tr("主站已激活"), true},
-                        {tr("已有上送"), true}};
-    verdict.steps = makeSteps(-1, {}, 5,
+                        {tr("已观察到本端业务数据发送"), true}};
+    verdict.steps = makeSteps(-1, {}, input.sessionsWithBusinessData == input.activeClientCount ? 5 : 4,
                               {tr("已监听"), tr("%1 条连接").arg(input.clientCount),
                                tr("已激活"), tr("%1 点").arg(input.pointCount),
-                               tr("已上送")});
-    verdict.boundary = tr("“未发现异常”只代表本端观测正常，不代表主站已正确解析。");
+                               tr("%1/%2 条会话已观察到").arg(input.sessionsWithBusinessData).arg(input.activeClientCount)});
+    verdict.boundary = tr("本端发送帧不代表主站已经收到或正确处理；未观察到的会话仍需核实。");
     return verdict;
 }
 
@@ -209,11 +210,11 @@ bool sceneHolds(const QString &key, const Input &input)
     }
     if (key == QLatin1String("no-upload")) {
         return input.running && input.activeClientCount > 0 && input.pointCount > 0
-            && input.sentFrames == 0;
+            && input.sessionsWithBusinessData == 0;
     }
     if (key == QLatin1String("healthy")) {
         return input.running && input.activeClientCount > 0 && input.pointCount > 0
-            && input.sentFrames > 0;
+            && input.sessionsWithBusinessData > 0;
     }
     return false;
 }
@@ -262,8 +263,8 @@ QString sceneTitle(const QString &sceneKey)
     if (sceneKey == QLatin1String("no-points"))
         return tr("未导入点表");
     if (sceneKey == QLatin1String("no-upload"))
-        return tr("未上送数据");
-    return tr("未发现异常");
+        return tr("业务数据证据不足");
+    return tr("已观察到业务数据发送");
 }
 
 Verdict evaluate(const Input &input)
@@ -280,7 +281,7 @@ Verdict evaluate(const Input &input)
         return notActive(input);
     if (input.pointCount == 0)
         return noPoints(input);
-    if (input.sentFrames == 0)
+    if (input.sessionsWithBusinessData == 0)
         return noUpload(input);
     return healthy(input);
 }
@@ -289,7 +290,24 @@ Verdict evaluateScene(const QString &sceneKey, const Input &input)
 {
     Verdict verdict = buildScene(sceneKey, input);
     if (sceneHolds(sceneKey, input)) {
-        verdict.applicability = Applicability::Holds;
+        if (sceneKey != QLatin1String("no-upload"))
+            verdict.applicability = Applicability::Holds;
+        return verdict;
+    }
+
+    if (sceneKey == QLatin1String("healthy") && input.running
+        && input.activeClientCount > 0 && input.pointCount > 0
+        && input.sessionsWithBusinessData == 0) {
+        verdict = noUpload(input);
+        verdict.sceneKey = sceneKey;
+        return verdict;
+    }
+    if (sceneKey == QLatin1String("no-upload") && input.running
+        && input.pointCount > 0 && input.sessionsWithBusinessData > 0
+        && input.sessionsWithBusinessData < input.activeClientCount) {
+        verdict = healthy(input);
+        verdict.sceneKey = sceneKey;
+        verdict.applicability = Applicability::Insufficient;
         return verdict;
     }
 
@@ -314,8 +332,8 @@ Verdict evaluateScene(const QString &sceneKey, const Input &input)
     } else if (input.pointCount == 0) {
         observed = tr("已激活会话，但没有导入点表");
     } else {
-        observed = tr("已激活会话、点表 %1 点，已发送报文 %2 条")
-                       .arg(input.pointCount).arg(input.sentFrames);
+        observed = tr("已激活会话、点表 %1 点，%2 条会话观察到业务数据帧")
+                       .arg(input.pointCount).arg(input.sessionsWithBusinessData);
     }
     verdict.headline = tr("本次会话不满足该情况");
     verdict.reason = tr("%1，因此“%2”不成立。%3").arg(observed, sceneTitle(sceneKey),

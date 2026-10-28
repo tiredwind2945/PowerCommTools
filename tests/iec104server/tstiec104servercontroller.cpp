@@ -150,6 +150,7 @@ private slots:
     void loadsAndOperatesPage();
     void loadsAndOperatesConformancePage();
     void triageViewMatchesServerState();
+    void triageBusinessEvidenceTracksActiveSessions();
     void runtimeErrorIsNotReportedAsStartFailure();
 };
 
@@ -1682,6 +1683,69 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QVERIFY2(warnings.isEmpty(), "QML emitted warnings while loading or operating the server page");
 }
 
+void Iec104ServerControllerTest::triageBusinessEvidenceTracksActiveSessions()
+{
+    Iec104ServerController controller;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    QVERIFY(importPoints(controller, writePointTable(
+        dir, QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n"))));
+    const QString port = freePort();
+    QVERIFY(!port.isEmpty());
+    QVERIFY(startServer(controller, "127.0.0.1", port, "1", "2"));
+    QTRY_VERIFY(controller.running());
+    auto *core = controller.findChild<PowerComm::Iec104::Iec104Server *>();
+    QVERIFY(core);
+    core->sessionOpened(7, QStringLiteral("peer-7"));
+    core->sessionOpened(9, QStringLiteral("peer-9"));
+    core->sessionActiveChanged(7, true);
+    core->sessionActiveChanged(9, true);
+    auto evidence = controller.triage().value(QStringLiteral("sessionEvidence")).toList();
+    QCOMPARE(evidence.size(), 2);
+    QCOMPARE(evidence.at(0).toMap().value(QStringLiteral("endpoint")).toString(), QStringLiteral("peer-7"));
+    QVERIFY(evidence.at(0).toMap().value(QStringLiteral("active")).toBool());
+    QVERIFY(!evidence.at(0).toMap().value(QStringLiteral("businessDataObserved")).toBool());
+
+    PowerComm::Iec104::FrameObservation observation;
+    observation.sent = true;
+    observation.sessionId = 7;
+    observation.rawBytes = QByteArray::fromHex("68040b000000"); // STARTDT 确认
+    observation.description = PowerComm::Iec104::describeFrame(observation.rawBytes);
+    core->frameObservedDetailed(observation);
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("no-upload"));
+
+    observation.rawBytes = QByteArray::fromHex("680e00000000010103000100e9030001");
+    observation.description = PowerComm::Iec104::describeFrame(observation.rawBytes);
+    QCOMPARE(observation.description.parseState, PowerComm::Iec104::FrameParseState::Parsed);
+    observation.sessionId = 99; // 未知会话不能影响活动会话结论。
+    core->frameObservedDetailed(observation);
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("no-upload"));
+    observation.sessionId = 7;
+    observation.sent = false; // 接收帧不是本端业务数据发送。
+    core->frameObservedDetailed(observation);
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("no-upload"));
+    observation.sent = true;
+    core->frameObservedDetailed(observation);
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("healthy"));
+    evidence = controller.triage().value(QStringLiteral("sessionEvidence")).toList();
+    QVERIFY(evidence.at(0).toMap().value(QStringLiteral("businessDataObserved")).toBool());
+    QVERIFY(!evidence.at(1).toMap().value(QStringLiteral("businessDataObserved")).toBool());
+    QVERIFY(controller.triage().value(QStringLiteral("reason")).toString().contains(QStringLiteral("1")));
+    core->sessionClosed(7);
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("no-upload"));
+    core->sessionOpened(7, QStringLiteral("new-peer"));
+    core->sessionActiveChanged(7, true);
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("no-upload"));
+    core->frameObservedDetailed(observation);
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("healthy"));
+    core->sessionActiveChanged(7, false);
+    evidence = controller.triage().value(QStringLiteral("sessionEvidence")).toList();
+    QVERIFY(!evidence.at(1).toMap().value(QStringLiteral("active")).toBool());
+    QVERIFY(!evidence.at(1).toMap().value(QStringLiteral("businessDataObserved")).toBool());
+    core->sessionActiveChanged(7, true);
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("no-upload"));
+}
+
 void Iec104ServerControllerTest::triageViewMatchesServerState()
 {
     // 服务端排查浮层同样"先给结论、日志保持可见"，且手动查看必须改口。
@@ -1735,8 +1799,36 @@ void Iec104ServerControllerTest::triageViewMatchesServerState()
     QCOMPARE(headlineLabel->property("text").toString(),
              controller->triage().value(QStringLiteral("headline")).toString());
 
+    auto *core = controller->findChild<PowerComm::Iec104::Iec104Server *>();
+    QVERIFY(core);
+    // Repeater 委托的可视父项由 Qt Quick 管理，并不保证出现在 QObject 子树中。
+    const auto findTriageItem = [triage](const QString &name) -> QQuickItem * {
+        QList<QQuickItem *> pending{qobject_cast<QQuickItem *>(triage)};
+        while (!pending.isEmpty()) {
+            QQuickItem *candidate = pending.takeFirst();
+            if (!candidate)
+                continue;
+            if (candidate->objectName() == name)
+                return candidate;
+            pending.append(candidate->childItems());
+        }
+        return nullptr;
+    };
+    core->sessionOpened(77, QStringLiteral("192.0.2.1:2404"));
+    core->sessionActiveChanged(77, true);
+    QTRY_VERIFY(findTriageItem(QStringLiteral("lbl_104_triage_session_77")));
+    const auto *sessionLabel = findTriageItem(QStringLiteral("lbl_104_triage_session_77"));
+    QVERIFY(sessionLabel->isVisible());
+    QVERIFY(sessionLabel->property("text").toString().contains(QStringLiteral("192.0.2.1:2404")));
+    core->sessionClosed(77);
+    QTRY_VERIFY(!findTriageItem(QStringLiteral("lbl_104_triage_session_77")));
+
     triage->setProperty("manualKey", QStringLiteral("no-session"));
     QTRY_COMPARE(modeLabel->property("text").toString(), QStringLiteral("手动查看"));
+    triage->setProperty("manualVerdict", QVariantMap{
+        {QStringLiteral("applicability"), QStringLiteral("insufficient")},
+        {QStringLiteral("severity"), QStringLiteral("ok")}});
+    QTRY_VERIFY(triage->property("verdictCaution").toBool());
     triage->setProperty("manualKey", QString());
     QTRY_COMPARE(modeLabel->property("text").toString(), QStringLiteral("自动判定"));
 

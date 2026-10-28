@@ -39,7 +39,7 @@ private slots:
     void reportsTcpOnlySession();
     void reportsMissingPointTable();
     void reportsNoUpload();
-    void reportsHealthyWhenEverythingWorks();
+    void reportsObservedBusinessData();
     void manualSceneRefusesWhenNotHolding();
     void alwaysProducesFiveSteps();
     void exposesSceneCatalog();
@@ -93,21 +93,34 @@ void Iec104ServerTriageTest::reportsNoUpload()
 {
     Input input = activeSession();
     input.pointCount = 12;
+    input.sentFrames = 40; // 控制帧和其他会话帧不能证明业务数据发送。
     const Verdict verdict = evaluate(input);
     QCOMPARE(verdict.sceneKey, QStringLiteral("no-upload"));
-    QCOMPARE(verdict.steps.at(4).state, StepState::Failed);
+    QCOMPARE(verdict.applicability, Applicability::Insufficient);
+    QCOMPARE(verdict.steps.at(4).state, StepState::Skipped);
     QVERIFY(verdict.boundary.contains(QStringLiteral("抓包")));
+    QCOMPARE(evaluateScene(QStringLiteral("healthy"), input).applicability,
+             Applicability::Insufficient);
 }
 
-void Iec104ServerTriageTest::reportsHealthyWhenEverythingWorks()
+void Iec104ServerTriageTest::reportsObservedBusinessData()
 {
     Input input = activeSession();
     input.pointCount = 12;
+    input.clientCount = 2;
+    input.activeClientCount = 2;
+    input.sessionsWithBusinessData = 1;
     input.sentFrames = 40;
     input.receivedFrames = 8;
     const Verdict verdict = evaluate(input);
     QCOMPARE(verdict.sceneKey, QStringLiteral("healthy"));
-    QCOMPARE(verdict.severity, Severity::Ok);
+    QCOMPARE(verdict.severity, Severity::Warning);
+    QCOMPARE(verdict.steps.at(4).state, StepState::Skipped);
+    QVERIFY(verdict.reason.contains(QStringLiteral("1")));
+    QCOMPARE(evaluateScene(QStringLiteral("no-upload"), input).applicability,
+             Applicability::Insufficient);
+    input.sessionsWithBusinessData = 2;
+    QCOMPARE(evaluate(input).steps.at(4).state, StepState::Done);
 }
 
 void Iec104ServerTriageTest::manualSceneRefusesWhenNotHolding()

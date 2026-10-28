@@ -289,6 +289,7 @@ private:
     Iec104ServerPointModel m_points;
     Iec104ServerPointFilter m_filter;
     Iec104ServerSessionModel m_sessions;
+    QSet<quint64> m_sessionsWithBusinessData;
     CommunicationLogController m_log;
     Iec104ConformanceMatrix m_conformanceMatrix;
     struct PendingSubmission {

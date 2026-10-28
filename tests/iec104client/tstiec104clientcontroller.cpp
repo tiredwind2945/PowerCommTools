@@ -18,6 +18,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
@@ -32,6 +33,7 @@ private slots:
     void modelBoundsDistinctPoints();
     void filterMatchesTypeAndColumn();
     void formatsPartialTimestampWithoutInventingDate();
+    void triageUsesOnlyCurrentCompleteTimestamp();
     void languageChangeRefreshesTranslatedColumns();
     void rejectsInvalidConnectionParameters();
     void reportsProtocolActionsWithoutConnection();
@@ -43,6 +45,8 @@ private slots:
     void notifiesGeneralInterrogationCompletion();
     void generalInterrogationResultsKeepRequestSession_data();
     void generalInterrogationResultsKeepRequestSession();
+    void triageUsesStructuredStages_data();
+    void triageUsesStructuredStages();
     void executesRemoteControlAndSetpoint();
     void setpointRejectsFloatOverflow();
     void cancelCommandRequiresSelectedStage();
@@ -182,6 +186,38 @@ void Iec104ClientControllerTest::filterMatchesTypeAndColumn()
     filter.setColumnFilter(3, QString());
     filter.setColumnFilter(5, QStringLiteral("12.5"));
     QCOMPARE(filter.rowCount(), 1);
+}
+
+void Iec104ClientControllerTest::triageUsesOnlyCurrentCompleteTimestamp()
+{
+    Iec104ClientController controller;
+    auto *client = controller.findChild<PowerComm::Iec104::Iec104Client *>();
+    QVERIFY(client);
+    PowerComm::Iec104::PointSample sample;
+    sample.ioa = 1001;
+    sample.typeId = 1;
+    sample.timestamp.kind = PowerComm::Iec104::TimestampKind::Cp56Time2a;
+    sample.timestamp.date = QDate(2020, 1, 1);
+    sample.timestamp.time = QTime(12, 30);
+    client->pointSampleReceived(sample);
+    QVERIFY(controller.triageInput().timestampFromDevice);
+    QVERIFY(controller.triageInput().lastTimestampAgeMs > 0);
+
+    sample.timestamp.invalid = true;
+    client->pointSampleReceived(sample);
+    QVERIFY(!controller.triageInput().timestampFromDevice);
+    QCOMPARE(controller.triageInput().lastTimestampAgeMs, qint64(-1));
+
+    sample.timestamp.invalid = false;
+    sample.timestamp.kind = PowerComm::Iec104::TimestampKind::Cp24Time2a;
+    client->pointSampleReceived(sample);
+    QVERIFY(!controller.triageInput().timestampFromDevice);
+    QCOMPARE(controller.triageInput().lastTimestampAgeMs, qint64(-1));
+
+    sample.timestamp.kind = PowerComm::Iec104::TimestampKind::None;
+    client->pointSampleReceived(sample);
+    QVERIFY(!controller.triageInput().timestampFromDevice);
+    QCOMPARE(controller.triageInput().lastTimestampAgeMs, qint64(-1));
 }
 
 void Iec104ClientControllerTest::formatsPartialTimestampWithoutInventingDate()
@@ -420,6 +456,118 @@ void Iec104ClientControllerTest::notifiesGeneralInterrogationCompletion()
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::triageUsesStructuredStages_data()
+{
+    QTest::addColumn<bool>("negative");
+    QTest::newRow("positive-and-ambiguous-retry") << false;
+    QTest::newRow("negative") << true;
+}
+
+void Iec104ClientControllerTest::triageUsesStructuredStages()
+{
+    using namespace PowerComm::Iec104;
+    using Confirmation = Iec104Triage::InterrogationConfirmation;
+    QFETCH(bool, negative);
+    QTcpServer listener;
+    QVERIFY(listener.listen(QHostAddress::LocalHost));
+    Iec104ClientController controller;
+    primeClientPointTable(controller, {{1001, QStringLiteral("YX")}});
+    auto *core = controller.findChild<Iec104Client *>();
+    QVERIFY(core);
+    core->setAutoReconnect(false);
+    QSignalSpy frames(core, &Iec104Client::frameObservedDetailed);
+    const auto sentGi = [&frames](quint64 after) {
+        for (const auto &args : frames) {
+            const auto frame = args.at(0).value<FrameObservation>();
+            if (frame.sent && frame.requestId != 0 && frame.requestId != after
+                && frame.exchangeKind == ExchangeKind::GeneralInterrogation)
+                return frame;
+        }
+        return FrameObservation{};
+    };
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), listener.serverPort()));
+    QTRY_VERIFY_WITH_TIMEOUT(listener.hasPendingConnections(), 5000);
+    QTcpSocket *peer = listener.nextPendingConnection();
+    QVERIFY(peer);
+    QTRY_VERIFY_WITH_TIMEOUT(controller.triageInput().tcpOpened, 5000);
+    QVERIFY(!controller.connected()); // TCP 已建立，尚未发送 STARTDT_CON。
+    QCOMPARE(controller.triage().value(QStringLiteral("sceneKey")).toString(), QStringLiteral("connecting"));
+    QCOMPARE(peer->write(QByteArray::fromHex("68040b000000")), qint64(6));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(sentGi(0).requestId != 0, 5000);
+    const auto first = sentGi(0);
+    QCOMPARE(controller.triageInput().interrogationConfirmation, Confirmation::Unknown);
+
+    // 未关联、错误代次、错误请求以及测试帧都不能作为当前请求的确认。
+    FrameObservation candidate;
+    candidate.description = describeFrame(QByteArray::fromHex("680e0000020064010700010000000014"));
+    candidate.exchangeKind = ExchangeKind::GeneralInterrogation;
+    candidate.sessionId = first.sessionId;
+    candidate.requestId = 0;
+    core->frameObservedDetailed(candidate);
+    candidate.requestId = first.requestId;
+    candidate.sessionId = first.sessionId + 1;
+    core->frameObservedDetailed(candidate);
+    candidate.sessionId = first.sessionId;
+    candidate.requestId = first.requestId + 1;
+    core->frameObservedDetailed(candidate);
+    candidate.requestId = first.requestId;
+    candidate.description.test = true;
+    core->frameObservedDetailed(candidate);
+    QCOMPARE(controller.triageInput().interrogationConfirmation, Confirmation::Unknown);
+
+    const QByteArray confirmation = negative
+        ? QByteArray::fromHex("680e0000020064014700010000000014")
+        : QByteArray::fromHex("680e0000020064010700010000000014");
+    QCOMPARE(peer->write(confirmation), qint64(confirmation.size()));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.triageInput().interrogationConfirmation
+        == (negative ? Confirmation::Negative : Confirmation::Positive), 5000);
+    if (negative) {
+        QTRY_COMPARE_WITH_TIMEOUT(controller.triageSceneKey(), QStringLiteral("gi-none"), 5000);
+        QVERIFY(controller.triage().value(QStringLiteral("headline")).toString().contains(QStringLiteral("否定确认")));
+    } else {
+        QCOMPARE(peer->write(QByteArray::fromHex("680e0200020064010a00010000000014")), qint64(16));
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.triageInput().interrogationPending, 5000);
+        QVERIFY(controller.requestGeneralInterrogation());
+        QCOMPARE(controller.triageInput().interrogationConfirmation, Confirmation::Unknown);
+        QTRY_VERIFY_WITH_TIMEOUT(sentGi(first.requestId).requestId != 0, 5000);
+        // 同连接重复相同总召时 Core 无法排除迟到应答，requestId 为 0。
+        QCOMPARE(peer->write(QByteArray::fromHex("680e0400040064010700010000000014")), qint64(16));
+        QTRY_VERIFY_WITH_TIMEOUT([&frames] {
+            for (const auto &args : frames) {
+                const auto frame = args.at(0).value<FrameObservation>();
+                if (!frame.sent && frame.description.typeId == 100
+                    && frame.description.cause == 7 && frame.description.sendSequence == 2)
+                    return frame.requestId == 0;
+            }
+            return false;
+        }(), 5000);
+        QCOMPARE(controller.triageInput().interrogationConfirmation, Confirmation::Unknown);
+    }
+
+    controller.disconnectFromServer();
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), listener.serverPort()));
+    QVERIFY(controller.connecting());
+    QCOMPARE(controller.triageInput().interrogationConfirmation, Confirmation::Unknown);
+    ProtocolDiagnostic stale;
+    stale.reason = DiagnosticReason::ClientTcpOpened;
+    stale.sessionId = first.sessionId;
+    core->diagnosticOccurred(stale);
+    QVERIFY(!controller.triageInput().tcpOpened);
+    QTRY_VERIFY_WITH_TIMEOUT(listener.hasPendingConnections(), 5000);
+    QTcpSocket *next = listener.nextPendingConnection();
+    QVERIFY(next);
+    QTRY_VERIFY_WITH_TIMEOUT(controller.triageInput().tcpOpened, 5000);
+    core->frameObservedDetailed(candidate); // 旧连接确认不能污染新连接。
+    QCOMPARE(controller.triageInput().interrogationConfirmation, Confirmation::Unknown);
+    next->disconnectFromHost(); // TCP 已建立，但对端未确认 STARTDT 就断开。
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.connecting() && !controller.connected(), 5000);
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("startdt"));
+    QVERIFY(controller.triage().value(QStringLiteral("headline")).toString()
+                .contains(QStringLiteral("未观察到 STARTDT 确认")));
+    controller.disconnectFromServer();
 }
 
 void Iec104ClientControllerTest::generalInterrogationResultsKeepRequestSession_data()
@@ -866,25 +1014,55 @@ void Iec104ClientControllerTest::disconnectDuringCommandFailsStateMachine()
     QVERIFY(controller.sendRemoteSelect(true));
     // Wait for ACT_CON and the command to settle in CommandSelected.
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
+    const QString selectedRequest = controller.commandCorrelationId();
+    QVERIFY(!selectedRequest.isEmpty());
+    QTRY_VERIFY(!controller.triageEvidence().isEmpty());
+    const QString giRequest = controller.triageEvidence().first().toMap()
+                                  .value(QStringLiteral("anchor")).toString();
+    QVERIFY(giRequest != selectedRequest);
+    QVERIFY(controller.triageCommandEvidence().isEmpty());
 
     controller.disconnectFromServer();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandFailed(), 3000);
     QVERIFY(controller.commandResultText().contains(QStringLiteral("断开")));
+    QCOMPARE(controller.triageCommandEvidence().size(), 1);
+    QCOMPARE(controller.triageCommandEvidence().first().toMap()
+                 .value(QStringLiteral("anchor")).toString(), selectedRequest);
+    QTRY_VERIFY(controller.locateTriageCommandEvidence(0));
+    QVERIFY(!controller.locateTriageCommandEvidence(1));
+    controller.logController()->clearFrames();
+    QVERIFY(!controller.locateTriageCommandEvidence(0));
+    QCOMPARE(controller.triageEvidence().first().toMap()
+                 .value(QStringLiteral("anchor")).toString(), giRequest);
     // 排查联动：命令失败成为会话事实；自动判定给主动断开，手动查看命令场景成立。
     QCOMPARE(controller.triageSceneKey(), QStringLiteral("manual-disconnect"));
-    QCOMPARE(controller.evaluateScene(QStringLiteral("command-failed")).applicability,
-             Iec104Triage::Applicability::Holds);
+    QCOMPARE(controller.triageScene(QStringLiteral("command-failed")).value(QStringLiteral("applicability")).toString(),
+             QStringLiteral("holds"));
     // After disconnecting the stage is idle; a new command can be prepared without restart.
+    QVERIFY(controller.resetCommand());
+    QCOMPARE(controller.triageCommandEvidence().first().toMap()
+                 .value(QStringLiteral("anchor")).toString(), selectedRequest);
+
+    // 新会话不可沿用旧命令；未发出请求的失败也不能借用旧证据。
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+    QCOMPARE(controller.triageScene(QStringLiteral("command-failed")).value(QStringLiteral("applicability")).toString(),
+             QStringLiteral("doesNotHold"));
+    QVERIFY(controller.triageCommandEvidence().isEmpty());
+    QVERIFY(controller.prepareCommand(6001, PointType::YK));
+    controller.disconnectFromServer();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
+    QVERIFY(!controller.sendRemoteSelect(true));
+    QVERIFY(controller.commandFailed());
+    QVERIFY(controller.triageCommandEvidence().isEmpty());
+    QVERIFY(!controller.locateTriageCommandEvidence(0));
     QVERIFY(controller.resetCommand());
 
     // Exercise the WaitingExecute branch: dropping the connection while waiting
     // for an execute acknowledgement must not leave the state machine stuck.
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
-    // 新会话开始后，上一会话的命令失败不再作为排查结论。
-    QCOMPARE(controller.evaluateScene(QStringLiteral("command-failed")).applicability,
-             Iec104Triage::Applicability::DoesNotHold);
     QVERIFY(controller.prepareCommand(6001, PointType::YK));
     QVERIFY(controller.sendRemoteSelect(true));
     QTRY_VERIFY_WITH_TIMEOUT(controller.commandSelected(), 5000);
@@ -1054,7 +1232,8 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(advancedCancel);
     QVERIFY(advancedCancel->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(advancedApply, "clicked"));
-    QVERIFY(controller->errorText().contains(QStringLiteral("连接")));
+    QVERIFY2(controller->errorText().contains(QStringLiteral("连接")),
+             qPrintable(controller->errorText()));
     QVERIFY(advancedDialog->property("visible").toBool());
     QVERIFY(advancedApply->property("visible").toBool());
     const QString advancedCapture = qEnvironmentVariable("IEC104_ADVANCED_QA_CAPTURE");
@@ -1244,7 +1423,8 @@ void Iec104ClientControllerTest::failedImportKeepsAutoConnectDialogOpen()
     QVERIFY(controller->importPointTable(QUrl::fromLocalFile(
         dir.filePath(QStringLiteral("missing.csv")))));
     QTRY_VERIFY(!controller->importing());
-    QVERIFY(controller->importMessage().contains(QStringLiteral("文件不存在")));
+    QVERIFY2(controller->importMessage().contains(QStringLiteral("文件不存在")),
+             qPrintable(controller->importMessage()));
     QVERIFY(importDialog->property("visible").toBool());
     QVERIFY(importDialog->property("startAfterImport").toBool());
     QCOMPARE(controller->pointDefinitionCount(), 0);

@@ -26,9 +26,11 @@ struct Input
     int maximumClients = 5;
     int listenPort = 0;
     int pointCount = 0;
-    /// 已发出的 APDU 总数：>0 说明总召应答或上送确实发生过。
+    /// 监听周期内的 APDU 计数，包括控制帧和已关闭会话的帧。
     quint64 sentFrames = 0;
     quint64 receivedFrames = 0;
+    /// 当前活动会话中观察到本端发送业务数据帧的会话数。
+    int sessionsWithBusinessData = 0;
 };
 
 struct Excluded

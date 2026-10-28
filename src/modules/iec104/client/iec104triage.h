@@ -15,6 +15,8 @@ enum class Severity { Ok, Warning, Critical };
 enum class StepState { Done, Failed, Skipped, Running };
 /// 场景在本会话是否成立。手动查看时用它区分"确认成立 / 明确不成立 / 证据不足"。
 enum class Applicability { Holds, DoesNotHold, Insufficient };
+/// 仅在 Core 能将确认保守关联到当前请求时记录。
+enum class InterrogationConfirmation { Unknown, Positive, Negative };
 
 struct Input
 {
@@ -28,15 +30,18 @@ struct Input
     bool linkLost = false;
     /// 最近一次连接尝试是否以失败结束。
     bool attemptFailed = false;
+    /// 本次尝试实际观察到 TCP 建立；不代表 STARTDT 已确认。
+    bool tcpOpened = false;
     /// 该尝试从发起到失败（或到现在）的耗时。
     qint64 attemptDurationMs = -1;
-    /// 该尝试中收到的 104 帧数：>0 说明 TCP 已通且有应用层回应。
+    /// 该尝试中收到的 104 帧数；不能据此判定失败原因或阶段。
     quint32 attemptReceivedFrames = 0;
 
     bool interrogationPending = false;
     bool interrogationCompleted = false;
     bool interrogationFailed = false;
     bool interrogationTimedOut = false;
+    InterrogationConfirmation interrogationConfirmation = InterrogationConfirmation::Unknown;
     qint64 interrogationElapsedMs = -1;
 
     int receivedDataCount = 0;
@@ -61,7 +66,7 @@ struct Input
     /// 缺失点的示例标识（如 "0x004003 主变油温"），供界面直接展示。
     QStringList giMissingExamples;
 
-    // --- 质量位（同样在总召窗口内统计）---
+    // --- 质量码（总召观察窗口内按样本次数统计，同一 IOA 可重复）---
     int giValidQuality = 0;
     int giInvalidQuality = 0;
 
@@ -110,7 +115,7 @@ QString sceneTitle(const QString &sceneKey);
 /// 手动查看时该场景要求的步骤名称说明，供列表展示。
 bool isManualOnlyScene(const QString &sceneKey);
 
-/// 自动判定：按当前会话状态给出唯一结论；无法归类时返回 healthy 的"未发现异常"。
+/// 自动判定：按当前会话状态给出唯一结论；仅对已观察项目作结论。
 Verdict evaluate(const Input &input);
 /// 手动查看：按指定场景的规则重算，并标注成立 / 不成立 / 证据不足。
 Verdict evaluateScene(const QString &sceneKey, const Input &input);

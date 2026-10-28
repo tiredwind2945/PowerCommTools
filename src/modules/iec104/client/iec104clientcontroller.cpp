@@ -83,6 +83,9 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             m_retryPending = false;
             ++m_logSession;
             ++m_connectionAttempt;
+            m_coreSession = 0;
+            m_triageInterrogationRequest = 0;
+            m_interrogationConfirmation = Iec104Triage::InterrogationConfirmation::Unknown;
             m_linkConfirmed = false;
             m_interrogationPending = false;
             m_interrogationCompleted = false;
@@ -102,6 +105,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             // 新会话开始，上一会话的命令失败不再作为排查结论。
             m_lastCommandFailed = false;
             m_lastCommandFailure.clear();
+            setTriageCommandCorrelation({});
             refreshTriage();
         } else if (state == PowerComm::Iec104::Iec104Client::Connected) {
             m_retryPending = false;
@@ -149,6 +153,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         logEvent(summary, QStringLiteral("error"), QStringLiteral("error"), tr("错误"), true, {}, &error);
         updateErrorText(summary);
         emit connectionSummaryChanged();
+        refreshTriage();
     });
     // 总召的确定性结果：超时、被对端否定或断链都会带回 Error；成功为空 Error。
     // 之前只依赖 Core 的事件文本，失败时界面上看不出总召没完成。
@@ -205,6 +210,15 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::diagnosticOccurred,
             this, [this](const PowerComm::Iec104::ProtocolDiagnostic &diagnostic) {
+        // Core 会过滤旧 Worker 回调；额外以单调代次保护产品侧状态，
+        // 避免重连后使用上一连接的 TCP 观察。
+        if (diagnostic.reason == PowerComm::Iec104::DiagnosticReason::ClientTcpOpened
+            && connecting() && !m_manualDisconnectRequested && diagnostic.sessionId != 0
+            && diagnostic.sessionId > m_lastCoreSession) {
+            m_coreSession = diagnostic.sessionId;
+            m_lastCoreSession = diagnostic.sessionId;
+            refreshTriage();
+        }
         auto record = Iec104Shared::makeDiagnosticRecord(
             Iec104Shared::LogEndpoint::client(m_logSession ? QString::number(m_logSession) : QString(),
                 diagnostic.endpoint.isEmpty() ? m_logRemoteEndpoint : diagnostic.endpoint, m_logLocalEndpoint),
@@ -215,6 +229,19 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::frameObservedDetailed,
             this, [this](const PowerComm::Iec104::FrameObservation &frame) {
+        using namespace PowerComm::Iec104;
+        const auto &description = frame.description;
+        if (connected() && m_coreSession != 0 && frame.sessionId == m_coreSession
+            && m_interrogationPending && m_triageInterrogationRequest != 0
+            && frame.requestId == m_triageInterrogationRequest && !frame.sent
+            && frame.exchangeKind == ExchangeKind::GeneralInterrogation
+            && description.format == ApduFormat::I && description.parseState == FrameParseState::Parsed
+            && description.typeId == 100 && description.cause == 7 && !description.test) {
+            m_interrogationConfirmation = description.negative
+                ? Iec104Triage::InterrogationConfirmation::Negative
+                : Iec104Triage::InterrogationConfirmation::Positive;
+            refreshTriage();
+        }
         logFrame(frame);
         m_bytesSinceLastTick += static_cast<quint64>(frame.rawBytes.size());
     });
@@ -251,13 +278,10 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
             && sample.causeOfTransmission == 3 /* 自发 */) {
             ++m_spontaneousSinceGi;
         }
-        m_timestampFromDevice = sample.timestamp.kind
-            != PowerComm::Iec104::TimestampKind::None;
-        if (m_timestampFromDevice) {
-            const QDateTime deviceTimestamp = Iec104Shared::sampleTimestamp(sample.timestamp);
-            if (deviceTimestamp.isValid())
-                m_lastDeviceTimestamp = deviceTimestamp;
-        }
+        // CP24 缺少日期和小时，无法与当前时间比较；无效时标也不能沿用上一条。
+        m_lastDeviceTimestamp = sample.timestamp.kind == PowerComm::Iec104::TimestampKind::Cp56Time2a
+            ? Iec104Shared::sampleTimestamp(sample.timestamp) : QDateTime();
+        m_timestampFromDevice = m_lastDeviceTimestamp.isValid();
 
         // 最近一帧业务数据的到达时间必须按帧推进：时标新鲜度要用它判断
         // "报文是否仍在到达"，只在会话首帧记一次会让该判定在 2 分钟后永远不成立。
@@ -581,9 +605,12 @@ bool Iec104ClientController::prepareCommand(int ioa, int pointType)
     m_commandFailureDetail.clear();
     m_commandCorrelationId.clear();
     m_commandRequestId = 0;
+    m_commandSession = 0;
+    setTriageCommandCorrelation({});
     // 新命令开始准备：上一次的命令失败不再作为排查结论。
     m_lastCommandFailed = false;
     m_lastCommandFailure.clear();
+    refreshTriage();
     m_commandOperationId = QStringLiteral("CMD-%1-%2")
         .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMddhhmmsszzz")))
         .arg(++m_commandSequence);
@@ -599,10 +626,13 @@ bool Iec104ClientController::beginCommandStep(
     if (commandBusy())
         return false;
     m_commandRequestId = 0;
+    m_commandSession = 0;
     m_commandCorrelationId.clear();
+    setTriageCommandCorrelation({});
     // 新命令提交即覆盖旧结论；若随后失败会重新记录。
     m_lastCommandFailed = false;
     m_lastCommandFailure.clear();
+    refreshTriage();
     if (!connected()) {
         setCommandFailure(FailureDisconnectedBeforeSend);
         return false;
@@ -619,6 +649,7 @@ bool Iec104ClientController::beginCommandStep(
         return false;
     }
     m_commandRequestId = m_client.currentCommandRequestId();
+    m_commandSession = m_logSession;
     m_commandCorrelationId = Iec104Shared::clientRequestCorrelationId(
         Iec104Shared::LogEndpoint::client(QString::number(m_logSession)), m_commandRequestId);
     logEvent(summary, QStringLiteral("info"), QStringLiteral("command"),
@@ -752,6 +783,8 @@ void Iec104ClientController::setCommandFailure(CommandFailureKind failure,
     // 排查联动：命令失败作为会话事实进入问题排查；healthy 之前单独成场景。
     m_lastCommandFailed = true;
     m_lastCommandFailure = commandResultText();
+    setTriageCommandCorrelation(m_commandRequestId && m_commandSession == m_logSession
+                                    ? m_commandCorrelationId : QString());
     refreshTriage();
     emit commandStateChanged();
 }
@@ -932,6 +965,8 @@ quint64 Iec104ClientController::submitGeneralInterrogation()
         m_log.enqueueEvent(std::move(submitted));
         m_interrogationLogContexts.insert(requestId, std::move(record));
         m_interrogationPending = true;
+        m_triageInterrogationRequest = requestId;
+        m_interrogationConfirmation = Iec104Triage::InterrogationConfirmation::Unknown;
         m_interrogationFailed = false;
         m_interrogationTimedOut = false;
         m_interrogationStartedAtUtc = QDateTime::currentDateTimeUtc();
@@ -1115,6 +1150,7 @@ Iec104Triage::Input Iec104ClientController::triageInput() const
     input.retryPending = retryPending();
     input.manualDisconnect = m_manualDisconnectRequested;
     input.attemptFailed = m_attemptFailed;
+    input.tcpOpened = m_coreSession != 0;
     // 会话曾经建立、现在已断开：这是"掉线"，不是"连接尝试失败"。
     input.linkLost = m_linkConfirmed && !input.connected && !input.manualDisconnect;
     if (m_attemptFailed) {
@@ -1127,6 +1163,7 @@ Iec104Triage::Input Iec104ClientController::triageInput() const
     input.interrogationCompleted = m_interrogationCompleted;
     input.interrogationFailed = m_interrogationFailed;
     input.interrogationTimedOut = m_interrogationTimedOut;
+    input.interrogationConfirmation = m_interrogationConfirmation;
     if (m_interrogationStartedAtUtc.isValid()) {
         input.interrogationElapsedMs = m_interrogationStartedAtUtc.msecsTo(
             QDateTime::currentDateTimeUtc());
@@ -1278,6 +1315,36 @@ QVariantList Iec104ClientController::triageEvidence() const
     return items;
 }
 
+void Iec104ClientController::setTriageCommandCorrelation(const QString &correlation)
+{
+    if (m_triageCommandCorrelationId == correlation)
+        return;
+    m_triageCommandCorrelationId = correlation;
+    emit triageCommandEvidenceChanged();
+}
+
+QVariantList Iec104ClientController::triageCommandEvidence() const
+{
+    if (!m_lastCommandFailed || m_triageCommandCorrelationId.isEmpty())
+        return {};
+    return {QVariantMap{
+        {QStringLiteral("summary"), tr("最近一次命令请求及其应答")},
+        {QStringLiteral("detail"), tr("按关联号定位本次命令请求相关的报文")},
+        {QStringLiteral("kind"), QStringLiteral("correlation")},
+        {QStringLiteral("anchor"), m_triageCommandCorrelationId}}};
+}
+
+bool Iec104ClientController::locateTriageCommandEvidence(int index)
+{
+    const QVariantList items = triageCommandEvidence();
+    if (index < 0 || index >= items.size())
+        return false;
+    return m_log.navigateToRelatedFrames(
+               QStringLiteral("IEC104"), QString::fromLatin1(Iec104Shared::ClientChannelId),
+               QString::number(m_logSession), items.at(index).toMap().value(QStringLiteral("anchor")).toString())
+        && m_log.frameCount() > 0;
+}
+
 bool Iec104ClientController::locateTriageEvidence(int index)
 {
     const QVariantList items = triageEvidence();
@@ -1287,10 +1354,11 @@ bool Iec104ClientController::locateTriageEvidence(int index)
     if (item.value(QStringLiteral("kind")).toString() != QLatin1String("correlation"))
         return false;
     return m_log.navigateToRelatedFrames(
-        QStringLiteral("IEC104"),
-        QString::fromLatin1(Iec104Shared::ClientChannelId),
-        QString::number(m_logSession),
-        item.value(QStringLiteral("anchor")).toString());
+               QStringLiteral("IEC104"),
+               QString::fromLatin1(Iec104Shared::ClientChannelId),
+               QString::number(m_logSession),
+               item.value(QStringLiteral("anchor")).toString())
+        && m_log.frameCount() > 0;
 }
 
 bool Iec104ClientController::copyTriageMissingList()
