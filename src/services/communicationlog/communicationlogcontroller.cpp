@@ -1653,8 +1653,6 @@ void CommunicationLogController::updateScopeFilters()
 
 void CommunicationLogController::setStatusMessage(const QString &message)
 {
-    if (m_statusMessage == message)
-        return;
     m_statusMessage = message;
     emit statusMessageChanged();
 }

@@ -19,10 +19,17 @@ public:
         // session.json 的原始摘要；不把缺失分卷、丢弃记录或录制错误解释为完整采集。
         QVariantMap recordingSummary;
         QString error;
+        qint64 pageStart = 0;
+        qint64 pageNext = -1;
+        bool pagedPart = false;
+        qint64 pageFileSize = -1;
+        QDateTime pageFileModified;
         bool success = false;
         explicit operator bool() const { return success; }
     };
 
     static Result read(const QString &path);
     static Result read(const QString &path, const Limits &limits);
+    static Result readPartPage(const QString &path, qint64 offset, const Limits &limits);
+    static Result readPartPage(const QString &path, qint64 offset);
 };

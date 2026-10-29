@@ -78,7 +78,84 @@ private slots:
     void singleJsonlSourceRangeSurvivesExportAndReopen();
     void destroyedWhileReadingDoesNotWaitForGuiCallback();
     void viewOpensAndShowsErrorsWithoutChangingOnlineLog();
+    void pagedPartNavigationAndEvidenceSummary();
+    void summarizesOriginalEvidenceAfterReexport();
 };
+
+void CommunicationLogArchiveTest::pagedPartNavigationAndEvidenceSummary()
+{
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("part-0001.jsonl"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    auto event = snapshot().events.first();
+    for (int i = 1; i <= 501; ++i) {
+        event.sequence = quint64(i);
+        const auto line = CommunicationLogJson::line(event);
+        QCOMPARE(file.write(line), line.size());
+    }
+    file.close();
+    CommunicationLogArchiveController archive;
+    QSignalSpy completed(&archive, &CommunicationLogArchiveController::openFinished);
+    QVERIFY(archive.openPartFile(QUrl::fromLocalFile(path)));
+    QTRY_COMPARE(completed.count(), 1);
+    QVERIFY2(completed.last().first().toBool(), qPrintable(archive.errorMessage()));
+    QVERIFY(archive.partPage());
+    QCOMPARE(archive.pageNumber(), 1);
+    QCOMPARE(archive.logController()->eventTotalCount(), 500);
+    QVERIFY(!archive.hasPreviousPage());
+    QVERIFY(archive.hasNextPage());
+    QVERIFY(archive.evidenceSummary().contains(QStringLiteral("仅查看")));
+    QVERIFY(archive.nextPage());
+    QTRY_COMPARE(completed.count(), 2);
+    QVERIFY(completed.last().first().toBool());
+    QCOMPARE(archive.pageNumber(), 2);
+    QCOMPARE(archive.logController()->eventTotalCount(), 1);
+    QVERIFY(archive.hasPreviousPage());
+    QVERIFY(!archive.hasNextPage());
+    QVERIFY(archive.previousPage());
+    QTRY_COMPARE(completed.count(), 3);
+    QCOMPARE(archive.pageNumber(), 1);
+    QCOMPARE(archive.logController()->eventTotalCount(), 500);
+    QVERIFY(file.open(QIODevice::Append));
+    event.sequence = 502;
+    const auto extra = CommunicationLogJson::line(event);
+    QCOMPARE(file.write(extra), extra.size());
+    file.close();
+    QVERIFY(archive.nextPage());
+    QTRY_COMPARE(completed.count(), 4);
+    QVERIFY(!completed.last().first().toBool());
+    QVERIFY(archive.errorMessage().contains(QStringLiteral("发生变化")));
+    QCOMPARE(archive.pageNumber(), 1);
+    QCOMPARE(archive.logController()->eventTotalCount(), 500);
+}
+
+void CommunicationLogArchiveTest::summarizesOriginalEvidenceAfterReexport()
+{
+    QTemporaryDir directory;
+    auto original = snapshot();
+    original.context = {{QStringLiteral("sourceContext"), QVariantMap{
+        {QStringLiteral("scope"), QStringLiteral("filtered-displayed-records")},
+        {QStringLiteral("events"), QVariantMap{{QStringLiteral("queueOmittedSinceClear"), QStringLiteral("2")},
+            {QStringLiteral("capacityOmittedSinceClear"), QStringLiteral("3")},
+            {QStringLiteral("omittedBeforeClear"), QStringLiteral("1")}, {QStringLiteral("cleared"), QStringLiteral("4")}}},
+        {QStringLiteral("recording"), QVariantMap{{QStringLiteral("finished"), false},
+            {QStringLiteral("dropped"), 7}, {QStringLiteral("error"), QStringLiteral("disk error")}}}}}};
+    const QString path = directory.filePath(QStringLiteral("evidence.json"));
+    QVERIFY(save(original, path));
+    CommunicationLogArchiveController archive;
+    QSignalSpy completed(&archive, &CommunicationLogArchiveController::openFinished);
+    QVERIFY(archive.openFile(QUrl::fromLocalFile(path)));
+    QTRY_COMPARE(completed.count(), 1);
+    QVERIFY(completed.last().first().toBool());
+    const QString summary = archive.evidenceSummary();
+    QVERIFY(summary.contains(QStringLiteral("未完成")));
+    QVERIFY(summary.contains(QStringLiteral("丢弃 7")));
+    QVERIFY(summary.contains(QStringLiteral("disk error")));
+    QVERIFY(summary.contains(QStringLiteral("省略 6")));
+    QVERIFY(summary.contains(QStringLiteral("清空 4")));
+    QVERIFY(summary.contains(QStringLiteral("筛选")));
+}
 
 void CommunicationLogArchiveTest::opensAllRecordsAndPreservesEvidence()
 {

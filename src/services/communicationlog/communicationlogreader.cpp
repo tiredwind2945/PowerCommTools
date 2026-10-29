@@ -56,6 +56,43 @@ public:
         return m_result;
     }
 
+    CommunicationLogReader::Result readPartPage(const QString &path, qint64 offset)
+    {
+        const QFileInfo info(path);
+        m_result.sourcePath = info.absoluteFilePath();
+        if (info.suffix().compare(QStringLiteral("jsonl"), Qt::CaseInsensitive) != 0
+            || offset < 0 || m_limits.maximumInputBytes < 1 || m_limits.maximumRecords < 1
+            || m_limits.maximumLineBytes < 1) {
+            fail(QStringLiteral("Invalid JSONL page request"));
+            return m_result;
+        }
+        m_result.pagedPart = true;
+        m_result.pageStart = offset;
+        m_result.pageFileSize = info.size();
+        m_result.pageFileModified = info.lastModified();
+        m_result.snapshot.kind = QStringLiteral("snapshot");
+        if (!readLines(info.absoluteFilePath(), true, offset)) {
+            m_result.snapshot = {};
+            return m_result;
+        }
+        const QFileInfo after(info.absoluteFilePath());
+        if (after.size() != m_result.pageFileSize || after.lastModified() != m_result.pageFileModified) {
+            m_result.snapshot = {};
+            fail(QStringLiteral("JSONL part changed while reading"));
+            return m_result;
+        }
+        m_result.sourceDescription = QStringLiteral("JSONL part: %1; byte range %2–%3; only this page is included")
+            .arg(info.fileName()).arg(offset).arg(offset + m_inputBytes);
+        m_result.snapshot.context = {{QStringLiteral("scope"), QStringLiteral("jsonl-part-page")},
+            {QStringLiteral("pageStartByte"), QString::number(offset)},
+            {QStringLiteral("pageEndByte"), QString::number(offset + m_inputBytes)},
+            {QStringLiteral("pageSourceSize"), QString::number(m_result.pageFileSize)},
+            {QStringLiteral("pageSourceModified"), m_result.pageFileModified.toUTC().toString(Qt::ISODateWithMs)},
+            {QStringLiteral("hasNextPage"), m_result.pageNext >= 0}};
+        m_result.success = true;
+        return m_result;
+    }
+
 private:
     bool fail(const QString &message)
     {
@@ -319,22 +356,35 @@ private:
         return true;
     }
 
-    bool readLines(const QString &path)
+    bool readLines(const QString &path, bool paged = false, qint64 offset = 0)
     {
         m_location = path;
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly))
             return fail(file.errorString());
-        if (file.size() > m_limits.maximumInputBytes - m_inputBytes)
+        if (!paged && file.size() > m_limits.maximumInputBytes - m_inputBytes)
             return fail(QStringLiteral("Communication log input size limit exceeded"));
+        if (paged && (offset > file.size() || (offset > 0
+                && (!file.seek(offset - 1) || file.read(1) != QByteArray("\n")))
+                || !file.seek(offset)))
+            return fail(QStringLiteral("Invalid or changed JSONL page boundary"));
         int lineNumber = 0;
         while (!file.atEnd()) {
+            const qint64 lineStart = file.pos();
+            if (paged && (m_records >= m_limits.maximumRecords || m_inputBytes >= m_limits.maximumInputBytes)) {
+                m_result.pageNext = lineStart;
+                break;
+            }
             const auto line = file.readLine(qMin(m_limits.maximumLineBytes,
                 m_limits.maximumInputBytes - m_inputBytes) + 1);
             ++lineNumber;
             m_location = QStringLiteral("%1:%2").arg(path).arg(lineNumber);
             if (file.error() != QFileDevice::NoError)
                 return fail(file.errorString());
+            if (paged && line.size() > m_limits.maximumInputBytes - m_inputBytes && m_records > 0) {
+                m_result.pageNext = lineStart;
+                break;
+            }
             m_inputBytes += line.size();
             m_partBytes += line.size();
             if (line.size() > m_limits.maximumLineBytes || m_inputBytes > m_limits.maximumInputBytes)
@@ -450,4 +500,15 @@ CommunicationLogReader::Result CommunicationLogReader::read(const QString &path)
 CommunicationLogReader::Result CommunicationLogReader::read(const QString &path, const Limits &limits)
 {
     return Reader(limits).read(path);
+}
+
+CommunicationLogReader::Result CommunicationLogReader::readPartPage(const QString &path, qint64 offset,
+                                                                      const Limits &limits)
+{
+    return Reader(limits).readPartPage(path, offset);
+}
+
+CommunicationLogReader::Result CommunicationLogReader::readPartPage(const QString &path, qint64 offset)
+{
+    return readPartPage(path, offset, Limits{});
 }

@@ -135,8 +135,40 @@ private slots:
     void rejectsMissingDuplicateOrInconsistentRecordingParts_data();
     void rejectsMissingDuplicateOrInconsistentRecordingParts();
     void enforcesInputRecordLineAndPartLimits();
+    void readsBoundedJsonlPagesAndRejectsInvalidBoundaries();
     void handlesEmptyDocumentsAndMissingFiles();
 };
+
+void CommunicationLogReaderTest::readsBoundedJsonlPagesAndRejectsInvalidBoundaries()
+{
+    QTemporaryDir directory;
+    const auto first = CommunicationLogJson::line(eventRecord(1));
+    const auto second = CommunicationLogJson::line(eventRecord(2));
+    const auto third = CommunicationLogJson::line(eventRecord(3));
+    const auto path = writeFile(directory, QStringLiteral("part-0001.jsonl"), first + second + third);
+    CommunicationLogReader::Limits limits;
+    limits.maximumRecords = 2;
+    limits.maximumInputBytes = first.size() + second.size() + 1;
+    auto page = CommunicationLogReader::readPartPage(path, 0, limits);
+    QVERIFY2(page, qPrintable(page.error));
+    QCOMPARE(page.snapshot.events.size(), 2);
+    QCOMPARE(page.pageNext, qint64(first.size() + second.size()));
+    QCOMPARE(page.snapshot.context.value(QStringLiteral("pageEndByte")).toString(), QString::number(page.pageNext));
+    auto last = CommunicationLogReader::readPartPage(path, page.pageNext, limits);
+    QVERIFY2(last, qPrintable(last.error));
+    QCOMPARE(last.snapshot.events.size(), 1);
+    QCOMPARE(last.snapshot.events.first().sequence, quint64(3));
+    QCOMPARE(last.pageNext, qint64(-1));
+    checkFailure(CommunicationLogReader::readPartPage(path, 1, limits));
+    limits.maximumRecords = 1;
+    limits.maximumInputBytes = first.size() - 1;
+    checkFailure(CommunicationLogReader::readPartPage(path, 0, limits));
+    const auto incomplete = writeFile(directory, QStringLiteral("incomplete.jsonl"), first + second.left(second.size() - 1));
+    limits.maximumInputBytes = first.size() * 2;
+    page = CommunicationLogReader::readPartPage(incomplete, 0, limits);
+    QVERIFY(page);
+    checkFailure(CommunicationLogReader::readPartPage(incomplete, page.pageNext, limits));
+}
 
 void CommunicationLogReaderTest::keepsReadEvidenceStableWhileSourceIsReplaced()
 {

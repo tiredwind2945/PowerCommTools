@@ -91,6 +91,7 @@ private slots:
     void anomalyFilterIncludesWarningsAndErrors();
     void latestAnomalyRespectsScopeAndClearsHiddenConditions();
     void quickAnomalyActionsAndEventFilters();
+    void operationFeedbackRemainsVisibleAlongsideLoss();
     void emptyFrameMessagesDistinguishPendingFiltersAndProtocolState();
     void scopeSelectorsAppearAfterNewSessionsAndChannels();
     void searchConditionsRemainVisibleAndCanBeCleared();
@@ -105,6 +106,31 @@ private slots:
     void retainedLimitsAndExportDirectoryPersist();
     void logSettingsDialogAppliesRetainedLimits();
 };
+
+void CommunicationLogWorkflowTest::operationFeedbackRemainsVisibleAlongsideLoss()
+{
+    PanelFixture fixture;
+    QVERIFY2(fixture.panel, qPrintable(fixture.component.errorString()));
+    auto *controller = fixture.controller();
+    QVERIFY(controller);
+    controller->setPaused(true);
+    controller->setBufferingLimits(1, 1, 1);
+    auto info = eventRecord(QStringLiteral("ordinary event"));
+    info.severity = QStringLiteral("info");
+    QVERIFY(controller->enqueueEvent(info));
+    QVERIFY(controller->enqueueEvent(info));
+    QVERIFY(controller->queueOmittedCount() > 0);
+    QVERIFY(!controller->selectLatestAnomaly());
+    auto *feedback = fixture.find("lbl_communicationlog_operationfeedback");
+    auto *status = fixture.find("lbl_communicationlog_statusdetail");
+    QVERIFY(feedback && status);
+    QTRY_VERIFY(feedback->property("visible").toBool());
+    QVERIFY(feedback->property("text").toString().contains(QStringLiteral("没有异常")));
+    QVERIFY(status->property("text").toString().contains(QStringLiteral("队列丢弃")));
+    QSignalSpy changed(controller, &CommunicationLogController::statusMessageChanged);
+    QVERIFY(!controller->selectLatestAnomaly());
+    QCOMPARE(changed.count(), 1);
+}
 
 void CommunicationLogWorkflowTest::anomalyFilterIncludesWarningsAndErrors()
 {

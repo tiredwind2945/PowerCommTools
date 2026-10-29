@@ -19,6 +19,13 @@ Item {
         nameFilters: [qsTr("通信日志 (*.json *.jsonl)")]
         onAccepted: archive.openFile(selectedFile)
     }
+    FileDialog {
+        id: partDialog
+        title: qsTr("分段打开录制分卷")
+        fileMode: FileDialog.OpenFile
+        nameFilters: [qsTr("录制分卷 (*.jsonl)")]
+        onAccepted: archive.openPartFile(selectedFile)
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -31,6 +38,12 @@ Item {
                 iconName: "folder"
                 enabled: !archive.loading && !archive.logController.exporting
                 onClicked: root.openFileDialog()
+            }
+            AppButton {
+                objectName: "btn_communicationlog_archive_openpart"
+                text: qsTr("分段打开分卷…")
+                enabled: !archive.loading && !archive.logController.exporting
+                onClicked: partDialog.open()
             }
             BusyIndicator { running: archive.loading; visible: running; Layout.preferredWidth: 28; Layout.preferredHeight: 28 }
             Label {
@@ -57,10 +70,28 @@ Item {
             wrapMode: Text.Wrap
         }
         Label {
+            objectName: "lbl_communicationlog_archive_evidence"
             Layout.fillWidth: true
-            text: qsTr("离线查看独立于在线通信；文件中的省略、清空和录制错误请在“来源与范围”中核对。")
+            text: archive.sourcePath.length > 0 ? archive.evidenceSummary
+                : qsTr("离线查看独立于在线通信。")
             color: Theme.secondaryText
             wrapMode: Text.Wrap
+        }
+        RowLayout {
+            visible: archive.partPage
+            AppButton {
+                objectName: "btn_communicationlog_archive_previouspage"
+                text: qsTr("上一段")
+                enabled: !archive.loading && archive.hasPreviousPage
+                onClicked: archive.previousPage()
+            }
+            Label { text: qsTr("第 %1 段").arg(archive.pageNumber); color: Theme.primaryText }
+            AppButton {
+                objectName: "btn_communicationlog_archive_nextpage"
+                text: qsTr("下一段")
+                enabled: !archive.loading && archive.hasNextPage
+                onClicked: archive.nextPage()
+            }
         }
         CommunicationLogPanel {
             objectName: "pnl_communicationlog_archive"

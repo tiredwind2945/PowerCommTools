@@ -31,6 +31,7 @@ Panel {
     property string connectionSummary: ""
     property string connectionSummaryDetail: ""
     property string emptyFrameHint: ""
+    property string operationFeedback: ""
     readonly property bool channelScopeAvailable: logController.channelOptions.length > 1
         || logController.channelFilter.length > 0
     readonly property bool sessionScopeAvailable: logController.sessionOptions.length > 1
@@ -172,8 +173,6 @@ Panel {
             parts.push(qsTr("队列丢弃 %1").arg(logController.queueOmittedCount));
         if (logController.cacheEvictedCount > 0)
             parts.push(qsTr("缓存淘汰 %1").arg(logController.cacheEvictedCount));
-        if (parts.length === 0 && logController.statusMessage)
-            parts.push(logController.statusMessage);
         if (parts.length === 0)
             parts.push(qsTr("协议日志 · 不代表网络交付"));
         return parts.join(" · ");
@@ -616,6 +615,7 @@ Panel {
             root.logController.frameSearchText = searchText;
         }
     }
+    Timer { id: feedbackTimer; interval: 5000; onTriggered: root.operationFeedback = "" }
     Connections {
         target: root.logController
         enabled: root.active
@@ -624,6 +624,10 @@ Panel {
             root.followLatestIfActive();
         }
         function onPausedChanged() { root.followLatestIfActive(); }
+        function onStatusMessageChanged() {
+            root.operationFeedback = root.logController.statusMessage;
+            if (root.operationFeedback) feedbackTimer.restart();
+        }
         function onPreparedExportChanged() {
             if (!root.logController.preparedExportAvailable) root.preparedExportNameFilters = [];
         }
@@ -1529,6 +1533,28 @@ ListView {
             Layout.fillWidth: true
             Layout.preferredHeight: root.compact ? 32 : 38
             color: Theme.surface
+            Rectangle {
+                anchors.left: parent.left
+                anchors.leftMargin: root.gutter
+                anchors.bottom: parent.top
+                width: Math.min(parent.width - root.gutter * 2, 640)
+                height: feedbackLabel.implicitHeight + 16
+                visible: root.operationFeedback.length > 0
+                z: 2
+                color: Theme.surface
+                border.color: Theme.border
+                radius: Theme.radius
+                Label {
+                    id: feedbackLabel
+                    objectName: "lbl_communicationlog_operationfeedback"
+                    anchors.fill: parent
+                    anchors.margins: 8
+                    text: root.operationFeedback
+                    color: Theme.primaryText
+                    wrapMode: Text.Wrap
+                    Accessible.name: text
+                }
+            }
             Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: root.ruleColor }
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: 8
