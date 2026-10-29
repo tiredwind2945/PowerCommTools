@@ -221,7 +221,8 @@ bool CommunicationLogExporter::writeEvents(
 
 bool CommunicationLogExporter::writeSnapshot(const CommunicationLogSnapshot &snapshot,
                                              const QString &path, Format format,
-                                             QString *errorMessage)
+                                             QString *errorMessage, qint64 maximumJsonBytes,
+                                             const QString &sizeLimitError)
 {
     if (format == Format::Pcap || format == Format::PcapNg)
         return writeFrames(snapshot.frames, path, format, errorMessage);
@@ -250,8 +251,15 @@ bool CommunicationLogExporter::writeSnapshot(const CommunicationLogSnapshot &sna
         {QStringLiteral("version"), 2}, {QStringLiteral("kind"), snapshot.kind},
         {QStringLiteral("context"), context},
         {QStringLiteral("events"), events}, {QStringLiteral("frames"), frames}};
-    if (format == Format::Json)
-        return writeBytesToFile(path, QJsonDocument(document).toJson(QJsonDocument::Indented), errorMessage);
+    if (format == Format::Json) {
+        const QByteArray bytes = QJsonDocument(document).toJson(QJsonDocument::Indented);
+        if (maximumJsonBytes > 0 && bytes.size() > maximumJsonBytes) {
+            setError(errorMessage, sizeLimitError.isEmpty()
+                ? QStringLiteral("Communication log exceeds the permitted JSON size") : sizeLimitError);
+            return false;
+        }
+        return writeBytesToFile(path, bytes, errorMessage);
+    }
 
     // TXT 保留可读摘要，同时附完整结构化记录，交接时不丢失端点、关联和时间来源。
     QByteArray output = "# PowerComm communication log v2\n# kind: " + snapshot.kind.toUtf8()

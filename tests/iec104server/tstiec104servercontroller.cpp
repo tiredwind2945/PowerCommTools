@@ -1602,23 +1602,18 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     c->selectVisible(false);
     QCOMPARE(c->selectedCount(), 0);
 
-    // 上送的测试位开关是会话级选项：控制器属性驱动勾选框，真实点击回写控制器；
-    // 开启期间必须有可见提示，避免主站按测试数据忽略后无从排查。
+    // 上送的测试位开关是会话级选项：控制器属性驱动勾选框，真实点击回写控制器。
     auto *testFlag = page->findChild<QObject *>("chk_104srv_testflag"); QVERIFY(testFlag);
     auto *testFlagItem = qobject_cast<QQuickItem *>(testFlag); QVERIFY(testFlagItem);
-    auto *testHint = page->findChild<QObject *>("lbl_104srv_testflag_hint"); QVERIFY(testHint);
     QVERIFY(!c->testSubmission());
     QVERIFY(!testFlag->property("checked").toBool());
-    QVERIFY(!testHint->property("visible").toBool());
     c->setTestSubmission(true);
     QTRY_VERIFY(testFlag->property("checked").toBool());
-    QTRY_VERIFY(testHint->property("visible").toBool());
     const QPointF flagCenter = testFlagItem->mapToItem(
         window.contentItem(), QPointF(testFlagItem->width() / 2, testFlagItem->height() / 2));
     QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, flagCenter.toPoint());
     QTRY_VERIFY(!c->testSubmission());
     QTRY_VERIFY(!testFlag->property("checked").toBool());
-    QTRY_VERIFY(!testHint->property("visible").toBool());
 
     // 双击/右键进入赋值弹窗：上下文取自命中行；不勾选“立即上送”时只更新总召数据源。
     auto *assignDialog = page->findChild<QObject *>("dlg_104srv_assign"); QVERIFY(assignDialog);

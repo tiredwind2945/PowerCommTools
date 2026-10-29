@@ -128,6 +128,12 @@ void CommunicationLogArchiveTest::failedOpenPreservesDocumentAndRejectsRepeatedL
     QTRY_COMPARE(completed.count(), 1);
     const QString source = archive.sourcePath();
     archive.logController()->setEventSearchText(QStringLiteral("timeout"));
+    QVERIFY(archive.logController()->captureSnapshot());
+    QVERIFY(!archive.openFile(QUrl::fromLocalFile(path)));
+    QVERIFY(archive.errorMessage().contains(QStringLiteral("未保存")));
+    QVERIFY(archive.logController()->snapshotUnsaved());
+    QCOMPARE(archive.sourcePath(), source);
+    archive.logController()->discardSnapshot();
     QVERIFY(archive.openFile(QUrl::fromLocalFile(directory.filePath(QStringLiteral("missing.json")))));
     QTRY_COMPARE(completed.count(), 2);
     QVERIFY(!completed.last().first().toBool());

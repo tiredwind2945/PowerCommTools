@@ -9,6 +9,7 @@ Item {
     id: root
     objectName: "page_communicationlog_archive"
     function openFileDialog() { fileDialog.open() }
+    function openFile(url) { archive.openFile(url) }
 
     CommunicationLogArchiveController { id: archive; objectName: "archive_communicationlog" }
     FileDialog {

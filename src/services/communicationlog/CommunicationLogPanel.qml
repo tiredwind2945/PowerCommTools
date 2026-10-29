@@ -111,7 +111,12 @@ Panel {
         exportDialog.open();
     }
     function beginSnapshot() {
-        if (logController.captureSnapshot()) snapshotDialog.open();
+        if (logController.snapshotUnsaved || logController.captureSnapshot()) snapshotDialog.open();
+    }
+    function openSavedSnapshot() {
+        if (!allowOfflineOpen || !logController.savedSnapshotUrl.toString().length) return;
+        archiveDialog.initialFile = logController.savedSnapshotUrl;
+        archiveDialog.open();
     }
     // 导出对话框从上次实际保存位置开始；未设置时沿用系统默认目录。
     function applyExportDirectory(dialog) {
@@ -678,31 +683,70 @@ Panel {
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(520, parent ? parent.width - 32 : 520)
-        title: qsTr("保存现场快照")
+        title: qsTr("保存通信快照")
         modal: true
-        standardButtons: Dialog.Save | Dialog.Cancel
+        standardButtons: Dialog.Save | Dialog.Close
         onAccepted: {
             root.applyExportDirectory(snapshotFileDialog);
             snapshotFileDialog.open();
         }
-        onRejected: root.logController.discardSnapshot()
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                objectName: "lbl_communicationlog_snapshot"
+                Layout.fillWidth: true
+                text: root.logController.snapshotSummary
+                wrapMode: Text.Wrap
+                color: root.ink
+                font.pixelSize: root.bodySize
+            }
+            RowLayout {
+                visible: root.logController.snapshotUnsaved
+                AppButton {
+                    objectName: "btn_communicationlog_discardsnapshot"
+                    text: qsTr("放弃快照…")
+                    onClicked: { snapshotReplaceDialog.recapture = false; snapshotDialog.close(); snapshotReplaceDialog.open(); }
+                }
+                AppButton {
+                    objectName: "btn_communicationlog_replacesnapshot"
+                    text: qsTr("放弃并重新捕获…")
+                    onClicked: { snapshotReplaceDialog.recapture = true; snapshotDialog.close(); snapshotReplaceDialog.open(); }
+                }
+            }
+        }
+    }
+    AppDialog {
+        id: snapshotReplaceDialog
+        objectName: "dlg_communicationlog_replacesnapshot"
+        property bool recapture: false
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(480, parent ? parent.width - 32 : 480)
+        implicitHeight: 200
+        title: qsTr("放弃未保存的快照？")
+        modal: true
+        standardButtons: Dialog.Yes | Dialog.No
+        onAccepted: {
+            root.logController.discardSnapshot();
+            if (recapture && root.logController.captureSnapshot()) snapshotDialog.open();
+        }
+        onRejected: snapshotDialog.open()
         contentItem: Label {
-            objectName: "lbl_communicationlog_snapshot"
-            text: root.logController.snapshotSummary
-            wrapMode: Text.Wrap
+            text: snapshotReplaceDialog.recapture
+                ? qsTr("重新捕获会丢弃尚未保存的原快照，之后无法恢复。")
+                : qsTr("放弃后，尚未保存的快照无法恢复。")
             color: root.ink
-            font.pixelSize: root.bodySize
+            wrapMode: Text.Wrap
         }
     }
     FileDialog {
         id: snapshotFileDialog
         objectName: "dlg_communicationlog_snapshotsave"
         fileMode: FileDialog.SaveFile
-        title: qsTr("保存现场快照：全部缓存与待刷新事件、报文")
+        title: qsTr("保存通信快照：当前日志的全部缓存与待刷新记录")
         nameFilters: [qsTr("JSON 文件 (*.json)")]
         defaultSuffix: "json"
         onAccepted: root.logController.exportSnapshot(selectedFile)
-        onRejected: root.logController.discardSnapshot()
     }
     AppDialog {
         id: connectionStatusDialog
@@ -859,6 +903,7 @@ Panel {
     AppDialog {
         id: archiveDialog
         objectName: "dlg_communicationlog_archive"
+        property url initialFile: ""
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(1400, parent ? parent.width - 32 : 1200)
@@ -869,8 +914,12 @@ Panel {
         contentItem: Loader {
             active: archiveDialog.visible
             source: "CommunicationLogArchiveView.qml"
-            onLoaded: item.openFileDialog()
+            onLoaded: {
+                if (archiveDialog.initialFile.toString().length) item.openFile(archiveDialog.initialFile);
+                else item.openFileDialog();
+            }
         }
+        onClosed: initialFile = ""
     }
     AppMenu {
         id: exportMenu
@@ -882,7 +931,8 @@ Panel {
         AppMenuItem { text: qsTr("导出报文…"); iconName: "download"; enabled: root.logController.frameCount > 0 && !root.logController.exporting; onTriggered: root.beginExport(1) }
         AppMenuItem { objectName: "btn_communicationlog_retryexport"; text: qsTr("重试上次导出…"); iconName: "refresh"; enabled: root.logController.preparedExportAvailable && !root.logController.exporting; onTriggered: root.retryPreparedExport() }
         MenuRule {}
-        AppMenuItem { objectName: "btn_communicationlog_resavesnapshot"; text: qsTr("再次保存现场快照…"); iconName: "save"; enabled: root.logController.snapshotAvailable && !root.logController.exporting; onTriggered: snapshotDialog.open() }
+        AppMenuItem { objectName: "btn_communicationlog_resavesnapshot"; text: root.logController.snapshotUnsaved ? qsTr("继续保存通信快照…") : qsTr("再次保存通信快照…"); iconName: "save"; enabled: root.logController.snapshotAvailable && !root.logController.exporting; onTriggered: snapshotDialog.open() }
+        AppMenuItem { objectName: "btn_communicationlog_opensnapshot"; text: qsTr("打开已保存的通信快照…"); iconName: "folder"; visible: root.allowOfflineOpen; enabled: root.logController.savedSnapshotUrl.toString().length > 0; onTriggered: root.openSavedSnapshot() }
     }
     AppMenu {
         id: moreMenu
@@ -1087,13 +1137,13 @@ Panel {
                 }
                 Action {
                     objectName: "btn_communicationlog_snapshot"
-                    text: root.sideBySide ? qsTr("现场快照…") : ""
+                    text: root.sideBySide ? qsTr("通信快照…") : ""
                     implicitWidth: root.sideBySide ? 104 : 32
-                    Accessible.name: qsTr("保存现场快照")
+                    Accessible.name: qsTr("保存通信快照")
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("冻结当前缓存与待刷新记录，通信继续")
                     enabled: !root.logController.exporting
-                        && (root.logController.eventTotalCount + root.logController.frameTotalCount
+                        && (root.logController.snapshotUnsaved || root.logController.eventTotalCount + root.logController.frameTotalCount
                             + root.logController.pendingEventCount + root.logController.pendingFrameCount > 0)
                     onClicked: root.beginSnapshot()
                     ModernIcon { anchors.centerIn: parent; name: "save"; iconSize: 18; iconColor: root.ink; visible: !root.sideBySide }
@@ -1519,6 +1569,17 @@ ListView {
                         ToolTip.text: text
                         Accessible.name: text
                         HoverHandler { id: statusDetailHover }
+                    }
+                    Action {
+                        objectName: "btn_communicationlog_snapshotfollowup"
+                        visible: !root.logController.exporting && (root.logController.snapshotUnsaved
+                            || (root.allowOfflineOpen && root.logController.savedSnapshotUrl.toString().length > 0))
+                        text: root.logController.snapshotUnsaved ? qsTr("继续保存") : qsTr("打开快照")
+                        accent: true
+                        onClicked: {
+                            if (root.logController.snapshotUnsaved) snapshotDialog.open();
+                            else root.openSavedSnapshot();
+                        }
                     }
                     Action {
                         visible: root.logController.errorMessage.length > 0

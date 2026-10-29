@@ -49,14 +49,16 @@ void CommunicationLogExportCoordinator::setExporting(bool exporting)
 }
 
 void CommunicationLogExportCoordinator::startSnapshotExport(
-    CommunicationLogSnapshot snapshot, const QString &path, CommunicationLogExporter::Format format)
+    CommunicationLogSnapshot snapshot, const QString &path, CommunicationLogExporter::Format format,
+    qint64 maximumJsonBytes, const QString &sizeLimitError)
 {
     m_path = path;
     setExporting(true);
     m_watcher.setFuture(QtConcurrent::run(
-        [snapshot = std::move(snapshot), path, format] {
+        [snapshot = std::move(snapshot), path, format, maximumJsonBytes, sizeLimitError] {
             QString failure;
-            CommunicationLogExporter::writeSnapshot(snapshot, path, format, &failure);
+            CommunicationLogExporter::writeSnapshot(snapshot, path, format, &failure,
+                                                    maximumJsonBytes, sizeLimitError);
             return failure;
         }));
 }

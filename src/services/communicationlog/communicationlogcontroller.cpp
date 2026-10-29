@@ -1,6 +1,7 @@
 #include "communicationlogcontroller.h"
 
 #include "communicationlogexporter.h"
+#include "communicationlogreader.h"
 #include "settingsservice.h"
 
 #include <QClipboard>
@@ -143,6 +144,11 @@ CommunicationLogController::CommunicationLogController(QObject *parent)
         if (success) {
             if (m_exportingPrepared)
                 discardPreparedExport();
+            if (m_exportingSnapshot && m_snapshot) {
+                m_snapshotUnsaved = false;
+                m_savedSnapshotUrl = QUrl::fromLocalFile(path);
+                emit snapshotChanged();
+            }
             m_exportFailed = false;
             setErrorMessage({});
             setStatusMessage(tr("已保存日志快照：%1")
@@ -153,6 +159,7 @@ CommunicationLogController::CommunicationLogController(QObject *parent)
             setStatusMessage(tr("日志保存失败；可从导出菜单重试已冻结的记录"));
         }
         m_exportingPrepared = false;
+        m_exportingSnapshot = false;
     });
     // 连续录制：写盘失败时保留已写内容并停止写入，通过错误区提示，不影响采集。
     connect(&m_recorder, &CommunicationLogRecorder::failed, this,
@@ -1248,7 +1255,7 @@ bool CommunicationLogController::prepareExport(const QString &recordKind)
     else
         snapshot.frames = m_frameModel.visibleRecords();
     if (snapshot.events.isEmpty() && snapshot.frames.isEmpty()) {
-        setErrorMessage(tr("当前筛选结果没有可导出的记录；现场快照可包含尚未显示的记录"));
+        setErrorMessage(tr("当前筛选结果没有可导出的记录；通信快照可包含尚未显示的记录"));
         return false;
     }
     m_preparedExport = std::move(snapshot);
@@ -1313,12 +1320,17 @@ CommunicationLogSnapshot CommunicationLogController::diagnosticSnapshot() const
 
 bool CommunicationLogController::captureSnapshot()
 {
+    if (snapshotUnsaved() || m_exportingSnapshot) {
+        setErrorMessage(tr("已有未保存的通信快照，请继续保存或先放弃原快照"));
+        return false;
+    }
     auto snapshot = diagnosticSnapshot();
     if (snapshot.events.isEmpty() && snapshot.frames.isEmpty()) {
         setErrorMessage(tr("没有可保存的事件或报文"));
         return false;
     }
     m_snapshot = std::move(snapshot);
+    m_snapshotUnsaved = true;
     m_exportFailed = false;
     setErrorMessage({});
     emit snapshotChanged();
@@ -1329,10 +1341,30 @@ QString CommunicationLogController::snapshotSummary() const
 {
     if (!m_snapshot)
         return {};
+    QSet<QString> sessions;
+    bool unknownSession = false;
+    const auto addSession = [&](const auto &record) {
+        if (record.sessionId.isEmpty() || record.channelId.isEmpty()) {
+            unknownSession = true;
+            return;
+        }
+        const auto part = [](const QString &value) { return QString::number(value.size()) + QLatin1Char(':') + value; };
+        sessions.insert(part(record.protocol) + part(record.channelId) + part(record.sessionId));
+    };
+    // 大型离线快照不在 GUI 线程逐条统计；仍明确提示会包含其他会话。
+    const bool countSessions = m_snapshot->events.size() + m_snapshot->frames.size() <= 5000;
+    if (countSessions) {
+        for (const auto &record : m_snapshot->events) addSession(record);
+        for (const auto &record : m_snapshot->frames) addSession(record);
+    }
+    const QString sessionSummary = !countSessions
+        ? tr("包含当前日志的全部会话，可能包含会话未标识的记录")
+        : unknownSession ? tr("包含 %1 个已标识会话及会话未标识的记录").arg(sessions.size())
+                         : tr("包含 %1 个会话").arg(sessions.size());
     if (m_snapshot->context.contains(QStringLiteral("sourceContext")))
-        return tr("已冻结离线日志：事件 %1 条、报文 %2 条，不受当前筛选影响。\n"
+        return tr("已冻结当前离线日志：事件 %1 条、报文 %2 条；%3，不受当前筛选影响。\n"
                   "原始采集的省略、清空、录制错误和保存范围见“来源与范围”；此快照不能恢复源文件中缺失的数据。")
-            .arg(m_snapshot->events.size()).arg(m_snapshot->frames.size());
+            .arg(m_snapshot->events.size()).arg(m_snapshot->frames.size()).arg(sessionSummary);
     const auto eventCounts = m_snapshot->context.value(QStringLiteral("events")).toMap();
     const auto frameCounts = m_snapshot->context.value(QStringLiteral("frames")).toMap();
     const auto omitted = [](const QVariantMap &counts) {
@@ -1340,30 +1372,34 @@ QString CommunicationLogController::snapshotSummary() const
             + counts.value(QStringLiteral("capacityOmittedSinceClear")).toULongLong()
             + counts.value(QStringLiteral("omittedBeforeClear")).toULongLong();
     };
-    return tr("已冻结 %1\n事件 %2 条、报文 %3 条，包含待刷新记录；不受当前筛选影响。\n"
+    return tr("已冻结当前页面的通信日志（UTC %1）\n事件 %2 条、报文 %3 条；%8，不受当前筛选影响。\n"
               "已省略：事件 %4 条、报文 %5 条；已清空：事件 %6 条、报文 %7 条。\n"
-              "仅保存当前仍保留的记录，不能恢复已省略或清空的内容。")
+              "包含待刷新记录；仅保存已到达日志的记录，不能恢复已省略或清空的内容，也不是完整网络抓包。")
         .arg(m_snapshot->context.value(QStringLiteral("capturedAtUtc")).toString())
         .arg(m_snapshot->events.size()).arg(m_snapshot->frames.size())
         .arg(omitted(eventCounts)).arg(omitted(frameCounts))
         .arg(eventCounts.value(QStringLiteral("cleared")).toString(),
-             frameCounts.value(QStringLiteral("cleared")).toString());
+             frameCounts.value(QStringLiteral("cleared")).toString()).arg(sessionSummary);
 }
 
 bool CommunicationLogController::exportSnapshot(const QUrl &fileUrl)
 {
     if (!m_snapshot) {
-        setErrorMessage(tr("请先保存现场快照"));
+        setErrorMessage(tr("请先捕获通信快照"));
         return false;
     }
-    return startExport(*m_snapshot, fileUrl, CommunicationLogExporter::Format::Json);
+    if (!startExport(*m_snapshot, fileUrl, CommunicationLogExporter::Format::Json))
+        return false;
+    m_exportingSnapshot = true;
+    return true;
 }
 
 void CommunicationLogController::discardSnapshot()
 {
-    if (!m_snapshot)
+    if (!m_snapshot || m_exportingSnapshot)
         return;
     m_snapshot.reset();
+    m_snapshotUnsaved = false;
     emit snapshotChanged();
 }
 
@@ -1565,13 +1601,22 @@ bool CommunicationLogController::startExport(const CommunicationLogSnapshot &sna
         setErrorMessage(error);
         return false;
     }
+    const CommunicationLogReader::Limits limits;
+    const bool enforceSnapshotLimit = snapshot.kind == QStringLiteral("snapshot")
+        && format == CommunicationLogExporter::Format::Json;
+    if (enforceSnapshotLimit && snapshot.events.size() + snapshot.frames.size() > limits.maximumRecords) {
+        setErrorMessage(tr("通信快照记录数超过离线查看上限，请缩小缓存范围并重新捕获"));
+        return false;
+    }
     m_exportFailed = false;
     m_exportingPrepared = false;
     // 记住实际导出位置，下次打开对话框从同一目录开始。
     rememberExportDirectory(path);
     setErrorMessage({});
     setStatusMessage(tr("正在保存已冻结的日志…"));
-    m_exportCoordinator.startSnapshotExport(snapshot, path, format);
+    m_exportCoordinator.startSnapshotExport(snapshot, path, format,
+        enforceSnapshotLimit ? limits.maximumInputBytes : 0,
+        tr("通信快照超过离线查看大小上限，请缩小缓存范围并重新捕获"));
     return true;
 }
 

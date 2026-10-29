@@ -25,7 +25,8 @@ public:
     void startFrameExport(QVector<ProtocolFrameRecord> records,
                           const QString &path, CommunicationLogExporter::Format format);
     void startSnapshotExport(CommunicationLogSnapshot snapshot, const QString &path,
-                             CommunicationLogExporter::Format format);
+                             CommunicationLogExporter::Format format,
+                             qint64 maximumJsonBytes = 0, const QString &sizeLimitError = {});
 
 signals:
     void exportingChanged();

@@ -43,6 +43,10 @@ bool CommunicationLogArchiveController::openFile(const QUrl &url)
         setErrorMessage(tr("日志正在导出，请等待保存完成后再打开其它文件。"));
         return false;
     }
+    if (m_logController.snapshotUnsaved()) {
+        setErrorMessage(tr("存在未保存的通信快照，请先保存或放弃后再打开其它文件。"));
+        return false;
+    }
     if (!url.isLocalFile() || url.toLocalFile().isEmpty()) {
         setErrorMessage(tr("请选择本地 JSON、JSONL 或录制目录中的 session.json。"));
         return false;

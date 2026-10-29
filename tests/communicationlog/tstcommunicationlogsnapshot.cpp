@@ -1,4 +1,6 @@
 #include "communicationlogcontroller.h"
+#include "communicationlogexporter.h"
+#include "communicationlogreader.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -58,6 +60,8 @@ private slots:
     void preservesClearAndCapacityLossHistory();
     void filteredExportFreezesScopeAndPreservesEvidence();
     void failedSaveCanRetryTheSameSnapshot();
+    void snapshotJsonSizeLimitPreservesExistingFile();
+    void largeSnapshotDescribesAllSessions();
     void rejectsMissingOrInvalidExports();
     void intervalsRequireMatchingTimeSources();
     void anomalyBoundaryDoesNotClaimThereAreNoAnomalies();
@@ -71,15 +75,22 @@ void CommunicationLogSnapshotTest::includesPendingAndReportsOmissionWithoutChang
     CommunicationLogController controller;
     controller.setBufferingLimits(3, 3, 1);
     QVERIFY(controller.enqueueEvent(eventRecord(1)));
-    QVERIFY(controller.enqueueFrame(frameRecord(1)));
+    auto otherSession = frameRecord(1);
+    otherSession.sessionId = QStringLiteral("s2");
+    QVERIFY(controller.enqueueFrame(otherSession));
     QTRY_COMPARE(controller.frameCount(), 1);
     controller.setPaused(true);
     for (int id = 2; id <= 5; ++id) {
-        QVERIFY(controller.enqueueEvent(eventRecord(id)));
+        auto event = eventRecord(id);
+        if (id == 5) event.sessionId.clear();
+        QVERIFY(controller.enqueueEvent(event));
         QVERIFY(controller.enqueueFrame(frameRecord(id)));
     }
     controller.setFrameSearchText(QStringLiteral("missing"));
     QVERIFY(controller.captureSnapshot());
+    QVERIFY(controller.snapshotUnsaved());
+    QVERIFY(controller.snapshotSummary().contains(QStringLiteral("2 个已标识会话")));
+    QVERIFY(controller.snapshotSummary().contains(QStringLiteral("会话未标识")));
     QVERIFY(controller.paused());
     QCOMPARE(controller.frameCount(), 0);
     QCOMPARE(controller.pendingFrameCount(), 3);
@@ -91,6 +102,8 @@ void CommunicationLogSnapshotTest::includesPendingAndReportsOmissionWithoutChang
     const QString path = directory.filePath(QStringLiteral("snapshot.json"));
     QVERIFY(controller.exportSnapshot(QUrl::fromLocalFile(path)));
     QTRY_VERIFY(!controller.exporting());
+    QVERIFY(!controller.snapshotUnsaved());
+    QCOMPARE(controller.savedSnapshotUrl(), QUrl::fromLocalFile(path));
     const auto json = readJson(path);
     QCOMPARE(json.value("version").toInt(), 2);
     QCOMPARE(json.value("events").toArray().size(), 4);
@@ -184,13 +197,58 @@ void CommunicationLogSnapshotTest::failedSaveCanRetryTheSameSnapshot()
     controller.clearEvents();
     QVERIFY(controller.enqueueEvent(eventRecord(2)));
     QCOMPARE(controller.errorMessage(), failure);
+    QVERIFY(controller.snapshotUnsaved());
+    QVERIFY(!controller.captureSnapshot());
+    QVERIFY(controller.snapshotUnsaved());
     const QString path = directory.filePath("retry.json");
     QVERIFY(controller.exportSnapshot(QUrl::fromLocalFile(path)));
     QTRY_VERIFY(!controller.exporting());
     QCOMPARE(readJson(path).value("events").toArray().first().toObject().value("summary").toString(), QStringLiteral("event-1"));
+    QVERIFY(!controller.snapshotUnsaved());
     controller.discardSnapshot();
     QVERIFY(!controller.snapshotAvailable());
     QVERIFY(!controller.exportSnapshot(QUrl::fromLocalFile(path)));
+}
+
+void CommunicationLogSnapshotTest::snapshotJsonSizeLimitPreservesExistingFile()
+{
+    QTemporaryDir directory;
+    const QString path = directory.filePath(QStringLiteral("snapshot.json"));
+    CommunicationLogSnapshot snapshot;
+    snapshot.kind = QStringLiteral("snapshot");
+    auto event = eventRecord(1);
+    event.sequence = 1;
+    event.observedAtUtc = QDateTime::currentDateTimeUtc();
+    snapshot.events.append(event);
+    QString error;
+    QVERIFY(CommunicationLogExporter::writeSnapshot(snapshot, path,
+        CommunicationLogExporter::Format::Json, &error));
+    QFile existing(path);
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    const QByteArray original = existing.readAll();
+    existing.close();
+    QVERIFY(!CommunicationLogExporter::writeSnapshot(snapshot, path,
+        CommunicationLogExporter::Format::Json, &error, original.size() - 1,
+        QStringLiteral("too large")));
+    QCOMPARE(error, QStringLiteral("too large"));
+    QVERIFY(existing.open(QIODevice::ReadOnly));
+    QCOMPARE(existing.readAll(), original);
+    existing.close();
+    QVERIFY(CommunicationLogExporter::writeSnapshot(snapshot, path,
+        CommunicationLogExporter::Format::Json, &error, original.size()));
+    QVERIFY(CommunicationLogReader::read(path));
+}
+
+void CommunicationLogSnapshotTest::largeSnapshotDescribesAllSessions()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(6000, 100, 1);
+    controller.setPaused(true);
+    for (int i = 0; i < 5001; ++i)
+        QVERIFY(controller.enqueueEvent(eventRecord(i)));
+    QVERIFY(controller.captureSnapshot());
+    QVERIFY(controller.snapshotSummary().contains(QStringLiteral("当前日志的全部会话")));
+    QVERIFY(controller.snapshotSummary().contains(QStringLiteral("不受当前筛选影响")));
 }
 
 void CommunicationLogSnapshotTest::rejectsMissingOrInvalidExports()

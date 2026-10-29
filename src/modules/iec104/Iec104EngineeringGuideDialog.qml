@@ -17,6 +17,86 @@ AppDialog {
     standardButtons: Dialog.Close
 
     property int currentDocumentIndex: 0
+    property var highlightedSearchItem: null
+    property int searchNavigationGeneration: 0
+
+    function clearSearchHighlight() {
+        ++searchNavigationGeneration
+        if (highlightedSearchItem)
+            highlightedSearchItem.searchHighlighted = false
+        highlightedSearchItem = null
+    }
+
+    function updateSearch() {
+        clearSearchHighlight()
+        searchResultModel.clear()
+        const query = searchField.text.trim().toLowerCase()
+        if (!query)
+            return
+        for (let pageIndex = 0; pageIndex < documentStack.children.length; ++pageIndex) {
+            const page = documentStack.children[pageIndex]
+            if (typeof page.searchMatches !== "function")
+                continue
+            for (let rowIndex = 0; rowIndex < documentTreeModel.count; ++rowIndex) {
+                const row = documentTreeModel.get(rowIndex)
+                if (row.pageIndex === pageIndex && row.title.toLowerCase().indexOf(query) >= 0
+                        && page.documentTitle.toLowerCase().indexOf(query) < 0) {
+                    searchResultModel.append({pageIndex: pageIndex, segmentIndex: 0,
+                                              pageTitle: page.documentTitle, snippet: row.title})
+                    break
+                }
+            }
+            const matches = page.searchMatches(query)
+            for (let index = 0; index < matches.length; ++index) {
+                const match = matches[index]
+                const start = Math.max(0, match.position - 28)
+                const end = Math.min(match.text.length, match.position + query.length + 48)
+                searchResultModel.append({
+                    pageIndex: pageIndex,
+                    segmentIndex: match.segmentIndex,
+                    pageTitle: page.documentTitle,
+                    snippet: (start > 0 ? "…" : "") + match.text.slice(start, end)
+                        + (end < match.text.length ? "…" : "")
+                })
+            }
+        }
+    }
+
+    function openSearchResult(resultIndex) {
+        if (resultIndex < 0 || resultIndex >= searchResultModel.count)
+            return
+        const result = searchResultModel.get(resultIndex)
+        clearSearchHighlight()
+        currentDocumentIndex = result.pageIndex
+        let parentKey = ""
+        for (let index = 0; index < documentTreeModel.count; ++index) {
+            const row = documentTreeModel.get(index)
+            if (row.pageIndex === result.pageIndex) {
+                parentKey = row.parentKey
+                break
+            }
+        }
+        while (parentKey.length > 0) {
+            let found = false
+            for (let index = 0; index < documentTreeModel.count; ++index) {
+                const row = documentTreeModel.get(index)
+                if (row.rowKey === parentKey) {
+                    parentKey = row.parentKey
+                    documentTreeModel.setProperty(index, "expanded", true)
+                    found = true
+                    break
+                }
+            }
+            if (!found) break
+        }
+        const page = documentStack.children[result.pageIndex]
+        const segmentIndex = result.segmentIndex
+        const generation = searchNavigationGeneration
+        Qt.callLater(function() {
+            if (generation === searchNavigationGeneration)
+                highlightedSearchItem = page.showSearchMatch(segmentIndex)
+        })
+    }
 
     function rowVisible(parentKey) {
         if (parentKey.length === 0)
@@ -30,31 +110,42 @@ AppDialog {
     }
 
     component SectionTitle: Label {
+        id: sectionTitleLabel
+        property string searchableText: text
+        property bool searchHighlighted: false
         Layout.fillWidth: true
         Layout.topMargin: 6
         color: Theme.primaryText
         font.pixelSize: Theme.fontSection
         font.weight: Font.Bold
         wrapMode: Text.WordWrap
+        background: Rectangle { color: Theme.accentSoft; radius: Theme.radiusSmall; visible: sectionTitleLabel.searchHighlighted }
     }
 
     component RuleText: Label {
+        id: ruleTextLabel
+        property string searchableText: text
+        property bool searchHighlighted: false
         Layout.fillWidth: true
         color: Theme.secondaryText
         font.pixelSize: Theme.fontBody
         lineHeight: 1.4
         wrapMode: Text.WordWrap
+        background: Rectangle { color: Theme.accentSoft; radius: Theme.radiusSmall; visible: ruleTextLabel.searchHighlighted }
     }
 
     component FormulaCard: Rectangle {
         id: formulaCard
         property string firstFormula: ""
         property string secondFormula: ""
+        property string searchableText: firstFormula + " " + secondFormula
+        property bool searchHighlighted: false
         Layout.fillWidth: true
         implicitHeight: formulaLayout.implicitHeight + 24
         radius: Theme.radiusSmall
         color: Theme.surfaceMuted
-        border.color: Theme.border
+        border.color: searchHighlighted ? Theme.accent : Theme.border
+        border.width: searchHighlighted ? 2 : 1
 
         ColumnLayout {
             id: formulaLayout
@@ -84,12 +175,15 @@ AppDialog {
     component Callout: Rectangle {
         id: callout
         required property string message
+        property string searchableText: message
+        property bool searchHighlighted: false
         Layout.fillWidth: true
         Layout.topMargin: 4
         implicitHeight: calloutLabel.implicitHeight + 24
         radius: Theme.radiusSmall
         color: Theme.accentSoft
         border.color: Theme.accent
+        border.width: searchHighlighted ? 2 : 1
         Label {
             id: calloutLabel
             anchors.fill: parent
@@ -113,20 +207,54 @@ AppDialog {
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
         ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
+        function searchMatches(query) {
+            const matches = []
+            for (let index = 0; index < documentBody.children.length; ++index) {
+                const item = documentBody.children[index]
+                if (item.searchableText === undefined)
+                    continue
+                const text = String(item.searchableText)
+                const position = text.toLowerCase().indexOf(query)
+                if (position >= 0)
+                    matches.push({segmentIndex: index, position: position, text: text})
+            }
+            return matches
+        }
+
+        function showSearchMatch(segmentIndex) {
+            const item = documentBody.children[segmentIndex]
+            if (!item || item.searchHighlighted === undefined)
+                return null
+            item.searchHighlighted = true
+            const flickable = documentPage.contentItem
+            if (flickable && flickable.contentY !== undefined) {
+                const y = item.mapToItem(documentBody, 0, 0).y
+                flickable.contentY = Math.max(0, Math.min(y - 12, flickable.contentHeight - flickable.height))
+            }
+            return item
+        }
+
         ColumnLayout {
             id: documentBody
             width: documentPage.availableWidth
             spacing: 12
 
             Label {
+                id: documentTitleLabel
+                property string searchableText: text
+                property bool searchHighlighted: false
                 Layout.fillWidth: true
                 text: documentPage.documentTitle
                 color: Theme.headingText
                 font.pixelSize: Theme.fontHeading
                 font.weight: Font.Bold
                 wrapMode: Text.WordWrap
+                background: Rectangle { color: Theme.accentSoft; radius: Theme.radiusSmall; visible: documentTitleLabel.searchHighlighted }
             }
             Label {
+                id: documentSummaryLabel
+                property string searchableText: text
+                property bool searchHighlighted: false
                 Layout.fillWidth: true
                 visible: documentPage.summary.length > 0
                 text: documentPage.summary
@@ -134,6 +262,7 @@ AppDialog {
                 font.pixelSize: Theme.fontBody
                 lineHeight: 1.35
                 wrapMode: Text.WordWrap
+                background: Rectangle { color: Theme.accentSoft; radius: Theme.radiusSmall; visible: documentSummaryLabel.searchHighlighted }
             }
             Rectangle {
                 Layout.fillWidth: true
@@ -158,6 +287,7 @@ AppDialog {
         ListElement { rowKey: "logsession"; parentKey: "operation"; title: qsTr("通信日志与会话"); depth: 2; hasChildren: false; expanded: false; pageIndex: 6; iconName: "document" }
         ListElement { rowKey: "logsave"; parentKey: "operation"; title: qsTr("日志保存与复盘"); depth: 2; hasChildren: false; expanded: false; pageIndex: 7; iconName: "document" }
     }
+    ListModel { id: searchResultModel; objectName: "mdl_104_documentation_search" }
 
     contentItem: RowLayout {
         spacing: 0
@@ -193,6 +323,43 @@ AppDialog {
                     }
                 }
 
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    AppTextField {
+                        id: searchField
+                        objectName: "le_104_documentation_search"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        placeholderText: qsTr("搜索标题和正文")
+                        Accessible.name: qsTr("搜索文档")
+                        onTextChanged: guideDialog.updateSearch()
+                        onAccepted: guideDialog.openSearchResult(0)
+                        Keys.onEscapePressed: clear()
+                    }
+                    AppToolButton {
+                        objectName: "btn_104_documentation_clearsearch"
+                        visible: searchField.text.length > 0
+                        Accessible.name: qsTr("清除搜索")
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("清除搜索")
+                        onClicked: { searchField.clear(); searchField.forceActiveFocus(); }
+                        contentItem: ModernIcon { name: "close"; iconSize: 14; iconColor: Theme.secondaryText }
+                    }
+                }
+
+                Label {
+                    objectName: "lbl_104_documentation_searchcount"
+                    Layout.fillWidth: true
+                    visible: searchField.text.trim().length > 0
+                    text: searchResultModel.count > 0
+                        ? qsTr("找到 %1 条结果").arg(searchResultModel.count)
+                        : qsTr("没有找到匹配内容")
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WordWrap
+                }
+
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 1
@@ -204,6 +371,7 @@ AppDialog {
                     objectName: "lsv_104_documentation_tree"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    visible: searchField.text.trim().length === 0
                     model: documentTreeModel
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -278,6 +446,56 @@ AppDialog {
                             else
                                 guideDialog.currentDocumentIndex = pageIndex
                         }
+                    }
+                }
+                ListView {
+                    id: searchResults
+                    objectName: "lsv_104_documentation_searchresults"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: searchField.text.trim().length > 0
+                    model: searchResultModel
+                    clip: true
+                    spacing: 4
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+                    delegate: Button {
+                        id: searchResult
+                        required property int index
+                        required property string pageTitle
+                        required property string snippet
+                        objectName: "btn_104_documentation_result_" + index
+                        width: searchResults.width
+                        height: 70
+                        hoverEnabled: true
+                        Accessible.name: pageTitle + " · " + snippet
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: searchResult.hovered || searchResult.down ? Theme.accentSoft : "transparent"
+                            border.width: searchResult.visualFocus ? 1 : 0
+                            border.color: Theme.accent
+                        }
+                        contentItem: ColumnLayout {
+                            spacing: 3
+                            Label {
+                                Layout.fillWidth: true
+                                text: searchResult.pageTitle
+                                color: Theme.primaryText
+                                font.pixelSize: Theme.fontSmall
+                                font.weight: Font.DemiBold
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: searchResult.snippet
+                                color: Theme.secondaryText
+                                font.pixelSize: Theme.fontSmall
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+                        }
+                        onClicked: guideDialog.openSearchResult(index)
                     }
                 }
             }
@@ -449,21 +667,50 @@ AppDialog {
 
             DocumentPage {
                 documentTitle: qsTr("日志保存与复盘")
-                summary: qsTr("按需要选择当前筛选导出、现场快照或连续录制，并留意保存范围。")
+                summary: qsTr("故障发生后可保存通信快照；等待偶发故障时可提前开始连续录制。两者可以同时使用。")
 
                 SectionTitle { text: qsTr("暂停与导出") }
                 RuleText {
                     text: qsTr("暂停显示只停止界面刷新，不停止通信或采集。普通事件或报文导出仅包含冻结时当前筛选下已显示的记录，暂停期间待刷新的记录不在其中。")
                 }
+
+                SectionTitle { text: qsTr("通信快照：故障发生后保存当前记录") }
                 RuleText {
-                    text: qsTr("“现场快照”同时保存全部保留和待刷新的事件与报文，不受当前筛选限制；缓存有上限，已清空或淘汰的记录无法找回。")
-                }
-                SectionTitle { text: qsTr("连续录制与离线查看") }
-                RuleText {
-                    text: qsTr("长时间值守或复现间歇故障时，可在“导出…”中开始连续录制；录制不受显示筛选和缓存上限影响。请留意录制失败或丢弃提示。")
+                    text: qsTr("1. 在需要留存的客户端或服务端页面，点击通信日志工具栏的“通信快照…”。系统立即冻结该页面当前日志中的全部保留和待刷新事件、报文；通信继续，选择保存位置期间的新记录不会进入这份快照。")
                 }
                 RuleText {
-                    text: qsTr("通过“更多操作 → 打开离线日志…”打开本产品导出的 JSON、JSONL 分卷或录制目录中的 session.json，继续筛选和查看关联报文。转交录制时请保留摘要及全部分卷；诊断包需先解压。")
+                    text: qsTr("2. 在确认窗口核对冻结时间、事件和报文数量、会话范围、已省略和已清空数量，再选择“保存”并指定 JSON 文件。快照不受当前搜索、连接组或会话筛选限制，可能包含其他会话及其端点、原始报文；转交前请确认保存范围。")
+                }
+                RuleText {
+                    text: qsTr("3. 保存成功后，可点击日志底栏的“打开快照”离线查看。关闭保存窗口或保存失败不会丢弃冻结内容，可从底栏“继续保存”或“导出…”菜单重试；要放弃原快照或重新捕获，需要明确确认。未保存的快照只在当前会话内存中，关闭应用或所属离线查看窗口前请先保存。")
+                }
+                RuleText {
+                    text: qsTr("快照只包含已到达当前日志控制器的记录，不是整个应用的状态或完整网络抓包。缓存和待刷新队列有上限，已淘汰、丢弃或清空的数据不能恢复。若快照超过离线查看的大小或记录数上限，系统会保留未保存的快照并提示重新捕获。")
+                }
+
+                SectionTitle { text: qsTr("连续录制：提前保存故障过程") }
+                RuleText {
+                    text: qsTr("1. 在需要记录的客户端或服务端页面，选择通信日志工具栏“导出… → 开始连续录制”。录制从开始后收到的记录起算，不会补录之前的缓存；客户端和服务端各自录制，需要两端证据时请分别开启。")
+                }
+                RuleText {
+                    text: qsTr("2. 录制会把已受理的事件和报文持续写入磁盘，不受当前筛选、暂停显示、自动跟随和界面缓存上限影响。底栏显示“录制中”和记录数；鼠标悬停可查看录制目录。录制期间仍可操作日志或保存通信快照，快照不会停止录制。")
+                }
+                RuleText {
+                    text: qsTr("3. 结束后选择“导出… → 停止连续录制”，检查结束提示中的记录数、分卷数及丢弃或写入错误。写入失败时录制会停止并提示原因；有丢弃或失败时，这段录制可能不完整，应结合其他证据排查。")
+                }
+                RuleText {
+                    text: qsTr("每次录制使用独立目录，包含 session.json 摘要和一个或多个 part-*.jsonl 分卷。目录位于日志设置中的导出默认目录；未设置时使用应用数据目录下的 communicationlog/recordings。交接时请保留整个录制目录，不要只转交单个分卷。")
+                }
+
+                SectionTitle { text: qsTr("离线查看与选择建议") }
+                RuleText {
+                    text: qsTr("选择“更多操作 → 打开离线日志…”，打开通信快照 JSON、单个 JSONL 分卷或录制目录中的 session.json。打开 session.json 会读取旁边的全部分卷；打开单个分卷只包含该文件的记录。离线窗口可继续筛选并查看关联报文，原在线通信不受影响；诊断包需先解压。")
+                }
+                RuleText {
+                    text: qsTr("故障已经发生、需要固定当前缓存时，用通信快照；需要等待偶发故障、保存开始录制后的过程时，用连续录制。快照不包含录制文件；交接时如需故障过程，请同时提供录制目录并检查“来源与范围”中的省略、丢弃和错误信息。")
+                }
+                Callout {
+                    message: qsTr("两种方式保存的是本端观察到的协议日志，不能单独证明对端已收到或处理，也不能替代链路层抓包。")
                 }
             }
         }

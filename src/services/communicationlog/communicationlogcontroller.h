@@ -90,6 +90,8 @@ class CommunicationLogController : public QObject
     // 导出在后台线程写盘；界面据此禁用重复导出并显示进行中状态。
     Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
     Q_PROPERTY(bool snapshotAvailable READ snapshotAvailable NOTIFY snapshotChanged)
+    Q_PROPERTY(bool snapshotUnsaved READ snapshotUnsaved NOTIFY snapshotChanged)
+    Q_PROPERTY(QUrl savedSnapshotUrl READ savedSnapshotUrl NOTIFY snapshotChanged)
     Q_PROPERTY(bool preparedExportAvailable READ preparedExportAvailable NOTIFY preparedExportChanged)
     Q_PROPERTY(QString preparedExportKind READ preparedExportKind NOTIFY preparedExportChanged)
     Q_PROPERTY(bool preparedExportPcapExportAvailable READ preparedExportPcapExportAvailable NOTIFY preparedExportChanged)
@@ -210,6 +212,8 @@ public:
     QString errorMessage() const { return m_errorMessage; }
     bool exporting() const { return m_exportCoordinator.exporting(); }
     bool snapshotAvailable() const { return m_snapshot.has_value(); }
+    bool snapshotUnsaved() const { return m_snapshot.has_value() && m_snapshotUnsaved; }
+    QUrl savedSnapshotUrl() const { return m_savedSnapshotUrl; }
     bool preparedExportAvailable() const { return m_preparedExport.has_value(); }
     QString preparedExportKind() const { return m_preparedExport ? m_preparedExport->kind : QString(); }
     bool preparedExportPcapExportAvailable() const;
@@ -366,6 +370,9 @@ private:
     quint64 m_previousOmittedEvents = 0;
     quint64 m_previousOmittedFrames = 0;
     std::optional<CommunicationLogSnapshot> m_snapshot;
+    bool m_snapshotUnsaved = false;
+    bool m_exportingSnapshot = false;
+    QUrl m_savedSnapshotUrl;
     std::optional<CommunicationLogSnapshot> m_preparedExport;
     bool m_exportingPrepared = false;
     bool m_exportFailed = false;

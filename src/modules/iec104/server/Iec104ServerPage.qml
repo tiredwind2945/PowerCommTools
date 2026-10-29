@@ -749,8 +749,6 @@ Item {
                                 AppButton { text: qsTr("取消选择"); compact: true; onClicked: controller.selectVisible(false) }
                                 Label { text: qsTr("已选 %1").arg(controller.selectedCount); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
                                 Item { Layout.fillWidth: true }
-                                Label { text: qsTr("接收：%1 APDU    发送：%2 APDU").arg(controller.receiveCount).arg(controller.sendCount); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
-                                Item { Layout.fillWidth: true }
                                 AppComboBox {
                                     id: targetField
                                     Layout.preferredWidth: 170
@@ -790,20 +788,6 @@ Item {
                             anchors.bottom: parent.bottom
                             controller: controller
                         }
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-                    // 监听状态已由连接侧栏常驻显示，这里只保留测试位提示，避免重复展示同一信息。
-                    visible: controller.testSubmission
-                    // 测试位开启期间常驻提示：主站忽略测试数据时可立即定位原因。
-                    Label {
-                        objectName: "lbl_104srv_testflag_hint"
-                        visible: controller.testSubmission
-                        text: qsTr("当前以测试位上送")
-                        color: Theme.warningText
-                        font.pixelSize: Theme.fontSmall
                     }
                 }
             }

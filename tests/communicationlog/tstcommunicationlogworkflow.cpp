@@ -99,7 +99,7 @@ private slots:
     void connectionStatusIsAvailableOnDemand_data();
     void connectionStatusIsAvailableOnDemand();
     void anomalyNavigationRevealsTheEventAndCopiesDetails();
-    void snapshotSavesCapturedRecordsAndCancelReleasesThem();
+    void snapshotPreservesUnsavedRecordsAndOpensSavedFile();
     void exportPreparationSurvivesNewTrafficAndCanBeCancelled();
     void failedFilteredExportCanRetryFromAnotherPanel();
     void retainedLimitsAndExportDirectoryPersist();
@@ -694,7 +694,7 @@ void CommunicationLogWorkflowTest::anomalyNavigationRevealsTheEventAndCopiesDeta
     QVERIFY(copied.contains(QStringLiteral("CA=1 IOA=100")));
 }
 
-void CommunicationLogWorkflowTest::snapshotSavesCapturedRecordsAndCancelReleasesThem()
+void CommunicationLogWorkflowTest::snapshotPreservesUnsavedRecordsAndOpensSavedFile()
 {
     PanelFixture fixture;
     QVERIFY2(fixture.panel, qPrintable(fixture.component.errorString()));
@@ -710,13 +710,33 @@ void CommunicationLogWorkflowTest::snapshotSavesCapturedRecordsAndCancelReleases
     QVERIFY(button->property("enabled").toBool());
     QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
     QVERIFY(controller->snapshotAvailable());
+    QVERIFY(controller->snapshotUnsaved());
     QTRY_VERIFY(dialog->property("visible").toBool());
     auto *summary = fixture.find("lbl_communicationlog_snapshot");
     QVERIFY(summary && !summary->property("text").toString().isEmpty());
     QVERIFY(controller->enqueueEvent(eventRecord(QStringLiteral("after-capture"))));
 
+    // 关闭保存窗口不会丢弃已冻结的证据，重新进入仍保存原快照。
+    const QString initialSummary = controller->snapshotSummary();
+    QVERIFY(QMetaObject::invokeMethod(save, "rejected"));
+    QVERIFY(controller->snapshotUnsaved());
+    QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+    QCOMPARE(controller->snapshotSummary(), initialSummary);
+
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
+    const QString missingPath = directory.filePath(QStringLiteral("missing/snapshot.json"));
+    QVERIFY(save->setProperty("selectedFile", QUrl::fromLocalFile(missingPath)));
+    QVERIFY(QMetaObject::invokeMethod(save, "accepted"));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller->exporting(), 5000);
+    QVERIFY(!controller->errorMessage().isEmpty());
+    QVERIFY(controller->snapshotUnsaved());
+    auto *followup = fixture.find("btn_communicationlog_snapshotfollowup");
+    QVERIFY(followup);
+    QVERIFY(followup->property("visible").toBool());
+    QCOMPARE(followup->property("text").toString(), QStringLiteral("继续保存"));
+    QVERIFY(QMetaObject::invokeMethod(followup, "clicked"));
+    QCOMPARE(controller->snapshotSummary(), initialSummary);
     const QString filePath = directory.filePath(QStringLiteral("snapshot.json"));
     QVERIFY(save->setProperty("selectedFile", QUrl::fromLocalFile(filePath)));
     QVERIFY(QMetaObject::invokeMethod(save, "accepted"));
@@ -726,6 +746,8 @@ void CommunicationLogWorkflowTest::snapshotSavesCapturedRecordsAndCancelReleases
     const QByteArray content = exported.readAll();
     QVERIFY(content.contains("before-capture"));
     QVERIFY(!content.contains("after-capture"));
+    QVERIFY(!controller->snapshotUnsaved());
+    QCOMPARE(controller->savedSnapshotUrl(), QUrl::fromLocalFile(filePath));
     QVERIFY(controller->paused());
     QCOMPARE(controller->pendingEventCount(), 2);
     QCOMPARE(controller->eventTotalCount(), 0);
@@ -737,12 +759,39 @@ void CommunicationLogWorkflowTest::snapshotSavesCapturedRecordsAndCancelReleases
     QCOMPARE(controller->snapshotSummary(), capturedSummary);
     QTRY_VERIFY(dialog->property("visible").toBool());
     QVERIFY(QMetaObject::invokeMethod(dialog, "rejected"));
-    QVERIFY(!controller->snapshotAvailable());
+    QVERIFY(controller->snapshotAvailable());
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
-    QVERIFY(controller->snapshotAvailable());
+    QVERIFY(controller->snapshotUnsaved());
     QVERIFY(QMetaObject::invokeMethod(save, "rejected"));
+    QVERIFY(controller->snapshotUnsaved());
+    const QString secondSummary = controller->snapshotSummary();
+    auto *replace = fixture.find("btn_communicationlog_replacesnapshot");
+    auto *confirm = fixture.find("dlg_communicationlog_replacesnapshot");
+    QVERIFY(replace && confirm);
+    QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(replace, "clicked"));
+    QTRY_VERIFY(confirm->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(confirm, "rejected"));
+    QCOMPARE(controller->snapshotSummary(), secondSummary);
+    QVERIFY(QMetaObject::invokeMethod(confirm, "close"));
+    QVERIFY(QMetaObject::invokeMethod(replace, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(confirm, "accepted"));
+    QVERIFY(controller->snapshotUnsaved());
+    QVERIFY(controller->snapshotAvailable());
+    QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    auto *discard = fixture.find("btn_communicationlog_discardsnapshot");
+    QVERIFY(discard);
+    QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(discard, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(confirm, "accepted"));
     QVERIFY(!controller->snapshotAvailable());
+    auto *openSaved = fixture.find("btn_communicationlog_snapshotfollowup");
+    QVERIFY(openSaved);
+    QVERIFY(QMetaObject::invokeMethod(openSaved, "clicked"));
+    QTRY_VERIFY(fixture.find("archive_communicationlog"));
+    auto *archive = fixture.find("archive_communicationlog");
+    QTRY_COMPARE(archive->property("sourcePath").toString(), filePath);
 }
 
 void CommunicationLogWorkflowTest::exportPreparationSurvivesNewTrafficAndCanBeCancelled()

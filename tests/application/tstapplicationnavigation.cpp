@@ -364,6 +364,56 @@ void ApplicationNavigationTest::iec104EngineeringGuide()
     QVERIFY(QMetaObject::invokeMethod(pointNumberingButton, "clicked"));
     QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 0);
 
+    auto *search = dialog->findChild<QObject *>(QStringLiteral("le_104_documentation_search"));
+    auto *results = dialog->findChild<QObject *>(QStringLiteral("lsv_104_documentation_searchresults"));
+    auto *searchCount = dialog->findChild<QObject *>(QStringLiteral("lbl_104_documentation_searchcount"));
+    QVERIFY(search && results && searchCount);
+    QSignalSpy searchWarnings(&engine, &QQmlEngine::warnings);
+    // 搜索未展开文档的正文，不依赖目录是否展开；英文大小写不影响结果。
+    QVERIFY(QMetaObject::invokeMethod(pointTableButton, "clicked"));
+    QVERIFY(search->setProperty("text", QStringLiteral("SeSsIoN.JsOn")));
+    QTRY_VERIFY(results->property("count").toInt() > 0);
+    QVERIFY(!documentTree->isVisible());
+    QQuickItem *firstSearchResult = nullptr;
+    QTRY_VERIFY((firstSearchResult = findVisualItem(
+                     window.contentItem(), QStringLiteral("btn_104_documentation_result_0"))));
+    QVERIFY(QMetaObject::invokeMethod(firstSearchResult, "clicked"));
+    QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 7);
+    QObject *highlight = nullptr;
+    QTRY_VERIFY(([&] {
+        const QVariant value = dialog->property("highlightedSearchItem");
+        highlight = value.value<QObject *>();
+        if (!highlight && value.canConvert<QJSValue>()) highlight = value.value<QJSValue>().toQObject();
+        return highlight != nullptr;
+    }()));
+    QVERIFY(highlight->property("searchHighlighted").toBool());
+    QVERIFY(highlight->property("searchableText").toString().contains(QStringLiteral("session.json")));
+    auto *highlightItem = qobject_cast<QQuickItem *>(highlight);
+    auto *documentStack = dialog->findChild<QQuickItem *>(QStringLiteral("stk_104_documentation"));
+    QVERIFY(highlightItem && documentStack);
+    QTRY_VERIFY(highlightItem->isVisible());
+    QTRY_VERIFY(highlightItem->mapToItem(documentStack, QPointF()).y() < documentStack->height());
+    QTRY_VERIFY(highlightItem->mapToItem(documentStack, QPointF()).y() + highlightItem->height() > 0);
+
+    QVERIFY(search->setProperty("text", QStringLiteral("不存在的检索词98765")));
+    QTRY_COMPARE(results->property("count").toInt(), 0);
+    QVERIFY(searchCount->property("text").toString().contains(QStringLiteral("没有找到")));
+    QVERIFY(!highlight->property("searchHighlighted").toBool());
+    QVERIFY(search->setProperty("text", QStringLiteral("导入与分段")));
+    QTRY_VERIFY(results->property("count").toInt() > 0);
+    QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
+    QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 1);
+    QVERIFY(search->setProperty("text", QStringLiteral("IOA = BaseIOA + 点号")));
+    QTRY_VERIFY(results->property("count").toInt() > 0);
+    QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
+    QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 0);
+    QVERIFY(search->setProperty("text", QString()));
+    QTRY_VERIFY(documentTree->isVisible());
+    QTRY_VERIFY((pointNumberingButton = findVisualItem(
+                     window.contentItem(), QStringLiteral("btn_104_documentation_pointnumbering"))));
+    QTRY_VERIFY(pointNumberingButton->isVisible());
+    QCOMPARE(searchWarnings.count(), 0);
+
     const QString screenshot =
         qEnvironmentVariable("IEC104_ENGINEERING_GUIDE_SCREENSHOT");
     if (!screenshot.isEmpty()) {

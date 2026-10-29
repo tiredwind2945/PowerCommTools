@@ -34,7 +34,8 @@ public:
                             const QString &path, Format format,
                             QString *errorMessage = nullptr);
     static bool writeSnapshot(const CommunicationLogSnapshot &snapshot, const QString &path,
-                              Format format, QString *errorMessage = nullptr);
+                              Format format, QString *errorMessage = nullptr,
+                              qint64 maximumJsonBytes = 0, const QString &sizeLimitError = {});
     // 同步导出：校验 + 写盘，供测试与不需要后台执行的调用方使用。
     static bool exportEvents(const QVector<CommunicationEventRecord> &records,
                              const QString &path, Format format,
