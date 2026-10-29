@@ -51,6 +51,8 @@ function(powercommtools_add_libredwg)
                 "${CMAKE_BINARY_DIR}/libexec/libredwg")
     endif()
 
-    install(TARGETS dwg2dxf
-        RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/libredwg")
+    if(POWERCOMMTOOLS_BUILD_SUITE)
+        install(TARGETS dwg2dxf
+            RUNTIME DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}/libredwg")
+    endif()
 endfunction()

@@ -30,20 +30,25 @@ build_linux:
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_STANDARD=17 \
         -DCMAKE_CXX_STANDARD_REQUIRED=ON \
+        -DPOWERCOMMTOOLS_BUILD_SUITE=OFF \
+        -DPOWERCOMMTOOLS_BUILD_IEC104_APP=ON \
+        -DPOWERCOMMTOOLS_BUILD_IEC61850_APP=OFF \
+        -DPOWERCOMMTOOLS_BUILD_MODBUS_APP=OFF \
         -DCMAKE_INSTALL_PREFIX="$CI_PROJECT_DIR/install" \
         -DPOWERCOMM_FRAMEWORK_SOURCE_DIR="$CI_PROJECT_DIR/../powercommframework"
-      cmake --build build --parallel "$(nproc)"
+      cmake --build build --target powercomm104 --parallel "$(nproc)"
     - cmake --install build --prefix "$CI_PROJECT_DIR/install"
     - |
       PACKAGE_VERSION="${PACKAGE_VERSION:-0.1.0}" PACKAGE_NO_TARBALL=1 \
         bash packaging/package_linux.sh "$CI_PROJECT_DIR/install" "$CI_PROJECT_DIR/package"
       bash packaging/appimage_linux.sh \
         "$CI_PROJECT_DIR/package/PowerCommTools_${PACKAGE_VERSION:-0.1.0}_linux_x64" "$CI_PROJECT_DIR/package"
+      test -s "$CI_PROJECT_DIR/package/PowerComm104-${PACKAGE_VERSION:-0.1.0}-x86_64.AppImage"
   artifacts:
     when: always
     expire_in: 7 days
     paths:
-      - package/*-x86_64.AppImage
+      - package/PowerComm104-*-x86_64.AppImage
 
 publish_to_nextcloud:
   stage: publish
@@ -62,7 +67,7 @@ publish_to_nextcloud:
     - set -eu
     - test -n "${NEXTCLOUD_PASSWORD:-}" || { echo '请在 GitLab CI/CD Variables 中设置 NEXTCLOUD_PASSWORD'; exit 1; }
     - |
-      for appimage in package/*-x86_64.AppImage; do
+      for appimage in package/PowerComm104-*-x86_64.AppImage; do
         test -f "$appimage" || { echo "未找到 $appimage"; exit 1; }
         echo "上传 $appimage 到 Nextcloud"
         curl --fail --silent --show-error --retry 3 \

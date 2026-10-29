@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 用法: appimage_linux.sh <package_root> <output_dir> [icons_dir]
-# 将 package_linux.sh（PACKAGE_NO_TARBALL=1）生成的散件包转换为 4 个自包含 AppImage。
+# 将 package_linux.sh（PACKAGE_NO_TARBALL=1）生成的散件包转换为自包含 AppImage。
 # 依赖: appimagetool（Architecture 固定 x86_64，见 CI 镜像封装的 appimagetool 包装脚本）。
 set -euo pipefail
 
@@ -17,8 +17,6 @@ work_dir="$output_dir/.appimage-build"
 for d in bin lib plugins Qml; do
     [ -d "$package_root/$d" ] || { echo "缺少打包目录：$package_root/$d" >&2; exit 1; }
 done
-[ -x "$package_root/bin/PowerCommTools" ] || { echo "未找到 $package_root/bin/PowerCommTools" >&2; exit 1; }
-
 if ! command -v appimagetool >/dev/null 2>&1; then
     echo "未找到 appimagetool，请安装 AppImageKit 工具" >&2
     exit 1

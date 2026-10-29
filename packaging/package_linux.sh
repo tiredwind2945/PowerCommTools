@@ -12,9 +12,13 @@ package_root="$output_dir/$package_name"
 
 apps=("PowerCommTools" "PowerComm104" "PowerComm61850" "PowerCommModbus")
 
-if [ ! -x "$install_dir/bin/PowerCommTools" ]; then
-    echo "未找到已安装的 Release 程序：$install_dir/bin/PowerCommTools" >&2
-    echo "请先构建并执行 cmake --install ——prefix $install_dir。" >&2
+found_app=0
+for app in "${apps[@]}"; do
+    if [ -x "$install_dir/bin/$app" ]; then found_app=1; break; fi
+done
+if [ "$found_app" -eq 0 ]; then
+    echo "未找到已安装的 Release 程序：$install_dir/bin" >&2
+    echo "请先构建并执行 cmake --install --prefix $install_dir。" >&2
     exit 1
 fi
 
