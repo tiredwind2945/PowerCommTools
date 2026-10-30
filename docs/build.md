@@ -72,6 +72,12 @@ cmake --build .build/windows-msvc-debug --config Debug --target powercommmodbus 
 
 Release 与发布：
 
+双击 `install/bin/package104windows.bat` 或 `install/bin/package61850windows.bat` 可自动构建、
+安装并在 `install/bin` 生成对应的 `<App>_<version>_standalone.exe`；打包结束后窗口自动关闭。
+构建机需要 CMake、Visual Studio 2022 C++
+工具、Qt 6.10 和 7-Zip，以及同级 PowerCommFramework 源码或已安装的框架组件。
+该单文件在启动时解压到临时目录。
+
 ```powershell
 cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release

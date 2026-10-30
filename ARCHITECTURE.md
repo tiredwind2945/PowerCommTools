@@ -56,7 +56,7 @@ PowerCommTools 当前没有持久工程根。IEC104/IEC61850 Client/Server 调�
 ```text
 powercommtools/
 ├── .build/                 CMake 中间文件（忽略）
-├── install/                cmake --install 的可运行树（产物忽略，bin/build.sh、bin/build.bat 除外）
+├── install/                cmake --install 的可运行树（产物忽略，bin 下构建和打包入口脚本除外）
 ├── dist/                   最终发布包（忽略）
 ├── cmake/                  可复用 CMake 模块
 ├── docs/                   产品、开发和运维文档
@@ -300,7 +300,9 @@ Modbus QML 模块。三个协议独立程序只负责装配根页面或工作区
 发行版和部署格式确定后再完善，不假定开发机产物可直接跨发行版运行。
 Linux 本地 `install/bin/build.sh` 使用独立的 `.build/linux-local-release/` 构建目录，安装到
 `install/`，四个可执行程序位于 `install/bin/`；预设构建仍安装到 `install/<preset>/`。
-本地构建脚本 `build.sh` 和 `build.bat` 有意保留在 `install/bin/`，执行后可在同一目录运行程序。
+本地构建脚本 `build.sh` 和 `build.bat` 以及 Windows 单文件打包入口
+`package104windows.bat`、`package61850windows.bat` 保留在 `install/bin/`；打包实现仍由
+`packaging/` 维护，生成的单文件也放在 `install/bin/`。
 
 ## 6. 当前演进顺序
 

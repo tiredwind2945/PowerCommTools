@@ -1,5 +1,10 @@
 # 打包目录
 
+- `install/bin/package104windows.bat` 和 `install/bin/package61850windows.bat`：双击后自动配置、构建和安装
+  Windows Release，分别在 `install/bin` 生成对应的 `<App>_<version>_standalone.exe`，
+  打包结束后窗口自动关闭。需要 CMake、Visual Studio 2022 C++ 工具、
+  Qt 6.10 和 7-Zip，以及同级 PowerCommFramework 源码或已安装的框架组件。
+  输出为包含运行时依赖的自解压程序，启动时解压到临时目录。
 - `package_windows.ps1`：消费 `install/windows-msvc-release`，用 Qt 6
   `windeployqt` 收集 QML 和运行库，并在 `dist/` 生成 ZIP。
 - `package_standalone_windows.ps1`：消费同一 Release 安装树，按 `-App` 选择

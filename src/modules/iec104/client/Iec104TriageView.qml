@@ -155,11 +155,9 @@ Item {
         function onTriageChanged() { root.refreshManual() }
     }
 
-    // 选择器若被内部赋值打断绑定，这里补一次同步，避免显示与内容不一致。
     Connections {
         target: root
         function onCurrentKeyChanged() {
-            groupField.currentIndex = root.groupIndex
             root.evidenceHint = ""
             root.copyHint = ""
         }
@@ -239,7 +237,7 @@ Item {
                 Layout.preferredWidth: 168
                 Accessible.name: qsTr("场景类别")
                 model: root.activeGroups.map(function (group) { return group.label })
-                currentIndex: root.groupIndex
+                Binding on currentIndex { value: root.groupIndex }
                 onActivated: {
                     const keys = root.activeGroups[currentIndex].keys
                     if (keys.length > 0)
