@@ -961,27 +961,55 @@ Panel {
     Popup {
         id: eventFilters
         objectName: "dlg_communicationlog_eventfilters"
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: 320; padding: 18; modal: true
-        contentItem: ColumnLayout {
-            Cell { text: qsTr("事件筛选"); font.bold: true }
-            FilterBox { objectName: "cmb_communicationlog_severity"; Layout.fillWidth: true; caption: qsTr("全部级别"); severityLabels: true; choices: root.logController.eventSeverityOptions; filterValue: root.logController.eventSeverityFilter; onChosen: value => root.logController.eventSeverityFilter = value }
-            FilterBox { objectName: "cmb_communicationlog_category"; Layout.fillWidth: true; caption: qsTr("全部分类"); choices: root.logController.eventCategoryOptions; labels: root.logController.eventCategoryLabels; filterValue: root.logController.eventCategoryFilter; onChosen: value => root.logController.eventCategoryFilter = value }
-            Action { text: qsTr("完成"); Layout.alignment: Qt.AlignRight; onClicked: eventFilters.close() }
+        parent: eventFilterButton
+        x: parent.width - width
+        y: parent.height + 4
+        width: Overlay.overlay ? Math.min(260, Math.max(0, Overlay.overlay.width - 16)) : 260
+        height: Math.min(eventFilterContent.implicitHeight + topPadding + bottomPadding,
+                         Overlay.overlay ? Math.max(0, Overlay.overlay.height - 16) : eventFilterContent.implicitHeight + topPadding + bottomPadding)
+        padding: 10
+        margins: 8
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        background: Rectangle { radius: Theme.radius; color: Theme.surface; border.color: Theme.border }
+        contentItem: ScrollView {
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            contentWidth: availableWidth
+            ColumnLayout {
+                id: eventFilterContent
+                width: parent.width
+                Cell { text: qsTr("事件筛选"); font.bold: true }
+                FilterBox { objectName: "cmb_communicationlog_severity"; Layout.fillWidth: true; caption: qsTr("全部级别"); severityLabels: true; choices: root.logController.eventSeverityOptions; filterValue: root.logController.eventSeverityFilter; onChosen: value => root.logController.eventSeverityFilter = value }
+                FilterBox { objectName: "cmb_communicationlog_category"; Layout.fillWidth: true; caption: qsTr("全部分类"); choices: root.logController.eventCategoryOptions; labels: root.logController.eventCategoryLabels; filterValue: root.logController.eventCategoryFilter; onChosen: value => root.logController.eventCategoryFilter = value }
+            }
         }
     }
     Popup {
         id: frameFiltersDialog
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: 320; padding: 18; modal: true
-        contentItem: ColumnLayout {
-            Cell { text: qsTr("报文筛选"); font.bold: true }
-            FilterBox { objectName: "cmb_communicationlog_direction"; Layout.fillWidth: true; caption: qsTr("全部方向"); choices: ["TX", "RX"]; labels: ({"TX": qsTr("发送"), "RX": qsTr("接收")}); filterValue: root.logController.frameDirectionFilter; onChosen: value => root.logController.frameDirectionFilter = value }
-            FilterBox { Layout.fillWidth: true; caption: qsTr("全部层级"); choices: root.logController.frameLayerOptions; labels: root.logController.frameLayerLabels; filterValue: root.logController.frameLayerFilter; onChosen: value => root.logController.frameLayerFilter = value }
-            FilterBox { Layout.fillWidth: true; caption: qsTr("全部功能"); choices: root.logController.frameFunctionOptions; labels: root.logController.frameFunctionLabels; filterValue: root.logController.frameFunctionFilter; onChosen: value => root.logController.frameFunctionFilter = value }
-            Action { text: qsTr("完成"); Layout.alignment: Qt.AlignRight; onClicked: frameFiltersDialog.close() }
+        parent: frameFilterButton
+        x: parent.width - width
+        y: parent.height + 4
+        width: Overlay.overlay ? Math.min(260, Math.max(0, Overlay.overlay.width - 16)) : 260
+        height: Math.min(frameFilterContent.implicitHeight + topPadding + bottomPadding,
+                         Overlay.overlay ? Math.max(0, Overlay.overlay.height - 16) : frameFilterContent.implicitHeight + topPadding + bottomPadding)
+        padding: 10
+        margins: 8
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+        background: Rectangle { radius: Theme.radius; color: Theme.surface; border.color: Theme.border }
+        contentItem: ScrollView {
+            clip: true
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            contentWidth: availableWidth
+            ColumnLayout {
+                id: frameFilterContent
+                width: parent.width
+                Cell { text: qsTr("报文筛选"); font.bold: true }
+                FilterBox { objectName: "cmb_communicationlog_direction"; Layout.fillWidth: true; caption: qsTr("全部方向"); choices: ["TX", "RX"]; labels: ({"TX": qsTr("发送"), "RX": qsTr("接收")}); filterValue: root.logController.frameDirectionFilter; onChosen: value => root.logController.frameDirectionFilter = value }
+                FilterBox { Layout.fillWidth: true; caption: qsTr("全部层级"); choices: root.logController.frameLayerOptions; labels: root.logController.frameLayerLabels; filterValue: root.logController.frameLayerFilter; onChosen: value => root.logController.frameLayerFilter = value }
+                FilterBox { Layout.fillWidth: true; caption: qsTr("全部功能"); choices: root.logController.frameFunctionOptions; labels: root.logController.frameFunctionLabels; filterValue: root.logController.frameFunctionFilter; onChosen: value => root.logController.frameFunctionFilter = value }
+            }
         }
     }
     ColumnLayout {
@@ -1246,7 +1274,7 @@ Panel {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("定位当前通道/会话缓存中的最近异常，并清除事件的搜索、级别、分类和关联筛选")
                         }
-                        Action { objectName: "btn_communicationlog_eventfilters"; text: qsTr("筛选…"); onClicked: eventFilters.open() }
+                        Action { id: eventFilterButton; objectName: "btn_communicationlog_eventfilters"; text: qsTr("筛选"); onClicked: eventFilters.visible ? eventFilters.close() : eventFilters.open() }
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
                 }
@@ -1397,7 +1425,7 @@ ListView {
                             }
                         }
                         Item { Layout.fillWidth: true }
-                        Action { objectName: "btn_communicationlog_framefilters"; text: qsTr("筛选…"); onClicked: frameFiltersDialog.open() }
+                        Action { id: frameFilterButton; objectName: "btn_communicationlog_framefilters"; text: qsTr("筛选"); onClicked: frameFiltersDialog.visible ? frameFiltersDialog.close() : frameFiltersDialog.open() }
                     }
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
                 }
