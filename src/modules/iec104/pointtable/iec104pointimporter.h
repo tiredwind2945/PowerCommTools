@@ -31,6 +31,7 @@ struct Iec104PointImportResult
     QVector<Iec104PointDefinition> points;
     QVector<Iec104PointDefinition> controls;
     QString error;
+    QString encodingWarning;
     int ignoredControls = 0;
     int skippedRows = 0;
     int overwrittenRows = 0;

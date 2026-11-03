@@ -28,10 +28,13 @@ private slots:
     }
     void validatesWholeFile_data();
     void validatesWholeFile();
+    void detectsCsvEncodingWarning_data();
+    void detectsCsvEncodingWarning();
     void importsExcelAddressAndUnit();
     void importsRcdLikeReferenceServer();
     void importsAutomaticPointNumberingRule();
     void importsFrameworkFieldCorpus();
+    void importsFrameworkRtuSamples();
     void importsCsvSetpointRows();
     void retainsClientSamplesAndDefinitions();
     void importsAndServesRealPoints();
@@ -82,6 +85,49 @@ void Iec104PointImportTest::validatesWholeFile()
         QVERIFY(result.points.at(1).source.contains(QStringLiteral("3")));
         QVERIFY(!Iec104PointImporter::read(dir.filePath("points.csv"), "UTF-8", 1, unique).error.isEmpty());
     }
+}
+
+void Iec104PointImportTest::detectsCsvEncodingWarning_data()
+{
+    QTest::addColumn<QByteArray>("bytes");
+    QTest::addColumn<bool>("warning");
+    QTest::addColumn<bool>("success");
+    const QByteArray header("ioa,name,type\n1,");
+    const QByteArray suffix(",YX\n");
+    QTest::newRow("ascii") << (header + "switch" + suffix) << false << true;
+    const auto chinese = header + QStringLiteral("开关").toUtf8() + suffix;
+    QTest::newRow("utf8-chinese") << chinese << false << true;
+    QTest::newRow("utf8-bom") << (QByteArray::fromHex("efbbbf") + chinese) << false << true;
+    QTest::newRow("valid-replacement-character")
+        << (header + QByteArray::fromHex("efbfbd") + suffix) << false << true;
+    QTest::newRow("gb18030") << (header + QByteArray::fromHex("bfaab9d8") + suffix) << true << false;
+    QTest::newRow("utf16-bom") << QByteArray::fromHex("fffe69006f006100") << true << false;
+    QTest::newRow("overlong-utf8") << (header + QByteArray::fromHex("c0af") + suffix) << true << false;
+    QTest::newRow("truncated-utf8") << (header + QByteArray::fromHex("e4b8")) << true << false;
+    QTest::newRow("malformed-csv") << (header + "\"unterminated") << false << false;
+}
+
+void Iec104PointImportTest::detectsCsvEncodingWarning()
+{
+    QFETCH(QByteArray, bytes);
+    QFETCH(bool, warning);
+    QFETCH(bool, success);
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = writeFile(dir, bytes);
+    QVERIFY(!path.isEmpty());
+    const auto result = Iec104PointImporter::read(path, "UTF-8", 10000, false);
+    QCOMPARE(!result.encodingWarning.isEmpty(), warning);
+    QCOMPARE(result.error.isEmpty(), success);
+    if (!success) QVERIFY(result.points.isEmpty());
+    if (QByteArray(QTest::currentDataTag()) == "gb18030") {
+        const auto explicitLegacy = Iec104PointImporter::read(path, "GB18030", 10000, false);
+        QVERIFY(explicitLegacy.error.isEmpty());
+        QVERIFY(explicitLegacy.encodingWarning.isEmpty());
+    }
+    const auto missing = Iec104PointImporter::read(dir.filePath("missing.csv"), "UTF-8", 10000, false);
+    QVERIFY(!missing.error.isEmpty());
+    QVERIFY(missing.encodingWarning.isEmpty());
 }
 
 void Iec104PointImportTest::importsExcelAddressAndUnit()
@@ -262,7 +308,7 @@ void Iec104PointImportTest::importsFrameworkFieldCorpus()
     QStringList failures;
     for (const QString &path : std::as_const(files)) {
         const auto result = Iec104PointImporter::read(
-            path, QStringLiteral("UTF-8"), 50000, true, true);
+            path, QStringLiteral("UTF-8"), 10000, true, true);
         const int imported = result.points.size() + result.controls.size();
         if (!result.error.isEmpty() || imported == 0) {
             failures.append(QStringLiteral("%1：%2")
@@ -279,8 +325,53 @@ void Iec104PointImportTest::importsFrameworkFieldCorpus()
                           << "imported" << imported
                           << "skipped" << result.skippedRows
                           << "overwritten" << result.overwrittenRows;
+        const auto clientResult = Iec104PointImporter::read(
+            path, QStringLiteral("UTF-8"), 50000, false, true);
+        if (!clientResult.error.isEmpty()
+            || clientResult.points.size() + clientResult.controls.size() == 0) {
+            failures.append(QStringLiteral("%1（客户端）：%2")
+                                .arg(QFileInfo(path).fileName(), clientResult.error));
+        }
     }
     QVERIFY2(failures.isEmpty(), qPrintable(failures.join(QLatin1Char('\n'))));
+}
+
+void Iec104PointImportTest::importsFrameworkRtuSamples()
+{
+    const QDir corpus(QStringLiteral(POWERCOMM_FRAMEWORK_TEST_DATA_DIR));
+    struct Sample { const char *path; int yx; int yc; int yk; int yt; const char *firstYx; };
+    const Sample samples[] = {
+        {"stations/怀安变/怀安变.xlsx", 423, 161, 76, 19, "声光报警器-状态"},
+        {"stations/朝阳变/朝阳变辅控点表1.xlsx", 339, 1006, 8, 0, "1号主变油色谱氢气告警"},
+    };
+    for (const auto &sample : samples) {
+        const QString path = corpus.filePath(QString::fromUtf8(sample.path));
+        for (const bool server : {false, true}) {
+            const auto result = Iec104PointImporter::read(path, QStringLiteral("UTF-8"),
+                                                         server ? 10000 : 50000, server, true);
+            QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+            QCOMPARE(result.yxBase.count, sample.yx);
+            QCOMPARE(result.ycBase.count, sample.yc);
+            QCOMPARE(result.ykBase.count, sample.yk);
+            QCOMPARE(result.ytBase.count, sample.yt);
+            QCOMPARE(result.skippedRows, 0);
+            QCOMPARE(result.overwrittenRows, 0);
+            QCOMPARE(result.points.first().pointNo, 0);
+            QCOMPARE(result.points.first().ioa, 0x0001);
+            QCOMPARE(result.points.first().name, QString::fromUtf8(sample.firstYx));
+            QCOMPARE(result.points.at(sample.yx).ioa, 0x4001);
+            QCOMPARE(result.controls.first().ioa, 0x6001);
+            if (sample.yt) {
+                const auto &setpoint = result.controls.at(sample.yk);
+                QCOMPARE(setpoint.ioa, 0x6201);
+                QCOMPARE(setpoint.name, QStringLiteral("空调控制器1#35kv开关室东1#温度设定"));
+            }
+            for (const auto &point : result.points)
+                QVERIFY(point.ioa >= 1 && point.ioa <= 0xFFFFFF);
+            for (const auto &point : result.controls)
+                QVERIFY(point.ioa >= 1 && point.ioa <= 0xFFFFFF);
+        }
+    }
 }
 
 void Iec104PointImportTest::importsCsvSetpointRows()

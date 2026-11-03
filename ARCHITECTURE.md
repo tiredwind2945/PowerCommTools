@@ -113,6 +113,12 @@ IEC104 入口在应用导航中按客户端调试、模拟服务端、通信日�
 `Iec104Workspace.qml` 保持 Client/Server 页面及各自 Controller 常驻，切换子工具时保留
 当前连接、点表和日志。日志分析页集中查看两端当前会话日志，故障排查页只组合 Controller
 已经暴露的连接、监听、点表和通信统计状态。Server 的点表、选择、过滤与客户端会话由 C++ Model 管理。
+Client 的 `Iec104ConnectionModel` 在客户端模块内持有多个独立 Controller，每个 Controller
+继续独占一个 Core 客户端、点表 Model、命令状态与通信日志；QML 只将当前选择绑定到原有工作区，
+不因切换销毁后台连接。界面先新建连接参数，再复用 `Iec104PointImportDialog` 为该连接导入一份点表；
+连接卡片中的更换入口也使用同一窗口，异步导入仍由对应 Controller 编排。命令执行或预置期间
+拒绝切换，移除连接要求先停止活动。命名连接列表通过统一 Settings Service 保存用户级参数及点表
+路径，不引入工程根；诊断包枚举全部客户端日志，日志分析与排查页面跟随当前选择。
 `src/modules/iec104/pointtable` 是两端共享的点表导入编排，编入
 `powercommtools_iec104pointtable`；使用 QtConcurrent 调度 Core 的 `PointTableParser`，
 只处理 IOA 映射、容量和重复点等产品导入策略。Client/Server 分别应用结果，彼此不依赖。

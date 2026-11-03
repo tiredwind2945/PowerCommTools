@@ -29,8 +29,11 @@ namespace Iec104Shared {
 
 ClientConnectionSettings loadClientConnectionSettings()
 {
-    const QVariantMap values = readGroup(clientSettingsGroup,
-                                         clientLegacySettingsGroup);
+    return clientConnectionSettingsFromMap(readGroup(clientSettingsGroup, clientLegacySettingsGroup));
+}
+
+ClientConnectionSettings clientConnectionSettingsFromMap(const QVariantMap &values)
+{
     ClientConnectionSettings settings;
     settings.serverAddress = values.value(QStringLiteral("serverAddress"),
                                           settings.serverAddress).toString();
@@ -58,7 +61,12 @@ bool saveClientConnectionSettings(const ClientConnectionSettings &settings)
 {
     return SettingsService::writeVersionedGroup(
         QString::fromLatin1(clientSettingsGroup), settingsSchemaVersion,
-        {{QStringLiteral("serverAddress"), settings.serverAddress},
+        clientConnectionSettingsToMap(settings));
+}
+
+QVariantMap clientConnectionSettingsToMap(const ClientConnectionSettings &settings)
+{
+    return {{QStringLiteral("serverAddress"), settings.serverAddress},
          {QStringLiteral("serverPort"), settings.serverPort},
          {QStringLiteral("commonAddress"), settings.commonAddress},
          {QStringLiteral("commonAddressSize"), settings.commonAddressSize},
@@ -66,7 +74,7 @@ bool saveClientConnectionSettings(const ClientConnectionSettings &settings)
          {QStringLiteral("autoReconnect"), settings.autoReconnect},
          {QStringLiteral("reconnectInterval"),
           boundedReconnectIntervalMs(settings.reconnectIntervalMs)},
-         {QStringLiteral("pointTablePath"), settings.pointTablePath}});
+         {QStringLiteral("pointTablePath"), settings.pointTablePath}};
 }
 
 int boundedReconnectIntervalMs(int milliseconds)

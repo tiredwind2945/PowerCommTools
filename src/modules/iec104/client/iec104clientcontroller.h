@@ -4,6 +4,7 @@
 #include "communicationlogcontroller.h"
 #include "iec104pointimporter.h"
 #include "iec104triage.h"
+#include "iec104settings.h"
 
 #include <powercomm/iec104/iec104client.h>
 
@@ -17,6 +18,7 @@
 #include <QVariantMap>
 
 #include <functional>
+#include <utility>
 
 class Iec104ClientController : public QObject
 {
@@ -94,6 +96,11 @@ public:
     Q_INVOKABLE bool importPointTable(
         const QUrl &url, const QString &encoding = QStringLiteral("UTF-8"));
     explicit Iec104ClientController(QObject *parent = nullptr);
+    // Managed connections never read or overwrite the legacy single-client settings.
+    Iec104ClientController(const Iec104Shared::ClientConnectionSettings &settings,
+                           QObject *parent);
+    Iec104Shared::ClientConnectionSettings connectionSettings() const;
+    void setSettingsWriter(std::function<bool()> writer) { m_settingsWriter = std::move(writer); }
 
     CommunicationLogController *logController() { return &m_log; }
     bool connected() const;
@@ -143,6 +150,7 @@ public:
     QString typeFilter() const;
     void setTypeFilter(const QString &type);
     Q_INVOKABLE void setDataColumnFilter(int column, const QString &text);
+    Q_INVOKABLE QString dataColumnFilter(int column) const { return m_filterModel.columnFilter(column); }
     /// 四遥过滤键，页面页签按索引取值即可，不硬编码协议字符串。
     Q_INVOKABLE QStringList pointKindKeys() const;
 
@@ -193,6 +201,7 @@ signals:
     /// 一次导入结束（含自动恢复）：true 表示点表已替换。
     /// 界面据此在成功时关闭导入对话框，失败时保留对话框就地显示原因。
     void importFinished(bool success);
+    void importEncodingWarning(const QString &message);
     /// 总召成功结束（失败仍走 errorText）：界面据此给出可见完成提示，
     /// 避免结果只落在通信日志里。
     void generalInterrogationCompleted(int receivedCount);
@@ -212,6 +221,10 @@ signals:
     void commandAutoDismissRequested();
 
 private:
+    Iec104ClientController(QObject *parent,
+                           const Iec104Shared::ClientConnectionSettings *settings);
+    bool m_managedSettings = false;
+    std::function<bool()> m_settingsWriter;
     bool eventFilter(QObject *watched, QEvent *event) override;
     Iec104PointImporter m_importer;
     QString m_importMessage;
@@ -226,7 +239,7 @@ private:
     void updateErrorText(const QString &error);
     quint64 submitGeneralInterrogation();
     void setRetryPending(bool pending);
-    void loadConfiguration();
+    void loadConfiguration(const Iec104Shared::ClientConnectionSettings &settings);
     /// 显示设置：实时数据表的协议详情浮层开关。
     void loadDisplaySettings();
     /// 把当前内存中的完整连接配置写回设置；成功返回 true。

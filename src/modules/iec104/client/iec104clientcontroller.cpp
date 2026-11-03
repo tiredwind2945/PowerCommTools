@@ -20,7 +20,20 @@
 #include <cmath>
 
 Iec104ClientController::Iec104ClientController(QObject *parent)
+    : Iec104ClientController(parent, nullptr)
+{
+}
+
+Iec104ClientController::Iec104ClientController(
+    const Iec104Shared::ClientConnectionSettings &settings, QObject *parent)
+    : Iec104ClientController(parent, &settings)
+{
+}
+
+Iec104ClientController::Iec104ClientController(
+    QObject *parent, const Iec104Shared::ClientConnectionSettings *settings)
     : QObject(parent)
+    , m_managedSettings(settings != nullptr)
     , m_importer(this)
     , m_client(this)
     , m_dataModel(this)
@@ -29,6 +42,8 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
 {
     connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ClientController::importChanged);
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
+        if (!m_restoringPointTable && !result.encodingWarning.isEmpty())
+            emit importEncodingWarning(result.encodingWarning);
         if (!result.error.isEmpty()) {
             m_importMessage = result.error;
             // 自动恢复失败不是用户这次操作的错误：不写错误事件，
@@ -51,7 +66,8 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
                 m_importMessage += tr(" %1").arg(result.baseSummary);
             // 记住这次成功导入的路径，下次启动直接恢复。
             m_savedPointTablePath = m_pendingPointTablePath;
-            Iec104Shared::saveClientPointTablePath(m_savedPointTablePath);
+            if (!persistClientSettings())
+                setErrorText(tr("点表已导入，但连接配置保存失败。"), false);
         }
         const bool succeeded = result.error.isEmpty();
         m_restoringPointTable = false;
@@ -61,7 +77,7 @@ Iec104ClientController::Iec104ClientController(QObject *parent)
         // 成功与否分开通知：对话框在成功时关闭，失败时必须留在原地显示原因。
         emit importFinished(succeeded);
     });
-    loadConfiguration();
+    loadConfiguration(settings ? *settings : Iec104Shared::loadClientConnectionSettings());
     loadDisplaySettings();
     m_client.setAutoReconnect(m_autoReconnect);
     m_client.setReconnectIntervalMs(m_reconnectIntervalMs);
@@ -1077,10 +1093,8 @@ void Iec104ClientController::setDataToolTips(bool enabled)
     emit dataToolTipsChanged();
 }
 
-void Iec104ClientController::loadConfiguration()
+void Iec104ClientController::loadConfiguration(const Iec104Shared::ClientConnectionSettings &settings)
 {
-    const Iec104Shared::ClientConnectionSettings settings =
-        Iec104Shared::loadClientConnectionSettings();
     m_serverAddress = settings.serverAddress;
     m_serverPort = settings.serverPort;
     m_commonAddress = settings.commonAddress;
@@ -1093,6 +1107,13 @@ void Iec104ClientController::loadConfiguration()
 
 bool Iec104ClientController::persistClientSettings()
 {
+    if (m_managedSettings)
+        return !m_settingsWriter || m_settingsWriter();
+    return Iec104Shared::saveClientConnectionSettings(connectionSettings());
+}
+
+Iec104Shared::ClientConnectionSettings Iec104ClientController::connectionSettings() const
+{
     Iec104Shared::ClientConnectionSettings settings;
     settings.serverAddress = m_serverAddress;
     settings.serverPort = m_serverPort;
@@ -1102,7 +1123,7 @@ bool Iec104ClientController::persistClientSettings()
     settings.autoReconnect = m_autoReconnect;
     settings.reconnectIntervalMs = m_reconnectIntervalMs;
     settings.pointTablePath = m_savedPointTablePath;
-    return Iec104Shared::saveClientConnectionSettings(settings);
+    return settings;
 }
 
 void Iec104ClientController::restoreLastPointTable()

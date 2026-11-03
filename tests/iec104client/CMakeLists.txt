@@ -1,6 +1,20 @@
 qt_add_executable(iec104triagetest
     tstiec104triage.cpp
 )
+
+qt_add_executable(iec104connectionstest tstiec104connections.cpp)
+target_link_libraries(iec104connectionstest PRIVATE powercommtools_iec104client
+    powercommtools_controlsqmlplugin powercommtools_servicesqmlplugin
+    powercommtools_iec104qmlplugin PowerComm::IEC104 Qt6::Test Qt6::Quick
+    Qt6::QuickControls2 Qt6::Network)
+add_test(NAME iec104multiconnection COMMAND iec104connectionstest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-connections-test.txt,txt)
+set_tests_properties(iec104multiconnection PROPERTIES TIMEOUT 90
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+if(WIN32)
+    set_tests_properties(iec104multiconnection PROPERTIES ENVIRONMENT_MODIFICATION
+        "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
 target_include_directories(iec104triagetest PRIVATE
     ../../src/modules/iec104/client
 )
@@ -115,7 +129,10 @@ target_compile_definitions(iec104pointimporttest PRIVATE
     POWERCOMM_FRAMEWORK_TEST_DATA_DIR="${POWERCOMM_FRAMEWORK_SOURCE_DIR}/tests/data")
 add_test(NAME iec104pointimport COMMAND iec104pointimporttest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-point-import-test.txt,txt)
-set_tests_properties(iec104pointimport PROPERTIES TIMEOUT 40
+add_test(NAME iec104pointencoding COMMAND iec104pointimporttest
+    detectsCsvEncodingWarning validatesWholeFile importsExcelAddressAndUnit importsRcdLikeReferenceServer
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-point-encoding-test.txt,txt)
+set_tests_properties(iec104pointimport iec104pointencoding PROPERTIES TIMEOUT 40
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 
 qt_add_executable(iec104monitortest tstiec104monitor.cpp)

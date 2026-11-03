@@ -211,6 +211,14 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
     const auto parsed = PointTableParser::parse(path, options);
     if (!parsed) {
         const auto &error = parsed.error();
+        // Core currently exposes CSV decoding failures through this diagnostic,
+        // without a dedicated encoding error code. Keep that adaptation here.
+        if (csvFile && encoding == QStringLiteral("UTF-8")
+            && error.message == QStringLiteral("Invalid CSV encoding: UTF-8")) {
+            output.encodingWarning = tr("该 CSV 文件不是有效的 UTF-8 编码，按 UTF-8 读取可能出现乱码。请将文件另存为 UTF-8 后重新导入。");
+            output.error = tr("%1：%2").arg(file.fileName(), output.encodingWarning);
+            return output;
+        }
         output.error = tr("%1：%2").arg(file.fileName(), error.message);
         if (error.context.contains(QStringLiteral("position")))
             output.error += tr("（位置 / CSV 记录行 %1）").arg(error.context.value(QStringLiteral("position")).toLongLong());

@@ -128,6 +128,7 @@ public:
 
     void setTypeFilter(const QString &type);
     void setColumnFilter(int column, const QString &text);
+    QString columnFilter(int column) const;
 
 protected:
     bool filterAcceptsRow(int sourceRow,

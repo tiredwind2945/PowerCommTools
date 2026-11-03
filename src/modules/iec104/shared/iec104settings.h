@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QVariantMap>
 
 // IEC104 客户端连接参数与服务端监听参数的持久化：分组名、历史分组名、
 // schema 版本与各键名只在这里维护一份，避免两端各写一套常量。
@@ -32,6 +33,8 @@ int boundedReconnectIntervalMs(int milliseconds);
 
 ClientConnectionSettings loadClientConnectionSettings();
 bool saveClientConnectionSettings(const ClientConnectionSettings &settings);
+ClientConnectionSettings clientConnectionSettingsFromMap(const QVariantMap &values);
+QVariantMap clientConnectionSettingsToMap(const ClientConnectionSettings &settings);
 
 /// 服务端持久化端口、客户端数、响应开关与最近成功导入的点表路径；
 /// 监听 IP 与公共地址属于高级配置，仍仅当前会话生效。

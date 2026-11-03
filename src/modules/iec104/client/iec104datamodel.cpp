@@ -468,3 +468,7 @@ bool Iec104DataFilterModel::filterAcceptsRow(
     }
     return true;
 }
+QString Iec104DataFilterModel::columnFilter(int column) const
+{
+    return column >= 0 && column < m_columnFilters.size() ? m_columnFilters.at(column) : QString();
+}

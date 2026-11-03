@@ -20,6 +20,12 @@ Item {
     property string pendingDismissCorrelation: ""
     signal dismissed(bool showResult, string correlationId)
 
+    onControllerChanged: {
+        shown = false
+        pendingDismissCorrelation = ""
+        if (autoDismissTimer) autoDismissTimer.stop()
+    }
+
     objectName: "drawer_104_client_command"
     width: Math.min(380, Math.max(330, parent ? parent.width * 0.38 : 380))
     x: shown && parent ? parent.width - width : (parent ? parent.width + 8 : 0)
@@ -115,6 +121,15 @@ Item {
             ColumnLayout {
                 width: parent.width
                 spacing: 10
+
+                Label {
+                    Layout.fillWidth: true
+                    text: root.controller.serverAddress + ":" + root.controller.serverPort
+                        + " · CA " + root.controller.commonAddress
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.WrapAnywhere
+                }
 
                 RowLayout {
                     Layout.fillWidth: true

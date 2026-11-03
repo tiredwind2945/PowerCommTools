@@ -5,7 +5,7 @@ import PowerComm.IEC104
 ProtocolApplicationWindow {
     id: window
     applicationTitle: "PowerComm104"
-    diagnosticLogControllers: [workspace.clientLogController, workspace.serverLogController]
+    diagnosticLogControllers: workspace.clientLogControllers.concat([workspace.serverLogController])
     documentationButtonVisible: true
     onDocumentationRequested: workspace.openDocumentation()
     selectedModeId: "iec104-client"

@@ -296,6 +296,13 @@ public static class PctSfxIcon {
     private static extern bool UpdateResource(IntPtr update, IntPtr type, IntPtr name, ushort language, byte[] data, uint size);
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool EndUpdateResource(IntPtr update, bool discard);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern void SHChangeNotify(uint eventId, uint flags, string item1, IntPtr item2);
+
+    public static void NotifyIconChanged(string executable) {
+        // Tell Explorer that an existing path now has new file resources.
+        SHChangeNotify(0x00002000, 0x0005, executable, IntPtr.Zero);
+    }
 
     private sealed class ResourceName {
         public int Id;
@@ -532,6 +539,8 @@ try {
         Remove-Item -LiteralPath $standaloneExecutable -Force
         throw "The generated single-file archive failed verification:`n$($verifyResult.Output -join "`n")"
     }
+
+    [PctSfxIcon]::NotifyIconChanged($standaloneExecutable)
 
     $outputSize = (Get-Item -LiteralPath $standaloneExecutable).Length
     Write-Host ''

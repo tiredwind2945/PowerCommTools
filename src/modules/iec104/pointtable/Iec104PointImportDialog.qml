@@ -30,9 +30,14 @@ AppDialog {
     signal imported(string summary)
 
     // 导入成功后对话框没有后续动作可做，直接关闭；失败必须留在原地显示原因，
-    // 让用户能改文件或改编码重试。
+    // 让用户能更换文件后重试。
     Connections {
         target: root.targetController
+        function onImportEncodingWarning(message) {
+            if (!root.importInitiated) return
+            encodingWarningDialog.message = message
+            encodingWarningDialog.open()
+        }
         function onImportFinished(success) {
             if (!success || !root.importInitiated)
                 return
@@ -41,6 +46,23 @@ AppDialog {
             root.close()
             if (summary.length > 0)
                 root.imported(summary)
+        }
+    }
+
+    AppDialog {
+        id: encodingWarningDialog
+        objectName: "dlg_104_import_encoding_warning"
+        property string message: ""
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(440, parent ? parent.width - 32 : 440)
+        modal: true
+        title: qsTr("编码提醒")
+        standardButtons: Dialog.Ok
+        contentItem: Label {
+            text: encodingWarningDialog.message
+            color: Theme.primaryText
+            wrapMode: Text.Wrap
         }
     }
 
@@ -91,15 +113,6 @@ AppDialog {
                 }
             }
         }
-        RowLayout {
-            Label { text: qsTr("CSV 编码"); color: Theme.primaryText }
-            AppComboBox {
-                id: encoding
-                Layout.fillWidth: true
-                enabled: !root.targetController.importing
-                model: ["UTF-8", "GB18030"]
-            }
-        }
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
@@ -126,7 +139,7 @@ AppDialog {
                 onClicked: {
                     root.importInitiated = true
                     root.targetController.importPointTable(
-                        root.sourceFile, encoding.currentText)
+                        root.sourceFile, "UTF-8")
                 }
             }
         }

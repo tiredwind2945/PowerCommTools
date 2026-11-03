@@ -7,15 +7,30 @@ import PowerComm.IEC104
 
 Item {
     id: root
-    readonly property alias controller: controller
+    readonly property Iec104ClientController controller: connectionModel.activeController
+    readonly property alias connections: connectionModel
     readonly property bool connected: controller.connected
     property bool autoScroll: true
-    property bool connectionPanelCollapsed: false
-    property bool connectionPanelUserExpanded: false
-
-    onConnectedChanged: {
-        if (connected && !connectionPanelUserExpanded)
-            connectionPanelCollapsed = true
+    onControllerChanged: {
+        if (!dataHeader) return
+        triagePopup.visible = false
+        importDialog.startAfterImport = false
+        importDialog.importInitiated = false
+        importDialog.sourceFile = ""
+        importDialog.close()
+        advancedDialog.close()
+        disconnectDialog.close()
+        clearDataDialog.close()
+        pointDetailDialog.close()
+        tableMenu.menu.close()
+        commandToast.visible = false
+        commandToastTimer.stop()
+        autoScrollTimer.stop()
+        dataTabs.currentIndex = Math.max(0, controller.pointKindKeys().indexOf(controller.typeFilter))
+        for (let column = 0; column < dataHeader.filterFields.length; ++column) {
+            const field = dataHeader.filterFields[column]
+            if (field) field.text = controller.dataColumnFilter(column)
+        }
     }
 
     // 页面切走时收起独立窗口，避免排查窗口停在其它页面上方。
@@ -31,7 +46,7 @@ Item {
             importDialog.startAfterImport = true
             importDialog.open()
         } else {
-            controller.connectToServer(serverAddress.text, Number(serverPort.text))
+            controller.connectToServer(controller.serverAddress, controller.serverPort)
         }
     }
 
@@ -219,7 +234,7 @@ Item {
         onAccepted: controller.clearData()
     }
 
-    // 高级设置：公共地址、本地绑定 IP 与断线自动重连参数随连接配置保存，
+    // 高级设置：公共地址与断线自动重连参数随连接配置保存，
     // 下次启动直接复用；点确定时经控制器校验，校验失败保留弹窗就地提示。
     AppDialog {
         id: advancedDialog
@@ -277,21 +292,6 @@ Item {
                 font.pixelSize: Theme.fontSmall
                 wrapMode: Text.Wrap
             }
-            FormField {
-                id: advancedLocalAddress
-                objectName: "le_104_local_address"
-                Layout.fillWidth: true
-                labelWidth: advancedDialog.fieldLabelWidth
-                label: qsTr("本地 IP")
-                text: controller.localAddress
-            }
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("多网卡需要指定出口网口时填写；留空由系统自动选择。以上参数随连接配置保存。")
-                color: Theme.mutedText
-                font.pixelSize: Theme.fontSmall
-                wrapMode: Text.Wrap
-            }
             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
             AppCheckBox {
                 id: advancedAutoReconnect
@@ -339,7 +339,7 @@ Item {
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
                     const message = controller.applyConnectionOptions(
-                        Number(advancedCommonAddress.text), advancedLocalAddress.text,
+                        Number(advancedCommonAddress.text), controller.localAddress,
                         advancedAutoReconnect.checked,
                         Number(advancedReconnectInterval.text) * 1000,
                         advancedCaSize.currentIndex === 1 ? 1 : 2)
@@ -354,7 +354,6 @@ Item {
             applyError = ""
             advancedCommonAddress.text = String(controller.commonAddress)
             advancedCaSize.currentIndex = controller.commonAddressSize === 1 ? 1 : 0
-            advancedLocalAddress.text = controller.localAddress
             advancedAutoReconnect.checked = controller.autoReconnect
             advancedReconnectInterval.text =
                 String(Math.round(controller.reconnectIntervalMs / 1000))
@@ -363,13 +362,6 @@ Item {
 
     Connections {
         target: controller
-        function onConnectionStateChanged() {
-            // 自动重连期间保留当前布局，避免短暂掉线导致侧栏来回跳动。
-            if (!controller.connected && !controller.connecting && !controller.retryPending) {
-                root.connectionPanelCollapsed = false
-                root.connectionPanelUserExpanded = false
-            }
-        }
         function onImportChanged() {
             if (!importDialog.startAfterImport || controller.importing
                     || controller.pointDefinitionCount === 0)
@@ -377,7 +369,7 @@ Item {
             importDialog.startAfterImport = false
             importDialog.close()
             controller.connectToServer(
-                serverAddress.text, Number(serverPort.text))
+                controller.serverAddress, controller.serverPort)
         }
         function onGeneralInterrogationCompleted(receivedCount) {
             // 总召是常用主动操作：结果必须就地可见，不只写在左侧状态行与日志里。
@@ -386,8 +378,8 @@ Item {
         }
     }
 
-    Iec104ClientController {
-        id: controller
+    Iec104ConnectionModel {
+        id: connectionModel
     }
 
     ColumnLayout {
@@ -416,267 +408,22 @@ Item {
                 SplitView.minimumHeight: 320
                 spacing: 10
 
-                Panel {
-                    objectName: "pnl_104_connection"
-                    Layout.preferredWidth: root.connectionPanelCollapsed ? 168 : 260
+                Iec104ConnectionSidebar {
+                    Layout.preferredWidth: 270
                     Layout.fillHeight: true
-                    contentPadding: 12
-
-                    ScrollView {
-                        anchors.fill: parent
-                        visible: !root.connectionPanelCollapsed
-                        clip: true
-                        contentWidth: availableWidth
-                        ColumnLayout {
-                            width: parent.width
-                            spacing: 7
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-                                Label {
-                                    text: qsTr("连接参数")
-                                    color: Theme.primaryText
-                                    font.pixelSize: Theme.fontSection
-                                    font.weight: Font.Bold
-                                }
-                                Item {
-                                    Layout.fillWidth: true
-                                }
-                                AppButton {
-                                    objectName: "btn_104_advanced"
-                                    iconName: "settings"
-                                    modernIcons: true
-                                    windowControlStyle: true
-                                    windowControlIconSize: 18
-                                    implicitWidth: 32
-                                    implicitHeight: 28
-                                    enabled: !controller.connecting && !controller.connected
-                                             && !controller.retryPending
-                                    Accessible.name: qsTr("高级设置")
-                                    ToolTip.visible: hovered
-                                    ToolTip.delay: 400
-                                    ToolTip.text: qsTr("高级设置")
-                                    onClicked: advancedDialog.open()
-                                }
-                                Iec104SidebarToggle {
-                                    objectName: "btn_104_connection_collapse"
-                                    collapsed: false
-                                    description: qsTr("收起连接侧栏")
-                                    onClicked: root.connectionPanelCollapsed = true
-                                }
-                            }
-
-                            FormField {
-                                id: serverAddress
-                                objectName: "le_104_server_address"
-                                Layout.fillWidth: true
-                                label: qsTr("服务器 IP")
-                                text: controller.serverAddress
-                                enabled: !controller.connecting && !controller.connected
-                            }
-                            FormField {
-                                id: serverPort
-                                objectName: "le_104_server_port"
-                                Layout.fillWidth: true
-                                label: qsTr("端口")
-                                text: String(controller.serverPort)
-                                enabled: !controller.connecting && !controller.connected
-                            }
-
-                            // 点表状态与入口：与上方 IP/端口共用同一字段骨架
-                            // （标签列 76、行高 34），更换入口收在字段内部，
-                            // 文件名因此不会被按钮挤掉；双击字段同样可以更换。
-                            FormField {
-                                objectName: "lbl_104_point_table"
-                                Layout.fillWidth: true
-                                label: qsTr("点表")
-                                display: true
-                                readOnly: true
-                                text: controller.importing ? qsTr("正在导入…")
-                                                            : controller.pointTableName
-                                placeholderText: qsTr("未导入")
-                                onDoubleClicked: {
-                                    if (!controller.importing)
-                                        importDialog.open()
-                                }
-
-                                // 悬浮给出完整路径与导入摘要（沿用原有 tooltip 内容）。
-                                readonly property string detailText: {
-                                    const base = controller.importMessage.length > 0
-                                        ? controller.importMessage
-                                        : controller.pointTableName.length > 0
-                                            ? controller.pointTableName
-                                            : qsTr("未选择点表文件")
-                                    return base + "\n"
-                                        + qsTr("双击字段或点右侧图标更换点表")
-                                }
-                                toolTipText: detailText
-
-                                AppToolButton {
-                                    id: pointTableAction
-                                    objectName: "btn_104_import_point_table"
-                                    Layout.preferredWidth: 26
-                                    Layout.preferredHeight: 26
-                                    visible: !controller.importing
-                                    padding: 0
-                                    Accessible.name: controller.pointTableName.length > 0
-                                                     ? qsTr("更换点表") : qsTr("选择点表")
-                                    onClicked: importDialog.open()
-                                    // 与侧栏标题旁的 ⚙ / ◀ 完全一致：图标 18px、静止次要色、
-                                    // 悬浮强调色。内容必须用 Item 包一层居中——
-                                    // 直接把 ModernIcon 当 contentItem 会被内容区撑满，
-                                    // iconSize 不生效（按 24px 绘制，看起来偏大）。
-                                    contentItem: Item {
-                                        ModernIcon {
-                                            anchors.centerIn: parent
-                                            name: controller.pointTableName.length > 0
-                                                  ? "swap" : "folder-plus"
-                                            iconSize: 18
-                                            iconColor: pointTableAction.hovered
-                                                       ? Theme.accent : Theme.secondaryText
-                                        }
-                                    }
-                                }
-                                // 导入期间占住同一位置：转圈取代图标，行内元素不位移。
-                                Item {
-                                    Layout.preferredWidth: 26
-                                    Layout.preferredHeight: 26
-                                    visible: controller.importing
-                                    BusyIndicator {
-                                        anchors.centerIn: parent
-                                        width: 16
-                                        height: 16
-                                        running: parent.visible
-                                        palette.dark: Theme.accent
-                                        palette.mid: Theme.divider
-                                    }
-                                }
-                            }
-
-                            Iec104ErrorLabel {
-                                message: controller.errorText
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                AppButton {
-                                    objectName: "btn_104_connect"
-                                    Layout.fillWidth: true
-                                    primary: true
-                                    text: root.connected ? qsTr("断开连接")
-                                          : controller.connecting ? qsTr("取消连接")
-                                          : controller.retryPending ? qsTr("取消重连") : qsTr("连接")
-                                    onClicked: root.triggerConnectionAction()
-                                }
-                            }
-
-                            // 连接侧栏不再显示状态明细：导入摘要、恢复失败原因与诊断文本
-                            // 会写成长段落，把侧栏撑高且难读。这些内容改由点表悬浮说明、
-                            // 总召轻提示和通信日志呈现。
-
-                            Label {
-                                Layout.topMargin: 4
-                                text: qsTr("常用操作")
-                                color: Theme.primaryText
-                                font.pixelSize: Theme.fontBody
-                                font.weight: Font.Bold
-                            }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                AppButton {
-                                    Layout.fillWidth: true
-                                    text: qsTr("发送总召")
-                                    iconName: "refresh"
-                                    subtle: true
-                                    enabled: root.connected
-                                    onClicked: controller.requestGeneralInterrogation()
-                                }
-                                AppButton {
-                                    Layout.fillWidth: true
-                                    text: qsTr("测试链路")
-                                    iconName: "pulse"
-                                    subtle: true
-                                    enabled: root.connected
-                                    onClicked: controller.sendTestFrame()
-                                }
-                            }
-                            Item {
-                                Layout.fillHeight: true
-                            }
-                        }
+                    connections: connectionModel
+                    onConnectionActionRequested: root.triggerConnectionAction()
+                    onImportRequested: row => {
+                        if (commandDrawer.shown && !commandDrawer.closeDrawer(false))
+                            return
+                        if (connectionModel.selectConnection(row))
+                            importDialog.open()
                     }
-                    ColumnLayout {
-                        anchors.fill: parent
-                        visible: root.connectionPanelCollapsed
-                        spacing: 8
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                text: qsTr("连接")
-                                color: Theme.primaryText
-                                font.pixelSize: Theme.fontBody
-                                font.weight: Font.Bold
-                            }
-                            Item { Layout.fillWidth: true }
-                            Iec104SidebarToggle {
-                                objectName: "btn_104_connection_expand"
-                                collapsed: true
-                                description: qsTr("展开连接侧栏")
-                                onClicked: {
-                                    root.connectionPanelUserExpanded = true
-                                    root.connectionPanelCollapsed = false
-                                }
-                            }
-                        }
-                        Iec104StatusPill {
-                            Layout.alignment: Qt.AlignHCenter
-                            label: controller.stateText
-                            fillColor: root.connected ? Theme.successSoft
-                                : controller.connecting ? Theme.orangeSoft : Theme.surfaceMuted
-                            borderColor: root.connected ? Theme.successBorder
-                                : controller.connecting ? Theme.warningBorder : Theme.border
-                            dotColor: root.connected ? Theme.success
-                                : controller.connecting ? Theme.orange : Theme.mutedText
-                            labelColor: root.connected ? Theme.success
-                                : controller.connecting ? Theme.orange : Theme.secondaryText
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            text: serverAddress.text + ":" + serverPort.text
-                            color: Theme.secondaryText
-                            font.pixelSize: Theme.fontSmall
-                            horizontalAlignment: Text.AlignHCenter
-                            elide: Text.ElideRight
-                            HoverHandler { id: compactAddressHover }
-                            ToolTip.visible: compactAddressHover.hovered
-                            ToolTip.text: text
-                        }
-                        AppButton {
-                            objectName: "btn_104_connection_compact_action"
-                            Layout.fillWidth: true
-                            primary: true
-                            text: root.connected ? qsTr("断开连接")
-                                  : controller.connecting ? qsTr("取消连接")
-                                  : controller.retryPending ? qsTr("取消重连") : qsTr("连接")
-                            onClicked: root.triggerConnectionAction()
-                        }
-                        Iec104ErrorLabel { message: controller.errorText }
-                        AppButton {
-                            Layout.fillWidth: true
-                            text: qsTr("发送总召")
-                            subtle: true
-                            enabled: root.connected
-                            onClicked: controller.requestGeneralInterrogation()
-                        }
-                        AppButton {
-                            Layout.fillWidth: true
-                            text: qsTr("测试链路")
-                            subtle: true
-                            enabled: root.connected
-                            onClicked: controller.sendTestFrame()
-                        }
-                        Item { Layout.fillHeight: true }
+                    onAdvancedRequested: advancedDialog.open()
+                    onSelectionRequested: row => {
+                        if (commandDrawer.shown && !commandDrawer.closeDrawer(false))
+                            return
+                        connectionModel.selectConnection(row)
                     }
                 }
 
@@ -723,7 +470,9 @@ Item {
                                 Layout.fillWidth: true
                             }
                             SectionTabs {
+                                id: dataTabs
                                 objectName: "tab_104_data_type"
+                                currentIndex: Math.max(0, controller.pointKindKeys().indexOf(controller.typeFilter))
                                 translationContext: "Iec104Page"
                                 titles: [QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"),
                                          QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调")]
@@ -991,7 +740,7 @@ Item {
                         id: commandDrawer
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
-                        controller: controller
+                        controller: root.controller
                         onDismissed: (showResult, correlationId) => {
                             if (!showResult)
                                 return
@@ -1081,7 +830,7 @@ Item {
     Iec104TriagePopup {
         id: triagePopup
         ownerWindow: root.Window.window
-        controller: controller
+        controller: root.controller
     }
 
     Connections {

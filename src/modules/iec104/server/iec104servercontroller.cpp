@@ -75,6 +75,8 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             this, [this] { refreshTriage(); });
     connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ServerController::importChanged);
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
+        if (!m_restoringPointTable && !result.encodingWarning.isEmpty())
+            emit importEncodingWarning(result.encodingWarning);
         QString error = result.error;
         if (error.isEmpty()) {
             QSet<int> importedIoas;
