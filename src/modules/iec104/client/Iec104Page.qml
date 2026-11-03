@@ -230,12 +230,19 @@ Item {
         modal: true
         title: qsTr("高级设置")
         property string applyError: ""
+        property int fieldLabelWidth: Math.max(76, Math.ceil(reconnectLabelMetrics.width))
+        TextMetrics {
+            id: reconnectLabelMetrics
+            font.pixelSize: Theme.fontSmall
+            text: advancedReconnectInterval.label
+        }
         contentItem: ColumnLayout {
             spacing: 8
             FormField {
                 id: advancedCommonAddress
                 objectName: "le_104_common_address"
                 Layout.fillWidth: true
+                labelWidth: advancedDialog.fieldLabelWidth
                 label: qsTr("公共地址 (CA)")
                 text: String(controller.commonAddress)
                 validator: IntValidator { bottom: 0; top: 65535 }
@@ -247,10 +254,34 @@ Item {
                 font.pixelSize: Theme.fontSmall
                 wrapMode: Text.Wrap
             }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    Layout.preferredWidth: advancedCommonAddress.labelWidth
+                    text: "公共地址长度"
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                }
+                AppComboBox {
+                    id: advancedCaSize
+                    objectName: "cmb_104_advanced_ca_size"
+                    Layout.fillWidth: true
+                    model: ["2 字节（默认）", "1 字节"]
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: "选择 1 字节时站地址为 1–254；255 为广播地址。"
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
             FormField {
                 id: advancedLocalAddress
                 objectName: "le_104_local_address"
                 Layout.fillWidth: true
+                labelWidth: advancedDialog.fieldLabelWidth
                 label: qsTr("本地 IP")
                 text: controller.localAddress
             }
@@ -272,6 +303,7 @@ Item {
                 id: advancedReconnectInterval
                 objectName: "le_104_reconnect_interval"
                 Layout.fillWidth: true
+                labelWidth: advancedDialog.fieldLabelWidth
                 label: qsTr("自动重连间隔（秒）")
                 text: String(Math.round(controller.reconnectIntervalMs / 1000))
                 enabled: advancedAutoReconnect.checked
@@ -309,7 +341,8 @@ Item {
                     const message = controller.applyConnectionOptions(
                         Number(advancedCommonAddress.text), advancedLocalAddress.text,
                         advancedAutoReconnect.checked,
-                        Number(advancedReconnectInterval.text) * 1000)
+                        Number(advancedReconnectInterval.text) * 1000,
+                        advancedCaSize.currentIndex === 1 ? 1 : 2)
                     if (message.length === 0)
                         advancedDialog.close()
                     else
@@ -320,6 +353,7 @@ Item {
         onOpened: {
             applyError = ""
             advancedCommonAddress.text = String(controller.commonAddress)
+            advancedCaSize.currentIndex = controller.commonAddressSize === 1 ? 1 : 0
             advancedLocalAddress.text = controller.localAddress
             advancedAutoReconnect.checked = controller.autoReconnect
             advancedReconnectInterval.text =

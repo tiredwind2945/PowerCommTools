@@ -36,12 +36,14 @@ private slots:
     void triageUsesOnlyCurrentCompleteTimestamp();
     void languageChangeRefreshesTranslatedColumns();
     void rejectsInvalidConnectionParameters();
+    void validatesCommonAddressSize();
     void reportsProtocolActionsWithoutConnection();
     void savingConfigurationCancelsPendingReconnect();
     void connectPersistsLastUsedSettings();
     void restoresConnectionOptionsAndLastPointTable();
     void reconnectsAutomaticallyAfterServerRestart();
     void connectsAndReceivesGeneralInterrogationData();
+    void oneByteCommonAddressInterrogation();
     void notifiesGeneralInterrogationCompletion();
     void generalInterrogationResultsKeepRequestSession_data();
     void generalInterrogationResultsKeepRequestSession();
@@ -281,6 +283,40 @@ void Iec104ClientControllerTest::rejectsInvalidConnectionParameters()
     }
 }
 
+void Iec104ClientControllerTest::validatesCommonAddressSize()
+{
+    Iec104ClientController controller;
+    QCOMPARE(controller.commonAddressSize(), 2);
+    QVERIFY(controller.applyConnectionOptions(1, {}, false, 3000, 1).isEmpty());
+    QCOMPARE(controller.commonAddress(), 1);
+    QCOMPARE(controller.commonAddressSize(), 1);
+    QVERIFY(controller.applyConnectionOptions(254, {}, false, 3000, 1).isEmpty());
+    for (const int invalidAddress : {0, 255, 65535}) {
+        QVERIFY(!controller.applyConnectionOptions(invalidAddress, {}, false, 3000, 1).isEmpty());
+        QCOMPARE(controller.commonAddress(), 254);
+        QCOMPARE(controller.commonAddressSize(), 1);
+    }
+    for (const int invalidSize : {0, 3}) {
+        QVERIFY(!controller.applyConnectionOptions(1, {}, false, 3000, invalidSize).isEmpty());
+        QCOMPARE(controller.commonAddress(), 254);
+        QCOMPARE(controller.commonAddressSize(), 1);
+    }
+    QVERIFY(controller.applyConnectionOptions(65535, {}, false, 3000, 2).isEmpty());
+    QCOMPARE(controller.commonAddressSize(), 2);
+    QCOMPARE(controller.commonAddress(), 65535);
+
+    QSettings settings;
+    settings.setValue(QStringLiteral("protocols/iec104/client/commonAddressSize"), 1);
+    settings.sync();
+    Iec104ClientController invalidCombination;
+    QCOMPARE(invalidCombination.commonAddress(), 65535);
+    QCOMPARE(invalidCombination.commonAddressSize(), 2);
+    settings.setValue(QStringLiteral("protocols/iec104/client/commonAddressSize"), 3);
+    settings.sync();
+    Iec104ClientController invalidLength;
+    QCOMPARE(invalidLength.commonAddressSize(), 2);
+}
+
 void Iec104ClientControllerTest::reportsProtocolActionsWithoutConnection()
 {
     // 总召与链路测试在没有连接时必须给出可见失败反馈，而不是静默调用 Core。
@@ -420,6 +456,36 @@ void Iec104ClientControllerTest::connectsAndReceivesGeneralInterrogationData()
              QStringLiteral("correlation"));
     QVERIFY(controller.locateTriageEvidence(0));
 
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::oneByteCommonAddressInterrogation()
+{
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const quint16 port = portProbe.serverPort();
+    portProbe.close();
+
+    PowerComm::Iec104::Iec104Server server;
+    QVERIFY(server.setCommonAddressSize(1));
+    server.setPointValue(1001, 1, true, 0.0f);
+    server.start(QStringLiteral("127.0.0.1"), port, 254);
+    QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
+
+    Iec104ClientController controller;
+    primeClientPointTable(controller, {{1001, QStringLiteral("YX")}});
+    QVERIFY(controller.applyConnectionOptions(254, {}, false, 3000, 1).isEmpty());
+    QSignalSpy completed(&controller, &Iec104ClientController::generalInterrogationCompleted);
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    QCOMPARE(completed.first().at(0).toInt(), 1);
+    QVERIFY(controller.requestGeneralInterrogation());
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 2, 5000);
+    QCOMPARE(completed.at(1).at(0).toInt(), 1);
+
+    controller.disconnectFromServer();
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
 }
@@ -731,7 +797,7 @@ void Iec104ClientControllerTest::restoresConnectionOptionsAndLastPointTable()
         QCOMPARE(controller.pointDefinitionCount(), 1);
         // 高级选项在“确定”时立即持久化，不依赖随后是否点击连接。
         QVERIFY(controller.applyConnectionOptions(
-            9, QStringLiteral("127.0.0.1"), false, 3000).isEmpty());
+            9, QStringLiteral("127.0.0.1"), false, 3000, 1).isEmpty());
         QVERIFY(controller.saveConfiguration(QStringLiteral("10.0.0.9"), 2405));
     }
 
@@ -742,6 +808,7 @@ void Iec104ClientControllerTest::restoresConnectionOptionsAndLastPointTable()
     QCOMPARE(restored.serverAddress(), QStringLiteral("10.0.0.9"));
     QCOMPARE(restored.serverPort(), 2405);
     QCOMPARE(restored.commonAddress(), 9);
+    QCOMPARE(restored.commonAddressSize(), 1);
     QCOMPARE(restored.localAddress(), QStringLiteral("127.0.0.1"));
     QCOMPARE(restored.autoReconnect(), false);
     QCOMPARE(restored.reconnectIntervalMs(), 3000);
@@ -1117,8 +1184,10 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_104_import_point_table")));
     auto *autoReconnectOption = page->findChild<QObject *>(QStringLiteral("chk_104_auto_reconnect"));
     auto *reconnectIntervalField = page->findChild<QObject *>(QStringLiteral("le_104_reconnect_interval"));
+    auto *caSizeOption = page->findChild<QObject *>(QStringLiteral("cmb_104_advanced_ca_size"));
     QVERIFY(autoReconnectOption);
     QVERIFY(reconnectIntervalField);
+    QVERIFY(caSizeOption);
     auto *advancedOpenButton = page->findChild<QObject *>(QStringLiteral("btn_104_advanced"));
     auto *advancedApplyEarly = page->findChild<QObject *>(QStringLiteral("btn_104_advanced_apply"));
     QVERIFY(advancedOpenButton);
@@ -1126,9 +1195,16 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(QMetaObject::invokeMethod(advancedOpenButton, "clicked"));
     autoReconnectOption->setProperty("checked", false);
     reconnectIntervalField->setProperty("text", QStringLiteral("12"));
+    caSizeOption->setProperty("currentIndex", 1);
     QVERIFY(QMetaObject::invokeMethod(advancedApplyEarly, "clicked"));
     QVERIFY(!controller->autoReconnect());
     QCOMPARE(controller->reconnectIntervalMs(), 12000);
+    QCOMPARE(controller->commonAddressSize(), 1);
+    QVERIFY(QMetaObject::invokeMethod(advancedOpenButton, "clicked"));
+    QCOMPARE(caSizeOption->property("currentIndex").toInt(), 1);
+    caSizeOption->setProperty("currentIndex", 0);
+    QVERIFY(QMetaObject::invokeMethod(advancedApplyEarly, "clicked"));
+    QCOMPARE(controller->commonAddressSize(), 2);
     QVERIFY(!page->findChild<QObject *>(QStringLiteral("le_104_data_filter")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("tab_104_data_type")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("lsv_104_realtime_data")));

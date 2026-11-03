@@ -24,7 +24,8 @@ install\bin\build.bat -qt C:\Qt\6.10.3\msvc2022_64 -jobs 8
 构建采用增量方式；源码未变化时会复用已有 EXE，文件修改时间也会保留。需要重新编译全部源码时使用 `Release clean`。
 
 脚本使用 `.build\windows-local-<release|debug>` 作为构建目录，与 preset 的
-`.build\windows-msvc-<config>` 互不影响；安装时会把 Qt 运行库、QML 模块以及
+`.build\windows-msvc-<config>` 互不影响。编译时在 MSBuild 项目和各项目的 MSVC 编译任务之间
+分配并行度，`-jobs` 可调整总并行规模。安装时会把 Qt 运行库、QML 模块以及
 `libexec\libredwg\dwg2dxf.exe` 一并部署到 `install`。
 
 Windows 安装布局：
@@ -76,7 +77,9 @@ Release 与发布：
 安装并在 `install/bin` 生成对应的 `<App>_<version>_standalone.exe`；打包结束后窗口自动关闭。
 构建机需要 CMake、Visual Studio 2022 C++
 工具、Qt 6.10 和 7-Zip，以及同级 PowerCommFramework 源码或已安装的框架组件。
-该单文件在启动时解压到临时目录。
+该单文件使用对应应用的图标，启动时解压到临时目录。
+构建默认使用可用 CPU 数并行，可追加 `-Jobs 8` 调整；默认使用 7-Zip 压缩等级 5，
+可追加 `-CompressionLevel 9` 换取更小的文件。归档仍会在生成后校验。
 
 ```powershell
 cmake --preset windows-msvc-release

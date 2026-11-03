@@ -60,6 +60,7 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(int serverPort READ serverPort NOTIFY configurationChanged)
     Q_PROPERTY(QString localAddress READ localAddress NOTIFY configurationChanged)
     Q_PROPERTY(int commonAddress READ commonAddress NOTIFY configurationChanged)
+    Q_PROPERTY(int commonAddressSize READ commonAddressSize NOTIFY configurationChanged)
     Q_PROPERTY(bool autoReconnect READ autoReconnect NOTIFY configurationChanged)
     Q_PROPERTY(int reconnectIntervalMs READ reconnectIntervalMs NOTIFY configurationChanged)
     Q_PROPERTY(QString typeFilter READ typeFilter WRITE setTypeFilter
@@ -135,6 +136,7 @@ public:
     int serverPort() const;
     QString localAddress() const;
     int commonAddress() const;
+    int commonAddressSize() const { return m_commonAddressSize; }
     bool autoReconnect() const { return m_autoReconnect; }
     int reconnectIntervalMs() const { return m_reconnectIntervalMs; }
 
@@ -164,13 +166,14 @@ public:
     Q_INVOKABLE bool connectToServer(const QString &serverAddress, int serverPort);
     Q_INVOKABLE void disconnectFromServer();
     Q_INVOKABLE bool saveConfiguration(const QString &serverAddress, int serverPort);
-    /// 连接高级选项：公共地址、本端绑定 IP、断线自动重连开关与间隔。
+    /// 连接高级选项：公共地址及长度、本端绑定 IP、断线自动重连开关与间隔。
     /// 仅允许空闲时修改，校验成功后立即写入配置，供下次启动复用；
     /// 返回空串表示成功，否则返回可在弹窗内展示的错误。
     Q_INVOKABLE QString applyConnectionOptions(int commonAddress,
                                                const QString &localAddress,
                                                bool autoReconnect,
-                                               int reconnectIntervalMs);
+                                               int reconnectIntervalMs,
+                                               int commonAddressSize = 2);
     /// 只改公共地址与本端绑定 IP 的兼容入口，自动重连参数保持当前值。
     Q_INVOKABLE QString applyAdvancedSettings(int commonAddress,
                                               const QString &localAddress);
@@ -289,6 +292,7 @@ private:
     int m_serverPort = 2404;
     QString m_localAddress;
     int m_commonAddress = 1;
+    int m_commonAddressSize = 2;
     bool m_autoReconnect = true;
     int m_reconnectIntervalMs = 5000;
     bool m_dataToolTips = true;

@@ -14,6 +14,7 @@ struct ClientConnectionSettings
     QString serverAddress = QStringLiteral("192.168.1.100");
     int serverPort = 2404;
     int commonAddress = 1;
+    int commonAddressSize = 2;
     // 空表示由系统自动选路（多网卡现场才需要显式指定）。
     QString localAddress;
     bool autoReconnect = true;

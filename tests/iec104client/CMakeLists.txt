@@ -51,10 +51,11 @@ set_tests_properties(iec104clientcontroller PROPERTIES
 )
 
 add_test(NAME iec104connectionworkflow COMMAND iec104clienttest
-    rejectsInvalidConnectionParameters reportsProtocolActionsWithoutConnection
+    rejectsInvalidConnectionParameters validatesCommonAddressSize reportsProtocolActionsWithoutConnection
     savingConfigurationCancelsPendingReconnect connectPersistsLastUsedSettings
     restoresConnectionOptionsAndLastPointTable
     reconnectsAutomaticallyAfterServerRestart connectsAndReceivesGeneralInterrogationData
+    oneByteCommonAddressInterrogation
     triageUsesOnlyCurrentCompleteTimestamp
     notifiesGeneralInterrogationCompletion generalInterrogationResultsKeepRequestSession
     triageUsesStructuredStages

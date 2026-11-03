@@ -22,6 +22,10 @@ param(
     [ValidateSet('PowerCommTools', 'PowerComm104', 'PowerComm61850', 'PowerCommModbus')]
     [string]$App = 'PowerCommTools',
     [switch]$Build,
+    [ValidateRange(1, 1024)]
+    [int]$Jobs = [Environment]::ProcessorCount,
+    [ValidateSet(0, 1, 3, 5, 7, 9)]
+    [int]$CompressionLevel = 5,
     [string]$InstallDir = "",
     [string]$OutDir = "",
     [string]$QtBin = "",
@@ -242,6 +246,7 @@ function Copy-PctRuntimeDependencies {
             if ([IO.Path]::GetFullPath($source) -ne [IO.Path]::GetFullPath($target)) {
                 Copy-Item -LiteralPath $source -Destination $target -Force
             }
+            # Enqueue each copied dependency so the same pass closes the graph.
             $pending.Enqueue($target)
         }
     }
@@ -261,6 +266,127 @@ function Join-PctFiles {
     }
 }
 
+function Set-PctExecutableIcon {
+    param([string]$Executable, [string]$Icon)
+
+    # Edit a temporary SFX copy before appending the archive: updating resources
+    # after concatenation can discard the 7-Zip overlay.
+    if (-not ('PctSfxIcon' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.IO;
+using System.Runtime.InteropServices;
+
+public static class PctSfxIcon {
+    private delegate bool NameCallback(IntPtr module, IntPtr type, IntPtr name, IntPtr parameter);
+    private delegate bool LanguageCallback(IntPtr module, IntPtr type, IntPtr name, ushort language, IntPtr parameter);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadLibraryEx(string file, IntPtr fileHandle, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool FreeLibrary(IntPtr module);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool EnumResourceNames(IntPtr module, IntPtr type, NameCallback callback, IntPtr parameter);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool EnumResourceLanguages(IntPtr module, IntPtr type, IntPtr name, LanguageCallback callback, IntPtr parameter);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr BeginUpdateResource(string file, bool deleteExisting);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool UpdateResource(IntPtr update, IntPtr type, IntPtr name, ushort language, byte[] data, uint size);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool EndUpdateResource(IntPtr update, bool discard);
+
+    private sealed class ResourceName {
+        public int Id;
+        public string Text;
+        public List<ushort> Languages = new List<ushort>();
+    }
+
+    private static List<ResourceName> GetNames(IntPtr module, int type) {
+        var names = new List<ResourceName>();
+        NameCallback callback = delegate(IntPtr m, IntPtr t, IntPtr name, IntPtr p) {
+            var item = new ResourceName();
+            if (((ulong)name.ToInt64() >> 16) == 0) item.Id = name.ToInt32();
+            else item.Text = Marshal.PtrToStringUni(name);
+            LanguageCallback languages = delegate(IntPtr lm, IntPtr lt, IntPtr ln, ushort language, IntPtr lp) {
+                item.Languages.Add(language);
+                return true;
+            };
+            if (!EnumResourceLanguages(m, t, name, languages, IntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            names.Add(item);
+            return true;
+        };
+        if (!EnumResourceNames(module, (IntPtr)type, callback, IntPtr.Zero)) {
+            int error = Marshal.GetLastWin32Error();
+            if (error != 1813 && error != 1812) throw new Win32Exception(error);
+        }
+        return names;
+    }
+
+    private static void Put(IntPtr update, int type, IntPtr name, ushort language, byte[] data) {
+        if (!UpdateResource(update, (IntPtr)type, name, language, data, data == null ? 0 : (uint)data.Length))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+    }
+
+    public static void Apply(string executable, string icon) {
+        byte[] ico = File.ReadAllBytes(icon);
+        if (ico.Length < 6 || BitConverter.ToUInt16(ico, 0) != 0 || BitConverter.ToUInt16(ico, 2) != 1)
+            throw new InvalidDataException("Invalid ICO header.");
+        int count = BitConverter.ToUInt16(ico, 4);
+        if (count == 0 || 6 + count * 16 > ico.Length) throw new InvalidDataException("Invalid ICO directory.");
+
+        IntPtr module = LoadLibraryEx(executable, IntPtr.Zero, 2);
+        if (module == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+        List<ResourceName> groups;
+        List<ResourceName> icons;
+        try { groups = GetNames(module, 14); icons = GetNames(module, 3); }
+        finally { FreeLibrary(module); }
+        var used = new HashSet<int>();
+        foreach (var item in icons) if (item.Text == null) used.Add(item.Id);
+
+        IntPtr update = BeginUpdateResource(executable, false);
+        if (update == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
+        bool committed = false;
+        try {
+            foreach (var group in groups) {
+                IntPtr name = group.Text == null ? (IntPtr)group.Id : Marshal.StringToHGlobalUni(group.Text);
+                try { foreach (ushort language in group.Languages) Put(update, 14, name, language, null); }
+                finally { if (group.Text != null) Marshal.FreeHGlobal(name); }
+            }
+            using (var stream = new MemoryStream())
+            using (var writer = new BinaryWriter(stream)) {
+                writer.Write((ushort)0); writer.Write((ushort)1); writer.Write((ushort)count);
+                int id = 1;
+                for (int i = 0; i < count; ++i) {
+                    int entry = 6 + i * 16;
+                    uint size = BitConverter.ToUInt32(ico, entry + 8);
+                    uint offset = BitConverter.ToUInt32(ico, entry + 12);
+                    if (size == 0 || (ulong)offset + size > (ulong)ico.Length || size > Int32.MaxValue)
+                        throw new InvalidDataException("Invalid ICO image.");
+                    while (id <= UInt16.MaxValue && used.Contains(id)) ++id;
+                    if (id > UInt16.MaxValue) throw new InvalidDataException("No free icon resource IDs.");
+                    byte[] image = new byte[(int)size];
+                    Buffer.BlockCopy(ico, (int)offset, image, 0, image.Length);
+                    Put(update, 3, (IntPtr)id, 0, image);
+                    writer.Write(ico, entry, 12);
+                    writer.Write((ushort)id);
+                    used.Add(id++);
+                }
+                writer.Flush();
+                Put(update, 14, (IntPtr)1, 0, stream.ToArray());
+            }
+            if (!EndUpdateResource(update, false)) throw new Win32Exception(Marshal.GetLastWin32Error());
+            committed = true;
+        } finally { if (!committed) EndUpdateResource(update, true); }
+    }
+}
+'@
+    }
+    [PctSfxIcon]::Apply($Executable, $Icon)
+}
+
 if (-not $RepoRoot) { $RepoRoot = Split-Path -Parent $PSScriptRoot }
 $RepoRoot = [IO.Path]::GetFullPath($RepoRoot)
 if (-not $InstallDir) { $InstallDir = Join-Path $RepoRoot 'install\windows-msvc-release' }
@@ -277,7 +403,7 @@ if ($Build) {
             -ArgumentList @('--preset', 'windows-msvc-release')
         if ($configureResult.ExitCode -ne 0) { throw 'CMake configure failed.' }
         $buildResult = Invoke-PctNativeCommand -FilePath $cmake `
-            -ArgumentList @('--build', '--preset', 'windows-msvc-release')
+            -ArgumentList @('--build', '--preset', 'windows-msvc-release', '--parallel', $Jobs.ToString())
         if ($buildResult.ExitCode -ne 0) { throw 'CMake Release build failed.' }
         $installResult = Invoke-PctNativeCommand -FilePath $cmake `
             -ArgumentList @('--install', '.build\windows-msvc-release', '--config',
@@ -306,6 +432,16 @@ $QtBin = Find-PctQtBin -Path $QtBin -Root $RepoRoot
 $Dumpbin = Find-PctDumpbin -Path $Dumpbin
 $SevenZip = Find-PctSevenZip -Path $SevenZip
 $SfxModule = Find-PctSfxModule -Path $SfxModule -Root $RepoRoot
+$iconFile = switch ($App) {
+    'PowerCommTools' { 'app.ico' }
+    'PowerComm104' { 'powercomm104.ico' }
+    'PowerComm61850' { 'powercomm61850.ico' }
+    'PowerCommModbus' { 'powercommmodbus.ico' }
+}
+$iconPath = Join-Path $RepoRoot "src\resources\icons\$iconFile"
+if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {
+    throw "Application icon not found: $iconPath"
+}
 $deployTool = Join-Path $QtBin 'windeployqt6.exe'
 if (-not (Test-Path -LiteralPath $deployTool -PathType Leaf)) {
     $deployTool = Join-Path $QtBin 'windeployqt.exe'
@@ -353,21 +489,12 @@ try {
     Copy-PctRuntimeDependencies -EntryFiles $runtimeEntries -Destination $packageRoot `
         -SearchDirectories @((Join-Path $InstallDir 'bin'), $QtBin) -DumpbinPath $Dumpbin
 
-    # Dependencies copied during traversal must also be treated as entries. A second
-    # pass is cheap and guarantees that the final staged directory is closed.
-    $finalEntries = @($stagedApplication) + @(
-        Get-ChildItem -LiteralPath $packageRoot -Filter '*.dll' -Recurse -File |
-            ForEach-Object { $_.FullName }
-    )
-    Copy-PctRuntimeDependencies -EntryFiles $finalEntries -Destination $packageRoot `
-        -SearchDirectories @((Join-Path $InstallDir 'bin'), $QtBin) -DumpbinPath $Dumpbin
-
     Write-PctStep 'Create the 7-Zip single-file self-extractor'
     $archivePath = Join-Path $workRoot "$stagingPrefix.7z"
     Push-Location $packageRoot
     try {
         $archiveResult = Invoke-PctNativeCommand -FilePath $SevenZip `
-            -ArgumentList @('a', '-t7z', '-mx9', $archivePath, '*') -Quiet
+            -ArgumentList @('a', '-t7z', "-mx$CompressionLevel", $archivePath, '*') -Quiet
         if ($archiveResult.ExitCode -ne 0) {
             throw "7-Zip compression failed:`n$($archiveResult.Output -join "`n")"
         }
@@ -386,12 +513,16 @@ try {
     $configText = ($configLines -join "`r`n") + "`r`n"
     [IO.File]::WriteAllText($configPath, $configText, (New-Object Text.UTF8Encoding($false)))
 
+    $iconSfxModule = Join-Path $workRoot 'icon.sfx'
+    Copy-Item -LiteralPath $SfxModule -Destination $iconSfxModule
+    Set-PctExecutableIcon -Executable $iconSfxModule -Icon $iconPath
+
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
     $standaloneExecutable = Join-Path $OutDir "${App}_${Version}_standalone.exe"
     if (Test-Path -LiteralPath $standaloneExecutable) {
         Remove-Item -LiteralPath $standaloneExecutable -Force
     }
-    Join-PctFiles -InputFiles @($SfxModule, $configPath, $archivePath) `
+    Join-PctFiles -InputFiles @($iconSfxModule, $configPath, $archivePath) `
         -OutputFile $standaloneExecutable
 
     Write-PctStep 'Verify the single-file archive'

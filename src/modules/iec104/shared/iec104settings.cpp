@@ -39,6 +39,10 @@ ClientConnectionSettings loadClientConnectionSettings()
     // 越界或损坏的历史值收敛到合法范围后再交给界面和 Core。
     settings.commonAddress = qBound(0,
         values.value(QStringLiteral("commonAddress"), settings.commonAddress).toInt(), 65535);
+    const int addressSize = values.value(QStringLiteral("commonAddressSize"), 2).toInt();
+    // 损坏的长度或地址组合回退到兼容旧配置的双字节模式，保留原地址。
+    if (addressSize == 1 && settings.commonAddress >= 1 && settings.commonAddress <= 254)
+        settings.commonAddressSize = 1;
     settings.localAddress = values.value(QStringLiteral("localAddress"),
                                          settings.localAddress).toString().trimmed();
     settings.autoReconnect = values.value(QStringLiteral("autoReconnect"),
@@ -57,6 +61,7 @@ bool saveClientConnectionSettings(const ClientConnectionSettings &settings)
         {{QStringLiteral("serverAddress"), settings.serverAddress},
          {QStringLiteral("serverPort"), settings.serverPort},
          {QStringLiteral("commonAddress"), settings.commonAddress},
+         {QStringLiteral("commonAddressSize"), settings.commonAddressSize},
          {QStringLiteral("localAddress"), settings.localAddress},
          {QStringLiteral("autoReconnect"), settings.autoReconnect},
          {QStringLiteral("reconnectInterval"),

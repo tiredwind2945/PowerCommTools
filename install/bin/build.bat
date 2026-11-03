@@ -144,8 +144,16 @@ if exist "%BUILD_DIR%\CMakeCache.txt" (
     if errorlevel 1 goto :fail
 )
 
-echo [信息] 编译中，并行任务数 %BUILD_JOBS% ...
-cmake --build "%BUILD_DIR%" %CONFIG_ARG% --parallel %BUILD_JOBS%
+rem Share the requested concurrency between MSBuild projects and compiler processes.
+rem CL applies /MP to both C and C++ without changing the persistent CMake cache.
+set /a "MSBUILD_JOBS=(BUILD_JOBS+1)/2" >nul 2>&1
+if not defined MSBUILD_JOBS goto :bad_jobs
+if %MSBUILD_JOBS% LSS 1 goto :bad_jobs
+set "COMPILER_JOBS=2"
+if %MSBUILD_JOBS%==1 if %BUILD_JOBS%==1 set "COMPILER_JOBS=1"
+set "CL=%CL% /MP%COMPILER_JOBS%"
+echo [信息] 编译中，项目并行数 %MSBUILD_JOBS%，每个项目最多 %COMPILER_JOBS% 个编译任务 ...
+cmake --build "%BUILD_DIR%" %CONFIG_ARG% --parallel %MSBUILD_JOBS%
 if errorlevel 1 goto :fail
 
 echo [信息] 安装到 %INSTALL_DIR% ...
@@ -171,6 +179,8 @@ echo.
 echo [完成] 可执行文件已输出到 %INSTALL_DIR%\bin
 exit /b 0
 
+:bad_jobs
+echo [错误] -jobs 必须为正整数。
 :fail
 popd
 echo [错误] 构建失败，请查看上面的日志。

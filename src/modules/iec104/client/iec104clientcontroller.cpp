@@ -805,6 +805,13 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
         return false;
     }
 
+    // 重连等待期间 Core 冻结长度；此时所选长度必然与当前长度一致。
+    if (m_client.commonAddressSize() != m_commonAddressSize
+        && !m_client.setCommonAddressSize(m_commonAddressSize)) {
+        setErrorText(QStringLiteral("无法设置公共地址长度，请断开连接后重试。"), false);
+        return false;
+    }
+
     m_manualDisconnectRequested = false;
     ++m_connectionGroup;
     m_connectionAttempt = 0;
@@ -878,7 +885,8 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
 QString Iec104ClientController::applyConnectionOptions(int commonAddress,
                                                        const QString &localAddress,
                                                        bool autoReconnect,
-                                                       int reconnectIntervalMs)
+                                                       int reconnectIntervalMs,
+                                                       int commonAddressSize)
 {
     // 校验失败时同时写入错误区与通信日志，并把消息返回给弹窗就地展示。
     const auto reject = [this](const QString &message) {
@@ -889,6 +897,10 @@ QString Iec104ClientController::applyConnectionOptions(int commonAddress,
         return reject(tr("连接或重连期间不能修改高级设置。"));
     if (!Iec104Shared::isValidCommonAddress(commonAddress))
         return reject(tr("公共地址必须在 0–65535 之间。"));
+    if (commonAddressSize != 1 && commonAddressSize != 2)
+        return reject(QStringLiteral("公共地址长度必须为 1 或 2 字节。"));
+    if (commonAddressSize == 1 && (commonAddress < 1 || commonAddress > 254))
+        return reject(QStringLiteral("1 字节公共地址的站地址必须为 1–254。"));
     const QString local = localAddress.trimmed();
     if (!local.isEmpty() && !Iec104Shared::parseRemoteAddress(local, nullptr))
         return reject(tr("本地 IP 无效；留空时由系统自动选择。"));
@@ -896,10 +908,12 @@ QString Iec104ClientController::applyConnectionOptions(int commonAddress,
         || reconnectIntervalMs > Iec104Shared::MaximumReconnectIntervalMs)
         return reject(tr("自动重连间隔必须在 1–300 秒之间。"));
 
-    const bool changed = m_commonAddress != commonAddress || m_localAddress != local
+    const bool changed = m_commonAddress != commonAddress || m_commonAddressSize != commonAddressSize
+        || m_localAddress != local
         || m_autoReconnect != autoReconnect
         || m_reconnectIntervalMs != reconnectIntervalMs;
     m_commonAddress = commonAddress;
+    m_commonAddressSize = commonAddressSize;
     m_localAddress = local;
     m_autoReconnect = autoReconnect;
     m_reconnectIntervalMs = reconnectIntervalMs;
@@ -920,7 +934,7 @@ QString Iec104ClientController::applyAdvancedSettings(int commonAddress,
                                                       const QString &localAddress)
 {
     return applyConnectionOptions(commonAddress, localAddress, m_autoReconnect,
-                                  m_reconnectIntervalMs);
+                                  m_reconnectIntervalMs, m_commonAddressSize);
 }
 
 bool Iec104ClientController::requestGeneralInterrogation()
@@ -1070,6 +1084,7 @@ void Iec104ClientController::loadConfiguration()
     m_serverAddress = settings.serverAddress;
     m_serverPort = settings.serverPort;
     m_commonAddress = settings.commonAddress;
+    m_commonAddressSize = settings.commonAddressSize;
     m_localAddress = settings.localAddress;
     m_autoReconnect = settings.autoReconnect;
     m_reconnectIntervalMs = settings.reconnectIntervalMs;
@@ -1082,6 +1097,7 @@ bool Iec104ClientController::persistClientSettings()
     settings.serverAddress = m_serverAddress;
     settings.serverPort = m_serverPort;
     settings.commonAddress = m_commonAddress;
+    settings.commonAddressSize = m_commonAddressSize;
     settings.localAddress = m_localAddress;
     settings.autoReconnect = m_autoReconnect;
     settings.reconnectIntervalMs = m_reconnectIntervalMs;
