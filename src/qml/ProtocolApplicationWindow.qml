@@ -221,6 +221,9 @@ ApplicationWindow {
                             y: settingsButton.height + 6
                             width: 320
                             padding: 12
+                            // 拦截浮层外的点击以收起菜单，但不遮暗工作区。
+                            modal: true
+                            dim: false
                             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
                             background: Rectangle {
@@ -463,70 +466,192 @@ ApplicationWindow {
     AppDialog {
         id: aboutDialog
         objectName: "dlg_window_about"
+        readonly property string contactAddress: "wangjun7665@gmail.com"
+        readonly property string iconName: window.applicationTitle === "PowerComm104" ? "powercomm104"
+                                           : window.applicationTitle === "PowerComm61850" ? "powercomm61850"
+                                           : window.applicationTitle === "PowerCommModbus" ? "powercommmodbus"
+                                           : "app"
+        property string feedbackText: ""
+        property bool feedbackIsError: false
         parent: Overlay.overlay
         anchors.centerIn: parent
-        width: Math.min(420, parent ? parent.width - 32 : 420)
+        width: Math.min(480, parent ? parent.width - 32 : 480)
         title: qsTr("关于")
         modal: true
         standardButtons: Dialog.Close
-        contentItem: ColumnLayout {
-            spacing: 10
+        onOpened: {
+            feedbackText = ""
+            feedbackTimer.stop()
+        }
 
-            Label {
+        function showFeedback(message, isError) {
+            feedbackText = message
+            feedbackIsError = isError
+            if (isError)
+                feedbackTimer.stop()
+            else
+                feedbackTimer.restart()
+        }
+
+        function openLogDirectory() {
+            if (ApplicationLogService.openLogDirectory())
+                feedbackText = ""
+            else
+                showFeedback(ApplicationLogService.errorString, true)
+        }
+
+        Timer {
+            id: feedbackTimer
+            interval: 2500
+            onTriggered: aboutDialog.feedbackText = ""
+        }
+        TextEdit {
+            id: contactClipboard
+            visible: false
+            readOnly: true
+            text: aboutDialog.contactAddress
+        }
+        contentItem: ColumnLayout {
+            spacing: 14
+
+            RowLayout {
                 Layout.fillWidth: true
-                text: Qt.application.name
-                color: Theme.primaryText
-                font.pixelSize: Theme.fontSection
-                font.weight: Font.DemiBold
+                spacing: 12
+                Image {
+                    Layout.preferredWidth: 48
+                    Layout.preferredHeight: 48
+                    source: "qrc:/qt/qml/PowerComm/AppSupport/icons/" + aboutDialog.iconName + ".png"
+                    fillMode: Image.PreserveAspectFit
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 3
+                    Label {
+                        Layout.fillWidth: true
+                        text: window.applicationTitle
+                        color: Theme.primaryText
+                        font.pixelSize: Theme.fontSection
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        objectName: "lbl_window_appversion"
+                        Layout.fillWidth: true
+                        text: qsTr("版本 %1").arg(Qt.application.version)
+                        color: Theme.secondaryText
+                        font.pixelSize: Theme.fontSmall
+                        elide: Text.ElideRight
+                    }
+                }
             }
+
             GridLayout {
                 Layout.fillWidth: true
-                columns: 2
+                columns: 3
                 columnSpacing: 12
-                rowSpacing: 6
+                rowSpacing: 8
 
                 Label {
-                    text: qsTr("版本")
+                    Layout.preferredWidth: 64
+                    text: qsTr("联系方式")
                     color: Theme.secondaryText
                     font.pixelSize: Theme.fontSmall
                 }
                 Label {
-                    objectName: "lbl_window_appversion"
+                    id: contactLabel
+                    objectName: "lbl_window_contact"
                     Layout.fillWidth: true
-                    text: Qt.application.name + " " + Qt.application.version
-                    color: Theme.primaryText
+                    Layout.minimumWidth: 0
+                    text: aboutDialog.contactAddress
+                    color: contactHover.hovered || activeFocus ? Theme.accent : Theme.accentDark
                     font.pixelSize: Theme.fontSmall
+                    font.underline: true
                     elide: Text.ElideMiddle
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Link
+                    Accessible.name: text
+                    Accessible.onPressAction: openEmail()
+                    Keys.onReturnPressed: openEmail()
+                    Keys.onEnterPressed: openEmail()
+                    Keys.onSpacePressed: openEmail()
+                    ToolTip.visible: contactHover.hovered
+                    ToolTip.delay: 400
+                    ToolTip.text: aboutDialog.contactAddress
+                    HoverHandler { id: contactHover }
+                    function openEmail() {
+                        if (!Qt.openUrlExternally("mailto:" + aboutDialog.contactAddress))
+                            aboutDialog.showFeedback(qsTr("无法打开邮件应用。"), true)
+                        else
+                            aboutDialog.feedbackText = ""
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            contactLabel.forceActiveFocus()
+                            contactLabel.openEmail()
+                        }
+                    }
+                }
+                AppToolButton {
+                    text: qsTr("复制")
+                    Accessible.name: qsTr("复制联系方式")
+                    onClicked: {
+                        contactClipboard.selectAll()
+                        contactClipboard.copy()
+                        contactClipboard.deselect()
+                        aboutDialog.showFeedback(qsTr("邮箱已复制"), false)
+                    }
                 }
                 Label {
-                    text: "Qt"
-                    color: Theme.secondaryText
-                    font.pixelSize: Theme.fontSmall
-                }
-                Label {
-                    objectName: "lbl_window_qtversion"
-                    Layout.fillWidth: true
-                    text: ApplicationLogService.qtVersion
-                    color: Theme.primaryText
-                    font.pixelSize: Theme.fontSmall
-                }
-                Label {
+                    Layout.preferredWidth: 64
                     text: qsTr("日志目录")
                     color: Theme.secondaryText
                     font.pixelSize: Theme.fontSmall
                 }
                 Label {
+                    id: logPathLabel
                     objectName: "lbl_window_logpath"
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     text: ApplicationLogService.logDirectory
-                    color: Theme.primaryText
+                    color: logPathHover.hovered || activeFocus ? Theme.accent : Theme.accentDark
                     font.pixelSize: Theme.fontSmall
+                    font.underline: true
                     elide: Text.ElideMiddle
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Link
+                    Accessible.name: text
+                    Accessible.onPressAction: aboutDialog.openLogDirectory()
+                    Keys.onReturnPressed: aboutDialog.openLogDirectory()
+                    Keys.onEnterPressed: aboutDialog.openLogDirectory()
+                    Keys.onSpacePressed: aboutDialog.openLogDirectory()
                     ToolTip.visible: logPathHover.hovered
                     ToolTip.delay: 400
                     ToolTip.text: ApplicationLogService.logDirectory
                     HoverHandler { id: logPathHover }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            logPathLabel.forceActiveFocus()
+                            aboutDialog.openLogDirectory()
+                        }
+                    }
                 }
+                AppToolButton {
+                    text: qsTr("打开")
+                    Accessible.name: qsTr("打开日志目录")
+                    onClicked: aboutDialog.openLogDirectory()
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                visible: aboutDialog.feedbackText.length > 0
+                text: aboutDialog.feedbackText
+                color: aboutDialog.feedbackIsError ? Theme.danger : Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.WordWrap
             }
         }
     }

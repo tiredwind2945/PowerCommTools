@@ -9,6 +9,17 @@ include(shared/sources.cmake)
 include(client/sources.cmake)
 include(server/sources.cmake)
 
+set(_iec104_guide_images
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../resources/images/iec104guide/modes.png
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../resources/images/iec104guide/import.png
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../resources/images/iec104guide/log.png
+)
+foreach(_image IN LISTS _iec104_guide_images)
+    get_filename_component(_name "${_image}" NAME)
+    set_source_files_properties("${_image}" PROPERTIES
+        QT_RESOURCE_ALIAS "images/iec104guide/${_name}")
+endforeach()
+
 qt_add_qml_module(powercommtools_iec104qml
     STATIC
     URI PowerComm.IEC104
@@ -25,6 +36,7 @@ qt_add_qml_module(powercommtools_iec104qml
         ${powercommtools_iec104shared_qml_files}
         ${powercommtools_iec104client_qml_files}
         ${powercommtools_iec104server_qml_files}
+    RESOURCES ${_iec104_guide_images}
     SOURCES
         ${powercommtools_iec104shared_qml_types}
         ${powercommtools_iec104client_qml_types}

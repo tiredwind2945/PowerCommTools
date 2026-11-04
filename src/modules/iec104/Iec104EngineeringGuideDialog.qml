@@ -16,7 +16,7 @@ AppDialog {
     title: qsTr("IEC104 文档中心")
     standardButtons: Dialog.Close
 
-    property int currentDocumentIndex: 0
+    property int currentDocumentIndex: 8
     property var highlightedSearchItem: null
     property int searchNavigationGeneration: 0
 
@@ -196,6 +196,24 @@ AppDialog {
         }
     }
 
+    component GuideScreenshot: Rectangle {
+        required property url imageSource
+        Layout.fillWidth: true
+        implicitHeight: Math.min(width, guideImage.implicitWidth) * guideImage.implicitHeight
+                        / Math.max(1, guideImage.implicitWidth) + 2
+        color: Theme.surfaceMuted
+        border.color: Theme.border
+        radius: Theme.radiusSmall
+
+        Image {
+            id: guideImage
+            anchors.fill: parent
+            anchors.margins: 1
+            source: parent.imageSource
+            fillMode: Image.PreserveAspectFit
+        }
+    }
+
     component DocumentPage: ScrollView {
         id: documentPage
         required property string documentTitle
@@ -205,7 +223,13 @@ AppDialog {
         Layout.fillHeight: true
         clip: true
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-        ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: AppScrollBar {
+            parent: documentPage
+            anchors.top: documentPage.top
+            anchors.bottom: documentPage.bottom
+            anchors.right: documentPage.right
+            policy: ScrollBar.AsNeeded
+        }
 
         function searchMatches(query) {
             const matches = []
@@ -236,7 +260,7 @@ AppDialog {
 
         ColumnLayout {
             id: documentBody
-            width: documentPage.availableWidth
+            width: Math.max(0, documentPage.availableWidth - documentPage.effectiveScrollBarWidth)
             spacing: 12
 
             Label {
@@ -276,6 +300,7 @@ AppDialog {
     ListModel {
         id: documentTreeModel
         ListElement { rowKey: "iec104"; parentKey: ""; title: "IEC104"; depth: 0; hasChildren: true; expanded: true; pageIndex: -1; iconName: "document" }
+        ListElement { rowKey: "usage"; parentKey: "iec104"; title: qsTr("图文使用说明"); depth: 1; hasChildren: false; expanded: false; pageIndex: 8; iconName: "document" }
         ListElement { rowKey: "pointtable"; parentKey: "iec104"; title: qsTr("点表与地址"); depth: 1; hasChildren: true; expanded: true; pageIndex: -1; iconName: "folder" }
         ListElement { rowKey: "pointnumbering"; parentKey: "pointtable"; title: qsTr("序号、点号与 IOA"); depth: 2; hasChildren: false; expanded: false; pageIndex: 0; iconName: "document" }
         ListElement { rowKey: "import"; parentKey: "pointtable"; title: qsTr("导入与分段"); depth: 2; hasChildren: false; expanded: false; pageIndex: 1; iconName: "document" }
@@ -574,7 +599,7 @@ AppDialog {
                     text: qsTr("支持本地 XLS、XLSX、CSV 和 RCD，文件不得超过 32 MiB。CSV 地址列必须命名为 IOA，还需包含 name 和 type；出现冲突的重复 IOA 时整批导入失败。")
                 }
                 RuleText {
-                    text: qsTr("导入失败会保留原点表，并在导入窗口显示原因；修正文件或选择正确编码后重试。导入成功后点表整体替换，请检查点数和跳过行。")
+                    text: qsTr("导入失败会保留原点表，并在导入窗口显示原因；修正文件后重试，CSV 编码无效时请另存为 UTF-8。导入成功后点表整体替换，请检查点数和跳过行。")
                 }
             }
 
@@ -712,6 +737,35 @@ AppDialog {
                 Callout {
                     message: qsTr("两种方式保存的是本端观察到的协议日志，不能单独证明对端已收到或处理，也不能替代链路层抓包。")
                 }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("图文使用说明")
+                summary: qsTr("从选择工作模式开始，了解客户端、模拟服务端和通信日志的常用操作。截图来自当前界面，主题颜色可能不同。")
+
+                SectionTitle { text: qsTr("1. 选择工作模式") }
+                RuleText { text: qsTr("启动 PowerComm104 后，选择“客户端调试”连接远端 IEC104 服务端；选择“模拟服务端”则在本机监听并响应主站。选中后点击右下角按钮进入。需要更换模式时，关闭并重新打开程序。") }
+                GuideScreenshot { imageSource: "qrc:/qt/qml/PowerComm/IEC104/images/iec104guide/modes.png" }
+                RuleText { text: qsTr("图：选择工作模式") }
+
+                SectionTitle { text: qsTr("2. 客户端：建立连接并查看数据") }
+                RuleText { text: qsTr("在左侧连接列表选择已有连接，或点击列表右上角“+”新建。填写连接名称、服务器 IP、端口和公共地址；默认端口为 2404，公共地址须与对端一致。点击“保存”后选择该连接的点表。") }
+                RuleText { text: qsTr("在点表窗口点击“选择文件…”，选择 XLS、XLSX、CSV 或 RCD，再点击“开始导入”。CSV 使用 UTF-8；导入失败时查看窗口中的原因，修正后重试。取消导入会保留新建的空连接，之后可在连接卡片中导入点表。") }
+                GuideScreenshot { imageSource: "qrc:/qt/qml/PowerComm/IEC104/images/iec104guide/import.png" }
+                RuleText { text: qsTr("图：点表导入窗口；截图中的已有导入摘要已遮盖") }
+                RuleText { text: qsTr("选中连接后点击“连接”。连接成功后程序自动总召，也可点击“发送总召”或“测试链路”。在数据区切换遥信、遥测、遥控和遥调，按列筛选或查看点详情；切换连接只改变当前显示，其他连接继续运行。需要调整公共地址或自动重连时使用连接旁的高级设置。") }
+                RuleText { text: qsTr("遥控和遥调操作前请核对目标连接、IOA 和命令值；按界面提示完成预置、执行或撤销，并以遥信、遥测回读确认最终状态。") }
+
+                SectionTitle { text: qsTr("3. 模拟服务端：监听与上送") }
+                RuleText { text: qsTr("选择“模拟服务端”后，在监听侧栏选择点表并设置端口、最大客户端数；需要调整监听 IP 或公共地址时打开高级配置。点击“启动监听”；未导入点表时会先要求导入，导入成功后启动监听。") }
+                RuleText { text: qsTr("主站接入并进入数据传输状态后，可在表格中双击点行赋值，或勾选点后点击“上送选中”，向选定主站发送当前值。上送每次可选 1–100 点；更换点表前须停止监听。") }
+
+                SectionTitle { text: qsTr("4. 查看日志和排查问题") }
+                RuleText { text: qsTr("页面底部的通信日志分别显示通信事件和协议报文。使用搜索、筛选或“仅看异常”缩小范围；选择事件后可查看有关联的报文。点击“问题排查”查看当前连接或监听状态及检查建议。") }
+                GuideScreenshot { imageSource: "qrc:/qt/qml/PowerComm/IEC104/images/iec104guide/log.png" }
+                RuleText { text: qsTr("图：通信日志与问题排查入口") }
+                RuleText { text: qsTr("“暂停显示”只暂停界面刷新，不停止通信。需要保存当前记录时点击“通信快照…”；需要记录之后发生的过程时，从“导出…”开始连续录制。其他保存和离线查看步骤见“日志保存与复盘”。") }
+                Callout { message: qsTr("连接无数据时先检查地址、端口、公共地址和点表，再结合问题排查、通信日志及对端记录定位。协议确认或本端上送不等于对端已处理。") }
             }
         }
     }
