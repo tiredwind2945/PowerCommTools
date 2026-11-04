@@ -9,10 +9,15 @@ target_link_libraries(iec104connectionstest PRIVATE powercommtools_iec104client
     Qt6::QuickControls2 Qt6::Network)
 add_test(NAME iec104multiconnection COMMAND iec104connectionstest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-connections-test.txt,txt)
+add_test(NAME iec104multiconnectionworkflow COMMAND iec104connectionstest
+    simultaneousConnectionsAndCommandTarget exportBlocksRemoval pageSwitchesModelsAndKeepsFilters
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-multiconnection-workflow-test.txt,txt)
 set_tests_properties(iec104multiconnection PROPERTIES TIMEOUT 90
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+set_tests_properties(iec104multiconnectionworkflow PROPERTIES TIMEOUT 90
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 if(WIN32)
-    set_tests_properties(iec104multiconnection PROPERTIES ENVIRONMENT_MODIFICATION
+    set_tests_properties(iec104multiconnection iec104multiconnectionworkflow PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 target_include_directories(iec104triagetest PRIVATE
@@ -108,6 +113,23 @@ if(WIN32)
     set_tests_properties(iec104datamodel PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
+
+qt_add_executable(iec104eventhistorytest tstiec104eventhistory.cpp)
+target_link_libraries(iec104eventhistorytest PRIVATE powercommtools_iec104client Qt6::Test)
+add_test(NAME iec104eventhistory COMMAND iec104eventhistorytest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-event-history-test.txt,txt)
+set_tests_properties(iec104eventhistory PROPERTIES TIMEOUT 60
+    ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+
+qt_add_executable(iec104typedcommandstest tstiec104typedcommands.cpp)
+target_link_libraries(iec104typedcommandstest PRIVATE powercommtools_iec104client
+    powercommtools_controlsqmlplugin powercommtools_servicesqmlplugin powercommtools_iec104qmlplugin
+    PowerComm::IEC104 Qt6::Test Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+add_test(NAME iec104typedcommands COMMAND iec104typedcommandstest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-typed-commands-test.txt,txt)
+set_tests_properties(iec104typedcommands PROPERTIES TIMEOUT 90
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software"
+    ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 
 qt_add_executable(iec104logdiagnosticstest tstiec104logdiagnostics.cpp)
 target_link_libraries(iec104logdiagnosticstest PRIVATE

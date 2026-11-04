@@ -88,7 +88,7 @@ QString causeOfTransmissionText(int cause);
 /// 与 Core 为无时标类型给出的 QDateTime 语义一致。
 QDateTime sampleTimestamp(const PowerComm::Iec104::Timestamp &timestamp);
 
-/// 双点遥信原值文本：0 分、1 合、2 不确定、3 故障；越界返回空串。
+/// 双点遥信原值文本：0 中间态、1 分、2 合、3 不确定；越界返回空串。
 QString doublePointText(int value);
 
 }

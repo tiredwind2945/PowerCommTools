@@ -270,9 +270,9 @@ bool Iec104ConnectionModel::removeConnection(int row)
     if (row < 0 || row >= count()) return fail(tr("连接不存在。"));
     if (count() == 1) return fail(tr("至少保留一条连接。"));
     auto *c = m_connections.at(row).controller;
-    if (c->connected() || c->connecting() || c->retryPending() || c->importing()
+    if (c->connected() || c->connecting() || c->retryPending() || c->importing() || c->eventExporting()
         || c->commandBusy() || c->commandSelected())
-        return fail(tr("请先断开连接、停止重连并等待导入或命令结束后再移除。"));
+        return fail(tr("请先断开连接、停止重连并等待导入、导出或命令结束后再移除。"));
     const auto removed = m_connections.at(row);
     const int previousIndex = m_activeIndex;
     beginRemoveRows({}, row, row);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "iec104datamodel.h"
+#include "iec104eventmodel.h"
 #include "communicationlogcontroller.h"
 #include "iec104pointimporter.h"
 #include "iec104triage.h"
@@ -10,6 +11,7 @@
 
 #include <QAbstractItemModel>
 #include <QElapsedTimer>
+#include <QFutureWatcher>
 #include <QHash>
 #include <QObject>
 #include <QSet>
@@ -45,6 +47,11 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(int totalDataCount READ totalDataCount NOTIFY dataCountChanged)
     Q_PROPERTY(int receivedDataCount READ receivedDataCount NOTIFY dataCountChanged)
     Q_PROPERTY(int visibleDataCount READ visibleDataCount NOTIFY dataCountChanged)
+    /// 当前选中四遥页签的已接收点数：数据区标题按页签显示。
+    Q_PROPERTY(int activeTabReceivedCount READ activeTabReceivedCount NOTIFY dataCountChanged)
+    /// 六个数据页签（遥信/遥测/遥控/遥调/遥脉/变位SOE）的可用状态：
+    /// 点表中没有该类定义且没有对应数据时置灰。
+    Q_PROPERTY(QVariantList tabAvailability READ tabAvailability NOTIFY dataCountChanged)
     Q_PROPERTY(int pointDefinitionCount READ pointDefinitionCount NOTIFY dataCountChanged)
     /// 实时数据表是否在“类型/质量”列显示协议详情浮层。关闭只影响提示，不影响数据。
     Q_PROPERTY(bool dataToolTips READ dataToolTips NOTIFY dataToolTipsChanged)
@@ -58,6 +65,14 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(QVariantList triageEvidence READ triageEvidence NOTIFY triageChanged)
     Q_PROPERTY(QVariantList triageCommandEvidence READ triageCommandEvidence NOTIFY triageCommandEvidenceChanged)
     Q_PROPERTY(QAbstractItemModel *realTimeDataModel READ realTimeDataModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *eventHistoryModel READ eventHistoryModel CONSTANT)
+    Q_PROPERTY(int eventHistoryCount READ eventHistoryCount NOTIFY eventHistoryChanged)
+    Q_PROPERTY(int visibleEventHistoryCount READ visibleEventHistoryCount NOTIFY eventHistoryChanged)
+    Q_PROPERTY(quint64 droppedEventHistoryCount READ droppedEventHistoryCount NOTIFY eventHistoryChanged)
+    Q_PROPERTY(bool eventSpontaneousOnly READ eventSpontaneousOnly WRITE setEventSpontaneousOnly NOTIFY eventHistoryChanged)
+    Q_PROPERTY(QString eventSearchText READ eventSearchText WRITE setEventSearchText NOTIFY eventHistoryChanged)
+    Q_PROPERTY(bool eventExporting READ eventExporting NOTIFY eventExportChanged)
+    Q_PROPERTY(QString eventExportMessage READ eventExportMessage NOTIFY eventExportChanged)
     Q_PROPERTY(QString serverAddress READ serverAddress NOTIFY configurationChanged)
     Q_PROPERTY(int serverPort READ serverPort NOTIFY configurationChanged)
     Q_PROPERTY(QString localAddress READ localAddress NOTIFY configurationChanged)
@@ -76,6 +91,7 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(QString commandCorrelationId READ commandCorrelationId NOTIFY commandStateChanged)
     Q_PROPERTY(int commandIoa READ commandIoa NOTIFY commandStateChanged)
     Q_PROPERTY(int commandPointType READ commandPointType NOTIFY commandStateChanged)
+    Q_PROPERTY(int commandTypeId READ commandTypeId NOTIFY commandStateChanged)
 
 public:
     enum CommandStage {
@@ -121,6 +137,8 @@ public:
     int totalDataCount() const;
     int receivedDataCount() const;
     int visibleDataCount() const;
+    int activeTabReceivedCount() const;
+    QVariantList tabAvailability() const;
     int pointDefinitionCount() const;
     bool dataToolTips() const { return m_dataToolTips; }
     /// 切换悬浮说明并立即持久化；只影响界面提示。
@@ -141,6 +159,18 @@ public:
     /// 可供下拉展示的场景清单（sceneKey + title）。
     Q_INVOKABLE QVariantList triageScenes() const;
     QAbstractItemModel *realTimeDataModel();
+    QAbstractItemModel *eventHistoryModel() { return &m_eventFilterModel; }
+    int eventHistoryCount() const { return m_eventModel.rowCount(); }
+    int visibleEventHistoryCount() const { return m_eventFilterModel.rowCount(); }
+    quint64 droppedEventHistoryCount() const { return m_eventModel.droppedCount(); }
+    bool eventSpontaneousOnly() const { return m_eventSpontaneousOnly; }
+    void setEventSpontaneousOnly(bool enabled);
+    QString eventSearchText() const { return m_eventSearchText; }
+    void setEventSearchText(const QString &text);
+    bool eventExporting() const { return m_eventExporting; }
+    QString eventExportMessage() const { return m_eventExportMessage; }
+    Q_INVOKABLE void clearEventHistory();
+    Q_INVOKABLE bool exportEventHistory(const QUrl &url);
 
     QString serverAddress() const;
     int serverPort() const;
@@ -154,7 +184,7 @@ public:
     void setTypeFilter(const QString &type);
     Q_INVOKABLE void setDataColumnFilter(int column, const QString &text);
     Q_INVOKABLE QString dataColumnFilter(int column) const { return m_filterModel.columnFilter(column); }
-    /// 四遥过滤键，页面页签按索引取值即可，不硬编码协议字符串。
+    /// 实时数据类别过滤键，页面页签按索引取值。
     Q_INVOKABLE QStringList pointKindKeys() const;
 
     bool commandBusy() const;
@@ -166,11 +196,14 @@ public:
     QString commandCorrelationId() const { return m_commandCorrelationId; }
     int commandIoa() const { return m_commandIoa; }
     int commandPointType() const { return m_commandPointType; }
+    int commandTypeId() const { return m_commandTypeId; }
     Q_INVOKABLE bool prepareCommand(int ioa, int pointType);
     Q_INVOKABLE bool sendRemoteSelect(bool close);
     Q_INVOKABLE bool sendRemoteExecute(bool close);
     Q_INVOKABLE bool sendSetpointSelect(double value);
     Q_INVOKABLE bool sendSetpointExecute(double value);
+    Q_INVOKABLE bool sendTypedSelect(int typeId, double value);
+    Q_INVOKABLE bool sendTypedExecute(int typeId, double value, bool direct);
     Q_INVOKABLE bool cancelCommand();
     Q_INVOKABLE bool resetCommand();
 
@@ -201,6 +234,8 @@ public:
     /// 命中的品质位名称（“、”连接），供点详情弹窗展示质量位明细；
     /// 无已知位时返回空串，由界面决定“无/未知”文案。
     Q_INVOKABLE QString qualityFlagText(int quality) const;
+    /// 累计量的 BCR 序号及 CY/CA/IV 与普通 QDS 分开解释。
+    Q_INVOKABLE QString counterQualityFlagText(int quality) const;
 
 signals:
     void importChanged();
@@ -223,6 +258,8 @@ signals:
     void configurationChanged();
     void typeFilterChanged();
     void dataArrived();
+    void eventHistoryChanged();
+    void eventExportChanged();
     void commandStateChanged();
     void commandAutoDismissRequested();
 
@@ -284,6 +321,7 @@ private:
     };
     bool beginCommandStep(CommandStage waitingStage, CommandResultKind resultKind,
                            const std::function<bool()> &sender);
+    bool validateTypedCommand(int typeId, double value);
     void finishCommand(bool ok, const QString &description);
     void setCommandFailure(CommandFailureKind failure, const QString &detail = {});
     void setTriageCommandCorrelation(const QString &correlation);
@@ -296,6 +334,14 @@ private:
     QString m_connectionName;
     Iec104DataModel m_dataModel;
     Iec104DataFilterModel m_filterModel;
+    Iec104EventModel m_eventModel;
+    Iec104EventFilterModel m_eventFilterModel;
+    QFutureWatcher<QString> m_eventExportWatcher;
+    bool m_eventSpontaneousOnly = false;
+    QString m_eventSearchText;
+    bool m_eventExporting = false;
+    int m_eventExportedRows = 0;
+    QString m_eventExportMessage;
     QTimer m_statisticsTimer;
     CommunicationLogController m_log;
     quint64 m_logSession = 0;
@@ -368,6 +414,8 @@ private:
     CommandStage m_commandStage = CommandIdle;
     int m_commandIoa = 0;
     int m_commandPointType = 0;
+    int m_commandTypeId = 0;
+    double m_commandValue = 0;
     bool m_commandCloseValue = false;
     float m_commandSetpointValue = 0.0f;
     bool m_commandCancelStep = false;

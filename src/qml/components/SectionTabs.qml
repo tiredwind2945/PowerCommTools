@@ -9,6 +9,10 @@ TabBar {
     // titles 传"源文"（QT_TR_NOOP），由页签按钮在委托内翻译：
     // 语言切换只更新按钮文本，不重建数组，页签选择得以保留。
     property string translationContext: ""
+    // 与 titles 一一对应的可用状态；缺省或越界时页签视为可用。
+    property var enabledFlags: []
+    // 与 titles 一一对应的悬浮说明；仅在页签被置灰时显示。
+    property var tooltips: []
 
     spacing: 3
     padding: 3
@@ -27,8 +31,12 @@ TabBar {
             id: tabButton
             property int tabIndex: index
             readonly property bool active: root.currentIndex === tabIndex
+            readonly property bool available: tabIndex >= root.enabledFlags.length
+                || root.enabledFlags[tabIndex] !== false
             text: root.translationContext.length > 0
                 ? qsTranslate(root.translationContext, modelData) : modelData
+            enabled: available
+            opacity: available ? 1 : 0.4
             implicitHeight: 32
             implicitWidth: Math.max(88, contentItem.implicitWidth + 28)
             font.pixelSize: 13
@@ -49,6 +57,11 @@ TabBar {
                 border.width: tabButton.active ? 1 : 0
                 border.color: Theme.border
             }
+            ToolTip.visible: hovered && !available
+                && tabIndex < root.tooltips.length
+            ToolTip.delay: 400
+            ToolTip.text: root.tooltips.length > tabIndex
+                ? root.tooltips[tabIndex] : ""
         }
     }
 }

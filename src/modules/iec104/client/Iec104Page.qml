@@ -26,11 +26,28 @@ Item {
         commandToast.visible = false
         commandToastTimer.stop()
         autoScrollTimer.stop()
-        dataTabs.currentIndex = Math.max(0, controller.pointKindKeys().indexOf(controller.typeFilter))
+        const kinds = controller.pointKindKeys()
+        dataTabs.currentIndex = controller.typeFilter === "events"
+            ? kinds.length : Math.max(0, kinds.indexOf(controller.typeFilter))
+        root.ensureAvailableTab()
         for (let column = 0; column < dataHeader.filterFields.length; ++column) {
             const field = dataHeader.filterFields[column]
             if (field) field.text = controller.dataColumnFilter(column)
         }
+    }
+
+    // 记忆的页签在当前连接的点表里可能没有对应点：回退到遥信页签。
+    // 尚未导入点表时不干预，保留用户预先设置的页签与过滤条件。
+    function ensureAvailableTab() {
+        if (controller.pointDefinitionCount === 0)
+            return
+        const kinds = controller.pointKindKeys()
+        const index = kinds.indexOf(controller.typeFilter)
+        if (controller.typeFilter === "events"
+            || index < 0 || controller.tabAvailability[index])
+            return
+        controller.typeFilter = "yx"
+        dataTabs.currentIndex = 0
     }
 
     // 页面切走时收起独立窗口，避免排查窗口停在其它页面上方。
@@ -106,6 +123,7 @@ Item {
         property int detailSequence: 0
         property int detailPointNo: -1
         property string detailType: ""
+        property string detailPointKind: ""
         property string detailName: ""
         property string detailValue: ""
         property string detailQuality: ""
@@ -119,6 +137,7 @@ Item {
             detailSequence = row.index + 1
             detailPointNo = row.pointNo
             detailType = row.typeName
+            detailPointKind = row.pointKind
             detailName = row.pointName
             detailValue = row.pointUnit.length > 0
                 ? row.pointValue + " " + row.pointUnit : row.pointValue
@@ -131,6 +150,8 @@ Item {
         // 品质位名称由控制器统一解码（与表格“质量”列同一份位定义），
         // 这里只补“无标志”与“未知位”这两种界面文案。
         function qualityFlagText(raw) {
+            if (detailPointKind === "counter")
+                return controller.counterQualityFlagText(raw)
             if (raw === 0)
                 return qsTr("无（数据正常）")
             const flags = controller.qualityFlagText(raw)
@@ -362,6 +383,10 @@ Item {
 
     Connections {
         target: controller
+        function onDataCountChanged() {
+            // 导入点表或数据变化可能改变页签可用状态：选中的页签被置灰时回退。
+            root.ensureAvailableTab()
+        }
         function onImportChanged() {
             if (!importDialog.startAfterImport || controller.importing
                     || controller.pointDefinitionCount === 0)
@@ -437,16 +462,17 @@ Item {
                         anchors.fill: parent
                         spacing: 0
 
+                        // 与服务端数据区一致：点数、连接状态药丸与页签放在同一行。
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.margins: 12
                             Label {
-                                text: controller.visibleDataCount === controller.totalDataCount
-                                    ? qsTr("数据点（已接收 %1 / 共 %2 点）")
-                                          .arg(controller.receivedDataCount).arg(controller.totalDataCount)
-                                    : qsTr("数据点（显示 %1 / 共 %2 点，已接收 %3 点）")
-                                          .arg(controller.visibleDataCount).arg(controller.totalDataCount)
-                                          .arg(controller.receivedDataCount)
+                                // 数据页签只按当前页签显示已接收点数；
+                                // 变位/SOE 页签记录的是事件条数，不是点数。
+                                text: controller.typeFilter === "events"
+                                    ? qsTr("变位/SOE（显示 %1 / 保留 %2 条）")
+                                          .arg(controller.visibleEventHistoryCount).arg(controller.eventHistoryCount)
+                                    : qsTr("已接收 %1 点").arg(controller.activeTabReceivedCount)
                                 color: Theme.primaryText
                                 font.pixelSize: Theme.fontSection
                                 font.weight: Font.Bold
@@ -472,16 +498,25 @@ Item {
                             SectionTabs {
                                 id: dataTabs
                                 objectName: "tab_104_data_type"
-                                currentIndex: Math.max(0, controller.pointKindKeys().indexOf(controller.typeFilter))
+                                currentIndex: controller.typeFilter === "events"
+                                    ? controller.pointKindKeys().length
+                                    : Math.max(0, controller.pointKindKeys().indexOf(controller.typeFilter))
                                 translationContext: "Iec104Page"
                                 titles: [QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"),
-                                         QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调")]
+                                         QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调"),
+                                         QT_TR_NOOP("遥脉"), QT_TR_NOOP("变位/SOE")]
+                                // 点表中没有该类点时置灰；悬浮说明给出原因。
+                                enabledFlags: controller.tabAvailability
+                                tooltips: ["", qsTr("点表中没有遥测点"),
+                                           qsTr("点表中没有遥控点"),
+                                           qsTr("点表中没有遥调点"),
+                                           qsTr("点表中没有遥脉点"),
+                                           qsTr("点表中没有遥信点，且暂无变位/SOE 事件")]
                                 onCurrentIndexChanged: {
-                                    // 过滤键由模型给出，界面不再硬编码协议字符串。
                                     const values = controller.pointKindKeys()
                                     controller.typeFilter = currentIndex >= 0
                                         && currentIndex < values.length
-                                        ? values[currentIndex] : ""
+                                        ? values[currentIndex] : "events"
                                 }
                             }
                         }
@@ -489,6 +524,7 @@ Item {
                         TableFilterHeader {
                             id: dataHeader
                             objectName: "header_104_client_data"
+                            visible: controller.typeFilter !== "events"
                             Layout.fillWidth: true
                             Layout.preferredHeight: Theme.tableHeaderHeight + 31
                             labels: [qsTr("序号"), qsTr("点号"), qsTr("IOA（HEX）"), qsTr("类型"), qsTr("名称"), qsTr("值"), qsTr("质量"), qsTr("时间")]
@@ -509,6 +545,7 @@ Item {
                         ListView {
                             id: tableView
                             objectName: "lsv_104_realtime_data"
+                            visible: controller.typeFilter !== "events"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
@@ -696,9 +733,18 @@ Item {
                             }
                         }
 
+                        Iec104EventHistory {
+                            objectName: "pnl_104_event_history"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: controller.typeFilter === "events"
+                            controller: root.controller
+                        }
+
                         RowLayout {
                             Layout.fillWidth: true
                             Layout.margins: 10
+                            visible: controller.typeFilter !== "events"
                             AppSwitch {
                                 id: autoSwitch
                                 checked: root.autoScroll

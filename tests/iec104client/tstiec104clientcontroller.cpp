@@ -1262,6 +1262,28 @@ void Iec104ClientControllerTest::loadsIec104Page()
     // appended; wait on the actual link state so the command drawer can
     // succeed in prepareCommand (which refuses to act unless connected).
     QTRY_VERIFY_WITH_TIMEOUT(controller->connected(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(controller->eventHistoryCount() > 0, 5000);
+    auto *dataTabs = page->findChild<QObject *>(QStringLiteral("tab_104_data_type"));
+    auto *historyPanel = page->findChild<QQuickItem *>(QStringLiteral("pnl_104_event_history"));
+    auto *historySearch = page->findChild<QObject *>(QStringLiteral("le_104_event_search"));
+    QVERIFY(dataTabs);
+    QVERIFY(historyPanel);
+    QVERIFY(historySearch);
+    QVERIFY(dataTabs->setProperty("currentIndex", 5));
+    QTRY_COMPARE(controller->typeFilter(), QStringLiteral("events"));
+    QTRY_VERIFY(historyPanel->isVisible());
+    QVERIFY(historySearch->setProperty("text", QStringLiteral("no-such-event")));
+    QVERIFY(QMetaObject::invokeMethod(historySearch, "textEdited"));
+    QTRY_COMPARE(controller->visibleEventHistoryCount(), 0);
+    QVERIFY(historySearch->setProperty("text", QString()));
+    QVERIFY(QMetaObject::invokeMethod(historySearch, "textEdited"));
+    QTRY_VERIFY(controller->visibleEventHistoryCount() > 0);
+    // 点表中没有遥脉点：页签置灰，选择会自动回退到遥信锚点页签。
+    QVERIFY(dataTabs->setProperty("currentIndex", 4));
+    QTRY_COMPARE(controller->typeFilter(), QStringLiteral("yx"));
+    QCOMPARE(dataTabs->property("currentIndex").toInt(), 0);
+    QVERIFY(dataTabs->setProperty("currentIndex", 0));
+    QTRY_COMPARE(controller->typeFilter(), QStringLiteral("yx"));
     // 多连接列表在连接成功后仍然可见，不再自动收起；断开仍需确认。
     QTRY_VERIFY(connectionList->isVisible());
     QCOMPARE(connectionPanel->width(), expandedPanelWidth);

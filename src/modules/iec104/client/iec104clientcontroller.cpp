@@ -15,8 +15,10 @@
 #include <QFileInfo>
 #include <QTimer>
 #include <QVariantMap>
+#include <QtConcurrentRun>
 
 #include <cmath>
+#include <limits>
 
 Iec104ClientController::Iec104ClientController(QObject *parent)
     : Iec104ClientController(parent, nullptr)
@@ -37,6 +39,9 @@ Iec104ClientController::Iec104ClientController(
     , m_client(this)
     , m_dataModel(this)
     , m_filterModel(this)
+    , m_eventModel(this)
+    , m_eventFilterModel(this)
+    , m_eventExportWatcher(this)
     , m_log(this)
 {
     connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ClientController::importChanged);
@@ -95,8 +100,21 @@ Iec104ClientController::Iec104ClientController(
     }
     updateLogDisplayName();
     m_filterModel.setSourceModel(&m_dataModel);
+    m_eventFilterModel.setSourceModel(&m_eventModel);
+    connect(&m_eventExportWatcher, &QFutureWatcher<QString>::finished, this, [this] {
+        QString error;
+        try { error = m_eventExportWatcher.result(); }
+        catch (...) { error = tr("保存事件历史时发生异常。"); }
+        m_eventExporting = false;
+        m_eventExportMessage = error.isEmpty()
+            ? tr("已导出 %1 条事件。").arg(m_eventExportedRows) : error;
+        emit eventExportChanged();
+    });
     connect(this, &Iec104ClientController::connectionStateChanged,
             this, &Iec104ClientController::connectionSummaryChanged);
+    // 变位/SOE 页签的可用性依赖保留事件数：事件变化时同步刷新页签置灰状态。
+    connect(this, &Iec104ClientController::eventHistoryChanged,
+            this, &Iec104ClientController::dataCountChanged);
     connect(this, &Iec104ClientController::configurationChanged,
             this, &Iec104ClientController::connectionSummaryChanged);
     connect(&m_log, &CommunicationLogController::scopeFilterChanged,
@@ -281,9 +299,13 @@ Iec104ClientController::Iec104ClientController(
             this, [this] { emit statisticsChanged(); });
     // 逐点使用 Core 的完整样本：TypeID、COT、公共地址与双点原值都在这里保留下来，
     // 表格的“类型/质量”悬浮说明因此不需要回查报文。
-    // 兼容的 yx/ycDataReceived 不带类型信息，且会把双点遥信的 2/3 态折叠成“分”。
+    // 兼容的 yx/ycDataReceived 不带类型信息，也无法表达双点的中间态和不确定态。
     connect(&m_client, &PowerComm::Iec104::Iec104Client::pointSampleReceived,
             this, [this](const PowerComm::Iec104::PointSample &sample) {
+        if (Iec104Shared::isStatusTypeId(sample.typeId) && !sample.test && !sample.negative) {
+            m_eventModel.appendSample(sample, m_logSession, m_dataModel.statusName(sample.ioa),
+                                      QDateTime::currentDateTimeUtc());
+        }
         // 实时数据表跨会话保留，不能用它的行数判断"本次会话是否收到数据"。
         const bool firstData = m_sessionIoas.isEmpty();
         m_sessionIoas.insert(sample.ioa);
@@ -318,11 +340,7 @@ Iec104ClientController::Iec104ClientController(
     connect(&m_client, &PowerComm::Iec104::Iec104Client::commandFinished,
             this, [this](quint8 type, quint32 ioa, bool ok,
                          const QString &description, bool sequenced) {
-        const int pointType = type == PowerComm::Iec104::toValue(
-                                      PowerComm::Iec104::TypeId::SingleCommand) ? 3
-                            : type == PowerComm::Iec104::toValue(
-                                      PowerComm::Iec104::TypeId::ShortFloatSetpoint) ? 4 : 0;
-        if (int(ioa) != m_commandIoa || pointType != m_commandPointType)
+        if (int(ioa) != m_commandIoa || int(type) != m_commandTypeId)
             return;
         // sequenced 仅是 Core 用于标识“本类自动串联的多步命令”的元数据，
         // UI 侧不应据此判成败；ok=false 已经覆盖了否定确认/超时/中断。
@@ -345,6 +363,15 @@ Iec104ClientController::Iec104ClientController(
             this, &Iec104ClientController::dataCountChanged);
     connect(&m_dataModel, &QAbstractItemModel::rowsInserted,
             this, [this] { emit dataArrived(); });
+    for (const auto signal : {&QAbstractItemModel::rowsInserted,
+                              &QAbstractItemModel::rowsRemoved}) {
+        connect(&m_eventModel, signal, this, [this] { emit eventHistoryChanged(); });
+        connect(&m_eventFilterModel, signal, this, [this] { emit eventHistoryChanged(); });
+    }
+    connect(&m_eventModel, &QAbstractItemModel::modelReset,
+            this, &Iec104ClientController::eventHistoryChanged);
+    connect(&m_eventFilterModel, &QAbstractItemModel::modelReset,
+            this, &Iec104ClientController::eventHistoryChanged);
 
     m_statisticsTimer.setInterval(1000);
     connect(&m_statisticsTimer, &QTimer::timeout, this, [this] {
@@ -478,6 +505,32 @@ int Iec104ClientController::visibleDataCount() const
     return m_filterModel.rowCount();
 }
 
+int Iec104ClientController::activeTabReceivedCount() const
+{
+    // 页签键与 PointKind 顺序一致（yx/yc/yk/yt/counter）；无匹配时回退全部。
+    const int kind = Iec104DataModel::pointKindKeys().indexOf(m_typeFilter) + 1;
+    if (kind <= 0)
+        return m_dataModel.receivedDataCount();
+    return m_dataModel.receivedDataCount(static_cast<Iec104DataModel::PointKind>(kind));
+}
+
+QVariantList Iec104ClientController::tabAvailability() const
+{
+    // 遥信是锚点页签，始终可用；其余类别在点表无定义且无已接收数据时置灰。
+    const auto available = [this](Iec104DataModel::PointKind kind) {
+        return m_dataModel.receivedDataCount(kind) > 0
+            || m_dataModel.definitionCount(kind) > 0;
+    };
+    return QVariantList{
+        true,
+        available(Iec104DataModel::PointKind::Yc),
+        available(Iec104DataModel::PointKind::Yk),
+        available(Iec104DataModel::PointKind::Yt),
+        available(Iec104DataModel::PointKind::Counter),
+        // 变位/SOE 由遥信产生：点表无遥信点且没有保留事件时置灰。
+        available(Iec104DataModel::PointKind::Yx) || m_eventModel.rowCount() > 0};
+}
+
 int Iec104ClientController::pointDefinitionCount() const
 {
     return m_dataModel.pointDefinitionCount();
@@ -520,6 +573,8 @@ void Iec104ClientController::setTypeFilter(const QString &type)
     m_typeFilter = type;
     m_filterModel.setTypeFilter(type);
     emit typeFilterChanged();
+    // 数据区标题按当前页签显示已接收点数，页签切换时同步刷新。
+    emit dataCountChanged();
 }
 
 void Iec104ClientController::setDataColumnFilter(int column, const QString &text)
@@ -531,6 +586,50 @@ void Iec104ClientController::setDataColumnFilter(int column, const QString &text
 QStringList Iec104ClientController::pointKindKeys() const
 {
     return Iec104DataModel::pointKindKeys();
+}
+
+void Iec104ClientController::setEventSpontaneousOnly(bool enabled)
+{
+    if (m_eventSpontaneousOnly == enabled)
+        return;
+    m_eventSpontaneousOnly = enabled;
+    m_eventFilterModel.setSpontaneousOnly(enabled);
+    emit eventHistoryChanged();
+}
+
+void Iec104ClientController::setEventSearchText(const QString &text)
+{
+    if (m_eventSearchText == text)
+        return;
+    m_eventSearchText = text;
+    m_eventFilterModel.setSearchText(text);
+    emit eventHistoryChanged();
+}
+
+void Iec104ClientController::clearEventHistory()
+{
+    m_eventModel.clear();
+}
+
+bool Iec104ClientController::exportEventHistory(const QUrl &url)
+{
+    if (m_eventExporting)
+        return false;
+    if (!url.isLocalFile() || url.toLocalFile().isEmpty() || m_eventModel.rowCount() == 0) {
+        m_eventExportMessage = tr("请选择本地文件，且事件历史不能为空。");
+        emit eventExportChanged();
+        return false;
+    }
+    const auto rows = m_eventModel.snapshot();
+    const QString path = url.toLocalFile();
+    m_eventExportedRows = rows.size();
+    m_eventExporting = true;
+    m_eventExportMessage = tr("正在导出事件历史…");
+    m_eventExportWatcher.setFuture(QtConcurrent::run([rows, path] {
+        return Iec104EventModel::writeCsv(rows, path);
+    }));
+    emit eventExportChanged();
+    return true;
 }
 
 bool Iec104ClientController::commandBusy() const
@@ -556,13 +655,16 @@ QString Iec104ClientController::commandStateText() const
 
 QString Iec104ClientController::commandResultText() const
 {
+    const QString remoteValue = m_commandTypeId == 47
+        ? (m_commandCloseValue ? tr("升") : tr("降"))
+        : (m_commandCloseValue ? tr("合") : tr("分"));
     switch (m_commandResultKind) {
     case RemoteSelectSent:
         return tr("发送遥控预置：IOA %1，命令值 %2")
-            .arg(m_commandIoa).arg(m_commandCloseValue ? tr("合") : tr("分"));
+            .arg(m_commandIoa).arg(remoteValue);
     case RemoteExecuteSent:
         return tr("发送遥控执行：IOA %1，命令值 %2")
-            .arg(m_commandIoa).arg(m_commandCloseValue ? tr("合") : tr("分"));
+            .arg(m_commandIoa).arg(remoteValue);
     case SetpointSelectSent:
         return tr("发送遥调预置：IOA %1，设定值 %2")
             .arg(m_commandIoa).arg(m_commandSetpointValue, 0, 'g', 8);
@@ -608,6 +710,8 @@ bool Iec104ClientController::prepareCommand(int ioa, int pointType)
     }
     m_commandIoa = ioa;
     m_commandPointType = pointType;
+    m_commandTypeId = 0;
+    m_commandValue = 0;
     m_commandStage = CommandIdle;
     m_commandCloseValue = false;
     m_commandSetpointValue = 0.0f;
@@ -674,50 +778,92 @@ bool Iec104ClientController::beginCommandStep(
 
 bool Iec104ClientController::sendRemoteSelect(bool close)
 {
-    if (m_commandPointType != 3 || m_commandIoa < 1
-        || (m_commandStage != CommandIdle && m_commandStage != CommandFailed))
-        return false;
-    m_commandCloseValue = close;
-    m_commandCancelStep = false;
-    return beginCommandStep(CommandWaitingSelect, RemoteSelectSent,
-                            [this, close] { return m_client.sendRemoteSelect(m_commandIoa, close); });
+    return sendTypedSelect(45, close ? 1 : 0);
 }
 
 bool Iec104ClientController::sendRemoteExecute(bool close)
 {
-    if (m_commandPointType != 3 || m_commandIoa < 1
-        || m_commandStage != CommandSelected || close != m_commandCloseValue)
-        return false;
-    return beginCommandStep(CommandWaitingExecute, RemoteExecuteSent,
-                            [this, close] { return m_client.sendRemoteExecute(m_commandIoa, close); });
+    return sendTypedExecute(45, close ? 1 : 0, false);
 }
 
 bool Iec104ClientController::sendSetpointSelect(double value)
 {
-    if (m_commandPointType != 4 || m_commandIoa < 1
-        || (m_commandStage != CommandIdle && m_commandStage != CommandFailed))
-        return false;
-    // double 有限不代表能装入 C_SE_NC_1 的短浮点：溢出值会被原样发上链路。
-    if (!std::isfinite(float(value))) {
-        setErrorText(tr("设定值超出短浮点表示范围。"), false);
-        return false;
-    }
-    m_commandSetpointValue = float(value);
-    m_commandCancelStep = false;
-    return beginCommandStep(CommandWaitingSelect, SetpointSelectSent,
-                            [this] { return m_client.sendSetpointCommand(
-                                m_commandIoa, m_commandSetpointValue, true); });
+    return sendTypedSelect(50, value);
 }
 
 bool Iec104ClientController::sendSetpointExecute(double value)
 {
-    if (m_commandPointType != 4 || m_commandIoa < 1
-        || m_commandStage != CommandSelected || !std::isfinite(value)
-        || float(value) != m_commandSetpointValue)
+    return sendTypedExecute(50, value, false);
+}
+
+bool Iec104ClientController::validateTypedCommand(int typeId, double value)
+{
+    const int pointType = typeId >= 45 && typeId <= 47 ? 3
+        : typeId >= 48 && typeId <= 50 ? 4 : 0;
+    if (m_commandIoa < 1 || pointType == 0 || m_commandPointType != pointType)
         return false;
-    return beginCommandStep(CommandWaitingExecute, SetpointExecuteSent,
-                            [this] { return m_client.sendSetpointCommand(
-                                m_commandIoa, m_commandSetpointValue, false); });
+    if (!std::isfinite(value)) {
+        setErrorText(tr("命令值必须是有限数。"), false);
+        return false;
+    }
+    if ((typeId == 45 && value != 0 && value != 1)
+        || ((typeId == 46 || typeId == 47) && value != 1 && value != 2)) {
+        setErrorText(tr("遥控命令值无效。"), false);
+        return false;
+    }
+    if (typeId == 48 && (value < -1 || value > 1)) {
+        setErrorText(tr("归一化设定值必须在 -1 到 1 之间。"), false);
+        return false;
+    }
+    if (typeId == 49 && (value < -32768 || value > 32767 || std::trunc(value) != value)) {
+        setErrorText(tr("标度化设定值必须是 -32768 到 32767 的整数。"), false);
+        return false;
+    }
+    if (typeId == 50 && (value < -std::numeric_limits<float>::max()
+                          || value > std::numeric_limits<float>::max())) {
+        setErrorText(tr("设定值超出短浮点表示范围。"), false);
+        return false;
+    }
+    return true;
+}
+
+bool Iec104ClientController::sendTypedSelect(int typeId, double value)
+{
+    if ((m_commandStage != CommandIdle && m_commandStage != CommandFailed)
+        || !validateTypedCommand(typeId, value))
+        return false;
+    m_commandTypeId = typeId;
+    m_commandValue = typeId == 50 ? double(float(value)) : value;
+    m_commandCloseValue = typeId == 45 ? value == 1 : value == 2;
+    m_commandSetpointValue = typeId >= 48 ? float(value) : 0.0f;
+    m_commandCancelStep = false;
+    return beginCommandStep(CommandWaitingSelect,
+                            m_commandPointType == 3 ? RemoteSelectSent : SetpointSelectSent,
+                            [this] { return m_client.sendTypedCommand(
+                                m_commandIoa, quint8(m_commandTypeId), m_commandValue, true); });
+}
+
+bool Iec104ClientController::sendTypedExecute(int typeId, double value, bool direct)
+{
+    if (!validateTypedCommand(typeId, value))
+        return false;
+    const double commandValue = typeId == 50 ? double(float(value)) : value;
+    if (direct) {
+        if (m_commandStage != CommandIdle && m_commandStage != CommandFailed)
+            return false;
+        m_commandTypeId = typeId;
+        m_commandValue = commandValue;
+        m_commandCloseValue = typeId == 45 ? value == 1 : value == 2;
+        m_commandSetpointValue = typeId >= 48 ? float(value) : 0.0f;
+        m_commandCancelStep = false;
+    } else if (m_commandStage != CommandSelected || typeId != m_commandTypeId
+               || commandValue != m_commandValue) {
+        return false;
+    }
+    return beginCommandStep(CommandWaitingExecute,
+                            m_commandPointType == 3 ? RemoteExecuteSent : SetpointExecuteSent,
+                            [this] { return m_client.sendTypedCommand(
+                                m_commandIoa, quint8(m_commandTypeId), m_commandValue, false); });
 }
 
 bool Iec104ClientController::cancelCommand()
@@ -726,9 +872,7 @@ bool Iec104ClientController::cancelCommand()
         // 撤销只对已预置的命令有意义；在途命令仍由 beginCommandStep 拒绝重入。
         || (!commandBusy() && m_commandStage != CommandSelected))
         return false;
-    const quint8 type = m_commandPointType == 3
-        ? PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::SingleCommand)
-        : PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::ShortFloatSetpoint);
+    const quint8 type = quint8(m_commandTypeId);
     const bool started = beginCommandStep(CommandWaitingCancel, CancelSent,
                             [this, type] { return m_client.sendRemoteCancel(m_commandIoa, type); });
     // 仅在撤销确实发出后置位，避免抢占失败时污染在途命令的成功文案。
@@ -744,6 +888,8 @@ bool Iec104ClientController::resetCommand()
     m_commandStage = CommandIdle;
     m_commandIoa = 0;
     m_commandPointType = 0;
+    m_commandTypeId = 0;
+    m_commandValue = 0;
     m_commandResultKind = ResultNone;
     m_commandFailureKind = FailureNone;
     m_commandFailureDetail.clear();
@@ -1034,6 +1180,11 @@ void Iec104ClientController::copyToClipboard(const QString &text) const
 QString Iec104ClientController::qualityFlagText(int quality) const
 {
     return Iec104Shared::qualityFlagText(quint8(quality));
+}
+
+QString Iec104ClientController::counterQualityFlagText(int quality) const
+{
+    return Iec104Shared::counterQualityFlagText(quint8(quality));
 }
 
 bool Iec104ClientController::applyConfiguration(
@@ -1474,7 +1625,8 @@ void Iec104ClientController::logEvent(const QString &summary, const QString &sev
         if (m_commandRequestId)
             record.metadata.insert(QStringLiteral("requestId"), QString::number(m_commandRequestId));
         record.metadata.insert(QStringLiteral("requestParameters"),
-            tr("公共地址 %1 · IOA %2").arg(m_commonAddress).arg(m_commandIoa));
+            tr("公共地址 %1 · IOA %2 · TI %3")
+                .arg(m_commonAddress).arg(m_commandIoa).arg(m_commandTypeId));
         record.metadata.insert(QStringLiteral("requestState"), commandStateText());
         record.metadata.insert(QStringLiteral("frameAssociationNote"),
             tr("请求编号由 Core 随实际提交传递；仅关联明确匹配的报文，重复请求的应答可能无法归属"));

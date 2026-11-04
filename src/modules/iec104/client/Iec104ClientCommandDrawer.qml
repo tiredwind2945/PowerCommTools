@@ -17,6 +17,12 @@ Item {
     property bool qualityGood: false
     property bool pointValueOn: false
     property bool closeValue: false
+    readonly property int commandTypeId: {
+        const types = pointType === 3 ? [45, 46, 47] : [50, 48, 49]
+        return commandType.currentIndex >= 0 && commandType.currentIndex < types.length
+            ? types[commandType.currentIndex] : types[0]
+    }
+    readonly property bool directExecution: commandMode.currentIndex === 1
     property string pendingDismissCorrelation: ""
     signal dismissed(bool showResult, string correlationId)
 
@@ -53,6 +59,8 @@ Item {
         qualityGood = qualityGood === true
         pointValueOn = valueOn === true
         closeValue = pointValueOn
+        commandType.currentIndex = 0
+        commandMode.currentIndex = 0
         setpointField.text = type === 4 && value !== "—" ? value : ""
         shown = true
         forceActiveFocus()
@@ -66,6 +74,12 @@ Item {
         shown = false
         dismissed(showResult, correlation)
         return true
+    }
+
+    function commandValue() {
+        if (pointType === 3)
+            return commandTypeId === 45 ? (closeValue ? 1 : 0) : (closeValue ? 2 : 1)
+        return Number(setpointField.text)
     }
 
     Keys.onEscapePressed: event => {
@@ -178,6 +192,33 @@ Item {
 
                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
 
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 12
+                    rowSpacing: 6
+                    Label { text: qsTr("命令类型"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                    AppComboBox {
+                        id: commandType
+                        objectName: "cmb_104_command_type"
+                        Layout.fillWidth: true
+                        enabled: !root.controller.commandBusy && !root.controller.commandSelected
+                        translationContext: "Iec104ClientCommandDrawer"
+                        model: root.pointType === 3
+                            ? [QT_TR_NOOP("单点遥控 · 45"), QT_TR_NOOP("双点遥控 · 46"), QT_TR_NOOP("升降调节 · 47")]
+                            : [QT_TR_NOOP("短浮点 · 50"), QT_TR_NOOP("归一化 · 48"), QT_TR_NOOP("标度化 · 49")]
+                    }
+                    Label { text: qsTr("执行方式"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                    AppComboBox {
+                        id: commandMode
+                        objectName: "cmb_104_command_mode"
+                        Layout.fillWidth: true
+                        enabled: !root.controller.commandBusy && !root.controller.commandSelected
+                        translationContext: "Iec104ClientCommandDrawer"
+                        model: [QT_TR_NOOP("预置后执行"), QT_TR_NOOP("直接执行")]
+                    }
+                }
+
                 Label {
                     Layout.fillWidth: true
                     visible: root.controller.errorText.length > 0
@@ -199,14 +240,14 @@ Item {
                     visible: root.pointType === 3
                     AppButton {
                         Layout.fillWidth: true
-                        text: qsTr("分")
+                        text: root.commandTypeId === 47 ? qsTr("降") : qsTr("分")
                         primary: !root.closeValue
                         enabled: !root.controller.commandBusy && !root.controller.commandSelected
                         onClicked: root.closeValue = false
                     }
                     AppButton {
                         Layout.fillWidth: true
-                        text: qsTr("合")
+                        text: root.commandTypeId === 47 ? qsTr("升") : qsTr("合")
                         primary: root.closeValue
                         enabled: !root.controller.commandBusy && !root.controller.commandSelected
                         onClicked: root.closeValue = true
@@ -221,12 +262,14 @@ Item {
                         objectName: "le_104_setpoint_value"
                         Layout.fillWidth: true
                         enabled: !root.controller.commandBusy && !root.controller.commandSelected
-                        placeholderText: qsTr("输入短浮点设定值")
-                        // 量程与短浮点一致：控制器兜底拦截窄化溢出，这里挡住明显越界输入。
+                        placeholderText: root.commandTypeId === 48 ? qsTr("归一化值：-1 至 1")
+                            : root.commandTypeId === 49 ? qsTr("标度化整数：-32768 至 32767")
+                            : qsTr("输入短浮点设定值")
                         validator: DoubleValidator {
                             notation: DoubleValidator.StandardNotation
-                            bottom: -3.4e38
-                            top: 3.4e38
+                            bottom: root.commandTypeId === 48 ? -1 : root.commandTypeId === 49 ? -32768 : -3.4e38
+                            top: root.commandTypeId === 48 ? 1 : root.commandTypeId === 49 ? 32767 : 3.4e38
+                            decimals: root.commandTypeId === 49 ? 0 : 100
                         }
                     }
                     Label {
@@ -237,9 +280,19 @@ Item {
                     }
                 }
 
+                Label {
+                    Layout.fillWidth: true
+                    visible: root.pointType === 4 && root.commandTypeId === 48
+                    text: qsTr("归一化按 1/32768 编码；输入 1 对应最大可表示值。")
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.Wrap
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
+                    visible: !root.directExecution
                     Rectangle {
                         implicitWidth: 24
                         implicitHeight: 24
@@ -258,6 +311,14 @@ Item {
                         Label { anchors.centerIn: parent; text: "2"; color: root.controller.commandSelected ? "white" : Theme.secondaryText; font.pixelSize: Theme.fontSmall; font.bold: true }
                     }
                     Label { text: qsTr("执行"); color: Theme.primaryText; font.pixelSize: Theme.fontSmall; font.bold: true }
+                }
+
+                Label {
+                    visible: root.directExecution
+                    text: qsTr("直接执行")
+                    color: Theme.primaryText
+                    font.pixelSize: Theme.fontSmall
+                    font.bold: true
                 }
 
                 Rectangle {
@@ -312,23 +373,19 @@ Item {
                         primary: true
                         text: root.controller.commandBusy ? qsTr("等待确认…")
                             : root.controller.commandSelected ? qsTr("发送执行")
+                            : root.directExecution ? qsTr("发送执行")
                             : root.controller.commandFailed ? qsTr("重新预置") : qsTr("发送预置")
                         enabled: root.controller.connected && !root.controller.commandBusy
                             && !root.controller.commandSucceeded
                             && (root.pointType !== 4 || setpointField.acceptableInput)
                         onClicked: {
-                            if (root.pointType === 3) {
-                                if (root.controller.commandSelected)
-                                    root.controller.sendRemoteExecute(root.closeValue)
-                                else
-                                    root.controller.sendRemoteSelect(root.closeValue)
-                            } else {
-                                const value = Number(setpointField.text)
-                                if (root.controller.commandSelected)
-                                    root.controller.sendSetpointExecute(value)
-                                else
-                                    root.controller.sendSetpointSelect(value)
-                            }
+                            const value = root.commandValue()
+                            if (root.controller.commandSelected)
+                                root.controller.sendTypedExecute(root.commandTypeId, value, false)
+                            else if (root.directExecution)
+                                root.controller.sendTypedExecute(root.commandTypeId, value, true)
+                            else
+                                root.controller.sendTypedSelect(root.commandTypeId, value)
                         }
                     }
                     AppButton {

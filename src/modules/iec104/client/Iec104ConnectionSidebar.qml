@@ -268,7 +268,7 @@ Panel {
             destructive: true
             enabled: root.connections.count > 1 && !root.controller.connected
                 && !root.controller.connecting && !root.controller.retryPending
-                && !root.controller.importing && !root.controller.commandBusy
+                && !root.controller.importing && !root.controller.eventExporting && !root.controller.commandBusy
                 && !root.controller.commandSelected
             onTriggered: editDialog.openRemove()
         }

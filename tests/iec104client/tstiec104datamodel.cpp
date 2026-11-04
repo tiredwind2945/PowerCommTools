@@ -47,36 +47,38 @@ private slots:
     void doublePointKeepsUncertainAndFaultStates();
     void typeDetailCarriesProtocolContext();
     void qualityDetailCarriesFlagsAndUpdateTime();
-    void testAndCounterSamplesDoNotTouchRealtimeValues();
+    void testSamplesDoNotTouchRealtimeValues();
+    void integratedTotalsKeepExactValuesAndBcr();
+    void receivedCountsTrackEachKind();
 };
 
 void Iec104DataModelTest::doublePointKeepsUncertainAndFaultStates()
 {
     Iec104DataModel model;
-    model.updateSample(statusSample(31, 0x6001, 2));
+    model.updateSample(statusSample(31, 0x6001, 0));
     QCOMPARE(model.rowCount(), 1);
-    // 双点遥信的 2/3 不能折叠成“分”：现场会把异常位置误判为分闸。
+    // Core 返回标准 DPI：0 中间态、1 分、2 合、3 不确定。
     QCOMPARE(model.index(0).data(Iec104DataModel::ValueRole).toString(),
-             QStringLiteral("不确定"));
+             QStringLiteral("中间态"));
     QCOMPARE(model.index(0).data(Iec104DataModel::ValueOnRole).toBool(), false);
     QCOMPARE(model.index(0).data(Iec104DataModel::ValueUncertainRole).toBool(), true);
 
     model.updateSample(statusSample(31, 0x6001, 3));
     QCOMPARE(model.index(0).data(Iec104DataModel::ValueRole).toString(),
-             QStringLiteral("故障"));
+             QStringLiteral("不确定"));
     QCOMPARE(model.index(0).data(Iec104DataModel::ValueUncertainRole).toBool(), true);
 
-    model.updateSample(statusSample(31, 0x6001, 1));
+    model.updateSample(statusSample(31, 0x6001, 2));
     QCOMPARE(model.index(0).data(Iec104DataModel::ValueRole).toString(),
              QStringLiteral("合"));
     QCOMPARE(model.index(0).data(Iec104DataModel::ValueOnRole).toBool(), true);
     QCOMPARE(model.index(0).data(Iec104DataModel::ValueUncertainRole).toBool(), false);
 
-    model.updateSample(statusSample(31, 0x6001, 0));
+    model.updateSample(statusSample(31, 0x6001, 1));
     QCOMPARE(model.index(0).data(Iec104DataModel::ValueRole).toString(),
              QStringLiteral("分"));
 
-    // 单点遥信保持既有行为：1 合、0 分，且没有“不确定”语义。
+    // 单点遥信保持既有行为：1 合、0 分，且没有"不确定"语义。
     model.updateSample(statusSample(1, 0x6002, 1));
     QCOMPARE(model.index(1).data(Iec104DataModel::ValueRole).toString(),
              QStringLiteral("合"));
@@ -125,7 +127,7 @@ void Iec104DataModelTest::qualityDetailCarriesFlagsAndUpdateTime()
     QVERIFY2(bad.contains(QStringLiteral("最后更新")), qPrintable(bad));
 }
 
-void Iec104DataModelTest::testAndCounterSamplesDoNotTouchRealtimeValues()
+void Iec104DataModelTest::testSamplesDoNotTouchRealtimeValues()
 {
     Iec104DataModel model;
     model.updateSample(statusSample(30, 0x6020, 1));
@@ -138,15 +140,110 @@ void Iec104DataModelTest::testAndCounterSamplesDoNotTouchRealtimeValues()
              QStringLiteral("合"));
     QCOMPARE(model.rowCount(), 1);
 
-    // 累计量不进入四遥表，避免与遥测混排造成误读。
-    QVERIFY(!model.updateSample(measurementSample(15, 0x9001, 4242.0)));
-    QCOMPARE(model.rowCount(), 1);
-
     // 遥测仍按原有格式呈现。
     QVERIFY(model.updateSample(measurementSample(13, 0x4001, 12.5)));
     QCOMPARE(model.rowCount(), 2);
     QCOMPARE(model.index(1).data(Iec104DataModel::ValueRole).toString(),
              QStringLiteral("12.5"));
+}
+
+void Iec104DataModelTest::integratedTotalsKeepExactValuesAndBcr()
+{
+    Iec104DataModel model;
+    QVERIFY(model.updateSample(measurementSample(13, 0x4001, 12.5)));
+
+    PowerComm::Iec104::PointSample counter;
+    counter.ioa = 0x4001; // 同 IOA 的遥测不能被累计量覆盖。
+    counter.typeId = 15;
+    counter.value = QVariant::fromValue(qint64(16777217));
+    counter.quality = 0x7f; // SQ=31、进位和调整均不是 IV/QDS。
+    QVERIFY(model.updateSample(counter));
+    QCOMPARE(model.rowCount(), 2);
+    QCOMPARE(model.index(0).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("12.5"));
+    QCOMPARE(model.index(1).data(Iec104DataModel::PointKindRole).toString(), QStringLiteral("counter"));
+    QCOMPARE(model.index(1).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("16777217"));
+    QVERIFY(model.index(1).data(Iec104DataModel::QualityGoodRole).toBool());
+    const QString bcr = model.index(1).data(Iec104DataModel::QualityDetailRole).toString();
+    QVERIFY(bcr.contains(QStringLiteral("序号 31")));
+    QVERIFY(bcr.contains(QStringLiteral("进位")));
+    QVERIFY(bcr.contains(QStringLiteral("计数器调整")));
+    QVERIFY(!bcr.contains(QStringLiteral("非当前值")));
+    QVERIFY(!bcr.contains(QStringLiteral("被替代")));
+
+    counter.typeId = 16;
+    counter.value = QVariant::fromValue(qint64(-2147483648LL));
+    counter.quality = 0x80;
+    counter.timestamp.kind = PowerComm::Iec104::TimestampKind::Cp24Time2a;
+    counter.timestamp.time = QTime(0, 7, 12, 345);
+    QVERIFY(model.updateSample(counter));
+    QCOMPARE(model.rowCount(), 2);
+    QCOMPARE(model.index(1).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("-2147483648"));
+    QVERIFY(!model.index(1).data(Iec104DataModel::QualityGoodRole).toBool());
+    QVERIFY(model.index(1).data(Iec104DataModel::QualityRole).toString().contains(QStringLiteral("无效")));
+    QVERIFY(model.index(1).data(Iec104DataModel::TimestampRole).toString().contains(QStringLiteral("CP24")));
+
+    counter.typeId = 37;
+    counter.value = QVariant::fromValue(qint64(2147483647));
+    counter.quality = 1; // 非零序号本身仍有效。
+    counter.timestamp.kind = PowerComm::Iec104::TimestampKind::Cp56Time2a;
+    counter.timestamp.date = QDate(2000, 1, 1);
+    QVERIFY(model.updateSample(counter));
+    QCOMPARE(model.index(1).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("2147483647"));
+    QVERIFY(model.index(1).data(Iec104DataModel::QualityGoodRole).toBool());
+    QVERIFY(model.index(1).data(Iec104DataModel::TypeDetailRole).toString().contains(QStringLiteral("M_IT_TB_1")));
+    QVERIFY(model.index(1).data(Iec104DataModel::TimestampRole).toString().contains(QStringLiteral("2000-01-01")));
+
+    counter.test = true;
+    counter.value = QVariant::fromValue(qint64(0));
+    QVERIFY(!model.updateSample(counter));
+    counter.test = false;
+    counter.value = {};
+    QVERIFY(!model.updateSample(counter));
+    counter.value = QVariant::fromValue(qint64(2147483648LL));
+    QVERIFY(!model.updateSample(counter));
+    QCOMPARE(model.index(1).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("2147483647"));
+}
+
+void Iec104DataModelTest::receivedCountsTrackEachKind()
+{
+    Iec104DataModel model;
+    QVector<Iec104PointDefinition> definitions;
+    Iec104PointDefinition yx;
+    yx.ioa = 0x6001;
+    yx.type = int(Iec104DataModel::PointKind::Yx);
+    yx.name = QStringLiteral("yx");
+    Iec104PointDefinition yc;
+    yc.ioa = 0x4001;
+    yc.type = int(Iec104DataModel::PointKind::Yc);
+    yc.name = QStringLiteral("yc");
+    definitions.append(yx);
+    definitions.append(yc);
+    model.setPointDefinitions(definitions);
+    QCOMPARE(model.rowCount(), 2);
+    // “待接收”行不计入已接收：各类计数都为 0。
+    QCOMPARE(model.receivedDataCount(), 0);
+    QCOMPARE(model.receivedDataCount(Iec104DataModel::PointKind::Yx), 0);
+    QCOMPARE(model.receivedDataCount(Iec104DataModel::PointKind::Yc), 0);
+    // 定义数按类别维护：页签置灰据此判断。
+    QCOMPARE(model.definitionCount(Iec104DataModel::PointKind::Yx), 1);
+    QCOMPARE(model.definitionCount(Iec104DataModel::PointKind::Yc), 1);
+    QCOMPARE(model.definitionCount(Iec104DataModel::PointKind::Yk), 0);
+
+    model.updateSample(statusSample(30, 0x6001, 1));
+    QCOMPARE(model.receivedDataCount(Iec104DataModel::PointKind::Yx), 1);
+    QCOMPARE(model.receivedDataCount(Iec104DataModel::PointKind::Yc), 0);
+    model.updateSample(measurementSample(13, 0x4001, 12.5));
+    QCOMPARE(model.receivedDataCount(Iec104DataModel::PointKind::Yc), 1);
+    QCOMPARE(model.receivedDataCount(), 2);
+
+    model.clear();
+    QCOMPARE(model.receivedDataCount(), 0);
+    QCOMPARE(model.receivedDataCount(Iec104DataModel::PointKind::Yx), 0);
+    QCOMPARE(model.receivedDataCount(Iec104DataModel::PointKind::Yc), 0);
+    // 清空后点表定义仍在：重新收到数据继续按类别累计。
+    QCOMPARE(model.definitionCount(Iec104DataModel::PointKind::Yx), 1);
+    model.updateSample(statusSample(30, 0x6001, 1));
+    QCOMPARE(model.receivedDataCount(Iec104DataModel::PointKind::Yx), 1);
 }
 
 int main(int argc, char **argv)

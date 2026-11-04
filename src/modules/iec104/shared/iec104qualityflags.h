@@ -12,4 +12,8 @@ QString qualityFlagText(quint8 quality);
 /// 表格“质量”列文本：0 为“有效”，否则列出命中位；未知位回退为质量码。
 QString qualityText(quint8 quality);
 
+/// 累计量 BCR 的 SQ/CY/CA/IV 不是 QDS；序号始终显示。
+QString counterQualityFlagText(quint8 bcr);
+QString counterQualityText(quint8 bcr);
+
 }

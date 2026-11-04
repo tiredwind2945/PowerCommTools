@@ -12,7 +12,7 @@ Item {
     property bool qualityGood: false
     property bool hasValue: true
     property bool pending: false
-    /// 双点遥信的不确定/故障态：既不是合也不是分，不能用分/合颜色表达。
+    /// 双点遥信的中间态/不确定态：既不是合也不是分，不能用分/合颜色表达。
     property bool uncertain: false
 
     readonly property string displayText: valueText

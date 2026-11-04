@@ -3,6 +3,7 @@ set(powercommtools_iec104client_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ConnectionSidebar.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ConnectionDialog.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ClientCommandDrawer.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec104EventHistory.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104TriageView.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104TriagePopup.qml
 )
@@ -21,6 +22,10 @@ set_source_files_properties(
     PROPERTIES QT_RESOURCE_ALIAS Iec104ClientCommandDrawer.qml
 )
 set_source_files_properties(
+    ${CMAKE_CURRENT_LIST_DIR}/Iec104EventHistory.qml
+    PROPERTIES QT_RESOURCE_ALIAS Iec104EventHistory.qml
+)
+set_source_files_properties(
     ${CMAKE_CURRENT_LIST_DIR}/Iec104TriageView.qml
     PROPERTIES QT_RESOURCE_ALIAS Iec104TriageView.qml
 )
@@ -36,6 +41,8 @@ set(powercommtools_iec104client_sources
     ${CMAKE_CURRENT_LIST_DIR}/iec104clientcontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104datamodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104datamodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/iec104eventmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/iec104eventmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104triage.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104triage.h
 )

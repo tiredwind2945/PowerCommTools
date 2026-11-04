@@ -34,7 +34,7 @@ public:
         /// 遥信/遥控行的原始布尔值（无数据或双点不确定态时 false），
         /// 供命令面板不依赖翻译文本取默认命令值。
         ValueOnRole,
-        /// 源模型内的四遥类型顺序；界面“序号”按代理模型当前行号动态生成，
+        /// 源模型内的类别顺序；界面“序号”按代理模型当前行号动态生成，
         /// 本角色和全局 sequence 都不参与 IOA 计算。
         TypeSequenceRole,
         /// 原始点表点号；-1 表示来源只提供绝对 IOA 或该点由通信动态发现。
@@ -44,12 +44,12 @@ public:
         TypeDetailRole,
         /// “质量”列的悬浮说明：质量码、命中的品质位与本行最后更新时标。
         QualityDetailRole,
-        /// 双点遥信的 2/3 态（不确定/故障）：值不按分/合着色。
+        /// 双点遥信的 0/3 态（中间态/不确定）：值不按分/合着色。
         ValueUncertainRole
     };
     Q_ENUM(Role)
 
-    enum class PointKind { Yx = 1, Yc = 2, Yk = 3, Yt = 4 };
+    enum class PointKind { Yx = 1, Yc = 2, Yk = 3, Yt = 4, Counter = 5 };
 
     explicit Iec104DataModel(QObject *parent = nullptr);
 
@@ -62,7 +62,7 @@ public:
     void updateYc(quint32 ioa, float value, quint8 quality,
                   const QDateTime &timestamp);
     /// 使用 Core 的完整点位样本更新：保留 TypeID、COT、公共地址与双点原值。
-    /// TEST 位置位的样本与累计量不进入实时数据表（与兼容接口的行为一致），返回 false。
+    /// TEST 位置位的样本不进入实时数据表；累计量保留 BCR 整数和品质。
     bool updateSample(const PowerComm::Iec104::PointSample &sample);
 
     Q_INVOKABLE void clear();
@@ -71,8 +71,14 @@ public:
     /// 点表定义（含四遥类型与名称），供"总召完整性"比对缺失点使用。
     const QVector<Iec104PointDefinition> &definitions() const { return m_definitions; }
     int receivedDataCount() const { return m_receivedCount; }
+    /// 单一四遥类别的已接收点数：数据区标题按当前页签显示。
+    int receivedDataCount(PointKind kind) const { return m_receivedByKind[int(kind)]; }
+    /// 单一四遥类别的点表定义数：页签据此置灰（点表中没有该类点时）。
+    int definitionCount(PointKind kind) const { return m_definitionByKind[int(kind)]; }
+    /// 遥信事件使用当前点表名称；无定义时返回空串。
+    QString statusName(quint32 ioa) const;
 
-    /// 四遥过滤键（yx/yc/yk/yt），供页面按页签索引取值，避免界面硬编码。
+    /// 数据类别过滤键，前四项保持四遥顺序。
     static QStringList pointKindKeys();
 
 private:
@@ -103,7 +109,7 @@ private:
     bool hasDefinition(PointKind kind, quint32 ioa) const;
     void trimOldestRows();
     static quint64 pointKey(PointKind kind, quint32 ioa);
-    static QString timestampText(const QDateTime &timestamp);
+    static QString timestampText(const QDateTime &timestamp, int typeId = 0);
     static QString timestampKindText(int typeId);
     QString typeDetailText(const Row &row) const;
     QString qualityDetailText(const Row &row) const;
@@ -114,8 +120,12 @@ private:
     QHash<quint64, int> m_rowByKey;
     int m_nextSequence = 1;
     int m_receivedCount = 0;
-    /// 各四遥类型已编到的类型内序号（下标为 PointKind 值 1..4）。
-    std::array<int, 5> m_typeCounters = {};
+    /// 各类别已接收点数（下标为 PointKind 值 1..5），与 m_receivedCount 同步维护。
+    std::array<int, 6> m_receivedByKind = {};
+    /// 各类别点表定义数：只在 setPointDefinitions 时重算，clear() 保留点表。
+    std::array<int, 6> m_definitionByKind = {};
+    /// 各类别已编到的类型内序号（下标为 PointKind 值 1..5）。
+    std::array<int, 6> m_typeCounters = {};
 };
 
 class Iec104DataFilterModel : public QSortFilterProxyModel

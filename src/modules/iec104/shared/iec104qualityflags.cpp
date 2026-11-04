@@ -46,4 +46,21 @@ QString qualityText(quint8 quality)
         .arg(quality, 2, 16, QLatin1Char('0'));
 }
 
+QString counterQualityFlagText(quint8 bcr)
+{
+    QStringList states{QCoreApplication::translate(qualityContext, "序号 %1").arg(bcr & 0x1f)};
+    if (bcr & 0x20)
+        states.append(QCoreApplication::translate(qualityContext, "进位"));
+    if (bcr & 0x40)
+        states.append(QCoreApplication::translate(qualityContext, "计数器调整"));
+    if (bcr & 0x80)
+        states.append(QCoreApplication::translate(qualityContext, "无效"));
+    return states.join(QStringLiteral("、"));
+}
+
+QString counterQualityText(quint8 bcr)
+{
+    return QCoreApplication::translate(qualityContext, (bcr & 0x80) ? "无效" : "有效");
+}
+
 }

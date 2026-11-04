@@ -175,10 +175,10 @@ QDateTime sampleTimestamp(const PowerComm::Iec104::Timestamp &timestamp)
 QString doublePointText(int value)
 {
     switch (value) {
-    case 0: return QCoreApplication::translate("Iec104Shared", "分");
-    case 1: return QCoreApplication::translate("Iec104Shared", "合");
-    case 2: return QCoreApplication::translate("Iec104Shared", "不确定");
-    case 3: return QCoreApplication::translate("Iec104Shared", "故障");
+    case 0: return QCoreApplication::translate("Iec104Shared", "中间态");
+    case 1: return QCoreApplication::translate("Iec104Shared", "分");
+    case 2: return QCoreApplication::translate("Iec104Shared", "合");
+    case 3: return QCoreApplication::translate("Iec104Shared", "不确定");
     default: return {};
     }
 }

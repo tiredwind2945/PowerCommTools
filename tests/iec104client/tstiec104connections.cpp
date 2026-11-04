@@ -27,6 +27,7 @@ private slots:
     void settingsAndValidation();
     void persistenceFailureKeepsList();
     void simultaneousConnectionsAndCommandTarget();
+    void exportBlocksRemoval();
     void restoreFailureIsVisiblePerConnection();
     void sidebarShowsBothErrorSources();
     void languageChangeUsesSharedNotifier();
@@ -163,6 +164,11 @@ void Iec104ConnectionsTest::simultaneousConnectionsAndCommandTarget()
         QTRY_VERIFY(first->connected() && second->connected());
         // The same feedback updates both the status and the imported control definition.
         QTRY_COMPARE(first->receivedDataCount(), 2); QTRY_COMPARE(second->receivedDataCount(), 2);
+        QTRY_VERIFY(first->eventHistoryCount() > 0 && second->eventHistoryCount() > 0);
+        const int secondHistory = second->eventHistoryCount();
+        first->clearEventHistory();
+        QCOMPARE(first->eventHistoryCount(), 0);
+        QCOMPARE(second->eventHistoryCount(), secondHistory);
         const auto value = [](Iec104ClientController *c) {
             return c->realTimeDataModel()->data(c->realTimeDataModel()->index(0, 0), Iec104DataModel::ValueOnRole).toBool();
         };
@@ -200,6 +206,16 @@ void Iec104ConnectionsTest::simultaneousConnectionsAndCommandTarget()
         // 来源名带连接名，诊断包清单据此区分快照归属。
         QVERIFY(second->logController()->protocolDisplayName().contains(QStringLiteral("second")));
         QVERIFY(first->logController()->protocolDisplayName().contains(QStringLiteral("连接 1")));
+        // 数据区标题按当前页签显示已接收点数。
+        first->setTypeFilter(QStringLiteral("yx"));
+        QCOMPARE(first->activeTabReceivedCount(), 1);
+        first->setTypeFilter(QStringLiteral("yk"));
+        QCOMPARE(first->activeTabReceivedCount(), 1);
+        first->setTypeFilter(QStringLiteral("yc"));
+        QCOMPARE(first->activeTabReceivedCount(), 0);
+        // 页签可用状态：点表只有遥信/遥控时，其余类别置灰；变位/SOE 因有遥信可用。
+        const QVariantList availability{true, false, true, false, false, true};
+        QCOMPARE(first->tabAvailability(), availability);
     }
     a.stop(); b.stop();
     QTRY_VERIFY(!a.isRunning() && !b.isRunning());
@@ -278,6 +294,27 @@ void Iec104ConnectionsTest::restoreFailureIsVisiblePerConnection()
     item->setParentItem(nullptr);
 }
 
+void Iec104ConnectionsTest::exportBlocksRemoval()
+{
+    Iec104ConnectionModel model;
+    QVERIFY(model.addConnection(QStringLiteral("second"), QStringLiteral("127.0.0.2"), 2404, 1));
+    auto *first = model.activeController();
+    auto *client = first->findChild<PowerComm::Iec104::Iec104Client *>();
+    QVERIFY(client);
+    PowerComm::Iec104::PointSample sample;
+    sample.typeId = 1;
+    sample.ioa = 1;
+    client->pointSampleReceived(sample);
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QVERIFY(first->exportEventHistory(QUrl::fromLocalFile(directory.filePath(QStringLiteral("events.csv")))));
+    QVERIFY(first->eventExporting());
+    QVERIFY(!model.removeConnection(0));
+    QCOMPARE(model.count(), 2);
+    QTRY_VERIFY_WITH_TIMEOUT(!first->eventExporting(), 5000);
+    QVERIFY(model.removeConnection(0));
+}
+
 void Iec104ConnectionsTest::sidebarShowsBothErrorSources()
 {
     // 列表操作错误与当前连接错误来源不同：同时存在时必须都显示，
@@ -302,6 +339,13 @@ void Iec104ConnectionsTest::sidebarShowsBothErrorSources()
     QVERIFY2(text.contains(QStringLiteral("请先选择点表")), qPrintable(text));
     QVERIFY2(text.contains(QStringLiteral("同名")), qPrintable(text));
     QVERIFY(label->property("visible").toBool());
+    // 未导入点表：除遥信锚点外其余页签置灰；手动选择的页签不被强制回退。
+    auto *tabs = page->findChild<QObject *>(QStringLiteral("tab_104_data_type"));
+    QVERIFY(tabs);
+    const QVariantList noTableFlags{true, false, false, false, false, false};
+    QCOMPARE(tabs->property("enabledFlags").toList(), noTableFlags);
+    manager->activeController()->setTypeFilter(QStringLiteral("counter"));
+    QCOMPARE(manager->activeController()->typeFilter(), QStringLiteral("counter"));
 }
 
 void Iec104ConnectionsTest::languageChangeUsesSharedNotifier()
@@ -367,6 +411,24 @@ void Iec104ConnectionsTest::pageSwitchesModelsAndKeepsFilters()
     QCOMPARE(second->dataColumnFilter(4), QStringLiteral("south"));
     QVERIFY(manager->selectConnection(1));
     QCOMPARE(field->property("text").toString(), QStringLiteral("south"));
+    auto *tabs = page->findChild<QObject *>("tab_104_data_type");
+    auto *historySearch = page->findChild<QObject *>("le_104_event_search");
+    QVERIFY(tabs && historySearch);
+    QVERIFY(tabs->setProperty("currentIndex", 5));
+    QTRY_COMPARE(second->typeFilter(), QStringLiteral("events"));
+    QVERIFY(historySearch->setProperty("text", QStringLiteral("south-events")));
+    QVERIFY(QMetaObject::invokeMethod(historySearch, "textEdited"));
+    QCOMPARE(second->eventSearchText(), QStringLiteral("south-events"));
+    auto *clearEvents = page->findChild<QObject *>("dlg_104_clear_event_history");
+    QVERIFY(clearEvents);
+    QVERIFY(QMetaObject::invokeMethod(clearEvents, "open"));
+    QTRY_VERIFY(clearEvents->property("visible").toBool());
+    QVERIFY(manager->selectConnection(0));
+    QTRY_VERIFY(!clearEvents->property("visible").toBool());
+    QCOMPARE(first->typeFilter(), QStringLiteral("yc"));
+    QVERIFY(manager->selectConnection(1));
+    QTRY_COMPARE(tabs->property("currentIndex").toInt(), 5);
+    QTRY_COMPARE(historySearch->property("text").toString(), QStringLiteral("south-events"));
     auto *settingsButton = page->findChild<QObject *>("btn_104_connection_settings");
     QVERIFY(settingsButton);
     QVERIFY(QMetaObject::invokeMethod(settingsButton, "clicked"));
