@@ -3,6 +3,7 @@
 #include "iec104clipboard.h"
 #include "iec104connectionvalidation.h"
 #include "iec104corecontract.h"
+#include "iec104languagenotifier.h"
 #include "iec104logrecords.h"
 #include "iec104qualityflags.h"
 #include "iec104settings.h"
@@ -11,8 +12,6 @@
 #include <powercomm/iec104/iec104monitor.h>
 
 #include <QHostAddress>
-#include <QCoreApplication>
-#include <QEvent>
 #include <QFileInfo>
 #include <QTimer>
 #include <QVariantMap>
@@ -83,8 +82,18 @@ Iec104ClientController::Iec104ClientController(
     m_client.setReconnectIntervalMs(m_reconnectIntervalMs);
     // 构造期间 QML 尚未绑定，恢复点表放到事件循环首轮，避免信号早于界面。
     QTimer::singleShot(0, this, [this] { restoreLastPointTable(); });
-    QCoreApplication::instance()->installEventFilter(this);
-    m_log.setProtocolDisplayName(tr("IEC104 客户端通信"));
+    // 语言切换走共享通知源：连接数上限 64，不再为每条连接各装一个全局事件过滤器。
+    if (auto *notifier = Iec104Shared::LanguageNotifier::instance()) {
+        connect(notifier, &Iec104Shared::LanguageNotifier::languageChanged, this, [this] {
+            updateLogDisplayName();
+            emit connectionStateChanged();
+            emit statisticsChanged();
+            emit commandStateChanged();
+            // 排查结论是切换语言时由 evaluate() 重新构建的，必须重发才能刷新窗口里的旧语言文案。
+            refreshTriage();
+        });
+    }
+    updateLogDisplayName();
     m_filterModel.setSourceModel(&m_dataModel);
     connect(this, &Iec104ClientController::connectionStateChanged,
             this, &Iec104ClientController::connectionSummaryChanged);
@@ -354,19 +363,6 @@ bool Iec104ClientController::connected() const
     return m_client.isConnected();
 }
 
-bool Iec104ClientController::eventFilter(QObject *watched, QEvent *event)
-{
-    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
-        m_log.setProtocolDisplayName(tr("IEC104 客户端通信"));
-        emit connectionStateChanged();
-        emit statisticsChanged();
-        emit commandStateChanged();
-        // 排查结论是切换语言时由 evaluate() 重新构建的，必须重发才能刷新窗口里的旧语言文案。
-        refreshTriage();
-    }
-    return QObject::eventFilter(watched, event);
-}
-
 bool Iec104ClientController::connecting() const
 {
     return m_client.state() == PowerComm::Iec104::Iec104Client::Connecting;
@@ -414,7 +410,7 @@ QString Iec104ClientController::emptyFrameHint() const
 {
     if ((!m_log.channelFilter().isEmpty() && m_log.channelFilter() != QString::fromLatin1(Iec104Shared::ClientChannelId))
         || (!m_log.sessionGroupFilter().isEmpty()
-            && m_log.sessionGroupFilter() != QStringLiteral("iec104-client-%1").arg(m_connectionGroup))
+            && m_log.sessionGroupFilter() != sessionGroupId())
         || (!m_log.sessionFilter().isEmpty() && m_log.sessionFilter() != QString::number(m_logSession)))
         return {};
     if (connecting())
@@ -873,6 +869,19 @@ void Iec104ClientController::invalidateCommandOnDisconnect()
 bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
                                                int serverPort)
 {
+    if (!applyServerEndpoint(serverAddress, serverPort))
+        return false;
+
+    if (!persistClientSettings()) {
+        setErrorText(tr("配置保存失败，请检查当前用户的配置写入权限。"), false);
+        return false;
+    }
+    setErrorText({});
+    return true;
+}
+
+bool Iec104ClientController::applyServerEndpoint(const QString &serverAddress, int serverPort)
+{
     if (connected() || connecting()) {
         setErrorText(tr("连接中不能修改配置。"), false);
         return false;
@@ -889,12 +898,6 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
     // Core is still reconnecting to the previous endpoint and CA.
     if (retryPending())
         disconnectFromServer();
-
-    if (!persistClientSettings()) {
-        setErrorText(tr("配置保存失败，请检查当前用户的配置写入权限。"), false);
-        return false;
-    }
-    setErrorText({});
     return true;
 }
 
@@ -1131,9 +1134,13 @@ void Iec104ClientController::restoreLastPointTable()
     if (m_savedPointTablePath.isEmpty() || importing()
         || m_dataModel.pointDefinitionCount() > 0)
         return;
-    // 文件被移动或删除时保持空点表：用户手动选择即可，不把它当成启动错误。
-    if (!QFileInfo::exists(m_savedPointTablePath))
+    // 文件被移动或删除时保持空点表：用户手动选择即可，不把它当成启动错误；
+    // 但原因要留在点表状态上，供连接卡片直接显示。
+    if (!QFileInfo::exists(m_savedPointTablePath)) {
+        m_importMessage = tr("点表文件不存在：%1").arg(m_savedPointTablePath);
+        emit importChanged();
         return;
+    }
     m_restoringPointTable = true;
     if (!importPointTable(QUrl::fromLocalFile(m_savedPointTablePath)))
         m_restoringPointTable = false;
@@ -1488,11 +1495,43 @@ void Iec104ClientController::logFrame(const PowerComm::Iec104::FrameObservation 
 void Iec104ClientController::appendConnectionMetadata(QVariantMap &metadata) const
 {
     if (!m_connectionGroup || !m_logSession) return;
-    metadata.insert(QStringLiteral("sessionGroupId"), QStringLiteral("iec104-client-%1").arg(m_connectionGroup));
-    metadata.insert(QStringLiteral("sessionGroupLabel"), tr("连接组 %1 · %2").arg(m_connectionGroup).arg(m_logRemoteEndpoint));
+    metadata.insert(QStringLiteral("sessionGroupId"), sessionGroupId());
+    // 组标签带连接名：多条连接各自的连接组编号都会从 1 开始，只靠编号无法区分。
+    QString groupLabel = tr("连接组 %1 · %2").arg(m_connectionGroup).arg(m_logRemoteEndpoint);
+    if (!m_connectionName.isEmpty())
+        groupLabel = m_connectionName + QStringLiteral(" · ") + groupLabel;
+    metadata.insert(QStringLiteral("sessionGroupLabel"), groupLabel);
     metadata.insert(QStringLiteral("connectionAttempt"), m_connectionAttempt);
     metadata.insert(QStringLiteral("sessionLabel"), tr("组 %1 · 尝试 %2 · 会话 %3 · %4")
         .arg(m_connectionGroup).arg(m_connectionAttempt).arg(m_logSession).arg(m_logRemoteEndpoint));
+}
+
+QString Iec104ClientController::sessionGroupId() const
+{
+    // 连接 id 只在连接列表托管时存在；未托管连接（单连接兼容与测试）
+    // 保持旧格式，既有日志筛选与诊断契约不变。
+    return m_connectionId.isEmpty()
+        ? QStringLiteral("iec104-client-%1").arg(m_connectionGroup)
+        : QStringLiteral("iec104-client-%1-%2").arg(m_connectionId).arg(m_connectionGroup);
+}
+
+void Iec104ClientController::setConnectionIdentity(const QString &id, const QString &name)
+{
+    const QString normalizedId = id.trimmed();
+    const QString normalizedName = name.trimmed();
+    if (m_connectionId == normalizedId && m_connectionName == normalizedName)
+        return;
+    m_connectionId = normalizedId;
+    m_connectionName = normalizedName;
+    updateLogDisplayName();
+}
+
+void Iec104ClientController::updateLogDisplayName()
+{
+    // 日志面板标题与诊断包清单的来源名：追加连接名后，多条客户端连接可区分。
+    const QString base = tr("IEC104 客户端通信");
+    m_log.setProtocolDisplayName(m_connectionName.isEmpty()
+        ? base : base + QStringLiteral(" · ") + m_connectionName);
 }
 
 QUrl Iec104ClientController::pointTableFolder() const

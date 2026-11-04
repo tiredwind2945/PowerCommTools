@@ -5,7 +5,10 @@
 #include <QSortFilterProxyModel>
 #include <QVariant>
 
+#include <powercomm/iec61850/iec61850types.h>
+
 #include <array>
+#include <optional>
 
 struct Iec61850IedRow
 {
@@ -75,6 +78,16 @@ struct Iec61850PointRow
     Category category = TeleSignal;
     QualityState quality = NotRead;
     bool pending = false;
+    /// 本机观察到的变位统计：值发生变化才累计，首次读到值不算变位。
+    int changeCount = 0;
+    QDateTime lastChangeAt;
+    QVariant previousValue;
+    /// 该数据对象在模型里是否声明了品质（q）与时标（t）：决定读取时是否追加这两次请求。
+    bool hasQualityAttribute = false;
+    bool hasTimeAttribute = false;
+    /// 装置侧品质与时标（来自带品质读取）；未读取过时为空，不能当成“良好/当前”。
+    std::optional<PowerComm::Iec61850::Quality> deviceQuality;
+    std::optional<PowerComm::Iec61850::UtcTime> deviceTime;
 };
 
 class Iec61850PointModel : public QAbstractListModel
@@ -100,7 +113,17 @@ public:
         /// Iec61850PointRow::QualityState 数值：页面按状态着色，不用本地化文本判断。
         QualityStateRole,
         /// 枚举可选值：[{ "ord": int, "label": QString }]，按 ord 排序；非枚举点为空数组。
-        EnumOptionsRole
+        EnumOptionsRole,
+        /// 本机观察到的变位次数、最近变位时间与变位前的值。
+        ChangeCountRole,
+        LastChangeRole,
+        PreviousValueRole,
+        /// 装置侧品质文本与状态（0 未读取、1 良好、2 可疑/无效、3 试验或封锁）。
+        DeviceQualityRole,
+        DeviceQualityStateRole,
+        /// 装置时标文本与时钟可信度（时钟失步/故障时页面要能提示）。
+        DeviceTimeRole,
+        DeviceTimeWarningRole
     };
 
     explicit Iec61850PointModel(QObject *parent = nullptr);
@@ -112,9 +135,21 @@ public:
     void setReadStatePresentation(bool enabled) { m_readStatePresentation = enabled; }
     /// 点的身份是“AccessPoint + 域 + 引用”三元组：同名引用可能来自同一个 IED 的多个
     /// Server。accessPoint 为空表示不区分访问点（在线侧只能看到域时的客户端场景）。
+    /// quality/time 为空表示本次没有读取装置元数据（普通读取或报告回填），
+    /// 此时保留上一次已知的品质与时标，不能用空值覆盖。
     void setValue(const QString &accessPoint, const QString &domain,
                   const QString &reference, const QVariant &value,
-                  const QDateTime &updatedAt);
+                  const QDateTime &updatedAt,
+                  const std::optional<PowerComm::Iec61850::Quality> &deviceQuality = std::nullopt,
+                  const std::optional<PowerComm::Iec61850::UtcTime> &deviceTime = std::nullopt);
+    /// 按源行写入值：报告回填已有行号，不必再按引用查找。
+    void setValueAtRow(int row, const QVariant &value, const QDateTime &updatedAt,
+                       const std::optional<PowerComm::Iec61850::Quality> &deviceQuality = std::nullopt,
+                       const std::optional<PowerComm::Iec61850::UtcTime> &deviceTime = std::nullopt);
+    /// 只更新装置品质/时标（q/t 成员以及结构体里的 q/t 元素）。
+    void setDeviceMetadataAtRow(int row,
+                                const std::optional<PowerComm::Iec61850::Quality> &deviceQuality,
+                                const std::optional<PowerComm::Iec61850::UtcTime> &deviceTime);
     /// 健康探测可用的点：第一个遥信/遥测行（ST/MX 一定可读），没有则返回 -1。
     /// 遥控与遥调对象（ctlVal/setVal）不保证支持 Read，不能用它们探测链路。
     int firstProbeRow() const;
@@ -131,6 +166,12 @@ public:
     static QString valueText(const QVariant &value);
     static QString qualityText(Iec61850PointRow::QualityState quality);
     static QString editorKind(const QString &basicType);
+    /// 装置品质的本地化文本与状态等级；未读取时返回空文本、等级 0。
+    static QString deviceQualityText(const std::optional<PowerComm::Iec61850::Quality> &quality);
+    static int deviceQualityState(const std::optional<PowerComm::Iec61850::Quality> &quality);
+    /// 装置时标（本地时间，带日期）；时钟失步/故障时文本追加标记。
+    static QString deviceTimeText(const std::optional<PowerComm::Iec61850::UtcTime> &time);
+    static bool deviceTimeWarning(const std::optional<PowerComm::Iec61850::UtcTime> &time);
 
 private:
     static QString readStateText(Iec61850PointRow::QualityState quality);
@@ -158,6 +199,9 @@ public:
         QualityColumn,
         TimeColumn,
         AttributeColumn,
+        /// 装置侧品质与时标：可与“本机读取结果”分别过滤（如只看“可疑”或“时钟异常”）。
+        DeviceQualityColumn,
+        DeviceTimeColumn,
         FilterColumnCount
     };
 

@@ -32,8 +32,6 @@ set_source_files_properties(
 set(powercommtools_iec104client_sources
     ${CMAKE_CURRENT_LIST_DIR}/iec104connectionmodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104connectionmodel.h
-    ${CMAKE_CURRENT_LIST_DIR}/iec104connectiondraftmodel.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/iec104connectiondraftmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104clientcontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104clientcontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104datamodel.cpp

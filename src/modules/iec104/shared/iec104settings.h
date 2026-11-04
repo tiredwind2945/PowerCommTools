@@ -51,9 +51,6 @@ bool hasStoredServerOptions();
 ServerOptions loadServerOptions();
 bool saveServerOptions(const ServerOptions &options);
 
-/// 记录客户端最近成功导入的点表路径，供下次启动自动恢复；空路径表示清除记录。
-bool saveClientPointTablePath(const QString &path);
-
 /// 服务端最近一次成功导入的点表路径，供下次启动自动恢复；无记录时返回空串。
 /// 与客户端一致只记录路径：点表本身属于大型结构化数据，不进设置。
 QString loadServerPointTablePath();

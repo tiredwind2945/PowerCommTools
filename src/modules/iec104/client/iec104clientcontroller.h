@@ -101,6 +101,9 @@ public:
                            QObject *parent);
     Iec104Shared::ClientConnectionSettings connectionSettings() const;
     void setSettingsWriter(std::function<bool()> writer) { m_settingsWriter = std::move(writer); }
+    /// 连接列表中的稳定身份：用于日志组标识和诊断包清单区分不同连接。
+    /// 未托管的单连接保持旧格式，不影响既有日志与测试契约。
+    void setConnectionIdentity(const QString &id, const QString &name);
 
     CommunicationLogController *logController() { return &m_log; }
     bool connected() const;
@@ -174,6 +177,9 @@ public:
     Q_INVOKABLE bool connectToServer(const QString &serverAddress, int serverPort);
     Q_INVOKABLE void disconnectFromServer();
     Q_INVOKABLE bool saveConfiguration(const QString &serverAddress, int serverPort);
+    /// 只更新内存中的目标端点（含取消进行中的重连），不写配置。
+    /// 连接列表编辑需要把名称和端点作为一次整组保存，避免半更新。
+    bool applyServerEndpoint(const QString &serverAddress, int serverPort);
     /// 连接高级选项：公共地址及长度、本端绑定 IP、断线自动重连开关与间隔。
     /// 仅允许空闲时修改，校验成功后立即写入配置，供下次启动复用；
     /// 返回空串表示成功，否则返回可在弹窗内展示的错误。
@@ -225,7 +231,6 @@ private:
                            const Iec104Shared::ClientConnectionSettings *settings);
     bool m_managedSettings = false;
     std::function<bool()> m_settingsWriter;
-    bool eventFilter(QObject *watched, QEvent *event) override;
     Iec104PointImporter m_importer;
     QString m_importMessage;
     QString m_pointTableName;
@@ -253,6 +258,10 @@ private:
                   const PowerComm::Error *error = nullptr);
     void logFrame(const PowerComm::Iec104::FrameObservation &frame);
     void appendConnectionMetadata(QVariantMap &metadata) const;
+    /// 日志中的连接组标识：托管连接带稳定 id，未托管连接沿用单连接格式。
+    QString sessionGroupId() const;
+    /// 日志面板标题与诊断包清单中的来源名称：托管连接追加连接名。
+    void updateLogDisplayName();
     enum CommandResultKind {
         ResultNone,
         RemoteSelectSent,
@@ -282,6 +291,9 @@ private:
     static QString formatDuration(qint64 seconds);
 
     PowerComm::Iec104::Iec104Client m_client;
+    // 连接列表托管的稳定 id 与显示名；空表示未托管（单连接兼容/测试）。
+    QString m_connectionId;
+    QString m_connectionName;
     Iec104DataModel m_dataModel;
     Iec104DataFilterModel m_filterModel;
     QTimer m_statisticsTimer;

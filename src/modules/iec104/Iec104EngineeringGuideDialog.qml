@@ -307,6 +307,7 @@ AppDialog {
         ListElement { rowKey: "stability"; parentKey: "pointtable"; title: qsTr("地址稳定性"); depth: 2; hasChildren: false; expanded: false; pageIndex: 2; iconName: "document" }
         ListElement { rowKey: "operation"; parentKey: "iec104"; title: qsTr("操作与排查"); depth: 1; hasChildren: true; expanded: true; pageIndex: -1; iconName: "folder" }
         ListElement { rowKey: "connection"; parentKey: "operation"; title: qsTr("连接与公共地址"); depth: 2; hasChildren: false; expanded: false; pageIndex: 3; iconName: "document" }
+        ListElement { rowKey: "parameters"; parentKey: "operation"; title: qsTr("协议参数与默认值"); depth: 2; hasChildren: false; expanded: false; pageIndex: 9; iconName: "document" }
         ListElement { rowKey: "control"; parentKey: "operation"; title: qsTr("控制与反馈"); depth: 2; hasChildren: false; expanded: false; pageIndex: 4; iconName: "document" }
         ListElement { rowKey: "quickstart"; parentKey: "operation"; title: qsTr("操作与问题排查"); depth: 2; hasChildren: false; expanded: false; pageIndex: 5; iconName: "document" }
         ListElement { rowKey: "logsession"; parentKey: "operation"; title: qsTr("通信日志与会话"); depth: 2; hasChildren: false; expanded: false; pageIndex: 6; iconName: "document" }
@@ -766,6 +767,42 @@ AppDialog {
                 RuleText { text: qsTr("图：通信日志与问题排查入口") }
                 RuleText { text: qsTr("“暂停显示”只暂停界面刷新，不停止通信。需要保存当前记录时点击“通信快照…”；需要记录之后发生的过程时，从“导出…”开始连续录制。其他保存和离线查看步骤见“日志保存与复盘”。") }
                 Callout { message: qsTr("连接无数据时先检查地址、端口、公共地址和点表，再结合问题排查、通信日志及对端记录定位。协议确认或本端上送不等于对端已处理。") }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("协议参数与默认值")
+                summary: qsTr("界面能改的参数按当前配置生效；界面不能改的参数由程序固定，用于核对对端设置。")
+
+                SectionTitle { text: qsTr("界面可配置") }
+                RuleText {
+                    text: qsTr("端口：客户端连接和服务端监听默认 2404，修改后只影响本机。")
+                }
+                RuleText {
+                    text: qsTr("公共地址（CA）：默认 1，范围 0–65535，必须与对端一致；不一致时对端按公共地址不匹配处理。")
+                }
+                RuleText {
+                    text: qsTr("公共地址长度：默认 2 字节，可改为 1 字节。1 字节模式下客户端站地址为 1–254，服务端为 0–254（255 为广播地址），信息体地址仍为 3 字节。")
+                }
+                RuleText {
+                    text: qsTr("自动重连：客户端默认开启，间隔默认 5 秒，可设 1–300 秒。")
+                }
+                RuleText {
+                    text: qsTr("服务端：监听地址默认 0.0.0.0（全部网卡），最大客户端数默认 5，可设 1–10。")
+                }
+
+                SectionTitle { text: qsTr("程序固定") }
+                RuleText {
+                    text: qsTr("信息体地址（IOA）固定为 3 字节，有效范围 1–16777215；传送原因（COT）固定为 2 字节；单帧 ASDU 最大 249 字节。")
+                }
+                RuleText {
+                    text: qsTr("发送窗口 K=12：对端未确认的发送帧达到上限时，新帧被丢弃并记为发送失败。接收确认窗口 W=8：未确认的接收帧达到 8 帧时发送确认。")
+                }
+                RuleText {
+                    text: qsTr("超时：T1=15 秒等待发送确认，T2=10 秒内无数据即发送确认，T3=20 秒空闲时发送测试帧（心跳）；客户端建链等待 3 秒，服务端建链等待 10 秒。")
+                }
+                Callout {
+                    message: qsTr("固定参数与对端不一致时，常见表现是建链失败、已连接但无数据、总召无应答或周期性断链；排查时先核对两端参数。")
+                }
             }
         }
     }

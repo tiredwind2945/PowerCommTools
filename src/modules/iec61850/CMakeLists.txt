@@ -10,6 +10,8 @@ target_include_directories(powercommtools_iec61850common
 target_link_libraries(powercommtools_iec61850common
     PUBLIC
         PowerComm::Data
+        # 点表保存装置侧品质（q）与时标（t），类型定义在 Core 的 61850 公共头文件中。
+        PowerComm::IEC61850Client
         Qt6::Core
 )
 
@@ -29,6 +31,8 @@ target_link_libraries(powercommtools_iec61850client
     PRIVATE
         powercommtools_settings
         Qt6::Concurrent
+        # 复制对象引用到剪贴板需要 QtGui（QClipboard）。
+        Qt6::Gui
         Qt6::Network
 )
 

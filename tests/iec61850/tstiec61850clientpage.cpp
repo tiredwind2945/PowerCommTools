@@ -17,6 +17,7 @@ class Iec61850ClientPageTest : public QObject
 private slots:
     void refreshesPreviewWhenCategoryAndModelChange();
     void pickerFiltersTargetsAndColumnFilterIsDebounced();
+    void exposesDiagnosticsAndExportActions();
 };
 
 void Iec61850ClientPageTest::refreshesPreviewWhenCategoryAndModelChange()
@@ -141,6 +142,47 @@ void Iec61850ClientPageTest::pickerFiltersTargetsAndColumnFilterIsDebounced()
     QVERIFY2(buttonRect.right() <= pageItem->width() + 1,
              qPrintable(QStringLiteral("连接按钮右边界 %1 超出页面 %2")
                             .arg(buttonRect.right()).arg(pageItem->width())));
+}
+
+void Iec61850ClientPageTest::exposesDiagnosticsAndExportActions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ClientPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *controller = page->findChild<Iec61850ClientController *>();
+    QVERIFY(controller);
+
+    // 诊断与交付入口必须是真实控件，而不是只写在评审建议里。
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("lsv_61850_client_entries")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_61850_client_exportentries")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_61850_client_clearentries")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_61850_client_copyreference")));
+    // 右键复制：点表与报告条目各一套，复制的是对象引用而不是整屏文本。
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("menu_61850_client_points")));
+    QVERIFY(page->findChild<QObject *>(QStringLiteral("menu_61850_client_entries_table")));
+
+    // 装置品质/时标必须各占一列，否则读回来也没地方显示。
+    auto *header = page->findChild<QObject *>(QStringLiteral("header_61850_client_points"));
+    QVERIFY(header);
+    const QStringList labels = header->property("labels").toStringList();
+    QCOMPARE(labels.size(), 9);
+    QVERIFY(labels.contains(QStringLiteral("装置品质")));
+    QVERIFY(labels.contains(QStringLiteral("装置时标")));
+
+    auto *exportPoints =
+        page->findChild<QQuickItem *>(QStringLiteral("btn_61850_client_exportpoints"));
+    QVERIFY(exportPoints);
+    // 没有点可导出时按钮不可用，避免生成只有表头的空文件。
+    QVERIFY(!exportPoints->isEnabled());
+
+    QCOMPARE(controller->reportEntryCount(), 0);
+    QVERIFY(controller->reportEntryModel());
 }
 
 int main(int argc, char **argv)

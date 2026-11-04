@@ -71,9 +71,20 @@ bool isPrimaryPointAttribute(int category,
             || path.endsWith(QLatin1String("general"));
     if (category == Iec61850PointRow::TeleControl)
         return path.endsWith(QLatin1String("ctlval"));
-    if (category == Iec61850PointRow::TeleAdjust)
-        return path.endsWith(QLatin1String("setval"))
-            || path.endsWith(QLatin1String("ctlval"));
+    if (category == Iec61850PointRow::TeleAdjust) {
+        // setVal / ctlVal 可能出现在三层位置：
+        //   1) DO 下直接声明（path == "setVal"）；
+        //   2) Oper/SBOw 等结构里（path == "Oper.ctlVal"）；
+        //   3) 自身是 AnalogueValue 结构，此时父项被 ignoredAttribute 丢弃，
+        //      真正可写的是子项（path == "setVal.f" 或 "setVal.i"）。
+        // 只判断 endsWith("setval") 会漏掉第 3 种；只判断 startsWith 会漏掉第 2 种。
+        const auto matches = [&path](const QString &name) {
+            const QString nested = QStringLiteral(".") + name;
+            return path == name || path.endsWith(nested)
+                || path.startsWith(name + QLatin1Char('.'));
+        };
+        return matches(QStringLiteral("setval")) || matches(QStringLiteral("ctlval"));
+    }
     return true;
 }
 

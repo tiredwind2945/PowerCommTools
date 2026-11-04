@@ -16,7 +16,8 @@ IEC61850 服务端在本机模拟 SCD/ICD/CID 中的 IED：按 Core 的 libiec61
 点表行的身份是“AccessPoint + 域 + 引用”三元组：同一 IED 的多个 AccessPoint 可能发布
 同名引用，服务端用 AccessPoint 区分并按三元组回填模拟值。域名规则与客户端一致
 （`LDevice@ldName`，缺省 `IED 名 + inst`）。四遥分类与属性过滤规则在
-`common/iec61850modelmapping`。
+`common/iec61850modelmapping`；遥调点兼容 `setVal` 为 AnalogueValue 结构的情况，此时列表
+给出实际可写的 `setVal.f` / `setVal.i` 子项，而不是整类丢弃。
 
 服务启动、IED 展示切换及网络恢复时，通过 Core `requestDataRead()` 异步回读模型值。
 每批最多 48 点，GUI 仅应用值副本，不等待协议线程；旧 IED 或停止前的结果按请求编号丢弃。

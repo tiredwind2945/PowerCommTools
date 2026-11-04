@@ -3,13 +3,19 @@
 #include "communicationlogcontroller.h"
 #include "iec61850clientmodels.h"
 #include "iec61850pointmodels.h"
+#include "iec61850reportmapping.h"
 
 #include <QFutureWatcher>
 #include <QHash>
 #include <QQueue>
+#include <QSet>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
+#include <QVector>
+
+#include <memory>
 
 #include <powercomm/data/model/scdmodel.h>
 #include <powercomm/iec61850/iec61850client.h>
@@ -59,6 +65,9 @@ class Iec61850ClientController : public QObject
     Q_PROPERTY(QAbstractItemModel *reportModel READ reportModel CONSTANT)
     Q_PROPERTY(int reportCount READ reportCount NOTIFY reportsChanged)
     Q_PROPERTY(int visibleReportCount READ visibleReportCount NOTIFY reportsChanged)
+    /// 报告条目（数据集成员的实际上送记录），供现场核对 SOE 顺序与上送原因。
+    Q_PROPERTY(QAbstractItemModel *reportEntryModel READ reportEntryModel CONSTANT)
+    Q_PROPERTY(int reportEntryCount READ reportEntryCount NOTIFY reportsChanged)
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
 
 public:
@@ -109,6 +118,8 @@ public:
     QAbstractItemModel *reportModel() { return &m_reportFilter; }
     int reportCount() const { return m_reports.rowCount(); }
     int visibleReportCount() const { return m_reportFilter.rowCount(); }
+    QAbstractItemModel *reportEntryModel() { return &m_reportEntries; }
+    int reportEntryCount() const { return m_reportEntries.count(); }
     CommunicationLogController *logController() { return &m_log; }
 
     void setCategory(int category);
@@ -144,6 +155,13 @@ public:
     Q_INVOKABLE bool setReportEnabled(int row, bool enabled);
     Q_INVOKABLE bool triggerGeneralInterrogation(int row);
     Q_INVOKABLE void setReportSearchText(const QString &text);
+    /// 清空报告条目（不改变订阅状态）。
+    Q_INVOKABLE void clearReportEntries();
+    /// 导出当前分类的点表，顺序与页面可见顺序一致；CSV（UTF-8 BOM，Excel 可直接打开）。
+    Q_INVOKABLE bool exportPoints(const QUrl &fileUrl);
+    /// 导出报告条目；CSV（UTF-8 BOM）。
+    Q_INVOKABLE bool exportReportEntries(const QUrl &fileUrl);
+    Q_INVOKABLE void copyToClipboard(const QString &text) const;
     Q_INVOKABLE bool requestClose();
 
 protected:
@@ -204,6 +222,15 @@ private:
     void applyLoadResult(LoadResult result);
     void rebuildPoints();
     void rebuildReports();
+    /// 点表或工程模型变化后重建报告成员解析器（内含按成员引用的缓存）。
+    void rebuildReportResolver();
+    /// 把一条报告成员落到点表：值、品质、时标，或标注未落地原因。
+    void applyReportMember(const QString &domain, const QString &item,
+                           const PowerComm::Iec61850::ReportItem &report,
+                           const QDateTime &receivedAt, QString *entryText,
+                           QDateTime *deviceTime);
+    /// 同一个成员只提示一次，避免高频报告把事件列表刷满。
+    void noteUnmappedReportMember(const QString &reference, const QString &reason);
     void rebuildTreeRows() const;
     void startOnlineDiscovery();
     void requestNextDomain();
@@ -228,6 +255,10 @@ private:
     void setError(const QString &message, const QString &correlationId = {});
     void setError(const PowerComm::Error &error, const QString &message = {});
     void setStatus(const QString &message);
+    /// 写出 CSV：统一 BOM、逗号转义与错误上报，成功时用 successText 更新状态栏。
+    bool writeCsv(const QUrl &fileUrl, const QVector<QStringList> &rows,
+                  const QString &successText);
+    static QString csvField(const QString &text);
     void clearControlState();
     /// 遥控受理后读取同一数据对象的 stVal，作为操作结果的第一手反馈。
     void requestControlStatusRead(const QString &domain, const QString &object);
@@ -269,6 +300,8 @@ private:
     Iec61850PointFilterModel m_pointFilter;
     Iec61850ClientReportModel m_reports;
     Iec61850ClientReportFilterModel m_reportFilter;
+    std::unique_ptr<PowerCommTools::Iec61850::ReportMemberResolver> m_reportResolver;
+    QSet<QString> m_unmappedReportMembers;
     PowerComm::Iec61850::Iec61850Client m_client;
     CommunicationLogController m_log;
     QTimer m_refreshTimer;
@@ -287,7 +320,13 @@ private:
     QString m_activeDomain;
     QHash<QString, QStringList> m_onlineVariables;
     QVector<Iec61850PointRow> m_discoveredPoints;
-    QQueue<QPair<QString, QString>> m_readQueue;
+    /// 一次读取请求：withQuality 为真时由 Core 追加同一数据对象的 q/t 读取。
+    struct ReadRequest {
+        QString domain;
+        QString item;
+        bool withQuality = false;
+    };
+    QQueue<ReadRequest> m_readQueue;
     QString m_activeReadReference;
     // 一个 IED 的 SCL AccessPoint 与服务地址；一次 MMS 关联只对应其中一个访问点。
     struct IedAccessPoint {
@@ -336,6 +375,7 @@ private:
     QString m_statusText;
     QString m_errorText;
     QString m_modelMismatchDetail;
+    Iec61850ReportEntryModel m_reportEntries;
     mutable QVariantList m_iedTreeRows;
     mutable QVariantList m_modelTreeRows;
     mutable bool m_treeRowsDirty = true;

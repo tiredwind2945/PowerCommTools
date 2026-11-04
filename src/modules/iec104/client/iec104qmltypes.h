@@ -20,11 +20,3 @@ struct Iec104ConnectionModelQmlType
     QML_NAMED_ELEMENT(Iec104ConnectionModel)
 };
 
-struct Iec104ConnectionDraftModelQmlType
-{
-    Q_GADGET
-    QML_FOREIGN(Iec104ConnectionDraftModel)
-    QML_NAMED_ELEMENT(Iec104ConnectionDraftModel)
-    QML_UNCREATABLE("Owned by Iec104ConnectionModel")
-};
-

@@ -76,7 +76,6 @@ public:
     static QStringList pointKindKeys();
 
 private:
-    bool eventFilter(QObject *watched, QEvent *event) override;
     static constexpr int MaximumRows = 50000;
     static constexpr int TrimRows = 5000;
 

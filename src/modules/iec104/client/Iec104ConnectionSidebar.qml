@@ -8,6 +8,17 @@ Panel {
     id: root
     required property Iec104ConnectionModel connections
     readonly property Iec104ClientController controller: connections.activeController
+    // 列表操作错误（切换被拒、配置保存失败）与当前连接错误（连接/导入失败）来源不同，
+    // 同时存在时都要给出，不能用其中一个遮住另一个；相同文案只显示一次。
+    readonly property string actionError: {
+        const controllerError = controller ? controller.errorText : ""
+        const listError = connections.errorText
+        if (listError.length === 0 || listError === controllerError)
+            return controllerError
+        if (controllerError.length === 0)
+            return listError
+        return controllerError + "\n" + listError
+    }
     signal connectionActionRequested()
     signal importRequested(int row)
     signal advancedRequested()
@@ -45,6 +56,8 @@ Panel {
                     text: "+"
                     Accessible.name: qsTr("导入点表并新建连接")
                     objectName: "btn_104_add_connection"
+                    // 达到上限后不再允许打开新建窗口，避免填完参数才被拒绝。
+                    enabled: root.connections.count < root.connections.maximumCount
                     ToolTip.visible: hovered
                     ToolTip.delay: 400
                     ToolTip.text: qsTr("导入点表并新建连接")
@@ -75,6 +88,7 @@ Panel {
                     required property string pointTableName
                     required property bool importing
                     required property string errorText
+                    required property string importMessage
                     width: connectionList.width
                     padding: 9
                     highlighted: index === root.connections.activeIndex
@@ -144,6 +158,22 @@ Panel {
                                 onClicked: root.importRequested(connectionDelegate.index)
                             }
                         }
+                        // 自动恢复/导入失败的原因：非激活连接也要就地可见，
+                        // 不再只在激活卡片的悬浮说明里出现。
+                        Label {
+                            objectName: "lbl_104_point_table_state_" + connectionDelegate.index
+                            // 用户导入失败时错误区已经有同一句文案，这里只补充
+                            // 自动恢复（不写错误事件）留下的原因，避免重复红字。
+                            visible: !connectionDelegate.importing
+                                && connectionDelegate.pointTableName.length === 0
+                                && connectionDelegate.importMessage.length > 0
+                                && connectionDelegate.importMessage !== connectionDelegate.errorText
+                            Layout.fillWidth: true
+                            text: connectionDelegate.importMessage
+                            color: Theme.danger
+                            font.pixelSize: Theme.fontSmall
+                            elide: Text.ElideRight
+                        }
                         Label {
                             visible: connectionDelegate.errorText.length > 0
                             Layout.fillWidth: true
@@ -157,8 +187,7 @@ Panel {
                     ToolTip.delay: 500
                     ToolTip.text: connectionName + "\n" + serverAddress + ":" + serverPort
                         + "\n" + pointTableName + (errorText.length ? "\n" + errorText : "")
-                        + (index === root.connections.activeIndex && root.controller.importMessage.length
-                           ? "\n" + root.controller.importMessage : "")
+                        + (importMessage.length ? "\n" + importMessage : "")
                 }
             }
             Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
@@ -193,7 +222,10 @@ Panel {
                     onClicked: root.advancedRequested()
                 }
             }
-            Iec104ErrorLabel { message: root.connections.errorText || root.controller.errorText }
+            Iec104ErrorLabel {
+                objectName: "lbl_104_connection_error"
+                message: root.actionError
+            }
             AppButton {
                 Layout.fillWidth: true
                 objectName: "btn_104_connect"

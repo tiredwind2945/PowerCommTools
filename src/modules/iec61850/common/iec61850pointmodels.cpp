@@ -122,6 +122,16 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
         }
         return options;
     }
+    case ChangeCountRole: return item->changeCount;
+    case LastChangeRole:
+        return item->lastChangeAt.isValid()
+            ? item->lastChangeAt.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))
+            : QStringLiteral("—");
+    case PreviousValueRole: return valueText(item->previousValue);
+    case DeviceQualityRole: return deviceQualityText(item->deviceQuality);
+    case DeviceQualityStateRole: return deviceQualityState(item->deviceQuality);
+    case DeviceTimeRole: return deviceTimeText(item->deviceTime);
+    case DeviceTimeWarningRole: return deviceTimeWarning(item->deviceTime);
     default: return {};
     }
 }
@@ -138,7 +148,14 @@ QHash<int, QByteArray> Iec61850PointModel::roleNames() const
             {EditorKindRole, "editorKind"}, {PendingRole, "pending"},
             {QualityStateRole, "qualityState"},
             {AttributeRole, "attributeText"},
-            {EnumOptionsRole, "enumOptions"}};
+            {EnumOptionsRole, "enumOptions"},
+            {ChangeCountRole, "changeCount"},
+            {LastChangeRole, "lastChangeTime"},
+            {PreviousValueRole, "previousValue"},
+            {DeviceQualityRole, "deviceQualityText"},
+            {DeviceQualityStateRole, "deviceQualityState"},
+            {DeviceTimeRole, "deviceTimeText"},
+            {DeviceTimeWarningRole, "deviceTimeWarning"}};
 }
 
 void Iec61850PointModel::setRows(QVector<Iec61850PointRow> rows)
@@ -171,21 +188,83 @@ bool Iec61850PointModel::matchesRow(const Iec61850PointRow &item,
         || item.accessPoint == accessPoint;
 }
 
-void Iec61850PointModel::setValue(const QString &accessPoint, const QString &domain,
-                                  const QString &reference, const QVariant &value,
-                                  const QDateTime &updatedAt)
+void Iec61850PointModel::setValue(
+    const QString &accessPoint, const QString &domain, const QString &reference,
+    const QVariant &value, const QDateTime &updatedAt,
+    const std::optional<PowerComm::Iec61850::Quality> &deviceQuality,
+    const std::optional<PowerComm::Iec61850::UtcTime> &deviceTime)
 {
     for (int index : m_referenceRows.value(reference)) {
-        auto &item = m_rows[index];
-        if (!matchesRow(item, accessPoint, domain, reference))
+        if (!matchesRow(m_rows.at(index), accessPoint, domain, reference))
             continue;
-        item.value = value;
-        item.quality = Iec61850PointRow::Good;
-        item.pending = false;
-        item.updatedAt = updatedAt;
-        emit dataChanged(this->index(index), this->index(index),
-                         {ValueRole, QualityRole, QualityStateRole, TimeRole, PendingRole});
+        setValueAtRow(index, value, updatedAt, deviceQuality, deviceTime);
     }
+}
+
+void Iec61850PointModel::setValueAtRow(
+    int row, const QVariant &value, const QDateTime &updatedAt,
+    const std::optional<PowerComm::Iec61850::Quality> &deviceQuality,
+    const std::optional<PowerComm::Iec61850::UtcTime> &deviceTime)
+{
+    if (row < 0 || row >= m_rows.size())
+        return;
+    auto &item = m_rows[row];
+    // 变位只按“已有有效值且本次值不同”判定：首次读到值、断线重连后读到同一个值
+    // 都不算变位，否则现场会把“重新读了一次”当成装置动作。
+    const bool changed = item.value.isValid() && item.updatedAt.isValid()
+        && item.value != value;
+    if (changed) {
+        ++item.changeCount;
+        item.lastChangeAt = updatedAt;
+        item.previousValue = item.value;
+    }
+    item.value = value;
+    item.quality = Iec61850PointRow::Good;
+    item.pending = false;
+    item.updatedAt = updatedAt;
+    // 普通读取/报告回填不带元数据：保留上一次已知的装置品质与时标，不能用空值覆盖。
+    const bool metadataChanged = deviceQuality.has_value() || deviceTime.has_value();
+    if (deviceQuality)
+        item.deviceQuality = deviceQuality;
+    if (deviceTime)
+        item.deviceTime = deviceTime;
+    // 只有真正变位时才通知变位相关角色：批量刷新每轮 512 点，多发的角色会让
+    // 过滤模型对每一行重复求值，现场大点表下代价明显。
+    QList<int> roles = {ValueRole, QualityRole, QualityStateRole, TimeRole, PendingRole};
+    if (changed)
+        roles << ChangeCountRole << LastChangeRole << PreviousValueRole;
+    if (metadataChanged)
+        roles << DeviceQualityRole << DeviceQualityStateRole << DeviceTimeRole
+              << DeviceTimeWarningRole;
+    emit dataChanged(index(row), index(row), roles);
+}
+
+void Iec61850PointModel::setDeviceMetadataAtRow(
+    int row, const std::optional<PowerComm::Iec61850::Quality> &deviceQuality,
+    const std::optional<PowerComm::Iec61850::UtcTime> &deviceTime)
+{
+    if (row < 0 || row >= m_rows.size())
+        return;
+    if (!deviceQuality && !deviceTime)
+        return;
+    auto &item = m_rows[row];
+    bool changed = false;
+    // 用线上编码比较：Quality/UtcTime 没有 operator==，编码一致即表示装置侧未变化。
+    if (deviceQuality
+        && (!item.deviceQuality || item.deviceQuality->encoded != deviceQuality->encoded)) {
+        item.deviceQuality = deviceQuality;
+        changed = true;
+    }
+    if (deviceTime
+        && (!item.deviceTime || item.deviceTime->encoded != deviceTime->encoded)) {
+        item.deviceTime = deviceTime;
+        changed = true;
+    }
+    if (!changed)
+        return;
+    emit dataChanged(index(row), index(row),
+                     {DeviceQualityRole, DeviceQualityStateRole, DeviceTimeRole,
+                      DeviceTimeWarningRole});
 }
 
 int Iec61850PointModel::firstProbeRow() const
@@ -253,7 +332,7 @@ void Iec61850PointModel::refreshTranslations()
 {
     if (!m_rows.isEmpty()) {
         emit dataChanged(index(0), index(m_rows.size() - 1),
-                         {QualityRole, AttributeRole});
+                         {QualityRole, AttributeRole, DeviceQualityRole, DeviceTimeRole});
     }
 }
 
@@ -289,6 +368,61 @@ QString Iec61850PointModel::qualityText(Iec61850PointRow::QualityState quality)
     case Iec61850PointRow::ReadFailed: return tr("读取失败");
     default: return tr("未读取");
     }
+}
+
+QString Iec61850PointModel::deviceQualityText(
+    const std::optional<PowerComm::Iec61850::Quality> &quality)
+{
+    if (!quality)
+        return QStringLiteral("—");
+    QStringList parts;
+    switch (quality->validity) {
+    case PowerComm::Iec61850::QualityValidity::Good: parts.append(tr("良好")); break;
+    case PowerComm::Iec61850::QualityValidity::Invalid: parts.append(tr("无效")); break;
+    case PowerComm::Iec61850::QualityValidity::Questionable: parts.append(tr("可疑")); break;
+    default: parts.append(tr("保留")); break;
+    }
+    // 现场最关心“这个值还能不能信”：只列会影响判断的标志，不把 13 位全部铺开。
+    if (quality->test) parts.append(tr("试验"));
+    if (quality->operatorBlocked) parts.append(tr("封锁"));
+    if (quality->substituted) parts.append(tr("取代"));
+    if (quality->oldData) parts.append(tr("旧数据"));
+    if (quality->inconsistent) parts.append(tr("不一致"));
+    if (quality->inaccurate) parts.append(tr("不精确"));
+    if (quality->failure) parts.append(tr("故障"));
+    if (quality->overflow) parts.append(tr("溢出"));
+    if (quality->outOfRange) parts.append(tr("越限"));
+    if (quality->badReference) parts.append(tr("基准失效"));
+    if (quality->oscillatory) parts.append(tr("抖动"));
+    return parts.join(QStringLiteral("·"));
+}
+
+int Iec61850PointModel::deviceQualityState(
+    const std::optional<PowerComm::Iec61850::Quality> &quality)
+{
+    if (!quality)
+        return 0;
+    if (quality->validity != PowerComm::Iec61850::QualityValidity::Good)
+        return 2;
+    if (quality->test || quality->operatorBlocked || quality->substituted
+        || quality->failure || quality->oldData || quality->inconsistent)
+        return 3;
+    return 1;
+}
+
+QString Iec61850PointModel::deviceTimeText(
+    const std::optional<PowerComm::Iec61850::UtcTime> &time)
+{
+    if (!time || !time->absoluteUtc.isValid())
+        return QStringLiteral("—");
+    // 装置时标是 UTC：统一按本机时区显示，并带日期，跨天 SOE 才能核对。
+    return time->absoluteUtc.toLocalTime().toString(QStringLiteral("MM-dd HH:mm:ss.zzz"));
+}
+
+bool Iec61850PointModel::deviceTimeWarning(
+    const std::optional<PowerComm::Iec61850::UtcTime> &time)
+{
+    return time && (time->clockFailure || time->clockNotSynchronized);
 }
 
 QString Iec61850PointModel::readStateText(Iec61850PointRow::QualityState quality)
@@ -394,6 +528,14 @@ bool Iec61850PointFilterModel::filterAcceptsRow(
         case TimeColumn: value = index.data(Iec61850PointModel::TimeRole).toString(); break;
         case AttributeColumn: value = index.data(Iec61850PointModel::AttributeRole).toString(); break;
         case CdcColumn: value = index.data(Iec61850PointModel::CdcRole).toString(); break;
+        case DeviceQualityColumn:
+            value = index.data(Iec61850PointModel::DeviceQualityRole).toString();
+            break;
+        case DeviceTimeColumn:
+            value = index.data(Iec61850PointModel::DeviceTimeRole).toString();
+            if (index.data(Iec61850PointModel::DeviceTimeWarningRole).toBool())
+                value += QStringLiteral(" 时钟异常");
+            break;
         default: break;
         }
         if (!value.contains(filter, Qt::CaseInsensitive))

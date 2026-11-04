@@ -1,10 +1,8 @@
 #include "iec104servermodels.h"
 
 #include "iec104corecontract.h"
+#include "iec104languagenotifier.h"
 #include "iec104qualityflags.h"
-
-#include <QCoreApplication>
-#include <QEvent>
 
 #include <algorithm>
 
@@ -27,16 +25,14 @@ Iec104ServerPointModel::Iec104ServerPointModel(QObject *parent) : QAbstractListM
 {
     // QualityTextRole is produced by tr(); without this the visible table keeps the
     // previous language until each point happens to be updated again.
-    if (auto *application = QCoreApplication::instance())
-        application->installEventFilter(this);
-}
-bool Iec104ServerPointModel::eventFilter(QObject *watched, QEvent *event)
-{
-    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange
-        && !m_points.isEmpty())
-        emit dataChanged(index(0), index(m_points.size() - 1),
-                         {TypeRole, NameRole, ValueRole, QualityTextRole});
-    return QAbstractListModel::eventFilter(watched, event);
+    if (auto *notifier = Iec104Shared::LanguageNotifier::instance()) {
+        connect(notifier, &Iec104Shared::LanguageNotifier::languageChanged, this, [this] {
+            if (m_points.isEmpty())
+                return;
+            emit dataChanged(index(0), index(m_points.size() - 1),
+                             {TypeRole, NameRole, ValueRole, QualityTextRole});
+        });
+    }
 }
 QString Iec104ServerPointModel::pointTypeText(int type)
 {

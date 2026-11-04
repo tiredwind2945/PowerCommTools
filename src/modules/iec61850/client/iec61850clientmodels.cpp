@@ -128,3 +128,101 @@ void Iec61850ClientReportModel::markUpdated(const QString &reportId,
         emit dataChanged(this->index(index), this->index(index), {UpdatedRole});
     }
 }
+
+Iec61850ReportEntryModel::Iec61850ReportEntryModel(QObject *parent)
+    : QAbstractListModel(parent)
+{
+}
+
+int Iec61850ReportEntryModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : m_rows.size();
+}
+
+QVariant Iec61850ReportEntryModel::data(const QModelIndex &index, int role) const
+{
+    const auto *item = row(index.row());
+    if (!item)
+        return {};
+    switch (role) {
+    // 日期不能省：SOE 经常跨天核对，只给时分秒无法判断是哪一天的上送。
+    case DeviceTimeRole:
+        return item->deviceTime.isValid()
+            ? item->deviceTime.toLocalTime().toString(QStringLiteral("MM-dd HH:mm:ss.zzz"))
+            : QStringLiteral("—");
+    case ReceivedTimeRole:
+        return item->receivedAt.isValid()
+            ? item->receivedAt.toLocalTime().toString(QStringLiteral("MM-dd HH:mm:ss.zzz"))
+            : QStringLiteral("—");
+    case ReferenceRole: return item->reference;
+    case ValueRole: return item->value;
+    case ReasonRole: return reasonText(item->reasonCode);
+    case SequenceRole:
+        return item->hasSequenceNumber ? QString::number(item->sequenceNumber)
+                                       : QStringLiteral("—");
+    case OverflowRole: return item->bufferOverflow;
+    default: return {};
+    }
+}
+
+QHash<int, QByteArray> Iec61850ReportEntryModel::roleNames() const
+{
+    return {{DeviceTimeRole, "deviceTime"}, {ReceivedTimeRole, "receivedTime"},
+            {ReferenceRole, "entryReference"}, {ValueRole, "entryValue"},
+            {ReasonRole, "entryReason"}, {SequenceRole, "entrySequence"},
+            {OverflowRole, "bufferOverflow"}};
+}
+
+void Iec61850ReportEntryModel::append(const QVector<Iec61850ReportEntryRow> &rows)
+{
+    if (rows.isEmpty())
+        return;
+    // 超出上限时从最旧的一端成批移除，保留“最近发生”的现场证据。
+    const int overflow = m_rows.size() + rows.size() - MaxEntries;
+    if (overflow > 0) {
+        const int removeCount = qMin(overflow, m_rows.size());
+        if (removeCount > 0) {
+            beginRemoveRows({}, 0, removeCount - 1);
+            m_rows.remove(0, removeCount);
+            endRemoveRows();
+        }
+    }
+    const int start = m_rows.size();
+    beginInsertRows({}, start, start + rows.size() - 1);
+    m_rows.append(rows);
+    endInsertRows();
+}
+
+void Iec61850ReportEntryModel::clear()
+{
+    if (m_rows.isEmpty())
+        return;
+    beginResetModel();
+    m_rows.clear();
+    endResetModel();
+}
+
+const Iec61850ReportEntryRow *Iec61850ReportEntryModel::row(int index) const
+{
+    return index >= 0 && index < m_rows.size() ? &m_rows.at(index) : nullptr;
+}
+
+QString Iec61850ReportEntryModel::reasonText(quint8 bits)
+{
+    // IEC 61850-7-2 ReasonForInclusion：bit0..bit5。多位同时置位时逐一列出，
+    // 不合并成“其它”，否则现场无法区分变位与总召。
+    QStringList parts;
+    if (bits & 0x01)
+        parts.append(tr("变位"));
+    if (bits & 0x02)
+        parts.append(tr("品质变化"));
+    if (bits & 0x04)
+        parts.append(tr("数据更新"));
+    if (bits & 0x08)
+        parts.append(tr("周期/完整性"));
+    if (bits & 0x10)
+        parts.append(tr("总召"));
+    if (bits & 0x20)
+        parts.append(tr("应用触发"));
+    return parts.join(QStringLiteral(" / "));
+}

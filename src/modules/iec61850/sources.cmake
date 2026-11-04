@@ -3,6 +3,8 @@ set(powercommtools_iec61850_common_sources
     ${CMAKE_CURRENT_LIST_DIR}/common/iec61850pointmodels.cpp
     ${CMAKE_CURRENT_LIST_DIR}/common/iec61850modelmapping.h
     ${CMAKE_CURRENT_LIST_DIR}/common/iec61850modelmapping.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/common/iec61850reportmapping.h
+    ${CMAKE_CURRENT_LIST_DIR}/common/iec61850reportmapping.cpp
 )
 
 set(powercommtools_iec61850_client_sources
@@ -35,6 +37,7 @@ set(powercommtools_iec61850_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850IedTree.qml
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850ResizableHeader.qml
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850PointPicker.qml
+    ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850TableCopyMenu.qml
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850NavigationTree.qml)
 
 foreach(_qml_file IN LISTS powercommtools_iec61850_qml_files)

@@ -82,13 +82,6 @@ int boundedReconnectIntervalMs(int milliseconds)
     return qBound(MinimumReconnectIntervalMs, milliseconds, MaximumReconnectIntervalMs);
 }
 
-bool saveClientPointTablePath(const QString &path)
-{
-    ClientConnectionSettings settings = loadClientConnectionSettings();
-    settings.pointTablePath = path.trimmed();
-    return saveClientConnectionSettings(settings);
-}
-
 bool hasStoredServerOptions()
 {
     const QVariantMap values = readGroup(serverSettingsGroup,

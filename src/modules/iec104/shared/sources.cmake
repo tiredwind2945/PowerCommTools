@@ -5,6 +5,8 @@ set(powercommtools_iec104shared_sources
     ${CMAKE_CURRENT_LIST_DIR}/iec104connectionvalidation.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104corecontract.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104corecontract.h
+    ${CMAKE_CURRENT_LIST_DIR}/iec104languagenotifier.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/iec104languagenotifier.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104logrecords.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104logrecords.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104qualityflags.cpp

@@ -3,15 +3,20 @@
 #include "iec61850modelmapping.h"
 #include "settingsservice.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QEvent>
 #include <QFile>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <powercomm/common/logcategories.h>
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QNetworkInterface>
+#include <QSaveFile>
 #include <QSet>
+#include <QStringConverter>
+#include <QTextStream>
 #include <QtConcurrentRun>
 
 #include <algorithm>
@@ -30,7 +35,12 @@ using PowerCommTools::Iec61850::isPrimaryPointAttribute;
 using PowerCommTools::Iec61850::logicalDeviceDomain;
 using PowerCommTools::Iec61850::logicalDeviceDomainForInst;
 using PowerCommTools::Iec61850::logicalNodeName;
+using PowerCommTools::Iec61850::mapReportMember;
 using PowerCommTools::Iec61850::pathWithSeparator;
+using PowerCommTools::Iec61850::ReportMemberPlan;
+using PowerCommTools::Iec61850::ReportMemberResolver;
+using PowerCommTools::Iec61850::ReportMemberUpdate;
+using PowerCommTools::Iec61850::reportMemberValueText;
 
 namespace {
 
@@ -234,9 +244,12 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
         }
         requestNextDomain();
     });
-    connect(&m_client, &Iec61850Client::valueRead, this,
-            [this](const QString &domain, const QString &item, const QVariant &value,
-                   const PowerComm::Error &error) {
+    // 普通读取与带品质读取共用一套结果处理：差别只在是否携带装置 q/t。
+    const auto applyReadResult =
+        [this](const QString &domain, const QString &item, const QVariant &value,
+               const std::optional<PowerComm::Iec61850::Quality> &deviceQuality,
+               const std::optional<PowerComm::Iec61850::UtcTime> &deviceTime,
+               const PowerComm::Error &error) {
         const QString reference = domain + QLatin1Char('/') + item;
         const bool batching = m_readBatchTotal > 0;
         if (error) {
@@ -252,16 +265,41 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                         QStringLiteral("error"), errorDetail(error), m_activeCorrelationId);
         } else {
             m_points.setValue(m_accessPointFilter, domain, reference, value,
-                              QDateTime::currentDateTimeUtc());
-            if (!batching)
-                appendEvent(QStringLiteral("read"), tr("读取"),
-                            tr("读取 %1 = %2").arg(reference,
-                                Iec61850PointModel::valueText(value)),
+                              QDateTime::currentDateTimeUtc(), deviceQuality, deviceTime);
+            if (!batching) {
+                QString summary = tr("读取 %1 = %2").arg(reference,
+                                    Iec61850PointModel::valueText(value));
+                if (deviceQuality)
+                    summary += tr(" · 品质 %1")
+                        .arg(Iec61850PointModel::deviceQualityText(deviceQuality));
+                if (deviceTime)
+                    summary += tr(" · 时标 %1")
+                        .arg(Iec61850PointModel::deviceTimeText(deviceTime));
+                appendEvent(QStringLiteral("read"), tr("读取"), summary,
                             QStringLiteral("info"), {}, m_activeCorrelationId);
+            }
         }
         emit pointsChanged();
         m_activeReadReference.clear();
         startNextRead();
+    };
+    connect(&m_client, &Iec61850Client::valueRead, this,
+            [applyReadResult](const QString &domain, const QString &item,
+                              const QVariant &value, const PowerComm::Error &error) {
+        applyReadResult(domain, item, value, std::nullopt, std::nullopt, error);
+    });
+    connect(&m_client, &Iec61850Client::valueReadWithQuality, this,
+            [applyReadResult](const QString &domain, const QString &item,
+                              const QVariant &value,
+                              const PowerComm::Iec61850::ValueMetadata &metadata,
+                              const PowerComm::Error &error) {
+        const std::optional<PowerComm::Iec61850::Quality> quality =
+            metadata.hasQuality ? std::optional<PowerComm::Iec61850::Quality>(metadata.quality)
+                                : std::nullopt;
+        const std::optional<PowerComm::Iec61850::UtcTime> time =
+            metadata.hasTimestamp ? std::optional<PowerComm::Iec61850::UtcTime>(metadata.utcTime)
+                                  : std::nullopt;
+        applyReadResult(domain, item, value, quality, time, error);
     });
     connect(&m_client, &Iec61850Client::writeFinished, this,
             [this](const QString &domain, const QString &item,
@@ -370,14 +408,31 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
                    const QVector<PowerComm::Iec61850::ReportItem> &items,
                    const PowerComm::Iec61850::ReportMetadata &metadata) {
         const QDateTime receivedAt = QDateTime::currentDateTimeUtc();
+        QVector<Iec61850ReportEntryRow> entries;
+        entries.reserve(items.size());
         for (const auto &item : items) {
             if (!item.ok || item.ref.isEmpty())
                 continue;
             const int separator = item.ref.indexOf(QLatin1Char('/'));
-            if (separator > 0) {
-                m_points.setValue(m_accessPointFilter, item.ref.left(separator), item.ref,
-                                  item.value, receivedAt);
-            }
+            if (separator <= 0)
+                continue;
+            Iec61850ReportEntryRow entry;
+            entry.receivedAt = receivedAt;
+            if (metadata.hasEntryTime)
+                entry.deviceTime = metadata.entryTime;
+            entry.reference = item.ref;
+            entry.reasonCode = item.reasonForInclusion;
+            entry.hasSequenceNumber = metadata.hasSequenceNumber;
+            entry.sequenceNumber = metadata.sequenceNumber;
+            entry.bufferOverflow = metadata.hasBufferOverflow && metadata.bufferOverflow;
+            // 结构化成员需要按 SCL 顺序拆分；q/t 成员归并到所属数据对象。
+            applyReportMember(item.ref.left(separator), item.ref.mid(separator + 1), item,
+                              receivedAt, &entry.value, &entry.deviceTime);
+            entries.append(std::move(entry));
+        }
+        if (!entries.isEmpty()) {
+            m_reportEntries.append(entries);
+            emit reportsChanged();
         }
         m_reports.markUpdated(metadata.reportId, receivedAt);
         // 报告按 reportId 聚合到刷新窗口：高频报告不应逐条挤占事件列表。
@@ -895,8 +950,10 @@ void Iec61850ClientController::setPointColumnFilter(int column, const QString &t
     case 2: filterColumn = Iec61850PointFilterModel::FcColumn; break;
     case 3: filterColumn = Iec61850PointFilterModel::CdcColumn; break;
     case 4: filterColumn = Iec61850PointFilterModel::ValueColumn; break;
-    case 5: filterColumn = Iec61850PointFilterModel::QualityColumn; break;
-    case 6: filterColumn = Iec61850PointFilterModel::TimeColumn; break;
+    case 5: filterColumn = Iec61850PointFilterModel::DeviceQualityColumn; break;
+    case 6: filterColumn = Iec61850PointFilterModel::DeviceTimeColumn; break;
+    case 7: filterColumn = Iec61850PointFilterModel::QualityColumn; break;
+    case 8: filterColumn = Iec61850PointFilterModel::TimeColumn; break;
     default: return;
     }
     if (m_pointFilter.setColumnFilter(filterColumn, text))
@@ -939,9 +996,13 @@ bool Iec61850ClientController::connectToIed(const QString &address, const QStrin
         m_accessPointFilter.clear();
         m_points.setRows({});
         m_treeRowsDirty = true;
+        rebuildReportResolver();
         emit modelChanged();
         emit selectionChanged();
     }
+    // 报告条目属于一次关联：新连接开始前清空，避免上一台的 SOE 与本台混在一起。
+    m_reportEntries.clear();
+    emit reportsChanged();
     m_connectedAddress = parsedAddress.toString();
     m_connectedPort = parsedPort;
     m_errorText.clear();
@@ -994,6 +1055,19 @@ void Iec61850ClientController::rebuildPoints()
                 for (const auto &logicalNode : logicalDevice.logicalNodes) {
                     const QString lnName = logicalNodeName(logicalNode);
                     for (const auto &object : logicalNode.dataObjects) {
+                        // q/t 是数据对象上的兄弟属性：声明了才值得为这个点追加两次读取。
+                        const bool hasQuality = std::any_of(
+                            object.attributes.cbegin(), object.attributes.cend(),
+                            [](const auto &sibling) {
+                                return sibling.path.compare(QLatin1String("q"),
+                                                            Qt::CaseInsensitive) == 0;
+                            });
+                        const bool hasTime = std::any_of(
+                            object.attributes.cbegin(), object.attributes.cend(),
+                            [](const auto &sibling) {
+                                return sibling.path.compare(QLatin1String("t"),
+                                                            Qt::CaseInsensitive) == 0;
+                            });
                         for (const auto &attribute : object.attributes) {
                             const int category = categoryOf(attribute.fc, object.cdc);
                             if (category < 0 || !isPrimaryPointAttribute(category, attribute))
@@ -1009,6 +1083,8 @@ void Iec61850ClientController::rebuildPoints()
                             row.unit = object.unit;
                             row.enumValues = attribute.enumValues;
                             row.category = Iec61850PointRow::Category(category);
+                            row.hasQualityAttribute = hasQuality;
+                            row.hasTimeAttribute = hasTime;
                             const QString objectPath = pathWithSeparator(object.name, QLatin1Char('$'));
                             const QString attributePath = pathWithSeparator(attribute.path, QLatin1Char('$'));
                             const QString item = lnName + QLatin1Char('$') + attribute.fc
@@ -1033,8 +1109,59 @@ void Iec61850ClientController::rebuildPoints()
     m_points.setRows(std::move(rows));
     m_treeRowsDirty = true;
     m_pointFilter.setCategory(m_category);
+    rebuildReportResolver();
     emit pointsChanged();
     emit filterChanged();
+}
+
+void Iec61850ClientController::rebuildReportResolver()
+{
+    QVector<QString> references;
+    references.reserve(m_points.rowCount());
+    for (int row = 0; row < m_points.rowCount(); ++row)
+        references.append(m_points.row(row)->reference);
+    m_reportResolver = std::make_unique<ReportMemberResolver>(m_document, std::move(references));
+    m_unmappedReportMembers.clear();
+}
+
+void Iec61850ClientController::noteUnmappedReportMember(const QString &reference,
+                                                        const QString &reason)
+{
+    if (m_unmappedReportMembers.contains(reference))
+        return;
+    m_unmappedReportMembers.insert(reference);
+    appendEvent(QStringLiteral("report"), tr("报告"),
+                tr("报告成员未落地：%1（%2）").arg(reference, reason),
+                QStringLiteral("warning"));
+}
+
+void Iec61850ClientController::applyReportMember(
+    const QString &domain, const QString &item, const PowerComm::Iec61850::ReportItem &report,
+    const QDateTime &receivedAt, QString *entryText, QDateTime *deviceTime)
+{
+    // 没有解析器（例如尚未建立点表）时退回“按引用直接写值”，保持原有行为。
+    if (!m_reportResolver) {
+        m_points.setValue(m_accessPointFilter, domain, domain + QLatin1Char('/') + item,
+                          report.value, receivedAt);
+        if (entryText)
+            *entryText = Iec61850PointModel::valueText(report.value);
+        return;
+    }
+    const ReportMemberPlan plan = m_reportResolver->resolve(domain, item);
+    const ReportMemberUpdate update = mapReportMember(plan, report);
+    for (const auto &value : update.values) {
+        m_points.setValueAtRow(value.pointRow, value.value, receivedAt,
+                               update.quality, update.utcTime);
+    }
+    for (int row : update.metadataRows)
+        m_points.setDeviceMetadataAtRow(row, update.quality, update.utcTime);
+    if (!update.unsupportedReason.isEmpty()) {
+        noteUnmappedReportMember(domain + QLatin1Char('/') + item, update.unsupportedReason);
+    }
+    if (entryText)
+        *entryText = reportMemberValueText(plan, update, report);
+    if (deviceTime && update.utcTime && update.utcTime->absoluteUtc.isValid())
+        *deviceTime = update.utcTime->absoluteUtc;
 }
 
 void Iec61850ClientController::rebuildReports()
@@ -1163,6 +1290,8 @@ void Iec61850ClientController::appendDiscoveredPoints(const QString &domain,
     discoveredReferences.reserve(m_discoveredPoints.size() + names.size());
     for (const auto &point : std::as_const(m_discoveredPoints))
         discoveredReferences.insert(point.reference);
+    // 在线浏览没有 SCL：直接用同一域内是否出现 q/t 变量判断元数据可用性。
+    const QSet<QString> available(names.cbegin(), names.cend());
     for (const QString &item : names) {
         const QStringList parts = item.split(QLatin1Char('$'));
         if (parts.size() < 3)
@@ -1172,18 +1301,30 @@ void Iec61850ClientController::appendDiscoveredPoints(const QString &domain,
         if (category < 0)
             continue;
         const QString leaf = parts.last().toLower();
+        // 结构的父属性名（如 setVal$f 的 setVal）：结构体本身不单独成点，可写的是其子项。
+        const QString parentLeaf = parts.size() >= 2 ? parts.at(parts.size() - 2).toLower()
+                                                     : QString();
         if (category == Iec61850PointRow::Telemetry
             && (leaf == QLatin1String("q") || leaf == QLatin1String("t"))) {
             continue;
         }
-        if ((category == Iec61850PointRow::TeleSignal
-             && leaf != QLatin1String("stval") && leaf != QLatin1String("general"))
-            || (category == Iec61850PointRow::TeleControl
-                && leaf != QLatin1String("ctlval"))
-            || (category == Iec61850PointRow::TeleAdjust
-                && leaf != QLatin1String("setval") && leaf != QLatin1String("ctlval"))) {
-            continue;
+        bool primary = true;
+        switch (category) {
+        case Iec61850PointRow::TeleSignal:
+            primary = leaf == QLatin1String("stval") || leaf == QLatin1String("general");
+            break;
+        case Iec61850PointRow::TeleControl:
+            primary = leaf == QLatin1String("ctlval");
+            break;
+        case Iec61850PointRow::TeleAdjust:
+            primary = leaf == QLatin1String("setval") || leaf == QLatin1String("ctlval")
+                || parentLeaf == QLatin1String("setval") || parentLeaf == QLatin1String("ctlval");
+            break;
+        default:
+            break;
         }
+        if (!primary)
+            continue;
         const QString reference = domain + QLatin1Char('/') + item;
         if (discoveredReferences.contains(reference))
             continue;
@@ -1198,6 +1339,10 @@ void Iec61850ClientController::appendDiscoveredPoints(const QString &domain,
         row.fc = fc;
         row.cdc = QStringLiteral("—");
         row.category = Iec61850PointRow::Category(category);
+        // q/t 是值所在数据对象的兄弟变量：例如 LN$ST$Ind1$q。
+        const QString parentItem = item.left(item.lastIndexOf(QLatin1Char('$')));
+        row.hasQualityAttribute = available.contains(parentItem + QStringLiteral("$q"));
+        row.hasTimeAttribute = available.contains(parentItem + QStringLiteral("$t"));
         m_discoveredPoints.append(std::move(row));
     }
 }
@@ -1227,6 +1372,7 @@ void Iec61850ClientController::finishOnlineDiscovery()
         m_points.setRows(std::move(m_discoveredPoints));
         m_treeRowsDirty = true;
         rebuildReports();
+        rebuildReportResolver();
         emit pointsChanged();
         emit filterChanged();
     } else {
@@ -1312,6 +1458,8 @@ void Iec61850ClientController::reconcileOnlineModel()
     });
     m_points.setRows(std::move(rows));
     m_treeRowsDirty = true;
+    // 核验后点表可能是“匹配行 + 诊断行”，解析器必须按新表重建，否则仍指向旧行号。
+    rebuildReportResolver();
     bool reportMatched = false;
     for (int index = 0; index < m_reports.rowCount(); ++index) {
         const auto *report = m_reports.row(index);
@@ -1452,11 +1600,18 @@ void Iec61850ClientController::startNextRead()
         finishReadQueue();
         return;
     }
-    const auto request = m_readQueue.dequeue();
-    m_activeReadReference = request.first + QLatin1Char('/') + request.second;
-    if (!m_client.readVariable(request.first, request.second)) {
+    const ReadRequest request = m_readQueue.dequeue();
+    m_activeReadReference = request.domain + QLatin1Char('/') + request.item;
+    // 只有模型里确实声明了 q/t 才追加这两次请求：控制类对象通常没有，白读只会多两轮超时。
+    bool submitted = request.withQuality
+        ? m_client.readVariableWithQuality(request.domain, request.item)
+        : m_client.readVariable(request.domain, request.item);
+    // 引用结构不满足 q/t 推导条件时退回普通读取，不能因为一个点丢掉整批读取。
+    if (!submitted && request.withQuality)
+        submitted = m_client.readVariable(request.domain, request.item);
+    if (!submitted) {
         m_activeReadReference.clear();
-        setError(tr("无法提交读取请求 %1/%2").arg(request.first, request.second));
+        setError(tr("无法提交读取请求 %1/%2").arg(request.domain, request.item));
         clearReadQueue();
         m_activeCorrelationId.clear();
     }
@@ -1470,7 +1625,11 @@ void Iec61850ClientController::queueRead(const QString &domain, const QString &i
         m_readRunFailed = 0;
         m_readRunFailureText.clear();
     }
-    m_readQueue.enqueue({domain, item});
+    // 点行记录该数据对象是否声明了 q/t（SCL 或在线变量），据此决定是否追加元数据读取。
+    bool withQuality = false;
+    if (const auto *point = m_points.rowForReference(domain + QLatin1Char('/') + item))
+        withQuality = point->hasQualityAttribute || point->hasTimeAttribute;
+    m_readQueue.enqueue({domain, item, withQuality});
     ++m_readRunTotal;
 }
 
@@ -1984,14 +2143,28 @@ QVariantMap Iec61850ClientController::pointDetails(int visibleRow) const
         return {};
     return {{QStringLiteral("description"), point->name},
             {QStringLiteral("reference"), point->displayReference},
+            {QStringLiteral("mmsReference"), point->reference},
             {QStringLiteral("fc"), point->fc},
             {QStringLiteral("cdc"), point->cdc},
             {QStringLiteral("type"), point->basicType},
+            {QStringLiteral("unit"), point->unit},
             {QStringLiteral("value"), Iec61850PointModel::valueText(point->value)},
             {QStringLiteral("quality"), m_points.data(m_points.index(m_pointFilter.mapToSource(m_pointFilter.index(visibleRow, 0)).row()), Iec61850PointModel::QualityRole).toString()},
             {QStringLiteral("updated"), point->updatedAt.isValid()
                  ? point->updatedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))
-                 : QStringLiteral("—")}};
+                 : QStringLiteral("—")},
+            {QStringLiteral("changeCount"), point->changeCount},
+            {QStringLiteral("lastChange"), point->lastChangeAt.isValid()
+                 ? point->lastChangeAt.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))
+                 : QStringLiteral("—")},
+            {QStringLiteral("previousValue"), Iec61850PointModel::valueText(point->previousValue)},
+            {QStringLiteral("deviceQuality"),
+             Iec61850PointModel::deviceQualityText(point->deviceQuality)},
+            {QStringLiteral("deviceQualityState"),
+             Iec61850PointModel::deviceQualityState(point->deviceQuality)},
+            {QStringLiteral("deviceTime"), Iec61850PointModel::deviceTimeText(point->deviceTime)},
+            {QStringLiteral("deviceTimeWarning"),
+             Iec61850PointModel::deviceTimeWarning(point->deviceTime)}};
 }
 
 bool Iec61850ClientController::setReportEnabled(int row, bool enabled)
@@ -2051,6 +2224,145 @@ bool Iec61850ClientController::triggerGeneralInterrogation(int row)
                 QStringLiteral("info"), {}, m_activeCorrelationId);
     emit stateChanged();
     return true;
+}
+
+void Iec61850ClientController::clearReportEntries()
+{
+    if (m_reportEntries.count() == 0)
+        return;
+    m_reportEntries.clear();
+    emit reportsChanged();
+    setStatus(tr("已清空报告条目"));
+}
+
+QString Iec61850ClientController::csvField(const QString &text)
+{
+    if (!text.contains(QLatin1Char(',')) && !text.contains(QLatin1Char('"'))
+        && !text.contains(QLatin1Char('\n')) && !text.contains(QLatin1Char('\r'))) {
+        return text;
+    }
+    QString escaped = text;
+    escaped.replace(QLatin1Char('"'), QStringLiteral("\"\""));
+    return QLatin1Char('"') + escaped + QLatin1Char('"');
+}
+
+bool Iec61850ClientController::writeCsv(const QUrl &fileUrl,
+                                        const QVector<QStringList> &rows,
+                                        const QString &what)
+{
+    if (!fileUrl.isLocalFile() || fileUrl.toLocalFile().isEmpty()) {
+        setError(tr("请选择本地的 %1 文件").arg(what));
+        return false;
+    }
+    const QString path = fileUrl.toLocalFile();
+    // QSaveFile：写到一半失败不会留下半个文件，现场不至于拿到一份残缺的核对表。
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        setError(tr("无法写入 %1：%2").arg(path, file.errorString()));
+        return false;
+    }
+    QTextStream stream(&file);
+    stream.setEncoding(QStringConverter::Utf8);
+    // Excel 只有看到 BOM 才按 UTF-8 打开，否则中文描述会变成乱码。
+    stream.setGenerateByteOrderMark(true);
+    for (const QStringList &row : rows) {
+        QStringList fields;
+        fields.reserve(row.size());
+        for (const QString &field : std::as_const(row))
+            fields.append(csvField(field));
+        stream << fields.join(QLatin1Char(',')) << "\r\n";
+    }
+    stream.flush();
+    if (!file.commit()) {
+        setError(tr("导出失败：%1").arg(file.errorString()));
+        return false;
+    }
+    setStatus(tr("已导出%1 %2 行：%3")
+                  .arg(what)
+                  .arg(rows.size() > 0 ? rows.size() - 1 : 0)
+                  .arg(QFileInfo(path).fileName()));
+    return true;
+}
+
+bool Iec61850ClientController::exportPoints(const QUrl &fileUrl)
+{
+    QVector<QStringList> rows;
+    rows.append({tr("描述"), tr("对象引用"), QStringLiteral("FC"), QStringLiteral("CDC"),
+                 tr("基本类型"), tr("单位"), tr("当前值"), tr("装置品质"), tr("装置时标"),
+                 tr("时标时钟"), tr("本机读取结果"), tr("本地接收时间"), tr("变位次数"),
+                 tr("最近变位时间"), tr("上一次值")});
+    for (int row = 0; row < m_pointFilter.rowCount(); ++row) {
+        const auto *point = visiblePoint(row);
+        if (!point)
+            continue;
+        const QModelIndex source =
+            m_points.index(m_pointFilter.mapToSource(m_pointFilter.index(row, 0)).row(), 0);
+        rows.append({
+            point->name,
+            point->reference,
+            point->fc,
+            point->cdc,
+            point->basicType,
+            point->unit,
+            Iec61850PointModel::valueText(point->value),
+            Iec61850PointModel::deviceQualityText(point->deviceQuality),
+            point->deviceTime && point->deviceTime->absoluteUtc.isValid()
+                ? point->deviceTime->absoluteUtc.toLocalTime()
+                      .toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"))
+                : QStringLiteral("—"),
+            Iec61850PointModel::deviceTimeWarning(point->deviceTime) ? tr("时钟异常") : QStringLiteral("—"),
+            source.data(Iec61850PointModel::QualityRole).toString(),
+            // 导出是留档用途：带上日期，避免跨天记录无法定位。
+            point->updatedAt.isValid()
+                ? point->updatedAt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"))
+                : QStringLiteral("—"),
+            QString::number(point->changeCount),
+            point->lastChangeAt.isValid()
+                ? point->lastChangeAt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"))
+                : QStringLiteral("—"),
+            Iec61850PointModel::valueText(point->previousValue)});
+    }
+    if (rows.size() <= 1) {
+        setError(tr("当前分类没有可导出的点"));
+        return false;
+    }
+    return writeCsv(fileUrl, rows, tr("点表"));
+}
+
+bool Iec61850ClientController::exportReportEntries(const QUrl &fileUrl)
+{
+    QVector<QStringList> rows;
+    rows.append({tr("装置时标"), tr("本地接收时间"), tr("成员引用"), tr("值"),
+                 tr("上送原因"), QStringLiteral("SqNum"), tr("缓冲溢出")});
+    for (int index = 0; index < m_reportEntries.count(); ++index) {
+        const auto *entry = m_reportEntries.row(index);
+        if (!entry)
+            continue;
+        rows.append({
+            entry->deviceTime.isValid()
+                ? entry->deviceTime.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"))
+                : QStringLiteral("—"),
+            entry->receivedAt.isValid()
+                ? entry->receivedAt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"))
+                : QStringLiteral("—"),
+            entry->reference,
+            entry->value,
+            Iec61850ReportEntryModel::reasonText(entry->reasonCode),
+            entry->hasSequenceNumber ? QString::number(entry->sequenceNumber)
+                                     : QStringLiteral("—"),
+            entry->bufferOverflow ? tr("是") : tr("否")});
+    }
+    if (rows.size() <= 1) {
+        setError(tr("还没有收到报告条目，无法导出"));
+        return false;
+    }
+    return writeCsv(fileUrl, rows, tr("报告条目"));
+}
+
+void Iec61850ClientController::copyToClipboard(const QString &text) const
+{
+    if (QClipboard *clipboard = QGuiApplication::clipboard())
+        clipboard->setText(text);
 }
 
 bool Iec61850ClientController::requestClose()

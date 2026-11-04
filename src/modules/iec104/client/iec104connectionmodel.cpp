@@ -12,7 +12,7 @@ QString newId() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 }
 
 Iec104ConnectionModel::Iec104ConnectionModel(QObject *parent)
-    : QAbstractListModel(parent), m_drafts(this)
+    : QAbstractListModel(parent)
 {
     const auto saved = SettingsService::readVersionedGroup(settingsGroup, 1);
     const auto values = saved.value(QStringLiteral("connections")).toList();
@@ -39,12 +39,30 @@ int Iec104ConnectionModel::rowCount(const QModelIndex &parent) const
     return parent.isValid() ? 0 : count();
 }
 
+int Iec104ConnectionModel::maximumCount() const
+{
+    return maximumConnections;
+}
+
+QString Iec104ConnectionModel::suggestedName() const
+{
+    QSet<QString> names;
+    for (const auto &entry : m_connections)
+        names.insert(entry.name);
+    for (int index = 1; ; ++index) {
+        const QString candidate = tr("连接 %1").arg(index);
+        if (!names.contains(candidate))
+            return candidate;
+    }
+}
+
 QHash<int, QByteArray> Iec104ConnectionModel::roleNames() const
 {
     return {{NameRole, "connectionName"}, {AddressRole, "serverAddress"},
             {PortRole, "serverPort"}, {CommonAddressRole, "commonAddress"},
             {StateRole, "stateText"}, {ConnectedRole, "connected"},
-            {PointTableRole, "pointTableName"}, {ImportingRole, "importing"}, {ErrorRole, "errorText"}};
+            {PointTableRole, "pointTableName"}, {ImportingRole, "importing"}, {ErrorRole, "errorText"},
+            {ImportMessageRole, "importMessage"}};
 }
 
 QVariant Iec104ConnectionModel::data(const QModelIndex &index, int role) const
@@ -62,6 +80,7 @@ QVariant Iec104ConnectionModel::data(const QModelIndex &index, int role) const
     case PointTableRole: return c->pointTableName();
     case ImportingRole: return c->importing();
     case ErrorRole: return c->errorText();
+    case ImportMessageRole: return c->importMessage();
     default: return {};
     }
 }
@@ -87,6 +106,7 @@ QVariantList Iec104ConnectionModel::logControllers() const
 void Iec104ConnectionModel::append(const QString &id, const QString &name, Iec104ClientController *controller)
 {
     controller->setParent(this);
+    controller->setConnectionIdentity(id, name);
     controller->setTypeFilter(QStringLiteral("yx"));
     beginInsertRows({}, count(), count());
     m_connections.append({id, name, controller});
@@ -129,9 +149,23 @@ bool Iec104ConnectionModel::persist()
     return fail({});
 }
 
-QString Iec104ConnectionModel::validate(const QString &name, const QString &address, int port, int ca) const
+QString Iec104ConnectionModel::validateName(const QString &name, int ignoreRow) const
 {
-    if (name.trimmed().isEmpty() || name.trimmed().size() > 80) return tr("连接名称须为 1–80 个字符。");
+    const QString normalized = name.trimmed();
+    if (normalized.isEmpty() || normalized.size() > 80) return tr("连接名称须为 1–80 个字符。");
+    // 名称是连接卡片、日志来源和删除确认的唯一标识，重复会让现场分不清操作对象。
+    for (int row = 0; row < count(); ++row) {
+        if (row != ignoreRow && m_connections.at(row).name == normalized)
+            return tr("已存在同名连接，请使用其他名称。");
+    }
+    return {};
+}
+
+QString Iec104ConnectionModel::validate(const QString &name, const QString &address, int port, int ca,
+                                        int ignoreRow) const
+{
+    const QString nameError = validateName(name, ignoreRow);
+    if (!nameError.isEmpty()) return nameError;
     if (!Iec104Shared::parseRemoteAddress(address.trimmed(), nullptr)) return tr("请输入有效的服务器 IP 地址。");
     if (!Iec104Shared::isValidPort(port)) return tr("端口必须在 1–65535 之间。");
     if (!Iec104Shared::isValidCommonAddress(ca)) return tr("公共地址必须在 0–65535 之间。");
@@ -146,13 +180,14 @@ bool Iec104ConnectionModel::selectConnection(int row)
         return fail(tr("当前命令正在执行或已预置，请先完成或撤销命令再切换连接。"));
     m_activeIndex = row;
     emit activeChanged();
-    persist();
-    return true;
+    // 切换本身已生效；返回值只表示选择是否已写入配置，写失败时侧栏显示错误。
+    return persist();
 }
 
 bool Iec104ConnectionModel::addConnection(const QString &name, const QString &address, int port, int ca)
 {
-    if (count() >= maximumConnections) return fail(tr("最多保存 64 条连接。"));
+    if (count() >= maximumCount())
+        return fail(tr("最多保存 %1 条连接。").arg(maximumCount()));
     const QString error = validate(name, address, port, ca);
     if (!error.isEmpty()) return fail(error);
     for (const auto &entry : m_connections) {
@@ -180,11 +215,17 @@ bool Iec104ConnectionModel::addConnection(const QString &name, const QString &ad
 bool Iec104ConnectionModel::renameConnection(int row, const QString &name)
 {
     if (row < 0 || row >= count()) return fail(tr("连接不存在。"));
-    if (name.trimmed().isEmpty() || name.trimmed().size() > 80) return fail(tr("连接名称须为 1–80 个字符。"));
+    const QString nameError = validateName(name, row);
+    if (!nameError.isEmpty()) return fail(nameError);
     const auto previous = m_connections[row].name;
     m_connections[row].name = name.trimmed();
     const bool saved = persist();
-    if (!saved) m_connections[row].name = previous;
+    if (!saved) {
+        m_connections[row].name = previous;
+    } else {
+        m_connections[row].controller->setConnectionIdentity(m_connections[row].id,
+                                                            m_connections[row].name);
+    }
     emit dataChanged(index(row), index(row), {NameRole});
     if (row == m_activeIndex) emit activeChanged();
     return saved;
@@ -194,7 +235,7 @@ bool Iec104ConnectionModel::configureConnection(int row, const QString &name, co
 {
     if (row < 0 || row >= count()) return fail(tr("连接不存在。"));
     auto *c = m_connections.at(row).controller;
-    const auto error = validate(name, address, port, c->commonAddress());
+    const auto error = validate(name, address, port, c->commonAddress(), row);
     if (!error.isEmpty()) return fail(error);
     for (int other = 0; other < count(); ++other) {
         const auto *target = m_connections.at(other).controller;
@@ -202,10 +243,26 @@ bool Iec104ConnectionModel::configureConnection(int row, const QString &name, co
             && target->serverPort() == port && target->commonAddress() == c->commonAddress())
             return fail(tr("已存在相同 IP、端口和公共地址的连接。"));
     }
-    if (address.trimmed() != c->serverAddress() || port != c->serverPort()) {
-        if (!c->saveConfiguration(address, port)) return fail(c->errorText());
+    // 名称与端点必须整组保存：先只改内存，再由一次 persist() 落盘。
+    // 否则地址先写入、改名失败时会留下"地址已改、名称回滚"的半更新状态。
+    const QString previousAddress = c->serverAddress();
+    const int previousPort = c->serverPort();
+    const bool endpointChanged = address.trimmed() != previousAddress || port != previousPort;
+    if (endpointChanged && !c->applyServerEndpoint(address.trimmed(), port))
+        return fail(c->errorText());
+    const QString previousName = m_connections[row].name;
+    m_connections[row].name = name.trimmed();
+    if (!persist()) {
+        m_connections[row].name = previousName;
+        if (endpointChanged)
+            c->applyServerEndpoint(previousAddress, previousPort);
+        emit dataChanged(index(row), index(row));
+        return false;
     }
-    return renameConnection(row, name);
+    c->setConnectionIdentity(m_connections[row].id, m_connections[row].name);
+    emit dataChanged(index(row), index(row));
+    if (row == m_activeIndex) emit activeChanged();
+    return true;
 }
 
 bool Iec104ConnectionModel::removeConnection(int row)
@@ -235,59 +292,5 @@ bool Iec104ConnectionModel::removeConnection(int row)
     emit activeChanged();
     emit countChanged();
     c->deleteLater();
-    return true;
-}
-
-bool Iec104ConnectionModel::beginImport(const QList<QUrl> &files, const QString &encoding)
-{
-    if (files.isEmpty() || files.size() + count() > maximumConnections)
-        return fail(tr("请选择点表文件，连接总数不得超过 64。"));
-    if (encoding != QStringLiteral("UTF-8") && encoding != QStringLiteral("GB18030"))
-        return fail(tr("不支持的 CSV 编码。"));
-    m_drafts.start(files, encoding);
-    return fail({});
-}
-
-bool Iec104ConnectionModel::commitImport()
-{
-    if (m_drafts.busy() || m_drafts.readyCount() == 0) return fail(tr("请等待解析完成，并至少保留一份有效点表。"));
-    if (count() + m_drafts.readyCount() > maximumConnections) return fail(tr("最多保存 64 条连接。"));
-    QSet<QString> endpoints;
-    for (const auto &c : m_connections)
-        endpoints.insert(QHostAddress(c.controller->serverAddress()).toString() + QLatin1Char('/')
-            + QString::number(c.controller->serverPort()) + QLatin1Char('/') + QString::number(c.controller->commonAddress()));
-    for (const auto &d : m_drafts.drafts()) {
-        if (!d.ready) continue;
-        const auto error = validate(d.name, d.address, d.port.toInt(), d.commonAddress.toInt());
-        if (!error.isEmpty()) return fail(d.name + QStringLiteral(": ") + error);
-        bool caOk = false;
-        d.commonAddress.toInt(&caOk);
-        if (!caOk) return fail(tr("请输入整数公共地址。"));
-        const auto endpoint = QHostAddress(d.address.trimmed()).toString() + QLatin1Char('/')
-            + QString::number(d.port.toInt()) + QLatin1Char('/') + QString::number(d.commonAddress.toInt());
-        if (endpoints.contains(endpoint)) return fail(tr("存在相同 IP、端口和公共地址的连接，请修改重复项。"));
-        endpoints.insert(endpoint);
-    }
-    for (const auto &d : m_drafts.drafts()) {
-        if (!d.ready) continue;
-        d.controller->saveConfiguration(d.address, d.port.toInt());
-        d.controller->applyAdvancedSettings(d.commonAddress.toInt(), {});
-        append(newId(), d.name.trimmed(), d.controller);
-    }
-    if (!persist()) {
-        // Keep successful parses available for retry without duplicating connections.
-        const int added = m_drafts.readyCount();
-        beginRemoveRows({}, count() - added, count() - 1);
-        for (int i = 0; i < added; ++i) {
-            auto *c = m_connections.takeLast().controller;
-            c->setSettingsWriter({});
-            disconnect(c, nullptr, this, nullptr);
-            c->setParent(&m_drafts);
-        }
-        endRemoveRows();
-        emit countChanged();
-        return false;
-    }
-    m_drafts.clear();
     return true;
 }

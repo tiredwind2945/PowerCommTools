@@ -226,8 +226,14 @@ private slots:
     void healthProbeUsesReadablePointsOnly();
     void filtersReportControlBlocks();
     void readsStatusPointAfterControl();
+    void readsDeviceQualityAndDeviceTime();
+    void appliesStructuredReportMember();
     void exposesUnitsAndEnumLabelsFromScl();
     void cancelsSelectedControl();
+    void adjustablePointsAcceptStructuredSetVal();
+    void countsPointChangesOnlyWhenValueDiffers();
+    void exportsVisiblePointsToCsv();
+    void boundsReportEntriesAndMapsReasons();
 
 private:
     QTemporaryDir m_settingsDirectory;
@@ -473,14 +479,18 @@ void Iec61850ClientControllerTest::discoversAndReadsOnlinePoint()
     const QString updatedTime = model->data(point, roles.key("updatedTime")).toString();
     QVERIFY(updatedTime.size() >= 2);
 
+    // 列序：描述、引用、FC、CDC、当前值、装置品质、装置时标、本机读取、本地接收时间。
     const QList<QPair<int, QString>> matchingFilters = {
         {0, QStringLiteral("—")},
         {1, QStringLiteral("GGIO1")},
         {2, QStringLiteral("st")},
         {3, QStringLiteral("—")},
         {4, QStringLiteral("true")},
-        {5, QStringLiteral("已读取")},
-        {6, updatedTime.left(2)},
+        // 在线模型没有 q/t：装置品质/时标列显示占位符，过滤同样生效。
+        {5, QStringLiteral("—")},
+        {6, QStringLiteral("—")},
+        {7, QStringLiteral("已读取")},
+        {8, updatedTime.left(2)},
     };
     for (const auto &[column, text] : matchingFilters) {
         controller.setPointColumnFilter(column, text);
@@ -490,7 +500,7 @@ void Iec61850ClientControllerTest::discoversAndReadsOnlinePoint()
         controller.setPointColumnFilter(column, {});
         QCOMPARE(controller.visiblePointCount(), 1);
     }
-    controller.setPointColumnFilter(7, QStringLiteral("ignored"));
+    controller.setPointColumnFilter(9, QStringLiteral("ignored"));
     QCOMPARE(controller.visiblePointCount(), 1);
     controller.disconnectFromIed();
     QTRY_VERIFY(!controller.connected());
@@ -1242,26 +1252,33 @@ void Iec61850ClientControllerTest::automaticRefreshReachesLargeCategoryTail()
     for (int id = 3; id < 515; ++id)
         replies += response(id, 0xA4, tlv(0xA1, tlv(0x83, QByteArray(1, char(1)))));
     peer->write(replies);
-    QTRY_VERIFY(!controller.busy());
-    // 首轮请求是逐个写入套接字的，最后若干个可能仍在途中；等套接字安静下来再记录边界，
-    // 否则会把首轮尾部的请求误当成第二轮的起点。
-    QElapsedTimer quiet;
-    quiet.start();
-    while (quiet.elapsed() < 150) {
-        if (peer->bytesAvailable() > 0) {
-            peer->readAll();
-            quiet.restart();
-        }
+    // 512 条应答的顺序处理耗时随机器负载波动（Debug 下实测 1.7–7.5 s）。
+    // 这里验证的是"最终处理完并续读尾部"，不是时延，因此给足余量而不是收紧断言。
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.busy(), 20000);
+    // 独立校验首轮末尾之外的完整 MMS item，不能只比较字节数。
+    const auto *proxy = qobject_cast<const Iec61850PointFilterModel *>(controller.pointModel());
+    QVERIFY(proxy);
+    const auto *sourcePoints =
+        qobject_cast<const Iec61850PointModel *>(proxy->sourceModel());
+    QVERIFY(sourcePoints);
+    const int row = proxy->mapToSource(proxy->index(512, 0)).row();
+    const QByteArray tailItem = sourcePoints->row(row)->reference.section('/', 1).toUtf8();
+    QVERIFY(!tailItem.isEmpty());
+    // 首轮尾部请求、第二轮请求都可能在这段时间内到达：累积读取，直到出现第 513 个点。
+    // 不能要求“先安静、再出现新字节”——慢机器上第二轮会在安静窗口内被读走。
+    QByteArray requests;
+    QElapsedTimer window;
+    window.start();
+    while (window.elapsed() < 8000) {
+        if (peer->bytesAvailable() > 0)
+            requests += peer->readAll();
+        if (requests.contains(tailItem))
+            break;
         QTest::qWait(5);
     }
-    QTRY_VERIFY_WITH_TIMEOUT(peer->bytesAvailable() > 0, 3000);
-    const QByteArray next = peer->readAll();
-    // 独立校验首轮末尾之外的完整 MMS item，不能只比较字节数。
-    const auto *proxy = controller.pointModel();
-    const auto *source = qobject_cast<const Iec61850PointFilterModel *>(proxy)->sourceModel();
-    const int row = qobject_cast<const Iec61850PointFilterModel *>(proxy)->mapToSource(proxy->index(512, 0)).row();
-    const auto *sourcePoints = qobject_cast<const Iec61850PointModel *>(source);
-    QVERIFY(next.contains(sourcePoints->row(row)->reference.section('/', 1).toUtf8()));
+    QVERIFY2(requests.contains(tailItem),
+             qPrintable(QStringLiteral("第二轮未从第 513 个点续读，收到 %1 字节")
+                            .arg(requests.size())));
     controller.disconnectFromIed();
 }
 
@@ -1418,6 +1435,157 @@ void Iec61850ClientControllerTest::reportsSingleReadFailureInStatus()
     QTRY_VERIFY(!controller.busy());
     QVERIFY(controller.statusText().contains(QStringLiteral("失败")));
     QVERIFY(!controller.statusText().contains(QStringLiteral("读取完成")));
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::readsDeviceQualityAndDeviceTime()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    // 先取走 VMD 名称列表请求，避免把在途请求误当成后续的值读取。
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    // 在线模型同时枚举到 q/t：点表要据此追加两次请求，而不是把 q/t 当独立点。
+    peer->write(nameListResponse(2, {QStringLiteral("GGIO1$ST$Ind1$stVal"),
+                                     QStringLiteral("GGIO1$ST$Ind1$q"),
+                                     QStringLiteral("GGIO1$ST$Ind1$t")}));
+    QTRY_COMPARE(controller.visiblePointCount(), 1);
+
+    // 枚举结束会自动读一轮：值 → q → t。
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    QByteArray request = peer->readAll();
+    QVERIFY2(request.contains("GGIO1$ST$Ind1$stVal"), request.toHex(' ').constData());
+    peer->write(response(3, 0xA4, tlv(0xA1, QByteArray::fromHex("830101"))));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY2(request.contains("GGIO1$ST$Ind1$q"), request.toHex(' ').constData());
+    peer->write(response(4, 0xA4, tlv(0xA1, QByteArray::fromHex("840303c038"))));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY2(request.contains("GGIO1$ST$Ind1$t"), request.toHex(' ').constData());
+    // 装置时标 1.5 s，时钟故障 + 未对时。
+    peer->write(response(5, 0xA4, tlv(0xA1, QByteArray::fromHex("9108000000018000006a"))));
+    QTRY_VERIFY(!controller.busy());
+
+    auto *proxy = qobject_cast<Iec61850PointFilterModel *>(controller.pointModel());
+    QVERIFY(proxy);
+    auto *points = qobject_cast<Iec61850PointModel *>(proxy->sourceModel());
+    QVERIFY(points);
+    const auto *point = points->row(0);
+    QVERIFY(point);
+    QVERIFY2(point->deviceQuality.has_value(), "品质没有被写入点行");
+    QCOMPARE(point->deviceQuality->validity,
+             PowerComm::Iec61850::QualityValidity::Questionable);
+    QVERIFY(point->deviceQuality->test);
+    QVERIFY(point->deviceTime.has_value());
+    QCOMPARE(point->deviceTime->absoluteUtc, QDateTime::fromMSecsSinceEpoch(1500).toUTC());
+    QVERIFY(point->deviceTime->clockFailure);
+    QVERIFY(point->deviceTime->clockNotSynchronized);
+
+    // 详情面板与导出走同一套文本映射：不能把“本机读取成功”显示成装置品质良好。
+    const QVariantMap details = controller.pointDetails(0);
+    QCOMPARE(details.value(QStringLiteral("deviceQuality")).toString(),
+             QStringLiteral("可疑·试验·封锁·取代"));
+    QVERIFY(details.value(QStringLiteral("deviceTimeWarning")).toBool());
+    QCOMPARE(details.value(QStringLiteral("deviceTime")).toString().size(), 18);
+    QCOMPARE(details.value(QStringLiteral("quality")).toString(), QStringLiteral("已读取"));
+
+    // 没有 q/t 的模型不得追加请求：控制类点仍是一次读取。
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::appliesStructuredReportMember()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    // DO 级 Dataset 成员：SPS 的 ST 属性顺序为 stVal → q → t。
+    const QByteArray model = R"(<SCL xmlns="http://www.iec.ch/61850/2003/SCL"><Header id="structured"/>
+<IED name="IED1"><AccessPoint name="S1"><Server><LDevice inst="LD0">
+  <LN lnClass="GGIO" inst="1" lnType="GGIO-T"/>
+</LDevice></Server></AccessPoint></IED>
+<DataTypeTemplates>
+  <LNodeType id="GGIO-T" lnClass="GGIO"><DO name="Ind1" type="SPS-T"/></LNodeType>
+  <DOType id="SPS-T" cdc="SPS"><DA name="stVal" bType="BOOLEAN" fc="ST"/>
+    <DA name="q" bType="Quality" fc="ST"/><DA name="t" bType="Timestamp" fc="ST"/></DOType>
+</DataTypeTemplates></SCL>)";
+    const QString path = directory.filePath(QStringLiteral("structured.scd"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(model), model.size());
+    file.close();
+
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY(!controller.loading());
+    QCOMPARE(controller.pointCount(), 1);
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QVERIFY(peer);
+    peer->write(associationFrames());
+    QTRY_VERIFY(controller.connected());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("GGIO1$ST$Ind1$stVal"),
+                                     QStringLiteral("GGIO1$ST$Ind1$q"),
+                                     QStringLiteral("GGIO1$ST$Ind1$t")}));
+    QTRY_COMPARE(controller.visiblePointCount(), 1);
+
+    // 结构体成员：stVal=true、q（可疑+试验+封锁+取代）、t（时钟故障+未对时）。
+    const QByteArray reportMms = tlv(0xA3, tlv(0xA0,
+        tlv(0xA1, tlv(0x80, "RPT"))
+        + tlv(0xA0, tlv(0x8A, "rpt") + QByteArray::fromHex("840306040084020780")
+                    + tlv(0x8A, "IED1LD0/GGIO1$ST$Ind1")
+                    + tlv(0xA2, QByteArray::fromHex("830101")
+                        + QByteArray::fromHex("840303c038")
+                        + QByteArray::fromHex("9108000000018000006a")))));
+    const QByteArray report = packet(QByteArray::fromHex("01000100")
+        + tlv(0x61, tlv(0x30, QByteArray::fromHex("020103") + tlv(0xA0, reportMms))));
+    const QByteArray read = response(3, 0xA4, tlv(0xA1, QByteArray::fromHex("830101")));
+    peer->write(report + read);
+
+    auto *proxy = qobject_cast<Iec61850PointFilterModel *>(controller.pointModel());
+    QVERIFY(proxy);
+    auto *points = qobject_cast<Iec61850PointModel *>(proxy->sourceModel());
+    QVERIFY(points);
+    QTRY_VERIFY(points->row(0)->deviceQuality.has_value());
+    QCOMPARE(points->row(0)->value.toBool(), true);
+    QCOMPARE(points->row(0)->deviceQuality->validity,
+             PowerComm::Iec61850::QualityValidity::Questionable);
+    QVERIFY(points->row(0)->deviceQuality->test);
+    QVERIFY(points->row(0)->deviceTime.has_value());
+    QVERIFY(points->row(0)->deviceTime->clockFailure);
+
+    // 条目表要给出可读摘要，而不是把 QVariantList 原样丢给用户。
+    QTRY_COMPARE(controller.reportEntryCount(), 1);
+    auto *entries = qobject_cast<Iec61850ReportEntryModel *>(controller.reportEntryModel());
+    QVERIFY(entries);
+    const auto *entry = entries->row(0);
+    QVERIFY(entry);
+    QVERIFY2(entry->value.contains(QStringLiteral("结构体")), qPrintable(entry->value));
+    QVERIFY(entry->deviceTime.isValid());
+
     controller.disconnectFromIed();
     QTRY_VERIFY(!controller.connected());
 }
@@ -1885,6 +2053,161 @@ void Iec61850ClientControllerTest::cancelsSelectedControl()
     QVERIFY(request.contains("CSWI1$CO$Pos$SBOw"));
     controller.disconnectFromIed();
     QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::adjustablePointsAcceptStructuredSetVal()
+{
+    // 真实 SCD 中 APC/ASG 的 setVal 是 AnalogueValue 结构：父项是 Struct，可写的是
+    // setVal.f。只按 endsWith("setval") 判断会让这类装置的遥调点整体消失。
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QByteArray model = R"(<SCL xmlns="http://www.iec.ch/61850/2003/SCL">
+<Header id="structured-setval"/>
+<IED name="IED1"><AccessPoint name="S1"><Server><LDevice inst="LD0">
+  <LN lnClass="GGIO" inst="1" lnType="GGIO-T">
+    <DOI name="AnOut1"/>
+  </LN>
+</LDevice></Server></AccessPoint></IED>
+<DataTypeTemplates>
+  <LNodeType id="GGIO-T" lnClass="GGIO"><DO name="AnOut1" type="APC-T"/></LNodeType>
+  <DOType id="APC-T" cdc="APC"><DA name="setVal" bType="Struct" type="AnalogueValue" fc="SP"/></DOType>
+  <DAType id="AnalogueValue"><BDA name="f" bType="FLOAT32"/></DAType>
+</DataTypeTemplates></SCL>)";
+    const QString path = directory.filePath(QStringLiteral("structured-setval.scd"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(model), model.size());
+    file.close();
+
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+
+    controller.setCategory(Iec61850PointRow::TeleAdjust);
+    QCOMPARE(controller.visiblePointCount(), 1);
+    const QVariantMap details = controller.pointDetails(0);
+    QVERIFY2(details.value(QStringLiteral("mmsReference")).toString()
+                 .endsWith(QStringLiteral("$setVal$f")),
+             qPrintable(details.value(QStringLiteral("mmsReference")).toString()));
+    QCOMPARE(details.value(QStringLiteral("type")).toString(), QStringLiteral("FLOAT32"));
+}
+
+void Iec61850ClientControllerTest::countsPointChangesOnlyWhenValueDiffers()
+{
+    Iec61850PointModel model;
+    Iec61850PointRow row;
+    row.accessPoint = QStringLiteral("S1");
+    row.domain = QStringLiteral("IED1LD0");
+    row.reference = QStringLiteral("IED1LD0/GGIO1$ST$Ind1$stVal");
+    row.category = Iec61850PointRow::TeleSignal;
+    model.setRows({row});
+
+    const QDateTime first = QDateTime::currentDateTimeUtc();
+    const auto roles = model.roleNames();
+    model.setValue(row.accessPoint, row.domain, row.reference, true, first);
+    // 首次读到值不算变位，否则现场会把“刚连上读了一次”当成装置动作。
+    QCOMPARE(model.row(0)->changeCount, 0);
+    QCOMPARE(model.index(0, 0).data(roles.key("changeCount")).toInt(), 0);
+
+    model.setValue(row.accessPoint, row.domain, row.reference, true, first.addSecs(1));
+    QCOMPARE(model.row(0)->changeCount, 0);
+
+    model.setValue(row.accessPoint, row.domain, row.reference, false, first.addSecs(2));
+    QCOMPARE(model.row(0)->changeCount, 1);
+    QCOMPARE(model.row(0)->previousValue.toBool(), true);
+    QCOMPARE(model.row(0)->lastChangeAt, first.addSecs(2));
+    QCOMPARE(model.index(0, 0).data(roles.key("previousValue")).toString(),
+             QStringLiteral("true"));
+
+    // 值不变不应累计；再次变化继续累计。
+    model.setValue(row.accessPoint, row.domain, row.reference, false, first.addSecs(3));
+    QCOMPARE(model.row(0)->changeCount, 1);
+    model.setValue(row.accessPoint, row.domain, row.reference, true, first.addSecs(4));
+    QCOMPARE(model.row(0)->changeCount, 2);
+}
+
+void Iec61850ClientControllerTest::exportsVisiblePointsToCsv()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString modelPath = directory.filePath(QStringLiteral("export.scd"));
+    QFile modelFile(modelPath);
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    const QByteArray scd = controllerScd();
+    QCOMPARE(modelFile.write(scd), scd.size());
+    modelFile.close();
+
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(modelPath));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    // controllerScd() 的 CSWI 只有 CO/SP 两类点，遥控分类用于验证导出内容。
+    controller.setCategory(Iec61850PointRow::TeleControl);
+    QCOMPARE(controller.visiblePointCount(), 1);
+
+    const QString csvPath = directory.filePath(QStringLiteral("points.csv"));
+    QVERIFY2(controller.exportPoints(QUrl::fromLocalFile(csvPath)),
+             qPrintable(controller.errorText()));
+    QFile csv(csvPath);
+    QVERIFY(csv.open(QIODevice::ReadOnly));
+    const QByteArray content = csv.readAll();
+    // Excel 只有在带 BOM 时才按 UTF-8 打开，否则中文描述是乱码。
+    QVERIFY(content.startsWith(QByteArray::fromHex("efbbbf")));
+    QVERIFY(content.contains(QStringLiteral("变位次数").toUtf8()));
+    QVERIFY(content.contains(QStringLiteral("本机读取结果").toUtf8()));
+    QVERIFY(content.contains("IED1LD0/CSWI1$CO$Pos$Oper$ctlVal"));
+    // 表头 + 1 个遥控点。
+    QCOMPARE(content.count("\r\n"), 2);
+
+    // 没有可导出的点时必须明确拒绝，而不是写出一份只有表头的文件。
+    controller.setCategory(Iec61850PointRow::Telemetry);
+    QCOMPARE(controller.visiblePointCount(), 0);
+    QVERIFY(!controller.exportPoints(
+        QUrl::fromLocalFile(directory.filePath(QStringLiteral("empty.csv")))));
+    QVERIFY(!QFile::exists(directory.filePath(QStringLiteral("empty.csv"))));
+}
+
+void Iec61850ClientControllerTest::boundsReportEntriesAndMapsReasons()
+{
+    Iec61850ReportEntryModel model;
+    const auto roles = model.roleNames();
+
+    Iec61850ReportEntryRow row;
+    row.receivedAt = QDateTime::currentDateTimeUtc();
+    row.deviceTime = row.receivedAt.addSecs(-1);
+    row.reference = QStringLiteral("IED1LD0/CSWI1$ST$Pos$stVal");
+    row.value = QStringLiteral("true");
+    row.reasonCode = 0x11; // 变位 + 总召：多位置位必须分别列出，不能合并成“其它”。
+    row.hasSequenceNumber = true;
+    row.sequenceNumber = 7;
+    model.append({row});
+    QCOMPARE(model.rowCount(), 1);
+    QCOMPARE(model.index(0, 0).data(roles.key("entryReason")).toString(),
+             QStringLiteral("变位 / 总召"));
+    QCOMPARE(model.index(0, 0).data(roles.key("entrySequence")).toString(),
+             QStringLiteral("7"));
+    // 装置时标存在时优先展示装置时间；格式带日期，跨天 SOE 才能核对。
+    const QString deviceTime = model.index(0, 0).data(roles.key("deviceTime")).toString();
+    QVERIFY2(deviceTime.size() == 18, qPrintable(deviceTime));
+    QCOMPARE(model.index(0, 0).data(roles.key("receivedTime")).toString().size(), 18);
+    QVERIFY(Iec61850ReportEntryModel::reasonText(0).isEmpty());
+
+    // 有界保留：超过上限时丢弃最旧条目，不能无限增长。
+    QVector<Iec61850ReportEntryRow> many;
+    many.reserve(Iec61850ReportEntryModel::MaxEntries);
+    for (int index = 0; index < Iec61850ReportEntryModel::MaxEntries; ++index) {
+        auto item = row;
+        item.value = QString::number(index);
+        many.append(item);
+    }
+    model.append(many);
+    QCOMPARE(model.rowCount(), Iec61850ReportEntryModel::MaxEntries);
+    QCOMPARE(model.row(model.rowCount() - 1)->value,
+             QString::number(Iec61850ReportEntryModel::MaxEntries - 1));
+
+    model.clear();
+    QCOMPARE(model.rowCount(), 0);
 }
 
 QTEST_GUILESS_MAIN(Iec61850ClientControllerTest)

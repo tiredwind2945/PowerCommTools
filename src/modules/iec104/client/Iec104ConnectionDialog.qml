@@ -23,7 +23,7 @@ AppDialog {
     function openNew() {
         renameOnly = false
         editingRow = -1
-        connectionName.text = qsTr("连接 %1").arg(connections.count + 1)
+        connectionName.text = connections.suggestedName()
         serverAddress.text = ""
         serverPort.text = "2404"
         commonAddress.text = "1"

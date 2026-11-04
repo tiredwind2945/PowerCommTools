@@ -1,11 +1,11 @@
 #include "iec104connectionmodel.h"
 #include "iec104datamodel.h"
+#include "iec104languagenotifier.h"
 #include <powercomm/iec104/iec104server.h>
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
-#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQmlListReference>
@@ -26,9 +26,10 @@ private slots:
     void init() { QSettings().clear(); }
     void settingsAndValidation();
     void persistenceFailureKeepsList();
-    void batchImportIsIndependentAndAtomic();
-    void cancellationAndDestruction();
     void simultaneousConnectionsAndCommandTarget();
+    void restoreFailureIsVisiblePerConnection();
+    void sidebarShowsBothErrorSources();
+    void languageChangeUsesSharedNotifier();
     void pageSwitchesModelsAndKeepsFilters();
     void workspaceDiagnosticsIncludesEveryConnection();
     void importEncodingWarningDialog_data();
@@ -68,10 +69,20 @@ void Iec104ConnectionsTest::settingsAndValidation()
         QVERIFY(!model.addConnection("bad", "127.0.0.1", 0, 1));
         QVERIFY(!model.addConnection("bad", "127.0.0.1", 2404, 65536));
         QCOMPARE(model.count(), 1);
+        QCOMPARE(model.maximumCount(), 64);
+        QCOMPARE(model.suggestedName(), QStringLiteral("连接 2"));
         QVERIFY(model.addConnection("second", "::1", 65535, 65535));
+        // 名称是连接卡片与日志来源的唯一标识，必须拒绝重名。
+        QVERIFY(!model.addConnection(QStringLiteral("second"), QStringLiteral("127.0.0.3"), 2406, 3));
+        QVERIFY(model.errorText().contains(QStringLiteral("同名")));
+        QVERIFY(!model.renameConnection(0, QStringLiteral("second")));
+        QVERIFY(model.errorText().contains(QStringLiteral("同名")));
         QVERIFY(model.selectConnection(1));
         QVERIFY(model.activeController()->applyConnectionOptions(65535, {}, false, 1000).isEmpty());
         QVERIFY(model.renameConnection(1, "renamed"));
+        // 改名后日志来源名跟随，诊断包清单才能区分不同连接。
+        QVERIFY(model.activeController()->logController()->protocolDisplayName()
+                    .contains(QStringLiteral("renamed")));
         QCOMPARE(model.logControllers().size(), 2);
         QCOMPARE(Iec104Shared::loadClientConnectionSettings().serverAddress, legacy.serverAddress);
     }
@@ -86,52 +97,6 @@ void Iec104ConnectionsTest::settingsAndValidation()
     QCOMPARE(restored.activeController()->commonAddress(), 17);
     QVERIFY(restored.removeConnection(1));
     QCOMPARE(restored.count(), 1);
-}
-
-void Iec104ConnectionsTest::batchImportIsIndependentAndAtomic()
-{
-    QTemporaryDir dir;
-    const auto a = pointFile(dir.path(), "north.csv", "ioa,name,type\n1,north,YX\n");
-    const auto b = pointFile(dir.path(), "south.csv", "ioa,name,type\n1,south,YX\n");
-    const auto bad = pointFile(dir.path(), "broken.csv", "name,type\nbad,YX\n");
-    Iec104ConnectionModel model;
-    auto *original = model.activeController();
-    prime(original, a);
-    QVERIFY(model.beginImport({a, b, bad}, "UTF-8"));
-    QVERIFY(!model.commitImport());
-    QTRY_VERIFY_WITH_TIMEOUT(!model.drafts()->busy(), 5000);
-    QCOMPARE(model.drafts()->readyCount(), 2);
-    QVERIFY(!model.commitImport());
-    QCOMPARE(model.count(), 1);
-    for (int row = 0; row < 2; ++row) model.drafts()->update(row, "address", "127.0.0.1");
-    QVERIFY(!model.commitImport()); // Duplicate endpoint must not create a partial batch.
-    QCOMPARE(model.count(), 1);
-    model.drafts()->update(1, "port", "2405");
-    model.drafts()->update(1, "commonAddress", "invalid");
-    QVERIFY(!model.commitImport());
-    model.drafts()->update(1, "commonAddress", "2");
-    QVERIFY(model.commitImport());
-    QCOMPARE(model.count(), 3);
-    QCOMPARE(model.activeController(), original);
-    QVERIFY(model.selectConnection(2));
-    auto *south = model.activeController();
-    QCOMPARE(south->pointTableName(), QStringLiteral("south.csv"));
-    QVERIFY(!south->connected());
-    QCOMPARE(south->realTimeDataModel()->data(south->realTimeDataModel()->index(0, 0),
-        Iec104DataModel::NameRole).toString(), QStringLiteral("south"));
-    QVERIFY(model.selectConnection(1));
-    auto *north = model.activeController();
-    QVERIFY(north->realTimeDataModel() != south->realTimeDataModel());
-    QVERIFY(north->logController() != south->logController());
-    QVERIFY(north->importPointTable(bad));
-    QTRY_VERIFY(!north->importing());
-    QCOMPARE(north->pointTableName(), QStringLiteral("north.csv"));
-    QCOMPARE(south->pointTableName(), QStringLiteral("south.csv"));
-    Iec104ConnectionModel restored;
-    QCOMPARE(restored.count(), 3);
-    QVERIFY(restored.selectConnection(2));
-    QTRY_COMPARE(restored.activeController()->pointDefinitionCount(), 1);
-    QCOMPARE(restored.activeController()->pointTableName(), QStringLiteral("south.csv"));
 }
 
 void Iec104ConnectionsTest::persistenceFailureKeepsList()
@@ -157,32 +122,19 @@ void Iec104ConnectionsTest::persistenceFailureKeepsList()
     QVERIFY(!model.removeConnection(1));
     QCOMPARE(model.count(), 2);
     QCOMPARE(model.activeController(), selected);
-}
-
-void Iec104ConnectionsTest::cancellationAndDestruction()
-{
-    QTemporaryDir dir;
-    const auto file = pointFile(dir.path(), "points.csv", "ioa,name,type\n1,test,YX\n");
-    Iec104ConnectionModel model;
-    QVERIFY(!model.beginImport({}, "UTF-8"));
-    QVERIFY(!model.beginImport({file}, "invalid"));
-    QVERIFY(!model.beginImport(QList<QUrl>(64, file), "UTF-8"));
-    QVERIFY(model.beginImport({file, file}, "UTF-8"));
-    QPointer<Iec104ClientController> cancelled = model.drafts()->drafts().first().controller;
-    model.drafts()->clear();
-    QTRY_VERIFY(cancelled.isNull());
-    QCOMPARE(model.count(), 1);
-    QVERIFY(model.beginImport({file}, "UTF-8"));
-    QTRY_VERIFY(!model.drafts()->busy());
-    QCOMPARE(model.drafts()->readyCount(), 1);
-    model.drafts()->clear();
-    QCOMPARE(model.drafts()->rowCount(), 0);
-    {
-        Iec104ConnectionModel closing;
-        QVERIFY(closing.beginImport({file, file}, "UTF-8"));
-    }
-    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    QCoreApplication::processEvents();
+    // 切换连接写配置失败：切换本身生效，但必须明确返回失败并保留错误提示。
+    QVERIFY(!model.selectConnection(0));
+    QCOMPARE(model.activeIndex(), 0);
+    QVERIFY(!model.errorText().isEmpty());
+    // 编辑连接把名称与端点作为一次整组保存：失败时两者都不能半更新。
+    const QString secondAddress = model.data(model.index(1), Iec104ConnectionModel::AddressRole).toString();
+    QCOMPARE(secondAddress, QStringLiteral("127.0.0.1"));
+    QVERIFY(!model.configureConnection(1, QStringLiteral("renamed"),
+                                       QStringLiteral("127.0.0.9"), 2405));
+    QCOMPARE(model.data(model.index(1), Iec104ConnectionModel::NameRole).toString(),
+             QStringLiteral("second"));
+    QCOMPARE(model.data(model.index(1), Iec104ConnectionModel::AddressRole).toString(), secondAddress);
+    QCOMPARE(model.data(model.index(1), Iec104ConnectionModel::PortRole).toInt(), 2404);
 }
 
 void Iec104ConnectionsTest::simultaneousConnectionsAndCommandTarget()
@@ -237,9 +189,131 @@ void Iec104ConnectionsTest::simultaneousConnectionsAndCommandTarget()
             QCOMPARE(frame.remoteEndpoint, QStringLiteral("127.0.0.1:%1").arg(portB));
         for (const auto &frame : first->logController()->frameModelObject()->visibleRecords())
             QCOMPARE(frame.remoteEndpoint, QStringLiteral("127.0.0.1:%1").arg(portA));
+        // 两条连接的日志分组必须可区分：组编号都从 1 开始，只靠编号会撞车。
+        const auto secondFrames = second->logController()->frameModelObject()->visibleRecords();
+        const auto firstFrames = first->logController()->frameModelObject()->visibleRecords();
+        QVERIFY(!secondFrames.isEmpty() && !firstFrames.isEmpty());
+        const QString secondGroup = secondFrames.first().metadata.value(QStringLiteral("sessionGroupId")).toString();
+        const QString firstGroup = firstFrames.first().metadata.value(QStringLiteral("sessionGroupId")).toString();
+        QVERIFY(!secondGroup.isEmpty() && !firstGroup.isEmpty());
+        QVERIFY(secondGroup != firstGroup);
+        // 来源名带连接名，诊断包清单据此区分快照归属。
+        QVERIFY(second->logController()->protocolDisplayName().contains(QStringLiteral("second")));
+        QVERIFY(first->logController()->protocolDisplayName().contains(QStringLiteral("连接 1")));
     }
     a.stop(); b.stop();
     QTRY_VERIFY(!a.isRunning() && !b.isRunning());
+}
+
+void Iec104ConnectionsTest::restoreFailureIsVisiblePerConnection()
+{
+    // 非激活连接的点表自动恢复失败必须就地可见：旧界面只在点表字段的
+    // 悬浮说明里给出原因，多连接后该字段由连接卡片承担。
+    QTemporaryDir dir;
+    const auto broken = pointFile(dir.path(), QStringLiteral("broken.csv"),
+                                  "name,type\nbad,YX\n");
+    QVERIFY(!broken.isEmpty());
+    Iec104Shared::ClientConnectionSettings settings;
+    QVariantMap first = Iec104Shared::clientConnectionSettingsToMap(settings);
+    first.insert(QStringLiteral("id"), QStringLiteral("conn-a"));
+    first.insert(QStringLiteral("name"), QStringLiteral("alpha"));
+    QVariantMap second = first;
+    second.insert(QStringLiteral("id"), QStringLiteral("conn-b"));
+    second.insert(QStringLiteral("name"), QStringLiteral("beta"));
+    second.insert(QStringLiteral("pointTablePath"), broken.toLocalFile());
+    QVariantMap third = first;
+    third.insert(QStringLiteral("id"), QStringLiteral("conn-c"));
+    third.insert(QStringLiteral("name"), QStringLiteral("gamma"));
+    third.insert(QStringLiteral("pointTablePath"),
+                 dir.filePath(QStringLiteral("missing.csv")));
+    QSettings stored;
+    stored.beginGroup(QStringLiteral("protocols/iec104/clientConnections"));
+    stored.setValue(QStringLiteral("schemaVersion"), 1);
+    stored.setValue(QStringLiteral("connections"), QVariantList{first, second, third});
+    stored.setValue(QStringLiteral("activeId"), QStringLiteral("conn-a"));
+    stored.endGroup();
+    stored.sync();
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerComm/IEC104/Iec104Page.qml"));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    QQuickWindow window;
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(item);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1280, 800)); window.resize(1280, 800); window.show();
+
+    auto *manager = page->findChild<Iec104ConnectionModel *>();
+    QVERIFY(manager);
+    QCOMPARE(manager->count(), 3);
+    const auto message = [manager](int row) {
+        return manager->data(manager->index(row),
+                             Iec104ConnectionModel::ImportMessageRole).toString();
+    };
+    QTRY_VERIFY(!message(1).isEmpty());
+    // 文件被移动/删除也要给出原因，而不是只剩“未导入点表”。
+    QTRY_VERIFY(message(2).contains(QStringLiteral("不存在")));
+    QVERIFY(message(0).isEmpty());
+    const auto findItem = [item](const QString &name) -> QQuickItem * {
+        QList<QQuickItem *> pending = item->childItems();
+        while (!pending.isEmpty()) {
+            auto *candidate = pending.takeFirst();
+            if (candidate->objectName() == name) return candidate;
+            pending.append(candidate->childItems());
+        }
+        return nullptr;
+    };
+    auto *failed = findItem(QStringLiteral("lbl_104_point_table_state_1"));
+    QVERIFY(failed);
+    QTRY_VERIFY(failed->property("visible").toBool());
+    QCOMPARE(failed->property("text").toString(), message(1));
+    auto *missing = findItem(QStringLiteral("lbl_104_point_table_state_2"));
+    QVERIFY(missing);
+    QTRY_VERIFY(missing->property("visible").toBool());
+    QCOMPARE(missing->property("text").toString(), message(2));
+    auto *healthy = findItem(QStringLiteral("lbl_104_point_table_state_0"));
+    QVERIFY(healthy);
+    QVERIFY(!healthy->property("visible").toBool());
+    item->setParentItem(nullptr);
+}
+
+void Iec104ConnectionsTest::sidebarShowsBothErrorSources()
+{
+    // 列表操作错误与当前连接错误来源不同：同时存在时必须都显示，
+    // 不能用一个遮住另一个。
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerComm/IEC104/Iec104Page.qml"));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *manager = page->findChild<Iec104ConnectionModel *>();
+    auto *label = page->findChild<QObject *>(QStringLiteral("lbl_104_connection_error"));
+    QVERIFY(manager);
+    QVERIFY(label);
+    QVERIFY(!label->property("visible").toBool());
+
+    QVERIFY(manager->addConnection(QStringLiteral("second"), QStringLiteral("127.0.0.1"), 2404, 1));
+    QVERIFY(manager->selectConnection(1));
+    QVERIFY(!manager->addConnection(QStringLiteral("second"), QStringLiteral("127.0.0.9"), 2405, 2));
+    QVERIFY(!manager->errorText().isEmpty());
+    // 未导入点表时连接：控制器级错误与列表级错误必须同时可见。
+    QVERIFY(!manager->activeController()->connectToServer(QStringLiteral("127.0.0.1"), 2404));
+    const QString text = label->property("text").toString();
+    QVERIFY2(text.contains(QStringLiteral("请先选择点表")), qPrintable(text));
+    QVERIFY2(text.contains(QStringLiteral("同名")), qPrintable(text));
+    QVERIFY(label->property("visible").toBool());
+}
+
+void Iec104ConnectionsTest::languageChangeUsesSharedNotifier()
+{
+    // 语言切换由共享通知源广播：连接数量再多也只保留一次全局事件过滤。
+    auto *notifier = Iec104Shared::LanguageNotifier::instance();
+    QVERIFY(notifier);
+    QCOMPARE(notifier->parent(), QCoreApplication::instance());
+    QSignalSpy spy(notifier, &Iec104Shared::LanguageNotifier::languageChanged);
+    QEvent event(QEvent::LanguageChange);
+    QCoreApplication::sendEvent(QCoreApplication::instance(), &event);
+    QCOMPARE(spy.count(), 1);
 }
 
 void Iec104ConnectionsTest::pageSwitchesModelsAndKeepsFilters()

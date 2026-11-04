@@ -1,28 +1,26 @@
 #include "iec104datamodel.h"
 
 #include "iec104corecontract.h"
+#include "iec104languagenotifier.h"
 #include "iec104qualityflags.h"
 
 #include <QStringList>
-#include <QCoreApplication>
-#include <QEvent>
 
 Iec104DataModel::Iec104DataModel(QObject *parent)
     : QAbstractListModel(parent)
 {
-    QCoreApplication::instance()->installEventFilter(this);
-}
-
-bool Iec104DataModel::eventFilter(QObject *watched, QEvent *event)
-{
-    // ValueRole also carries translated text (合/分/不确定/故障) for 遥信/遥控 rows, so it must
-    // be refreshed together with the other text roles.
-    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange
-        && !m_rows.isEmpty())
-        emit dataChanged(index(0), index(m_rows.size() - 1),
-                         {TypeRole, NameRole, ValueRole, QualityRole, TimestampRole,
-                          TypeDetailRole, QualityDetailRole});
-    return QAbstractListModel::eventFilter(watched, event);
+    // 语言切换由共享通知源驱动，避免每条连接的点表模型各装一个全局事件过滤器。
+    if (auto *notifier = Iec104Shared::LanguageNotifier::instance()) {
+        connect(notifier, &Iec104Shared::LanguageNotifier::languageChanged, this, [this] {
+            if (m_rows.isEmpty())
+                return;
+            // ValueRole also carries translated text (合/分/不确定/故障) for 遥信/遥控 rows,
+            // so it must be refreshed together with the other text roles.
+            emit dataChanged(index(0), index(m_rows.size() - 1),
+                             {TypeRole, NameRole, ValueRole, QualityRole, TimestampRole,
+                              TypeDetailRole, QualityDetailRole});
+        });
+    }
 }
 
 int Iec104DataModel::rowCount(const QModelIndex &parent) const

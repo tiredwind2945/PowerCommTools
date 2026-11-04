@@ -3,13 +3,12 @@
 #include "iec104clipboard.h"
 #include "iec104connectionvalidation.h"
 #include "iec104corecontract.h"
+#include "iec104languagenotifier.h"
 #include "iec104logrecords.h"
 #include "iec104settings.h"
 
 #include <powercomm/iec104/iec104monitor.h>
 
-#include <QCoreApplication>
-#include <QEvent>
 #include <QFileInfo>
 #include <QTimer>
 
@@ -63,7 +62,15 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
       m_sessions(this), m_log(this), m_conformanceMatrix(this)
 {
     m_filter.setSourceModel(&m_points);
-    QCoreApplication::instance()->installEventFilter(this);
+    // 语言切换走共享通知源，避免每端各装一个全局事件过滤器。
+    if (auto *notifier = Iec104Shared::LanguageNotifier::instance()) {
+        connect(notifier, &Iec104Shared::LanguageNotifier::languageChanged, this, [this] {
+            m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
+            emit stateChanged();
+            emit commandStateChanged();
+            emit pointsChanged();
+        });
+    }
     // 排查结论依赖监听状态、会话、点表与上送计数：任一变化都重新判定。
     connect(this, &Iec104ServerController::stateChanged,
             this, [this] { refreshTriage(); });
@@ -875,16 +882,6 @@ QString Iec104ServerController::commandStateText() const
     }
 }
 
-bool Iec104ServerController::eventFilter(QObject *watched, QEvent *event)
-{
-    if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
-        m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
-        emit stateChanged();
-        emit commandStateChanged();
-        emit pointsChanged();
-    }
-    return QObject::eventFilter(watched, event);
-}
 void Iec104ServerController::setPhase(Phase phase)
 {
     m_phase = phase;

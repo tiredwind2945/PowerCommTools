@@ -234,7 +234,6 @@ signals:
     void conformanceFeedbackChanged();
     void submissionOptionsChanged();
 private:
-    bool eventFilter(QObject *watched, QEvent *event) override;
     QVariantMap triageToMap(const Iec104ServerTriage::Verdict &verdict) const;
     /// 只在判定内容真正变化时发 triageChanged：统计节拍会持续触发重算，
     /// 无条件重发会让界面每秒销毁重建全部结论委托。

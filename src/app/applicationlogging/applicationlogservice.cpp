@@ -31,6 +31,8 @@ constexpr int maximumBundleFiles = 256;
 constexpr qint64 maximumFileBytes = 64LL * 1024 * 1024;
 constexpr qint64 maximumBundleBytes = 256LL * 1024 * 1024;
 constexpr qint64 maximumRecordingBytes = 128LL * 1024 * 1024;
+// 单个诊断包最多收录的通信来源数（见 docs/logging.md）。
+constexpr int maximumCommunicationSources = 16;
 
 struct CommunicationEvidence
 {
@@ -42,6 +44,8 @@ struct CommunicationEvidence
     QString recordingError;
     int recordingDropped = 0;
     QByteArray recordingMetadata;
+    // 来源在调用方列表中的序号（1 起），与 skippedSources 使用同一套编号。
+    int sourceIndex = 0;
 };
 
 struct FrozenFile
@@ -407,7 +411,8 @@ QString collectDiagnosticBundle(const QString &target, const QString &logDirecto
         for (const auto &frame : evidence.snapshot.frames)
             truncatedFrames += !frame.fullDataAvailable || frame.rawBytes.size() < frame.originalByteCount;
         communicationManifest.append(QJsonObject{
-            {QStringLiteral("index"), index + 1}, {QStringLiteral("protocol"), evidence.protocol},
+            {QStringLiteral("index"), index + 1}, {QStringLiteral("sourceIndex"), evidence.sourceIndex},
+            {QStringLiteral("protocol"), evidence.protocol},
             {QStringLiteral("snapshot"), QJsonObject{
                 {QStringLiteral("path"), prefix + QStringLiteral("snapshot.json")},
                 {QStringLiteral("boundary"), QStringLiteral("all-retained-and-pending-at-request")},
@@ -565,7 +570,10 @@ bool ApplicationLogService::exportDiagnosticBundle(const QUrl &target,
         return false;
     }
 
-    QVector<CommunicationEvidence> evidence;
+    // 多连接场景下已保存的连接可能远多于实际在用的数量：来源数量超限时
+    // 优先收录有记录的连接、用空来源补足名额，其余写进清单的 skippedSources，
+    // 而不是让整份诊断包导不出来。
+    QVector<CommunicationLogController *> sources;
     QSet<CommunicationLogController *> seen;
     for (QObject *source : communicationLogs) {
         auto *controller = qobject_cast<CommunicationLogController *>(source);
@@ -575,14 +583,49 @@ bool ApplicationLogService::exportDiagnosticBundle(const QUrl &target,
         }
         if (seen.contains(controller))
             continue;
-        if (seen.size() >= 16) {
-            setErrorString(tr("Too many communication diagnostic sources."));
-            return false;
-        }
         seen.insert(controller);
+        sources.append(controller);
+    }
+
+    // 待刷新队列与连续录制同样属于真实证据：连接刚收到报文（尚未落表）
+    // 或日志被清空但留有录制时，不能按“空来源”处理。
+    const auto hasRecords = [](const CommunicationLogController *controller) {
+        return controller->eventTotalCount() + controller->frameTotalCount()
+            + controller->pendingEventCount() + controller->pendingFrameCount() > 0
+            || controller->recording() || !controller->recordingDirectory().isEmpty();
+    };
+    QVector<CommunicationLogController *> selected = sources;
+    QJsonArray skippedSources;
+    if (sources.size() > maximumCommunicationSources) {
+        QVector<CommunicationLogController *> withRecords;
+        QVector<CommunicationLogController *> empty;
+        for (auto *controller : sources) {
+            if (hasRecords(controller))
+                withRecords.append(controller);
+            else
+                empty.append(controller);
+        }
+        selected = withRecords.mid(0, maximumCommunicationSources);
+        if (selected.size() < maximumCommunicationSources)
+            selected += empty.mid(0, maximumCommunicationSources - selected.size());
+        const QSet<CommunicationLogController *> included(selected.begin(), selected.end());
+        for (int index = 0; index < sources.size(); ++index) {
+            if (included.contains(sources.at(index)))
+                continue;
+            skippedSources.append(QJsonObject{
+                {QStringLiteral("sourceIndex"), index + 1},
+                {QStringLiteral("protocol"), sources.at(index)->protocolDisplayName()},
+                {QStringLiteral("reason"), QStringLiteral("source-limit")}});
+        }
+    }
+
+    QVector<CommunicationEvidence> evidence;
+    evidence.reserve(selected.size());
+    for (auto *controller : selected) {
         evidence.append({controller->diagnosticSnapshot(), controller->protocolDisplayName(),
             controller->recordingDirectory(), controller->recording(), controller->recordingFailed(),
-            controller->recordingError(), controller->recordingDroppedCount(), controller->recordingSessionMetadata()});
+            controller->recordingError(), controller->recordingDroppedCount(),
+            controller->recordingSessionMetadata(), int(sources.indexOf(controller)) + 1});
     }
 
     QString path = target.toLocalFile();
@@ -598,7 +641,13 @@ bool ApplicationLogService::exportDiagnosticBundle(const QUrl &target,
         {QStringLiteral("qtVersion"), QString::fromLatin1(qVersion())},
         {QStringLiteral("operatingSystem"), QSysInfo::prettyProductName()},
         {QStringLiteral("processLogBoundary"), QStringLiteral("frozen-file-size-no-writer-flush")},
-        {QStringLiteral("collectionContinues"), true}};
+        {QStringLiteral("collectionContinues"), true},
+        // 来源编号与 communicationLogs[].sourceIndex 一致；被省略的来源在这里可查。
+        {QStringLiteral("communicationSources"), QJsonObject{
+            {QStringLiteral("limit"), maximumCommunicationSources},
+            {QStringLiteral("requested"), sources.size()},
+            {QStringLiteral("included"), evidence.size()},
+            {QStringLiteral("skipped"), skippedSources}}}};
     // Freeze QObject-owned values here; workers never retain a controller. File
     // enumeration, JSON encoding and bounded copies all run in the background.
     m_busy = true;

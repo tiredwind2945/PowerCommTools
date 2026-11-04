@@ -17,6 +17,7 @@
 #include <QtTest>
 
 #include <memory>
+#include <vector>
 
 namespace {
 
@@ -100,6 +101,7 @@ private slots:
     void prunesByAgeAndCapacityWithoutTouchingUnmanagedFiles();
     void exportsDiagnosticBundleWithoutSettingsOrDocuments();
     void includesUnfilteredPendingSnapshotsAndStoppedRecording();
+    void keepsEvidenceWhenSourcesExceedBundleLimit();
     void exportsWhileRecordingAndRejectsRepeatedRequests();
     void stoppingRecordingDuringExportKeepsReadableEvidence();
     void reentrantExportKeepsEachCompletionResult();
@@ -332,6 +334,65 @@ void ApplicationLoggingTest::includesUnfilteredPendingSnapshotsAndStoppedRecordi
     QVERIFY2(reread.success, qPrintable(reread.error));
     QCOMPARE(reread.snapshot.events.size(), 1);
     QCOMPARE(reread.snapshot.frames.first().rawBytes, frame.rawBytes);
+}
+
+void ApplicationLoggingTest::keepsEvidenceWhenSourcesExceedBundleLimit()
+{
+    // 连接上限（64）高于诊断包的 16 个来源上限：只有少数连接有记录时导出
+    // 必须成功，有记录的来源排在前面，空连接不能挤掉真实证据。
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    std::vector<std::unique_ptr<CommunicationLogController>> controllers;
+    controllers.reserve(20);
+    for (int index = 0; index < 20; ++index)
+        controllers.push_back(std::make_unique<CommunicationLogController>());
+    // 4 号与 12 号来源各有一条停在待刷新队列的记录（尚未落表也算证据）。
+    for (const int index : {3, 11}) {
+        auto &controller = *controllers.at(size_t(index));
+        controller.setBufferingLimits(100, 100, 60000);
+        controller.setPaused(true);
+        QVERIFY(controller.enqueueEvent(diagnosticEvent(
+            QStringLiteral("source %1 evidence").arg(index + 1))));
+        QCOMPARE(controller.pendingEventCount(), 1);
+        QCOMPARE(controller.eventTotalCount(), 0);
+    }
+
+    QList<QObject *> sources;
+    for (const auto &controller : controllers)
+        sources.append(controller.get());
+    ApplicationLogService service(directory.filePath(QStringLiteral("process")), nullptr);
+    QSignalSpy completed(&service, &ApplicationLogService::diagnosticBundleFinished);
+    const QString target = directory.filePath(QStringLiteral("bundle.zip"));
+    QVERIFY2(service.exportDiagnosticBundle(QUrl::fromLocalFile(target), sources),
+             qPrintable(service.errorString()));
+    QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
+    QVERIFY2(completed.first().first().toBool(), qPrintable(service.errorString()));
+
+    const auto entries = zipContents(target);
+    const auto manifest = QJsonDocument::fromJson(entries.value(QStringLiteral("manifest.json"))).object();
+    const auto limits = manifest.value(QStringLiteral("communicationSources")).toObject();
+    QCOMPARE(limits.value(QStringLiteral("limit")).toInt(), 16);
+    QCOMPARE(limits.value(QStringLiteral("requested")).toInt(), 20);
+    QCOMPARE(limits.value(QStringLiteral("included")).toInt(), 16);
+    const auto logs = manifest.value(QStringLiteral("communicationLogs")).toArray();
+    QCOMPARE(logs.size(), 16);
+    // 有记录的两条来源必须进入包内，且排在空连接之前。
+    const QList<int> expectedSources{4, 12};
+    for (int index = 0; index < expectedSources.size(); ++index) {
+        QCOMPARE(logs.at(index).toObject().value(QStringLiteral("sourceIndex")).toInt(),
+                 expectedSources.at(index));
+        const QString path = QStringLiteral("communication/%1/snapshot.json")
+            .arg(index + 1, 3, 10, QLatin1Char('0'));
+        const auto snapshot = QJsonDocument::fromJson(entries.value(path)).object();
+        QCOMPARE(snapshot.value(QStringLiteral("events")).toArray().size(), 1);
+    }
+    // 其余 4 个空连接不占名额，而是记录为未收录。
+    const auto skipped = limits.value(QStringLiteral("skipped")).toArray();
+    QCOMPARE(skipped.size(), 4);
+    QCOMPARE(skipped.first().toObject().value(QStringLiteral("sourceIndex")).toInt(), 17);
+    for (const auto &value : skipped)
+        QCOMPARE(value.toObject().value(QStringLiteral("reason")).toString(),
+                 QStringLiteral("source-limit"));
 }
 
 void ApplicationLoggingTest::exportsWhileRecordingAndRejectsRepeatedRequests()

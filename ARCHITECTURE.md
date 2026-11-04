@@ -118,7 +118,8 @@ Client 的 `Iec104ConnectionModel` 在客户端模块内持有多个独立 Contr
 不因切换销毁后台连接。界面先新建连接参数，再复用 `Iec104PointImportDialog` 为该连接导入一份点表；
 连接卡片中的更换入口也使用同一窗口，异步导入仍由对应 Controller 编排。命令执行或预置期间
 拒绝切换，移除连接要求先停止活动。命名连接列表通过统一 Settings Service 保存用户级参数及点表
-路径，不引入工程根；诊断包枚举全部客户端日志，日志分析与排查页面跟随当前选择。
+路径，不引入工程根；诊断包按来源上限枚举客户端日志（优先有记录的连接，未收录项写入清单），
+日志分析与排查页面跟随当前选择。
 `src/modules/iec104/pointtable` 是两端共享的点表导入编排，编入
 `powercommtools_iec104pointtable`；使用 QtConcurrent 调度 Core 的 `PointTableParser`，
 只处理 IOA 映射、容量和重复点等产品导入策略。Client/Server 分别应用结果，彼此不依赖。
