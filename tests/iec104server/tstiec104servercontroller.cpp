@@ -121,6 +121,7 @@ private slots:
     void init() { QSettings().clear(); }
     void validatesConfigurationAndPoints();
     void pointFiltersSelectionAndLimit();
+    void tabAvailabilityFollowsPointTable();
     void mapsStructuredCommandStage();
     void setpointFeedbackKeepsControlType();
     void commandTerminalStatesAndFrameCorrelation();
@@ -2633,6 +2634,28 @@ void Iec104ServerControllerTest::runtimeErrorIsNotReportedAsStartFailure()
     Iec104ServerController failing;
     QVERIFY(!failing.start(QStringLiteral("0"), QStringLiteral("1")));
     QCOMPARE(failing.triageSceneKey(), QStringLiteral("start-failed"));
+}
+
+void Iec104ServerControllerTest::tabAvailabilityFollowsPointTable()
+{
+    Iec104ServerController controller;
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    // 只含遥信/遥测：遥控、遥调页签置灰。
+    QVERIFY(importPoints(controller, writePointTable(dir,
+        QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n4001,voltage,YC\n"))));
+    QTRY_COMPARE(controller.pointCount(), 2);
+    const QVariantList yxAndYc{true, true, false, false};
+    QCOMPARE(controller.tabAvailability(), yxAndYc);
+
+    // 新点表没有当前筛选类别的点时，回退到第一个非空类别。
+    controller.filterPoints(2);
+    QCOMPARE(controller.pointFilterType(), 2);
+    QVERIFY(importPoints(controller, writePointTable(dir,
+        QByteArrayLiteral("ioa,name,type\n1002,breaker,YX\n"))));
+    QTRY_COMPARE(controller.pointCount(), 1);
+    QCOMPARE(controller.pointFilterType(), 1);
+    const QVariantList yxOnly{true, false, false, false};
+    QCOMPARE(controller.tabAvailability(), yxOnly);
 }
 
 int main(int argc, char **argv)

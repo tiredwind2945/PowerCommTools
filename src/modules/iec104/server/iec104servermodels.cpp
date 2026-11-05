@@ -85,8 +85,13 @@ bool Iec104ServerPointModel::upsert(const Iec104ServerPoint &p)
 {
     const auto it = m_rows.constFind(p.ioa);
     if (it != m_rows.cend()) {
-        if (m_points.at(it.value()).selected != p.selected)
+        const auto &previous = m_points.at(it.value());
+        if (previous.selected != p.selected)
             m_selectedCount += p.selected ? 1 : -1;
+        if (previous.type != p.type) {
+            changeTypeCount(previous.type, -1);
+            changeTypeCount(p.type, 1);
+        }
         m_points[it.value()] = p;
         emit dataChanged(index(it.value()), index(it.value()));
     } else {
@@ -97,6 +102,7 @@ bool Iec104ServerPointModel::upsert(const Iec104ServerPoint &p)
         m_points.append(p);
         if (p.selected)
             ++m_selectedCount;
+        changeTypeCount(p.type, 1);
         endInsertRows();
     }
     return true;
@@ -109,6 +115,7 @@ bool Iec104ServerPointModel::remove(int ioa)
     beginRemoveRows({}, row, row);
     if (m_points.at(row).selected)
         --m_selectedCount;
+    changeTypeCount(m_points.at(row).type, -1);
     m_points.removeAt(row);
     m_rows.remove(ioa);
     for (int index = row; index < m_points.size(); ++index)
@@ -123,7 +130,13 @@ void Iec104ServerPointModel::clear()
     m_points.clear();
     m_rows.clear();
     m_selectedCount = 0;
+    m_countByType = {};
     endResetModel();
+}
+void Iec104ServerPointModel::changeTypeCount(int type, int delta)
+{
+    if (type >= 1 && type < int(m_countByType.size()))
+        m_countByType[type] += delta;
 }
 QList<int> Iec104ServerPointModel::ioas() const
 {

@@ -50,6 +50,10 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged)
     Q_PROPERTY(int visiblePointCount READ visiblePointCount NOTIFY pointsChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY pointsChanged)
+    /// 当前四遥筛选类别（0 = 全部，1..4 = 遥信/遥测/遥控/遥调）。
+    Q_PROPERTY(int pointFilterType READ pointFilterType NOTIFY pointsChanged)
+    /// 四个数据页签的可用状态：点表中没有该类点时置灰。
+    Q_PROPERTY(QVariantList tabAvailability READ tabAvailability NOTIFY pointsChanged)
     Q_PROPERTY(bool testSubmission READ testSubmission WRITE setTestSubmission NOTIFY submissionOptionsChanged)
     Q_PROPERTY(quint32 receiveCount READ receiveCount NOTIFY statisticsChanged)
     Q_PROPERTY(quint32 sendCount READ sendCount NOTIFY statisticsChanged)
@@ -123,6 +127,8 @@ public:
     int pointCount() const { return m_points.rowCount(); }
     int visiblePointCount() const { return m_filter.rowCount(); }
     int selectedCount() const { return m_points.selectedCount(); }
+    int pointFilterType() const { return m_pointFilterType; }
+    QVariantList tabAvailability() const;
     /// 本地发起的上送（含赋值的立即变位上送）是否置 COT 的 TEST 位。
     bool testSubmission() const { return m_testSubmission; }
     void setTestSubmission(bool enabled);
@@ -324,6 +330,8 @@ private:
     QString m_conformanceFeedbackUpdatedAt;
     int m_manualTestPointIoa = 0;
     int m_manualTestCount = 0;
+    /// 当前四遥筛选类别（0 = 全部）；页签置灰回退时同步更新。
+    int m_pointFilterType = 0;
     quint64 m_manualRequest = 0;
     QList<QVariantMap> m_cachedTestEvents;
     bool m_drainingTestEvents = false;

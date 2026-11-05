@@ -573,10 +573,18 @@ Item {
                                 }
                                 Item { Layout.fillWidth: true }
                                 SectionTabs {
+                                    id: dataTabs
                                     objectName: "tab_104srv_data_type"
                                     translationContext: "Iec104ServerPage"
                                     titles: [QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"),
                                              QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调")]
+                                    // 点表中没有该类点时置灰，悬浮说明给出原因；
+                                    // 重新导入导致当前类别消失时，跟随控制器回退到非空类别。
+                                    enabledFlags: controller.tabAvailability
+                                    tooltips: [qsTr("点表中没有遥信点"),
+                                               qsTr("点表中没有遥测点"),
+                                               qsTr("点表中没有遥控点"),
+                                               qsTr("点表中没有遥调点")]
                                     // 过滤类型 0 = 全部、1..4 = 四遥；
                                     // 页签索引从 0 开始对应遥信。
                                     onCurrentIndexChanged: controller.filterPoints(
@@ -828,6 +836,20 @@ Item {
         ]
     }
 
+    // 重新导入点表后，控制器可能把筛选类别回退到非空类别：
+    // 同步页签选中状态，避免高亮页签与表格内容不一致。用带判断的命令式赋值，
+    // 避免与 onCurrentIndexChanged 形成属性绑定环。
+    Connections {
+        target: controller
+        function onPointsChanged() {
+            // 0 = 全部：没有对应页签，保持当前高亮，不把筛选改回四遥。
+            if (controller.pointFilterType === 0)
+                return
+            const index = controller.pointFilterType - 1
+            if (dataTabs.currentIndex !== index)
+                dataTabs.currentIndex = index
+        }
+    }
     // 全屏会盖住工作区，两者只能留一个。
     Connections {
         target: communicationLog

@@ -1235,8 +1235,18 @@ void Iec104ServerController::selectVisible(bool selected)
 }
 void Iec104ServerController::filterPoints(int type)
 {
+    m_pointFilterType = type;
     m_filter.setType(type);
     emit pointsChanged();
+}
+QVariantList Iec104ServerController::tabAvailability() const
+{
+    // 点表中没有该类点时页签置灰；悬浮说明由页面提供。
+    return QVariantList{
+        m_points.typeCount(1) > 0,
+        m_points.typeCount(2) > 0,
+        m_points.typeCount(3) > 0,
+        m_points.typeCount(4) > 0};
 }
 void Iec104ServerController::setPointColumnFilter(int column, const QString &text)
 {
@@ -1451,6 +1461,17 @@ void Iec104ServerController::applyImportBatch()
         m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(m_importOverwrittenRows);
     if (!m_importBaseSummary.isEmpty())
         m_importMessage += tr(" %1").arg(m_importBaseSummary);
+    // 新点表可能没有当前筛选类别的点：回退到第一个非空类别，全部为空时回全部。
+    if (m_pointFilterType >= 1 && m_points.typeCount(m_pointFilterType) == 0) {
+        int fallback = 0;
+        for (int type = 1; type <= 4 && fallback == 0; ++type) {
+            if (m_points.typeCount(type) > 0)
+                fallback = type;
+        }
+        m_pointFilterType = fallback;
+        m_filter.setType(fallback);
+        emit pointsChanged();
+    }
     m_importPoints.clear();
     m_importControls.clear();
     m_pointTableName = m_pendingPointTableName;
