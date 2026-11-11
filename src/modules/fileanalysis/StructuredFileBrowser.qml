@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import PowerCommTools
+import PowerComm.FileAnalysis
 import PowerComm.Controls
 
 Item {

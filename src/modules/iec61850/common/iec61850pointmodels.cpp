@@ -1,5 +1,6 @@
 #include "iec61850pointmodels.h"
 
+#include <QCoreApplication>
 #include <QMetaType>
 
 #include <algorithm>
@@ -132,6 +133,8 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
     case DeviceQualityStateRole: return deviceQualityState(item->deviceQuality);
     case DeviceTimeRole: return deviceTimeText(item->deviceTime);
     case DeviceTimeWarningRole: return deviceTimeWarning(item->deviceTime);
+    case PresetValueRole: return valueText(item->presetValue);
+    case HasPresetRole: return item->presetValue.isValid();
     default: return {};
     }
 }
@@ -155,7 +158,8 @@ QHash<int, QByteArray> Iec61850PointModel::roleNames() const
             {DeviceQualityRole, "deviceQualityText"},
             {DeviceQualityStateRole, "deviceQualityState"},
             {DeviceTimeRole, "deviceTimeText"},
-            {DeviceTimeWarningRole, "deviceTimeWarning"}};
+            {DeviceTimeWarningRole, "deviceTimeWarning"},
+            {PresetValueRole, "presetValue"}, {HasPresetRole, "hasPreset"}};
 }
 
 void Iec61850PointModel::setRows(QVector<Iec61850PointRow> rows)
@@ -322,6 +326,19 @@ void Iec61850PointModel::setPending(const QString &accessPoint, const QString &d
     }
 }
 
+void Iec61850PointModel::setPresetValue(const QString &accessPoint, const QString &domain,
+                                        const QString &reference, const QVariant &value)
+{
+    for (int index : m_referenceRows.value(reference)) {
+        auto &item = m_rows[index];
+        if (!matchesRow(item, accessPoint, domain, reference))
+            continue;
+        item.presetValue = value;
+        emit dataChanged(this->index(index), this->index(index),
+                         {PresetValueRole, HasPresetRole});
+    }
+}
+
 int Iec61850PointModel::categoryCount(int category) const
 {
     return category >= 0 && category < int(m_categoryCounts.size())
@@ -485,12 +502,22 @@ bool Iec61850PointFilterModel::setColumnFilter(int column, const QString &text)
     return true;
 }
 
+void Iec61850PointFilterModel::setColumnFiltersEnabled(bool enabled)
+{
+    if (m_columnFiltersEnabled == enabled)
+        return;
+    m_columnFiltersEnabled = enabled;
+    invalidateFilter();
+}
+
 bool Iec61850PointFilterModel::filterAcceptsRow(
     int sourceRow, const QModelIndex &sourceParent) const
 {
     const QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
     if (index.data(Iec61850PointModel::CategoryRole).toInt() != m_category)
         return false;
+    const auto displayValueRole = index.data(Iec61850PointModel::HasPresetRole).toBool()
+        ? Iec61850PointModel::PresetValueRole : Iec61850PointModel::ValueRole;
     if (!m_searchText.isEmpty()) {
         bool matches = false;
         for (int role : {Iec61850PointModel::NameRole,
@@ -498,7 +525,7 @@ bool Iec61850PointFilterModel::filterAcceptsRow(
                          Iec61850PointModel::FcRole,
                          Iec61850PointModel::CdcRole,
                          Iec61850PointModel::TypeRole,
-                         Iec61850PointModel::ValueRole}) {
+                         displayValueRole}) {
             if (index.data(role).toString().contains(m_searchText, Qt::CaseInsensitive)) {
                 matches = true;
                 break;
@@ -508,7 +535,7 @@ bool Iec61850PointFilterModel::filterAcceptsRow(
             return false;
     }
 
-    for (int column = 0; column < FilterColumnCount; ++column) {
+    for (int column = 0; m_columnFiltersEnabled && column < FilterColumnCount; ++column) {
         const QString &filter = m_columnFilters.at(column);
         if (filter.isEmpty())
             continue;
@@ -521,10 +548,14 @@ bool Iec61850PointFilterModel::filterAcceptsRow(
         case FcColumn: value = index.data(Iec61850PointModel::FcRole).toString(); break;
         case TypeColumn: value = index.data(Iec61850PointModel::TypeRole).toString(); break;
         case ValueColumn:
-            value = index.data(Iec61850PointModel::ValueRole).toString()
+            value = index.data(displayValueRole).toString()
                 + QLatin1Char(' ') + index.data(Iec61850PointModel::UnitRole).toString();
             break;
-        case QualityColumn: value = index.data(Iec61850PointModel::QualityRole).toString(); break;
+        case QualityColumn:
+            value = index.data(Iec61850PointModel::HasPresetRole).toBool()
+                ? QCoreApplication::translate("Iec61850ServerPage", "预设待应用")
+                : index.data(Iec61850PointModel::QualityRole).toString();
+            break;
         case TimeColumn: value = index.data(Iec61850PointModel::TimeRole).toString(); break;
         case AttributeColumn: value = index.data(Iec61850PointModel::AttributeRole).toString(); break;
         case CdcColumn: value = index.data(Iec61850PointModel::CdcRole).toString(); break;

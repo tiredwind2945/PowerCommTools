@@ -4,11 +4,10 @@
 #include "validationissuemodel.h"
 
 #include <QFutureWatcher>
+#include <QHash>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
-
-#include <powercomm/data/model/communicationinfo.h>
 
 class ScdViewerController : public QObject
 {
@@ -32,6 +31,7 @@ class ScdViewerController : public QObject
     Q_PROPERTY(QVariantMap dataSetSummary READ dataSetSummary NOTIFY selectionChanged)
     Q_PROPERTY(QVariantMap reportSummary READ reportSummary NOTIFY selectionChanged)
     Q_PROPERTY(QVariantMap communicationSummary READ communicationSummary NOTIFY selectionChanged)
+    Q_PROPERTY(QVariantList communicationAddresses READ communicationAddresses NOTIFY selectionChanged)
     Q_PROPERTY(QAbstractItemModel *treeModel READ treeModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *dataObjectModel READ dataObjectModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *validationModel READ validationModel CONSTANT)
@@ -59,6 +59,7 @@ public:
     QVariantMap dataSetSummary() const;
     QVariantMap reportSummary() const;
     QVariantMap communicationSummary() const;
+    QVariantList communicationAddresses() const;
     QAbstractItemModel *treeModel();
     QAbstractItemModel *dataObjectModel();
     QAbstractItemModel *validationModel();
@@ -92,7 +93,7 @@ private:
         QString modifiedTime;
         QString edition;
         PowerComm::Data::SclModel model;
-        PowerComm::Data::CommunicationInfo communication;
+        QHash<QString, QVariantList> communicationByIed;
         QVector<ValidationIssueModel::Issue> validationIssues;
     };
 
@@ -118,7 +119,7 @@ private:
     ScdDataObjectModel m_dataObjectModel;
     ValidationIssueModel m_validationIssueModel;
     PowerComm::Data::SclModel m_document;
-    PowerComm::Data::CommunicationInfo m_communication;
+    QHash<QString, QVariantList> m_communicationByIed;
     QString m_pendingPath;
     QString m_filePath;
     QString m_fileSize;
@@ -134,4 +135,5 @@ private:
     QVariantMap m_dataSetSummary;
     QVariantMap m_reportSummary;
     QVariantMap m_communicationSummary;
+    QVariantList m_communicationAddresses;
 };

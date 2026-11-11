@@ -134,6 +134,51 @@ AppDialog {
         background: Rectangle { color: Theme.accentSoft; radius: Theme.radiusSmall; visible: ruleTextLabel.searchHighlighted }
     }
 
+    component TypeIdRow: Rectangle {
+        id: typeIdRow
+        required property string description
+        required property string hexadecimal
+        required property string typeName
+        property bool header: false
+        property string searchableText: description + " " + hexadecimal + " " + typeName
+        property bool searchHighlighted: false
+        Layout.fillWidth: true
+        implicitHeight: Math.max(32, typeIdColumns.implicitHeight + 12)
+        radius: Theme.radiusSmall
+        color: searchHighlighted ? Theme.accentSoft : header ? Theme.surfaceMuted : "transparent"
+
+        RowLayout {
+            id: typeIdColumns
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                text: typeIdRow.description
+                color: typeIdRow.header ? Theme.primaryText : Theme.secondaryText
+                font.pixelSize: Theme.fontBody
+                font.weight: typeIdRow.header ? Font.DemiBold : Font.Normal
+                wrapMode: Text.WordWrap
+            }
+            Label {
+                Layout.preferredWidth: 80
+                text: typeIdRow.hexadecimal
+                color: typeIdRow.header ? Theme.primaryText : Theme.secondaryText
+                font.pixelSize: Theme.fontBody
+                font.weight: typeIdRow.header ? Font.DemiBold : Font.Normal
+            }
+            Label {
+                Layout.preferredWidth: 155
+                text: typeIdRow.typeName
+                color: typeIdRow.header ? Theme.primaryText : Theme.secondaryText
+                font.pixelSize: Theme.fontBody
+                font.weight: typeIdRow.header ? Font.DemiBold : Font.Normal
+            }
+        }
+    }
+
     component FormulaCard: Rectangle {
         id: formulaCard
         property string firstFormula: ""
@@ -308,6 +353,13 @@ AppDialog {
         ListElement { rowKey: "operation"; parentKey: "iec104"; title: qsTr("操作与排查"); depth: 1; hasChildren: true; expanded: true; pageIndex: -1; iconName: "folder" }
         ListElement { rowKey: "connection"; parentKey: "operation"; title: qsTr("连接与公共地址"); depth: 2; hasChildren: false; expanded: false; pageIndex: 3; iconName: "document" }
         ListElement { rowKey: "parameters"; parentKey: "operation"; title: qsTr("协议参数与默认值"); depth: 2; hasChildren: false; expanded: false; pageIndex: 9; iconName: "document" }
+        ListElement { rowKey: "typeids"; parentKey: "operation"; title: qsTr("常用类型标识"); depth: 2; hasChildren: false; expanded: false; pageIndex: 10; iconName: "document" }
+        ListElement { rowKey: "cot"; parentKey: "operation"; title: qsTr("传送原因 COT"); depth: 2; hasChildren: false; expanded: false; pageIndex: 11; iconName: "document" }
+        ListElement { rowKey: "frames"; parentKey: "operation"; title: qsTr("报文格式与示例"); depth: 2; hasChildren: false; expanded: false; pageIndex: 12; iconName: "document" }
+        ListElement { rowKey: "quality"; parentKey: "operation"; title: qsTr("数据品质与状态"); depth: 2; hasChildren: false; expanded: false; pageIndex: 13; iconName: "document" }
+        ListElement { rowKey: "timestamps"; parentKey: "operation"; title: qsTr("时标与变位/SOE"); depth: 2; hasChildren: false; expanded: false; pageIndex: 14; iconName: "document" }
+        ListElement { rowKey: "cases"; parentKey: "operation"; title: qsTr("常见排障案例"); depth: 2; hasChildren: false; expanded: false; pageIndex: 15; iconName: "document" }
+        ListElement { rowKey: "rejections"; parentKey: "operation"; title: qsTr("否定响应与错误"); depth: 2; hasChildren: false; expanded: false; pageIndex: 16; iconName: "document" }
         ListElement { rowKey: "control"; parentKey: "operation"; title: qsTr("控制与反馈"); depth: 2; hasChildren: false; expanded: false; pageIndex: 4; iconName: "document" }
         ListElement { rowKey: "quickstart"; parentKey: "operation"; title: qsTr("操作与问题排查"); depth: 2; hasChildren: false; expanded: false; pageIndex: 5; iconName: "document" }
         ListElement { rowKey: "logsession"; parentKey: "operation"; title: qsTr("通信日志与会话"); depth: 2; hasChildren: false; expanded: false; pageIndex: 6; iconName: "document" }
@@ -803,6 +855,129 @@ AppDialog {
                 Callout {
                     message: qsTr("固定参数与对端不一致时，常见表现是建链失败、已连接但无数据、总召无应答或周期性断链；排查时先核对两端参数。")
                 }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("常用类型标识")
+                summary: qsTr("常用 IEC104 ASDU 类型标识（Type ID）对照，可按名称、十六进制或类型名称搜索。")
+
+                Callout {
+                    message: qsTr("下表的十六进制数是类型标识，不是点表信息体地址（IOA）或公共地址（CA）；具体点位仍须核对 IOA。对照表用于识别协议类型，不代表本程序提供所有类型的发送操作。")
+                }
+                TypeIdRow { header: true; description: qsTr("功能"); hexadecimal: qsTr("十六进制"); typeName: qsTr("类型") }
+                SectionTitle { text: qsTr("遥信与遥测") }
+                TypeIdRow { description: qsTr("单点遥信"); hexadecimal: "0x01"; typeName: "M_SP_NA_1" }
+                TypeIdRow { description: qsTr("双点遥信"); hexadecimal: "0x03"; typeName: "M_DP_NA_1" }
+                TypeIdRow { description: qsTr("归一化遥测"); hexadecimal: "0x09"; typeName: "M_ME_NA_1" }
+                TypeIdRow { description: qsTr("标度化遥测"); hexadecimal: "0x0B"; typeName: "M_ME_NB_1" }
+                TypeIdRow { description: qsTr("浮点遥测"); hexadecimal: "0x0D"; typeName: "M_ME_NC_1" }
+                TypeIdRow { description: qsTr("带时标单点遥信"); hexadecimal: "0x1E"; typeName: "M_SP_TB_1" }
+                TypeIdRow { description: qsTr("带时标双点遥信"); hexadecimal: "0x1F"; typeName: "M_DP_TB_1" }
+                TypeIdRow { description: qsTr("带时标归一化遥测"); hexadecimal: "0x22"; typeName: "M_ME_TD_1" }
+                TypeIdRow { description: qsTr("带时标标度化遥测"); hexadecimal: "0x23"; typeName: "M_ME_TE_1" }
+                TypeIdRow { description: qsTr("带时标浮点遥测"); hexadecimal: "0x24"; typeName: "M_ME_TF_1" }
+
+                SectionTitle { text: qsTr("遥控与遥调") }
+                TypeIdRow { description: qsTr("单点遥控"); hexadecimal: "0x2D"; typeName: "C_SC_NA_1" }
+                TypeIdRow { description: qsTr("双点遥控"); hexadecimal: "0x2E"; typeName: "C_DC_NA_1" }
+                TypeIdRow { description: qsTr("步调节"); hexadecimal: "0x2F"; typeName: "C_RC_NA_1" }
+                TypeIdRow { description: qsTr("归一化设点"); hexadecimal: "0x30"; typeName: "C_SE_NA_1" }
+                TypeIdRow { description: qsTr("标度化设点"); hexadecimal: "0x31"; typeName: "C_SE_NB_1" }
+                TypeIdRow { description: qsTr("浮点设点"); hexadecimal: "0x32"; typeName: "C_SE_NC_1" }
+
+                SectionTitle { text: qsTr("系统命令") }
+                TypeIdRow { description: qsTr("总召唤"); hexadecimal: "0x64"; typeName: "C_IC_NA_1" }
+                TypeIdRow { description: qsTr("时钟同步"); hexadecimal: "0x67"; typeName: "C_CS_NA_1" }
+                TypeIdRow { description: qsTr("测试命令（无时标）"); hexadecimal: "0x68"; typeName: "C_TS_NA_1" }
+                TypeIdRow { description: qsTr("测试命令（带时标）"); hexadecimal: "0x6B"; typeName: "C_TS_TA_1" }
+                RuleText {
+                    text: qsTr("客户端的“测试链路”发送 TESTFR U 帧，不是上述 ASDU 测试命令，也没有 ASDU 类型标识。报文开头的 0x68 是帧起始字节，不能与类型标识 0x68 混淆。")
+                }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("传送原因 COT")
+                summary: qsTr("COT 表示 ASDU 传送原因；数值用于识别一次数据或命令属于哪个阶段。")
+                SectionTitle { text: qsTr("常用传送原因") }
+                RuleText { text: qsTr("1 / 0x01 周期：按周期传送；2 / 0x02 背景扫描：背景扫描数据；3 / 0x03 自发：由站端主动发送。") }
+                RuleText { text: qsTr("5 / 0x05 请求：响应请求；6 / 0x06 激活：发起命令或召唤；7 / 0x07 激活确认：对激活请求的确认。") }
+                RuleText { text: qsTr("8 / 0x08 停止激活；9 / 0x09 停止激活确认；10 / 0x0A 激活终止：表示相应过程结束。") }
+                RuleText { text: qsTr("20 / 0x14 响应站召唤：通常用于站总召返回的数据；21–36 对应第 1–16 组召唤数据；37 / 0x25 响应电能量总召唤。") }
+                SectionTitle { text: qsTr("肯定、否定与测试位") }
+                RuleText { text: qsTr("传送原因字段还包含 P/N 和 TEST 标志。P/N=0 为肯定、P/N=1 为否定；TEST=1 表示测试报文。这些标志与 COT 原因值分开看，不能把整个字节直接当作原因数值。") }
+                RuleText { text: qsTr("例如总召常见过程是 COT=6 激活、COT=7 激活确认、COT=20 的数据、COT=10 激活终止；实际数据可能为空或与自发数据交错。确认或终止不证明现场数据完整。") }
+                Callout { message: qsTr("TEST 位置位的数据不进入本程序的实时表或遥信历史；可在通信日志查看相应报文。") }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("报文格式与示例")
+                summary: qsTr("使用示例理解日志中的 APDU；字节均为十六进制，序号、地址和实际内容可能不同。")
+                SectionTitle { text: qsTr("先看帧，再看数据") }
+                RuleText { text: qsTr("APDU 以 68 开始，后接长度和 4 字节控制域；携带业务数据的 I 帧还包含 ASDU。长度表示长度字节之后的字节数。APCI 包含起始、长度和控制域；ASDU 包含类型、信息体数量、传送原因、公共地址及信息体。") }
+                RuleText { text: qsTr("I 帧传送 ASDU 并带收发序号；S 帧用于确认接收序号；U 帧用于 STARTDT、STOPDT 和 TESTFR 等链路控制。U 帧和 S 帧不携带 ASDU，因此没有 Type ID、COT 或 IOA。") }
+                SectionTitle { text: qsTr("启动传输与链路测试") }
+                FormulaCard { firstFormula: "STARTDT ACT  68 04 07 00 00 00"; secondFormula: "STARTDT CON  68 04 0B 00 00 00" }
+                FormulaCard { firstFormula: "TESTFR ACT   68 04 43 00 00 00"; secondFormula: "TESTFR CON   68 04 83 00 00 00" }
+                RuleText { text: qsTr("ACT 是请求，CON 是确认。这里只展示协议层 APDU，不包含以太网或 TCP 头；发送 ACT 不等于已经收到 CON。") }
+                SectionTitle { text: qsTr("总召请求示例") }
+                FormulaCard { firstFormula: "68 0E | 00 00 00 00 | 64 01 06 00 01 00 00 00 00 14" }
+                RuleText { text: qsTr("示例假设两字节 COT、两字节 CA、三字节 IOA：68 0E 是起始和长度；00 00 00 00 是 I 帧控制域；64 是总召 Type ID；01 是一个信息体；06 00 是 COT=6；01 00 是 CA=1；00 00 00 是该命令的 IOA；14 是 QOI=20，表示站总召。多字节地址按低字节在前编码。") }
+                RuleText { text: qsTr("响应需结合方向、会话和请求关联查看：常见情况是总召激活确认，随后数据及激活终止。日志中有原始 APDU、字段与可证明的关联；缺少关联时不要仅凭时间推定响应属于某次请求。") }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("数据品质与状态")
+                summary: qsTr("品质位用于解释数据状态；不同信息体的品质描述并不完全相同。")
+                SectionTitle { text: qsTr("常用品质位") }
+                RuleText { text: qsTr("IV 0x80：无效；NT 0x40：非当前值；SB 0x20：被替代；BL 0x10：被封锁；OV 0x01：溢出，适用于相应测量值类型。多个品质位可同时置位。") }
+                RuleText { text: qsTr("品质描述为 0 通常表示没有上述品质标志；非零不一定意味着无效，应查看具体标志。界面可通过“质量”列悬浮说明或点详情查看质量码和位明细。") }
+                SectionTitle { text: qsTr("双点与遥脉") }
+                RuleText { text: qsTr("双点遥信 DPI：0 中间态、1 分、2 合、3 不确定；中间态和不确定不应按分或合解释。DPI 是状态值，不是品质位。") }
+                RuleText { text: qsTr("遥脉使用 BCR：低 5 位为序号，0x20 为进位、0x40 为计数器调整、0x80 为无效。它与遥测的 QDS 品质位不同，不能套用同一张位表。") }
+                Callout { message: qsTr("品质反映报文携带的状态，不足以单独证明现场设备或测量过程正常；应结合点值、时标和对端记录。") }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("时标与变位/SOE")
+                summary: qsTr("区分装置时标、本机处理时间和传送原因，避免把接收顺序当成现场事件顺序。")
+                SectionTitle { text: qsTr("装置时标与本机时间") }
+                RuleText { text: qsTr("CP24Time2a 包含分钟和秒/毫秒，不包含日期和小时；CP56Time2a 包含日期、时分秒及毫秒。时标还可能标记无效，界面不为 CP24 补造日期或小时。") }
+                RuleText { text: qsTr("装置时标来自报文；本机处理时间记录本程序处理该数据的时间。两者不一致时，可检查装置时钟、时区和时标含义，但不能仅凭一条记录断定故障。") }
+                SectionTitle { text: qsTr("变位与 SOE 页面") }
+                RuleText { text: qsTr("“变位/SOE”按本机处理顺序记录遥信更新，包含总召和自发数据；可按 IOA、名称、类型及 COT=3 筛选自发数据。列表同时显示会话、CA、前值、新值、品质、装置时标和本机处理时间。") }
+                RuleText { text: qsTr("新会话首个点值和前值已被淘汰的记录显示前值未知；TEST 位置位的数据不进入历史。每条连接最多保留 10000 条，超限会淘汰最早记录；关闭程序后内存历史不保留。") }
+                RuleText { text: qsTr("“导出全部”保存当前连接全部已保留历史，不受页面筛选影响；导出冻结后的新数据不进入该文件。") }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("常见排障案例")
+                summary: qsTr("先选择对应连接，再结合问题排查、事件和关联报文；建议是检查方向，不是对故障原因的自动定论。")
+                GuideScreenshot { imageSource: "qrc:/qt/qml/PowerComm/IEC104/images/iec104guide/log.png" }
+                RuleText { text: qsTr("图：通信日志工具栏中的“问题排查”、搜索、异常筛选和报文区域。") }
+                SectionTitle { text: qsTr("TCP 已建立，未进入 STARTDT") }
+                RuleText { text: qsTr("查看“问题排查”的连接阶段及日志中的 STARTDT ACT/CON。若只观察到 ACT，核对目标设备的链路状态、连接限制和对端日志；未看到确认不能单独证明对端拒绝。") }
+                SectionTitle { text: qsTr("已连接但总召无数据") }
+                RuleText { text: qsTr("查看总召请求、确认和终止事件及可关联报文，核对 CA、地址长度、点表和对端数据配置。已连接只说明传输状态已建立，不能保证总召有数据；无响应或空数据还需对端证据。") }
+                SectionTitle { text: qsTr("总召正常，自发变位未出现") }
+                RuleText { text: qsTr("在“变位/SOE”按 COT=3 筛选，并检查会话、IOA、品质和时间范围。没有观察到自发数据不能单独证明对端未发送；结合对端事件和两端抓包核对。") }
+                SectionTitle { text: qsTr("命令被拒绝或确认后回读未变") }
+                RuleText { text: qsTr("核对选中的连接、CA、命令 IOA、类型、数值、预置/执行方式以及否定响应；再查看关联事件与遥信/遥测回读。协议确认不等于现场动作完成，必要时检查装置侧记录。") }
+                SectionTitle { text: qsTr("时间或品质异常") }
+                RuleText { text: qsTr("在点详情查看品质码、品质位、类型及时间；核对装置时标和本机时间，并参考“数据品质与状态”“时标与变位/SOE”。单条旧时标或非零品质不足以判断根因。") }
+                Callout { message: qsTr("通信日志是本端记录：本端发送不证明对端收到或处理，未观察到记录也不等于对端没有发送。") }
+            }
+
+            DocumentPage {
+                documentTitle: qsTr("否定响应与错误")
+                summary: qsTr("根据响应中的传送原因、否定标志和报文上下文缩小排查范围。")
+                SectionTitle { text: qsTr("常见错误传送原因") }
+                RuleText { text: qsTr("44 / 0x2C：未知类型标识。检查 Type ID、命令类型和对端支持的类型。") }
+                RuleText { text: qsTr("45 / 0x2D：未知传送原因。检查 COT、命令阶段及对端期望的交互方式。") }
+                RuleText { text: qsTr("46 / 0x2E：未知公共地址。核对 CA、地址长度和目标设备配置。") }
+                RuleText { text: qsTr("47 / 0x2F：未知信息体地址。核对 IOA、点类型及对端点表；不要把界面序号当作 IOA。") }
+                SectionTitle { text: qsTr("结合上下文检查") }
+                RuleText { text: qsTr("否定标志可出现在响应中；查看关联事件及原始报文中的 P/N、Type ID、COT、CA、IOA 和会话。命令还需核对值、限定词及预置/执行状态。") }
+                RuleText { text: qsTr("未收到响应不等于收到了否定响应；超时、断链、本地参数校验失败和对端明确否定是不同情况。查看本端错误及日志，并在需要时结合对端记录或抓包。") }
             }
         }
     }

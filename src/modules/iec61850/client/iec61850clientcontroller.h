@@ -16,6 +16,7 @@
 #include <QVector>
 
 #include <memory>
+#include <functional>
 
 #include <powercomm/data/model/scdmodel.h>
 #include <powercomm/iec61850/iec61850client.h>
@@ -48,6 +49,7 @@ class Iec61850ClientController : public QObject
     Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged)
     Q_PROPERTY(int visiblePointCount READ visiblePointCount NOTIFY filterChanged)
     Q_PROPERTY(bool hasSelectedControl READ hasSelectedControl NOTIFY stateChanged)
+    Q_PROPERTY(QString selectedControlReference READ selectedControlReference NOTIFY stateChanged)
     Q_PROPERTY(bool autoRefresh READ autoRefresh WRITE setAutoRefresh NOTIFY autoRefreshChanged)
     /// 进入遥控/遥调/报告视图时的临时暂停：只影响定时器，不改写用户保存的开关偏好。
     Q_PROPERTY(bool autoRefreshSuspended READ autoRefreshSuspended
@@ -101,6 +103,7 @@ public:
     int pointCount() const { return m_points.rowCount(); }
     int visiblePointCount() const { return m_pointFilter.rowCount(); }
     bool hasSelectedControl() const;
+    QString selectedControlReference() const;
     bool autoRefresh() const { return m_autoRefresh; }
     bool autoRefreshSuspended() const { return m_autoRefreshSuspended; }
     /// 已选择（SBO）且未超时的遥控对象可以立即 Cancel，不必等 10 秒超时。
@@ -168,6 +171,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 signals:
+    void modelLoaded();
     void controlContextChanged();
     void loadingChanged();
     void modelChanged();
@@ -185,6 +189,11 @@ signals:
     void addressTextChanged();
 
 private:
+    friend class Iec61850ClientSessionManager;
+    void copyEngineeringModelFrom(const Iec61850ClientController &source, int selectedIed);
+    bool hasPendingControlOperation() const;
+    std::function<bool()> m_connectionAllowed;
+    std::function<bool()> m_modelReplacementAllowed;
     struct LoadResult {
         QString path;
         QString error;
@@ -240,6 +249,7 @@ private:
     void startNextRead();
     void finishReadQueue();
     void clearReadQueue();
+    bool readVisiblePointsInternal(bool automatic);
     /// 入队一个读取并统计本轮结果；队列由空转为非空时开始新一轮统计。
     void queueRead(const QString &domain, const QString &item);
     void appendEvent(const QString &categoryKey, const QString &categoryLabel,
@@ -305,8 +315,11 @@ private:
     PowerComm::Iec61850::Iec61850Client m_client;
     CommunicationLogController m_log;
     QTimer m_refreshTimer;
+    QTimer m_controlSelectionTimer;
     bool m_autoRefresh = false;
     bool m_autoRefreshSuspended = false;
+    bool m_automaticRead = false;
+    int m_cancelledAutomaticReads = 0;
     int m_refreshOffset = 0;
     // 本轮读取（含单点读取与写后回读）的成功/失败统计，用于结束语与状态栏。
     int m_readRunTotal = 0;
@@ -320,11 +333,12 @@ private:
     QString m_activeDomain;
     QHash<QString, QStringList> m_onlineVariables;
     QVector<Iec61850PointRow> m_discoveredPoints;
-    /// 一次读取请求：withQuality 为真时由 Core 追加同一数据对象的 q/t 读取。
+    /// 一次读取请求：仅追加工程模型明确给出的品质与时标引用。
     struct ReadRequest {
         QString domain;
         QString item;
-        bool withQuality = false;
+        QString qualityItem;
+        QString timeItem;
     };
     QQueue<ReadRequest> m_readQueue;
     QString m_activeReadReference;
@@ -372,6 +386,9 @@ private:
     PendingControl m_pendingControl;
     /// 遥控后状态点回读的目标（"域/对象"），用于把结束语归到这次控制上。
     QString m_controlStatusContext;
+    QString m_writeReadbackReference;
+    QVariant m_writeReadbackExpected;
+    QString m_writeReadbackResult;
     QString m_statusText;
     QString m_errorText;
     QString m_modelMismatchDetail;

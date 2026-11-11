@@ -13,7 +13,7 @@ ColumnLayout {
     property int selectedIndex: -1
     /// 当前过滤结果数量（供页面测试断言）。
     readonly property int optionCount: filteredLabels.length
-    readonly property bool searchVisible: optionLabels.length > 30
+    readonly property bool searchVisible: optionLabels.length > 30 || searchField.text.length > 0
     signal activated(int index)
 
     property var filteredLabels: []
@@ -31,6 +31,8 @@ ColumnLayout {
         filteredLabels = visible
         if (visible.length === 0) {
             selectedIndex = -1
+            targetBox.currentIndex = -1
+            root.activated(-1)
             return
         }
         targetBox.currentIndex = 0

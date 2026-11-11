@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import PowerCommTools
+import PowerComm.FileAnalysis
 import PowerComm.Controls
 
 SplitView {
@@ -388,6 +388,7 @@ SplitView {
                 }
 
                 ListView {
+                    id: detailsList
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     Layout.leftMargin: 12
@@ -397,6 +398,113 @@ SplitView {
                     model: root.controller.detailRows
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+                    header: Column {
+                        width: detailsList.width
+                        visible: root.controller.selectionKind === "IED"
+                                 || root.controller.selectionKind === "AccessPoint"
+                        height: visible ? implicitHeight : 0
+                        spacing: 6
+
+                        Label {
+                            width: parent.width
+                            text: qsTr("通信地址（文件配置）")
+                            color: Theme.primaryText
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+                        Label {
+                            visible: root.controller.communicationAddresses.length === 0
+                            width: parent.width
+                            height: visible ? 32 : 0
+                            text: qsTr("未配置")
+                            color: Theme.mutedText
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        Flickable {
+                            id: addressTable
+                            objectName: "tbv_scd_communication"
+                            visible: root.controller.communicationAddresses.length > 0
+                            width: parent.width
+                            height: visible ? addressRows.height + 12 : 0
+                            contentWidth: 700
+                            contentHeight: addressRows.height
+                            clip: true
+                            flickableDirection: Flickable.HorizontalFlick
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.horizontal: AppScrollBar { policy: ScrollBar.AsNeeded }
+
+                            Column {
+                                id: addressRows
+                                width: addressTable.contentWidth
+                                Row {
+                                    Repeater {
+                                        model: ["AccessPoint", qsTr("子网络"), qsTr("IP 地址"),
+                                                qsTr("子网掩码"), qsTr("网关")]
+                                        Rectangle {
+                                            required property string modelData
+                                            width: 140
+                                            height: 30
+                                            color: Theme.surfaceBlue
+                                            border.color: Theme.divider
+                                            Label {
+                                                anchors.fill: parent
+                                                leftPadding: 8
+                                                rightPadding: 6
+                                                text: parent.modelData
+                                                color: Theme.secondaryText
+                                                font.pixelSize: 12
+                                                verticalAlignment: Text.AlignVCenter
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+                                }
+                                Repeater {
+                                    model: root.controller.communicationAddresses
+                                    Row {
+                                        id: addressRow
+                                        required property int index
+                                        required property var modelData
+                                        objectName: "row_scd_communication_" + index
+                                        Repeater {
+                                            model: [addressRow.modelData.accessPoint,
+                                                    addressRow.modelData.subNetwork,
+                                                    addressRow.modelData.ip,
+                                                    addressRow.modelData.subnet,
+                                                    addressRow.modelData.gateway]
+                                            Rectangle {
+                                                id: addressCell
+                                                required property int index
+                                                required property string modelData
+                                                width: 140
+                                                height: 34
+                                                color: addressRow.index % 2 ? Theme.tableZebra
+                                                                            : Theme.surface
+                                                border.color: Theme.divider
+                                                Label {
+                                                    id: addressValue
+                                                    objectName: "lbl_scd_communication_"
+                                                                + addressRow.index + "_" + addressCell.index
+                                                    anchors.fill: parent
+                                                    leftPadding: 8
+                                                    rightPadding: 6
+                                                    text: parent.modelData || qsTr("未配置")
+                                                    color: Theme.secondaryText
+                                                    font.pixelSize: 12
+                                                    verticalAlignment: Text.AlignVCenter
+                                                    elide: Text.ElideMiddle
+                                                    ToolTip.visible: addressHover.hovered
+                                                    ToolTip.text: text
+                                                    HoverHandler { id: addressHover }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Item { width: 1; height: 6 }
+                    }
                     delegate: Rectangle {
                         id: detailRow
                         required property int index
@@ -611,8 +719,14 @@ SplitView {
                               "value": root.controller.reportSummary.triggerOptions || "-",
                               "note": qsTr("报告触发条件") },
                             { "icon": "network", "label": qsTr("通信地址"),
-                              "value": root.controller.communicationSummary.ip || "-",
-                              "note": root.controller.communicationSummary.subNetwork || "-" }
+                              "value": root.controller.communicationSummary.count > 1
+                                       ? qsTr("%1 条记录").arg(root.controller.communicationSummary.count)
+                                       : root.controller.communicationSummary.ip
+                                         && root.controller.communicationSummary.ip !== "-"
+                                         ? root.controller.communicationSummary.ip : qsTr("未配置"),
+                              "note": root.controller.communicationSummary.count > 1
+                                      ? qsTr("文件配置")
+                                      : root.controller.communicationSummary.subNetwork || "-" }
                         ]
                         Rectangle {
                             id: associationCard
@@ -641,6 +755,8 @@ SplitView {
                                     }
                                     Label {
                                         Layout.fillWidth: true
+                                        objectName: associationCard.modelData.icon === "network"
+                                                    ? "lbl_scd_communication_summary" : ""
                                         text: associationCard.modelData.value
                                         color: Theme.accentDark
                                         font.pixelSize: 14

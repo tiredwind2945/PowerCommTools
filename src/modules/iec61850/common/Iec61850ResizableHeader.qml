@@ -25,9 +25,18 @@ Item {
     // 列过滤防抖：大点表下每个字符都会触发代理模型全量重过滤，逐字符提交会明显卡顿。
     // 同一列连续输入只提交最后一次，不同列各自保留待提交内容。
     property var pendingFilters: ({})
+    // 与输入框同步保存当前内容，以便切换目标时可立即应用尚在防抖中的输入。
+    property var filterTexts: ({})
     function queueFilter(column, text) {
+        filterTexts[column] = text
         pendingFilters[column] = text
         filterDelay.restart()
+    }
+    function applyCurrentFilters() {
+        filterDelay.stop()
+        pendingFilters = ({})
+        for (let column = 0; column < root.labels.length; ++column)
+            root.filterTextEdited(column, root.filterTexts[column] || "")
     }
     Timer {
         id: filterDelay

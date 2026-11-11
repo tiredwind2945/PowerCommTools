@@ -19,6 +19,7 @@ Item {
     property string viewMode: "client"
     property bool clientConnected: false
     property bool clientConnecting: false
+    property var clientIedStates: ({})
     property var activeIedNames: []
     property var iedSessionCounts: ({})
     property bool showFullModelAction: false
@@ -141,10 +142,12 @@ Item {
                 required property string iedAddress
 
                 readonly property bool selected: iedName === root.currentIedName
+                readonly property string clientState: root.clientIedStates[iedName] || ""
                 readonly property bool connecting: root.viewMode === "client"
-                    && selected && root.clientConnecting
+                    && (clientState === "connecting" || (selected && root.clientConnecting))
                 readonly property bool active: root.viewMode === "client"
-                    ? selected && root.clientConnected : root.activeServerIed(iedName)
+                    ? clientState === "connected" || (selected && root.clientConnected)
+                    : root.activeServerIed(iedName)
                 readonly property int sessions: root.viewMode === "server"
                     ? root.sessionCount(iedName) : 0
                 readonly property string runtimeStatus: connecting ? qsTr("正在连接")

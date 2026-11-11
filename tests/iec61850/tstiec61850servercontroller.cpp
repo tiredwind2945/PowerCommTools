@@ -23,8 +23,11 @@ private slots:
     void loadsIedsAndClassifiesFourTelemetryGroups();
     void filtersAndSelectsIedLeaves();
     void filtersPointsByIndividualColumns();
+    void searchesDisplayedPresetValue();
     void distinguishesDuplicateReferencesByAccessPoint();
     void rejectsUnsupportedAndMalformedModels();
+    void restoresLastSuccessfulModel();
+    void tracksObservedReportStatesPerAssociation();
     void buildModelTreeRowsByProtocolHierarchy();
     void startsSelectedIedWithCoreServer();
     void loadsDualNetworkAddressesSelectedByDefault();
@@ -162,6 +165,134 @@ QString writeFile(QTemporaryDir &directory, const QString &name, const QByteArra
 
 } // namespace
 
+void Iec61850ServerControllerTest::searchesDisplayedPresetValue()
+{
+    Iec61850PointRow point;
+    point.name = QStringLiteral("Point1");
+    point.accessPoint = QStringLiteral("AP1");
+    point.domain = QStringLiteral("LD1");
+    point.reference = QStringLiteral("LD1/Point1");
+    point.value = QStringLiteral("current-value");
+
+    Iec61850PointModel source;
+    source.setRows({point});
+    Iec61850PointFilterModel filter;
+    filter.setSourceModel(&source);
+
+    // 未预设时按当前值匹配；预设后只匹配用户看到的值。
+    filter.setSearchText(QStringLiteral("CURRENT-VALUE"));
+    QCOMPARE(filter.rowCount(), 1);
+    source.setPresetValue(point.accessPoint, point.domain, point.reference,
+                          QStringLiteral("preset-value"));
+    QCOMPARE(filter.rowCount(), 0);
+    filter.setSearchText(QStringLiteral("PRESET-VALUE"));
+    QCOMPARE(filter.rowCount(), 1);
+    source.setPresetValue(point.accessPoint, point.domain, point.reference,
+                          QStringLiteral("replacement"));
+    QCOMPARE(filter.rowCount(), 0);
+    filter.setSearchText(QStringLiteral("replacement"));
+    QCOMPARE(filter.rowCount(), 1);
+
+    // 空字符串和 false 仍是有效预设，不应回退匹配当前值。
+    source.setPresetValue(point.accessPoint, point.domain, point.reference, QStringLiteral(""));
+    QCOMPARE(filter.rowCount(), 0);
+    filter.setSearchText(QStringLiteral("current-value"));
+    QCOMPARE(filter.rowCount(), 0);
+    source.setPresetValue(point.accessPoint, point.domain, point.reference, false);
+    filter.setSearchText(QStringLiteral("FALSE"));
+    QCOMPARE(filter.rowCount(), 1);
+
+    // 清除预设时应立即重新按当前值匹配。
+    filter.setSearchText(QStringLiteral("current-value"));
+    QCOMPARE(filter.rowCount(), 0);
+    source.setPresetValue(point.accessPoint, point.domain, point.reference, {});
+    QCOMPARE(filter.rowCount(), 1);
+    filter.setSearchText(QStringLiteral("point1"));
+    QCOMPARE(filter.rowCount(), 1);
+    filter.setSearchText(QStringLiteral("not-present"));
+    QCOMPARE(filter.rowCount(), 0);
+    filter.setSearchText({});
+    QCOMPARE(filter.rowCount(), 1);
+}
+
+void Iec61850ServerControllerTest::tracksObservedReportStatesPerAssociation()
+{
+    using namespace PowerComm::Iec61850;
+    QTemporaryDir directory;
+    const QString path = writeFile(directory, QStringLiteral("station.scd"), testScd());
+    QVERIFY(!path.isEmpty());
+    Iec61850ServerController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+    QVERIFY(controller.hasModel());
+    auto *server = controller.findChild<Iec61850Server *>();
+    QVERIFY(server);
+    auto *model = controller.reportStateModel();
+    const auto roles = model->roleNames();
+    const auto data = [&](int row, const char *role) {
+        return model->data(model->index(row, 0), roles.key(role));
+    };
+    QCOMPARE(model->rowCount(), 0);
+
+    const AssociationInfo first{1, QStringLiteral("192.0.2.1"), {}, QStringLiteral("IED_A"), {}, QStringLiteral("S1")};
+    const AssociationInfo second{2, QStringLiteral("192.0.2.2"), {}, QStringLiteral("IED_A"), {}, QStringLiteral("S1")};
+    const AssociationInfo other{3, QStringLiteral("192.0.2.3"), {}, QStringLiteral("IED_B"), {}, QStringLiteral("S1")};
+    emit server->associationConnected(first);
+    emit server->associationConnected(second);
+    emit server->associationConnected(other);
+    QCOMPARE(model->rowCount(), 2);
+    QVERIFY(!data(0, "stateKnown").toBool());
+    QCOMPARE(data(0, "associationId").toString(), QStringLiteral("1"));
+    QCOMPARE(data(0, "remoteIp").toString(), first.remoteIp);
+
+    ReportControlState invalid{first, {}, true, QDateTime::currentDateTime()};
+    emit server->reportControlStateChanged(invalid);
+    QVERIFY(!data(0, "stateKnown").toBool());
+    invalid.reportReference = QStringLiteral("IED_ALD0/LLN0$RP$Events01");
+    invalid.association.accessPoint = QStringLiteral("other");
+    emit server->reportControlStateChanged(invalid);
+    QVERIFY(!data(0, "stateKnown").toBool());
+
+    ReportControlState state{first, QStringLiteral("IED_ALD0/LLN0$RP$Events01"), true,
+                             QDateTime::currentDateTime()};
+    emit server->reportControlStateChanged(state);
+    QCOMPARE(model->rowCount(), 2);
+    QVERIFY(data(0, "stateKnown").toBool());
+    QVERIFY(data(0, "reportEnabled").toBool());
+    QCOMPARE(data(0, "reportReference").toString(), state.reportReference);
+    QVERIFY(!data(0, "changedAt").toString().isEmpty());
+    QVERIFY(!data(1, "stateKnown").toBool());
+    state.reportEnabled = false;
+    emit server->reportControlStateChanged(state);
+    QVERIFY(!data(0, "reportEnabled").toBool());
+    ReportControlState secondState{second, state.reportReference, true,
+                                   QDateTime::currentDateTime()};
+    emit server->reportControlStateChanged(secondState);
+    QCOMPARE(model->rowCount(), 2);
+    QVERIFY(!data(0, "reportEnabled").toBool());
+    QVERIFY(data(1, "reportEnabled").toBool());
+    state.reportReference = QStringLiteral("IED_ALD0/LLN0$BR$Alarms01");
+    emit server->reportControlStateChanged(state);
+    QCOMPARE(model->rowCount(), 3);
+    state.association = other;
+    emit server->reportControlStateChanged(state);
+    QVERIFY(controller.selectIed(1));
+    QCOMPARE(model->rowCount(), 1);
+    QCOMPARE(data(0, "associationId").toString(), QStringLiteral("3"));
+    QVERIFY(data(0, "stateKnown").toBool());
+    emit server->associationDisconnected(other);
+    QCOMPARE(model->rowCount(), 0);
+    emit server->reportControlStateChanged(state); // 迟到事件不能恢复已断开的会话。
+    QCOMPARE(model->rowCount(), 0);
+    QVERIFY(controller.selectIed(0));
+    QCOMPARE(model->rowCount(), 3);
+    emit server->associationDisconnected(first);
+    QCOMPARE(model->rowCount(), 1);
+    QCOMPARE(data(0, "associationId").toString(), QStringLiteral("2"));
+    emit server->stateChanged(Iec61850Server::Stopped);
+    QCOMPARE(model->rowCount(), 0);
+}
+
 void Iec61850ServerControllerTest::loadsIedsAndClassifiesFourTelemetryGroups()
 {
     QTemporaryDir directory;
@@ -190,6 +321,9 @@ void Iec61850ServerControllerTest::loadsIedsAndClassifiesFourTelemetryGroups()
     QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0),
                                           roles.key("pointValue")).toString(),
              QStringLiteral("—"));
+    QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0),
+                                          roles.key("presetValue")).toString(),
+             QStringLiteral("true"));
 }
 
 void Iec61850ServerControllerTest::filtersAndSelectsIedLeaves()
@@ -302,6 +436,43 @@ void Iec61850ServerControllerTest::rejectsUnsupportedAndMalformedModels()
     QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
     QVERIFY(!controller.hasModel());
     QVERIFY(!controller.errorText().isEmpty());
+}
+
+void Iec61850ServerControllerTest::restoresLastSuccessfulModel()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = writeFile(directory, QStringLiteral("station.scd"), testScd());
+    QVERIFY(!path.isEmpty());
+    {
+        Iec61850ServerController controller;
+        QVERIFY(!controller.restoreLastModel());
+        controller.openModel(QUrl::fromLocalFile(path));
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+        QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    }
+    const QString key = QStringLiteral("protocols/iec61850/server/lastModelPath");
+    QCOMPARE(QSettings().value(key).toString(), path);
+    {
+        Iec61850ServerController controller;
+        QVERIFY(controller.restoreLastModel());
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+        QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+        QCOMPARE(controller.fileName(), QStringLiteral("station.scd"));
+        const QString broken = writeFile(directory, QStringLiteral("broken.cid"), "<SCL><IED>");
+        controller.openModel(QUrl::fromLocalFile(broken));
+        QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+        QVERIFY(!controller.errorText().isEmpty());
+        QCOMPARE(controller.fileName(), QStringLiteral("station.scd"));
+        QCOMPARE(QSettings().value(key).toString(), path);
+    }
+    QVERIFY(QFile::remove(path));
+    Iec61850ServerController missing;
+    QVERIFY(missing.restoreLastModel());
+    QTRY_VERIFY_WITH_TIMEOUT(!missing.loading(), 5000);
+    QVERIFY(!missing.hasModel());
+    QVERIFY(missing.errorText().contains(QStringLiteral("station.scd")));
+    QCOMPARE(QSettings().value(key).toString(), path);
 }
 
 void Iec61850ServerControllerTest::buildModelTreeRowsByProtocolHierarchy()
@@ -773,6 +944,22 @@ void Iec61850ServerControllerTest::rejectsOutOfRangeSimulationValues()
     QVERIFY(!controller.updatePoint(0, QStringLiteral("abc")));
     // 未启动时合法输入作为预设保存，不直接写协议栈。
     QVERIFY(controller.updatePoint(0, QStringLiteral("-12")));
+
+    controller.setCategory(Iec61850PointRow::Telemetry);
+    // 另一个模型覆盖 FLOAT32 的有限范围以及正常数值。
+    QByteArray floatModel = model;
+    floatModel.replace("cdc=\"INS\"", "cdc=\"MV\"");
+    floatModel.replace("bType=\"INT16\" fc=\"ST\"", "bType=\"FLOAT32\" fc=\"MX\"");
+    floatModel.replace("name=\"stVal\"", "name=\"f\"");
+    const QString floatPath = writeFile(directory, QStringLiteral("float.cid"), floatModel);
+    controller.openModel(QUrl::fromLocalFile(floatPath));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.loading(), 5000);
+    QVERIFY2(controller.hasModel(), qPrintable(controller.errorText()));
+    QCOMPARE(controller.visiblePointCount(), 1);
+    QVERIFY(!controller.updatePoint(0, QStringLiteral("1e39")));
+    QVERIFY(!controller.updatePoint(0, QStringLiteral("-1e39")));
+    QVERIFY(!controller.updatePoint(0, QStringLiteral("1e-46")));
+    QVERIFY(controller.updatePoint(0, QStringLiteral("3.4e38")));
 }
 
 void Iec61850ServerControllerTest::presetsValuesBeforeStart()
@@ -788,9 +975,12 @@ void Iec61850ServerControllerTest::presetsValuesBeforeStart()
     const auto pointRoles = controller.pointModel()->roleNames();
     const int valueRole = pointRoles.key("pointValue");
     const int pendingRole = pointRoles.key("pending");
+    const int presetRole = pointRoles.key("presetValue");
+    const int hasPresetRole = pointRoles.key("hasPreset");
     // 服务未启动：点值还没从 Core 回读，显示为“—”。
     QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0), valueRole).toString(),
              QStringLiteral("—"));
+    QVERIFY(!controller.pointModel()->data(controller.pointModel()->index(0, 0), hasPresetRole).toBool());
 
     // 未启动：值先记入预设，点表标记待应用。
     QVERIFY(controller.updatePoint(0, QStringLiteral("true")));
@@ -798,6 +988,23 @@ void Iec61850ServerControllerTest::presetsValuesBeforeStart()
     QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0), valueRole).toString(),
              QStringLiteral("—"));
     QVERIFY(controller.pointModel()->data(controller.pointModel()->index(0, 0), pendingRole).toBool());
+    QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0), presetRole).toString(),
+             QStringLiteral("true"));
+    QVERIFY(controller.pointModel()->data(controller.pointModel()->index(0, 0), hasPresetRole).toBool());
+
+    // 切换 IED 会重建点表，预设仍属于原来的点；再次编辑应替换原值。
+    QVERIFY(controller.selectIed(1));
+    QVERIFY(controller.selectIed(0));
+    QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0), presetRole).toString(),
+             QStringLiteral("true"));
+    QVERIFY(controller.pointModel()->data(controller.pointModel()->index(0, 0), pendingRole).toBool());
+    QVERIFY(controller.updatePoint(0, QStringLiteral("false")));
+    QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0), presetRole).toString(),
+             QStringLiteral("false"));
+    QVERIFY(!controller.updatePoint(0, QStringLiteral("invalid")));
+    QCOMPARE(controller.pointModel()->data(controller.pointModel()->index(0, 0), presetRole).toString(),
+             QStringLiteral("false"));
+    QVERIFY(controller.updatePoint(0, QStringLiteral("true")));
 
     QTcpServer probe;
     QVERIFY(probe.listen(QHostAddress::LocalHost, 0));
@@ -810,6 +1017,8 @@ void Iec61850ServerControllerTest::presetsValuesBeforeStart()
     QTRY_COMPARE_WITH_TIMEOUT(
         controller.pointModel()->data(controller.pointModel()->index(0, 0), valueRole).toString(),
         QStringLiteral("true"), 5000);
+    QVERIFY(controller.statusText().contains(QStringLiteral("已应用")));
+    QVERIFY(!controller.pointModel()->data(controller.pointModel()->index(0, 0), hasPresetRole).toBool());
     controller.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.running() && !controller.busy(), 5000);
 }
@@ -840,7 +1049,7 @@ void Iec61850ServerControllerTest::readsUnitsAndEnumLabelsFromScl()
   <DOType id="MV-T" cdc="MV"><DA name="mag" bType="Struct" type="AnalogValue" fc="MX"/></DOType>
   <DOType id="ENS-T" cdc="ENS"><DA name="stVal" bType="Enum" type="Mode" fc="ST"/></DOType>
   <DAType id="AnalogValue"><BDA name="f" bType="FLOAT32"/></DAType>
-  <EnumType id="Mode"><EnumVal ord="1">就地</EnumVal><EnumVal ord="2">远方</EnumVal></EnumType>
+  <EnumType id="Mode"><EnumVal ord="-1">无效</EnumVal><EnumVal ord="1">就地</EnumVal><EnumVal ord="1000">远方</EnumVal></EnumType>
 </DataTypeTemplates></SCL>)";
     const QString path = writeFile(directory, QStringLiteral("units.cid"), model);
     Iec61850ServerController controller;
@@ -857,11 +1066,14 @@ void Iec61850ServerControllerTest::readsUnitsAndEnumLabelsFromScl()
              QStringLiteral("LD0/GGIO1.Ind1.stVal"));
     const QVariantList options =
         points->data(points->index(0, 0), roles.key("enumOptions")).toList();
-    QCOMPARE(options.size(), 2);
-    QCOMPARE(options.at(0).toMap().value(QStringLiteral("ord")).toInt(), 1);
+    QCOMPARE(options.size(), 3);
+    QCOMPARE(options.at(0).toMap().value(QStringLiteral("ord")).toInt(), -1);
     QCOMPARE(options.at(0).toMap().value(QStringLiteral("label")).toString(),
-             QStringLiteral("就地"));
-    QCOMPARE(options.at(1).toMap().value(QStringLiteral("ord")).toInt(), 2);
+             QStringLiteral("无效"));
+    QCOMPARE(options.at(2).toMap().value(QStringLiteral("ord")).toInt(), 1000);
+    QVERIFY(controller.updatePoint(0, QStringLiteral("-1")));
+    QVERIFY(controller.updatePoint(0, QStringLiteral("1000")));
+    QVERIFY(!controller.updatePoint(0, QStringLiteral("2147483648")));
 
     // 再切到遥测：multiplier "k" + SIUnit "V" → "kV"
     controller.setCategory(Iec61850PointRow::Telemetry);

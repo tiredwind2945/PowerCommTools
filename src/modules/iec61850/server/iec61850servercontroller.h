@@ -4,6 +4,7 @@
 #include "iec61850networkhelper.h"
 #include "iec61850networkmodels.h"
 #include "iec61850pointmodels.h"
+#include "iec61850serverreportmodel.h"
 
 #include <QFutureWatcher>
 #include <QHash>
@@ -59,6 +60,7 @@ class Iec61850ServerController : public QObject
     Q_PROPERTY(QVariantList modelTreeRows READ modelTreeRows NOTIFY pointsChanged)
     Q_PROPERTY(QAbstractItemModel *iedModel READ iedModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *pointModel READ pointModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *reportStateModel READ reportStateModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *networkAdapterModel READ networkAdapterModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *networkIedModel READ networkIedModel CONSTANT)
     Q_PROPERTY(CommunicationLogController *logController READ logController CONSTANT)
@@ -106,6 +108,7 @@ public:
     QVariantList modelTreeRows() const;
     QAbstractItemModel *iedModel() { return &m_iedFilter; }
     QAbstractItemModel *pointModel() { return &m_pointFilter; }
+    QAbstractItemModel *reportStateModel() { return &m_reportStates; }
     QAbstractItemModel *networkAdapterModel() { return &m_networkAdapters; }
     QAbstractItemModel *networkIedModel() { return &m_networkIeds; }
     CommunicationLogController *logController() { return &m_log; }
@@ -115,6 +118,7 @@ public:
     void setCleanupNetworkOnStop(bool cleanup);
 
     Q_INVOKABLE void openModel(const QUrl &fileUrl);
+    Q_INVOKABLE bool restoreLastModel();
     Q_INVOKABLE bool selectIed(int visibleRow);
     Q_INVOKABLE void setIedSearchText(const QString &text);
     Q_INVOKABLE void setPointSearchText(const QString &text);
@@ -174,6 +178,7 @@ private:
         QString domain;
         QString reference;
         QString displayReference;
+        bool preset = false;
     };
     /// 服务未启动时记录的模拟值预设，启动后统一应用。
     struct PresetValue {
@@ -232,6 +237,7 @@ private:
     Iec61850IedFilterModel m_iedFilter;
     Iec61850PointModel m_points;
     Iec61850PointFilterModel m_pointFilter;
+    Iec61850ServerReportModel m_reportStates;
     Iec61850NetworkAdapterModel m_networkAdapters;
     Iec61850ServiceAddressModel m_networkIeds;
     PowerComm::Iec61850::Iec61850Server m_server;

@@ -10,6 +10,8 @@ set(powercommtools_iec61850_common_sources
 set(powercommtools_iec61850_client_sources
     ${CMAKE_CURRENT_LIST_DIR}/client/iec61850clientcontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/client/iec61850clientcontroller.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/client/iec61850clientsessionmanager.h
+    ${CMAKE_CURRENT_LIST_DIR}/client/iec61850clientsessionmanager.cpp
     ${CMAKE_CURRENT_LIST_DIR}/client/iec61850clientmodels.h
     ${CMAKE_CURRENT_LIST_DIR}/client/iec61850clientmodels.cpp
 )
@@ -17,6 +19,8 @@ set(powercommtools_iec61850_client_sources
 set(powercommtools_iec61850_server_sources
     ${CMAKE_CURRENT_LIST_DIR}/server/iec61850servercontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/server/iec61850servercontroller.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/server/iec61850serverreportmodel.h
+    ${CMAKE_CURRENT_LIST_DIR}/server/iec61850serverreportmodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/server/iec61850networkmodels.h
     ${CMAKE_CURRENT_LIST_DIR}/server/iec61850networkmodels.cpp
     ${CMAKE_CURRENT_LIST_DIR}/server/iec61850networkhelper.h
@@ -29,6 +33,7 @@ set(powercommtools_iec61850_qml_types
 
 set(powercommtools_iec61850_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec61850Workspace.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec61850EngineeringGuideDialog.qml
     ${CMAKE_CURRENT_LIST_DIR}/client/Iec61850ClientPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/client/Iec61850PropertyTable.qml
     ${CMAKE_CURRENT_LIST_DIR}/server/Iec61850ServerPage.qml

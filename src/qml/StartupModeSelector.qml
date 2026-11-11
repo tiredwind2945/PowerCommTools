@@ -69,6 +69,7 @@ Item {
                 Layout.topMargin: 26
                 Layout.bottomMargin: 26
                 spacing: 20
+                uniformCellSizes: true
 
                 Repeater {
                     model: root.options

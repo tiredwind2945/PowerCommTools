@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/qt/qml/PowerCommTools/qml/pages">
+        <file alias="FileAnalysisWorkspacePage.qml">FileAnalysisWorkspacePage.qml</file>
+    </qresource>
+</RCC>

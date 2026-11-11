@@ -10,11 +10,27 @@ import PowerComm.IEC61850
 
 Item {
     id: root
+    objectName: "page_61850_server"
     readonly property alias controller: controller
     readonly property var categoryLabels: [qsTr("遥信"), qsTr("遥测"), qsTr("遥控"), qsTr("遥调")]
     readonly property var categoryDataLabels: [qsTr("遥信数据"), qsTr("遥测数据"), qsTr("遥控数据"), qsTr("遥调数据")]
     property string lastCleanupFailure
+    property bool modelStartupHandled: false
+    property bool pointDetailsVisible: true
+    property int editingPointIndex: -1
     signal closeReady()
+
+    function initializeModelOnFirstVisit() {
+        if (!visible || !enabled || modelStartupHandled)
+            return
+        modelStartupHandled = true
+        if (!controller.hasModel && !controller.loading && !controller.restoreLastModel())
+            modelDialog.open()
+    }
+
+    onVisibleChanged: Qt.callLater(root.initializeModelOnFirstVisit)
+    onEnabledChanged: Qt.callLater(root.initializeModelOnFirstVisit)
+    Component.onCompleted: Qt.callLater(root.initializeModelOnFirstVisit)
 
     function requestClose() {
         return controller.requestClose()
@@ -23,6 +39,7 @@ Item {
     Iec61850ServerController { id: controller }
     FileDialog {
         id: modelDialog
+        objectName: "dlg_61850_server_model"
         title: qsTr("加载 IEC 61850 模型")
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("SCL 模型 (*.scd *.icd *.cid)"), qsTr("所有文件 (*)")]
@@ -118,6 +135,82 @@ Item {
         }
     }
     AppDialog {
+        id: reportStateDialog
+        objectName: "dlg_61850_server_reportstates"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        implicitWidth: 780
+        implicitHeight: 480
+        title: qsTr("%1 · 报告状态").arg(controller.currentIedName)
+        modal: true
+        standardButtons: Dialog.Close
+        contentItem: ColumnLayout {
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("仅显示当前 IED 在线会话中观察到的报告启停状态；未观察到的控制块状态未知。")
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.WordWrap
+            }
+            ListView {
+                id: reportStateList
+                objectName: "lsv_61850_server_reportstates"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: controller.reportStateModel
+                delegate: Rectangle {
+                    id: reportRow
+                    required property int index
+                    required property string associationId
+                    required property string remoteIp
+                    required property string accessPoint
+                    required property string reportReference
+                    required property bool stateKnown
+                    required property bool reportEnabled
+                    required property string changedAt
+                    width: reportStateList.width
+                    height: 66
+                    color: index % 2 ? Theme.tableZebra : Theme.surface
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        spacing: 2
+                        Label {
+                            Layout.fillWidth: true
+                            text: reportRow.reportReference || qsTr("尚未观察到报告状态")
+                            color: reportRow.stateKnown ? Theme.primaryText : Theme.mutedText
+                            font.pixelSize: Theme.fontSmall
+                            elide: Text.ElideMiddle
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: qsTr("客户端 %1 · 会话 %2 · 访问点 %3 · %4%5")
+                                .arg(reportRow.remoteIp || "—")
+                                .arg(reportRow.associationId)
+                                .arg(reportRow.accessPoint || "—")
+                                .arg(!reportRow.stateKnown ? qsTr("未知")
+                                     : reportRow.reportEnabled ? qsTr("已启用") : qsTr("已停用"))
+                                .arg(reportRow.changedAt ? " · " + reportRow.changedAt : "")
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+                Label {
+                    objectName: "lbl_61850_server_noreportsessions"
+                    anchors.centerIn: parent
+                    visible: reportStateList.count === 0
+                    text: qsTr("当前 IED 没有在线客户端")
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontBody
+                }
+            }
+        }
+    }
+    AppDialog {
         id: fullModelDialog
         objectName: "dlg_61850_server_fullmodel"
         parent: Overlay.overlay
@@ -151,12 +244,25 @@ Item {
     Connections {
         target: controller
         function onCloseReady() { root.closeReady() }
+        function onSelectionChanged() { root.clearPointSelection() }
         // 关闭过程中辅助 IP 清理失败：必须让用户决定“保留地址退出”还是“重试清理”，
         // 否则非管理员账号会陷入“永远关不掉”的循环。
         function onNetworkCleanupFailedOnClose(message) {
             root.lastCleanupFailure = message
             cleanupFailureDialog.open()
         }
+    }
+    Connections {
+        target: controller.pointModel
+        function onRowsAboutToBeRemoved() { root.clearPointSelection() }
+        function onRowsAboutToBeInserted() { root.clearPointSelection() }
+        function onModelAboutToBeReset() { root.clearPointSelection() }
+        function onLayoutAboutToBeChanged() { root.clearPointSelection() }
+    }
+
+    function clearPointSelection() {
+        pointList.currentIndex = -1
+        editingPointIndex = -1
     }
     Iec61850NetworkConfigDialog {
         id: networkConfigDialog
@@ -317,6 +423,15 @@ Item {
                     font.pixelSize: Theme.fontSmall
                     elide: Text.ElideRight
                 }
+                AppButton {
+                    objectName: "btn_61850_server_reselectmodel"
+                    visible: controller.errorText.length > 0 && !controller.hasModel
+                    enabled: !controller.loading && !controller.busy
+                    text: qsTr("重新选择模型")
+                    compact: true
+                    subtle: true
+                    onClicked: modelDialog.open()
+                }
             }
         }
 
@@ -398,14 +513,6 @@ Item {
                                     font.weight: Font.Bold
                                     elide: Text.ElideRight
                                 }
-                                Label {
-                                    visible: controller.hasModel
-                                    text: controller.category < 2
-                                        ? qsTr("双击当前值可修改模拟值（未启动时作为预设）")
-                                        : qsTr("值由 MMS 客户端请求更新")
-                                    color: Theme.mutedText
-                                    font.pixelSize: Theme.fontSmall
-                                }
                                 Iec61850CategorySelector {
                                     objectName: "cmb_61850_category"
                                     labels: root.categoryLabels
@@ -413,21 +520,32 @@ Item {
                                     category: controller.category
                                     onCategorySelected: category => controller.category = category
                                 }
+                                AppButton {
+                                    objectName: "btn_61850_server_pointdetails"
+                                    text: root.pointDetailsVisible ? qsTr("收起详情") : qsTr("对象详情")
+                                    compact: true
+                                    subtle: true
+                                    onClicked: root.pointDetailsVisible = !root.pointDetailsVisible
+                                }
                             }
                         Iec61850ResizableHeader {
                             id: pointHeader
                             objectName: "header_61850_points"
                             Layout.fillWidth: true
                             Layout.preferredHeight: Theme.tableHeaderHeight + 31
-                            labels: [qsTr("名称"), qsTr("引用路径"), qsTr("访问点"), "FC", "CDC", qsTr("数据类型"), qsTr("当前值"), qsTr("读取状态"), qsTr("观测时间"), qsTr("属性")]
-                            defaultFractions: [0.13, 0.25, 0.08, 0.05, 0.07, 0.08, 0.13, 0.07, 0.08, 0.06]
-                            minimumColumnWidths: [80, 130, 60, 44, 52, 64, 76, 64, 72, 58]
+                            labels: [qsTr("描述"), qsTr("对象引用"), "FC", "CDC", qsTr("当前值"), qsTr("访问点"), qsTr("数据类型"), qsTr("读取状态"), qsTr("观测时间"), qsTr("属性")]
+                            defaultFractions: [0.13, 0.25, 0.05, 0.07, 0.13, 0.08, 0.08, 0.07, 0.08, 0.06]
+                            minimumColumnWidths: [80, 130, 44, 52, 76, 60, 64, 64, 72, 58]
                             headerObjectNamePrefix: "header_61850_points_"
                             filterObjectNamePrefix: "le_61850_pointfilter_"
                             filterPlaceholder: qsTr("过滤")
                             filterAccessibleName: qsTr("按%1过滤")
-                            onFilterTextEdited: (column, text) =>
-                                controller.setPointColumnFilter(column, text)
+                            // 控制器过滤列遵循共享模型枚举，与当前显示顺序不同。
+                            onFilterTextEdited: (column, text) => {
+                                const filterColumns = [0, 1, 3, 4, 6, 2, 5, 7, 8, 9]
+                                if (column >= 0 && column < filterColumns.length)
+                                    controller.setPointColumnFilter(filterColumns[column], text)
+                            }
                         }
                         ListView {
                             id: pointList
@@ -441,6 +559,7 @@ Item {
                             delegate: Rectangle {
                                 id: pointRow
                                 required property int index
+                                objectName: "row_61850_server_point_" + index
                                 required property string pointName
                                 required property string pointReference
                                 required property string accessPoint
@@ -448,6 +567,8 @@ Item {
                                 required property string commonDataClass
                                 required property string basicType
                                 required property string pointValue
+                                required property string presetValue
+                                required property bool hasPreset
                                 required property string unit
                                 required property string qualityText
                                 required property int qualityState
@@ -457,40 +578,39 @@ Item {
                                 required property var enumOptions
                                 required property bool pending
                                 required property string attributeText
+                                readonly property string displayedValue: hasPreset ? presetValue : pointValue
                                 width: pointList.width
                                 height: Theme.tableRowHeight
                                 // 未启动服务时也允许编辑：值先记入预设，启动后统一应用。
-                                readonly property bool editing: pointList.currentIndex === index
+                                readonly property bool editing: root.editingPointIndex === index
                                     && editable && (controller.running || controller.hasModel)
                                 // Dbpos（DPC 状态）取值有固定语义，编辑时给出可选值而不是让用户记数字。
                                 readonly property bool dbposValue: basicType.toLowerCase() === "dbpos"
                                     || commonDataClass === "DPC"
-                                color: editing || pointHover.hovered ? Theme.accentSoft : index % 2 ? Theme.tableZebra : Theme.surface
+                                color: pointList.currentIndex === index || pointHover.hovered ? Theme.accentSoft : index % 2 ? Theme.tableZebra : Theme.surface
                                 border.width: activeFocus ? 2 : 0
                                 border.color: Theme.accent
-                                activeFocusOnTab: pointRow.editable
-                                Accessible.role: pointRow.editable ? Accessible.Button : Accessible.StaticText
+                                activeFocusOnTab: true
+                                Accessible.role: Accessible.Button
                                 Accessible.name: qsTr("%1，%2，当前值 %3")
                                     .arg(pointRow.pointName)
                                     .arg(pointRow.pointReference)
-                                    .arg(pointRow.pointValue)
+                                    .arg(pointRow.hasPreset ? qsTr("预设值 %1，待应用").arg(pointRow.presetValue) : pointRow.pointValue)
                                 Row {
                                     anchors.fill: parent
                                     DataCell { cellWidth: pointHeader.columnWidth(0, pointList.width); text: pointRow.pointName; color: Theme.primaryText; font.weight: Font.Medium }
                                     DataCell { cellWidth: pointHeader.columnWidth(1, pointList.width); text: pointRow.pointReference; font.family: "Cascadia Mono" }
-                                    DataCell { cellWidth: pointHeader.columnWidth(2, pointList.width); text: pointRow.accessPoint }
-                                    DataCell { cellWidth: pointHeader.columnWidth(3, pointList.width); text: pointRow.functionalConstraint }
-                                    DataCell { cellWidth: pointHeader.columnWidth(4, pointList.width); text: pointRow.commonDataClass }
-                                    DataCell { cellWidth: pointHeader.columnWidth(5, pointList.width); text: pointRow.basicType }
+                                    DataCell { cellWidth: pointHeader.columnWidth(2, pointList.width); text: pointRow.functionalConstraint }
+                                    DataCell { cellWidth: pointHeader.columnWidth(3, pointList.width); text: pointRow.commonDataClass }
                                     Item {
-                                        width: pointHeader.columnWidth(6, pointList.width)
+                                        width: pointHeader.columnWidth(4, pointList.width)
                                         height: Theme.tableRowHeight
                                         Label {
                                             anchors.fill: parent
                                             leftPadding: 10
                                             rightPadding: 6
                                             visible: !pointRow.editing
-                                            text: pointRow.pointValue + (pointRow.unit ? " " + pointRow.unit : "") + (pointRow.pending ? "  ···" : "")
+                                            text: pointRow.displayedValue + (pointRow.unit ? " " + pointRow.unit : "") + (pointRow.pending && !pointRow.hasPreset ? "  ···" : "")
                                             color: pointRow.pending ? Theme.orange : Theme.primaryText
                                             font.pixelSize: Theme.fontSmall
                                             verticalAlignment: Text.AlignVCenter
@@ -516,32 +636,33 @@ Item {
                                                 id: valueEditor
                                                 Layout.fillWidth: true
                                                 implicitHeight: 29
-                                                text: pointRow.pointValue === "—" ? "" : pointRow.pointValue
+                                                text: pointRow.displayedValue === "—" ? "" : pointRow.displayedValue
                                                 font.pixelSize: Theme.fontSmall
                                                 validator: pointRow.editorKind === "integer" ? integerValidator
                                                     : pointRow.editorKind === "number" ? numberValidator : null
-                                                onAccepted: if (controller.updatePoint(pointRow.index, text)) pointList.currentIndex = -1
-                                                Keys.onEscapePressed: pointList.currentIndex = -1
+                                                onAccepted: if (controller.updatePoint(pointRow.index, text)) root.editingPointIndex = -1
+                                                Keys.onEscapePressed: root.editingPointIndex = -1
                                             }
                                             AppToolButton {
                                                 implicitWidth: 28; implicitHeight: 28
                                                 contentItem: AppIcon { name: "check"; iconSize: 13; iconColor: Theme.success }
-                                                onClicked: if (controller.updatePoint(pointRow.index, valueEditor.text)) pointList.currentIndex = -1
+                                                onClicked: if (controller.updatePoint(pointRow.index, valueEditor.text)) root.editingPointIndex = -1
                                             }
                                             AppToolButton {
                                                 implicitWidth: 28; implicitHeight: 28
                                                 contentItem: AppIcon { name: "close"; iconSize: 12; iconColor: Theme.danger }
-                                                onClicked: pointList.currentIndex = -1
+                                                onClicked: root.editingPointIndex = -1
                                             }
                                         }
                                         AppComboBox {
+                                            objectName: "cmb_61850_server_booleanvalue"
                                             anchors.fill: parent
                                             anchors.margins: 4
                                             visible: pointRow.editing && pointRow.editorKind === "boolean"
                                             model: ["false", "true"]
-                                            currentIndex: pointRow.pointValue === "true" ? 1 : 0
-                                            onActivated: if (controller.updatePoint(pointRow.index, currentText)) pointList.currentIndex = -1
-                                            Keys.onEscapePressed: pointList.currentIndex = -1
+                                            currentIndex: pointRow.displayedValue === "true" ? 1 : 0
+                                            onActivated: if (controller.updatePoint(pointRow.index, currentText)) root.editingPointIndex = -1
+                                            Keys.onEscapePressed: root.editingPointIndex = -1
                                         }
                                         // SCL 自带 EnumType 定义时直接给出可选值与名称。
                                         AppComboBox {
@@ -552,7 +673,7 @@ Item {
                                             model: pointRow.enumOptions
                                             textRole: "label"
                                             currentIndex: {
-                                                const current = Number(pointRow.pointValue)
+                                                const current = Number(pointRow.displayedValue)
                                                 for (let i = 0; i < pointRow.enumOptions.length; ++i) {
                                                     if (pointRow.enumOptions[i].ord === current)
                                                         return i
@@ -562,8 +683,8 @@ Item {
                                             onActivated: if (controller.updatePoint(
                                                                 pointRow.index,
                                                                 String(pointRow.enumOptions[index].ord)))
-                                                              pointList.currentIndex = -1
-                                            Keys.onEscapePressed: pointList.currentIndex = -1
+                                                              root.editingPointIndex = -1
+                                            Keys.onEscapePressed: root.editingPointIndex = -1
                                         }
                                         AppComboBox {
                                             anchors.fill: parent
@@ -573,12 +694,12 @@ Item {
                                                 && pointRow.dbposValue
                                             model: ["0 · 中间态", "1 · 分", "2 · 合", "3 · 无效"]
                                             currentIndex: {
-                                                const current = Number(pointRow.pointValue)
+                                                const current = Number(pointRow.displayedValue)
                                                 return current >= 0 && current <= 3 ? current : 0
                                             }
                                             onActivated: if (controller.updatePoint(pointRow.index, String(index)))
-                                                              pointList.currentIndex = -1
-                                            Keys.onEscapePressed: pointList.currentIndex = -1
+                                                              root.editingPointIndex = -1
+                                            Keys.onEscapePressed: root.editingPointIndex = -1
                                         }
                                         AppComboBox {
                                             anchors.fill: parent
@@ -588,17 +709,19 @@ Item {
                                                 && pointRow.enumOptions.length === 0
                                                 && !pointRow.dbposValue
                                             editable: true
-                                            model: [pointRow.pointValue === "—" ? "0" : pointRow.pointValue]
+                                            model: [pointRow.displayedValue === "—" ? "0" : pointRow.displayedValue]
                                             currentIndex: 0
                                             ToolTip.visible: hovered
                                             ToolTip.delay: 500
                                             ToolTip.text: qsTr("SCD 未定义 EnumType，按序号填写")
-                                            onAccepted: if (controller.updatePoint(pointRow.index, editText)) pointList.currentIndex = -1
-                                            Keys.onEscapePressed: pointList.currentIndex = -1
+                                            onAccepted: if (controller.updatePoint(pointRow.index, editText)) root.editingPointIndex = -1
+                                            Keys.onEscapePressed: root.editingPointIndex = -1
                                         }
                                     }
+                                    DataCell { cellWidth: pointHeader.columnWidth(5, pointList.width); text: pointRow.accessPoint }
+                                    DataCell { cellWidth: pointHeader.columnWidth(6, pointList.width); text: pointRow.basicType }
                                     // 1 = Iec61850PointRow::QualityState::Good，按状态着色而非译文。
-                                    DataCell { cellWidth: pointHeader.columnWidth(7, pointList.width); text: pointRow.qualityText; color: pointRow.qualityState === 1 ? Theme.success : Theme.mutedText }
+                                    DataCell { cellWidth: pointHeader.columnWidth(7, pointList.width); text: pointRow.hasPreset ? qsTr("预设待应用") : pointRow.qualityText; color: pointRow.hasPreset ? Theme.orange : pointRow.qualityState === 1 ? Theme.success : Theme.mutedText }
                                     DataCell { cellWidth: pointHeader.columnWidth(8, pointList.width); text: pointRow.updatedTime }
                                     DataCell { cellWidth: pointHeader.columnWidth(9, pointList.width); text: pointRow.attributeText; color: pointRow.editable ? Theme.accent : Theme.secondaryText }
                                 }
@@ -606,16 +729,26 @@ Item {
                                 HoverHandler { id: pointHover }
                                 TapHandler {
                                     acceptedButtons: Qt.LeftButton
-                                    onDoubleTapped: if (pointRow.editable
-                                                        && (controller.running || controller.hasModel))
+                                    onTapped: {
+                                        if (pointList.currentIndex !== pointRow.index)
+                                            root.editingPointIndex = -1
                                         pointList.currentIndex = pointRow.index
+                                    }
+                                    onDoubleTapped: {
+                                        pointList.currentIndex = pointRow.index
+                                        if (pointRow.editable && (controller.running || controller.hasModel))
+                                            root.editingPointIndex = pointRow.index
+                                    }
                                 }
-                                Keys.onReturnPressed: if (pointRow.editable
-                                                          && (controller.running || controller.hasModel))
+                                Keys.onReturnPressed: {
                                     pointList.currentIndex = pointRow.index
-                                Keys.onSpacePressed: if (pointRow.editable
-                                                         && (controller.running || controller.hasModel))
+                                    if (pointRow.editable && (controller.running || controller.hasModel))
+                                        root.editingPointIndex = pointRow.index
+                                }
+                                Keys.onSpacePressed: {
                                     pointList.currentIndex = pointRow.index
+                                    root.editingPointIndex = -1
+                                }
                             }
                             Label {
                                 anchors.centerIn: parent
@@ -635,20 +768,128 @@ Item {
                             Layout.rightMargin: 12
                             Layout.preferredHeight: 34
                             Label {
+                                Layout.fillWidth: true
                                 text: qsTr("显示 %1 / %2 项 · %3").arg(controller.visiblePointCount).arg(controller.pointCount)
-                                    .arg(controller.category < 2 ? qsTr("本地修改为模拟值") : qsTr("由 MMS 客户端请求更新"))
+                                    .arg(controller.category < 2 ? qsTr("双击修改模拟值，未启动时为预设") : qsTr("由 MMS 客户端请求更新"))
                                 color: Theme.mutedText
                                 font.pixelSize: Theme.fontSmall
+                                elide: Text.ElideRight
                             }
-                            Item { Layout.fillWidth: true }
-                            Label { text: qsTr("Enter 确认 · Esc 取消"); visible: pointList.currentIndex >= 0; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                            Label { text: qsTr("Enter 确认 · Esc 取消"); visible: root.editingPointIndex >= 0; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
+                            AppButton {
+                                objectName: "btn_61850_server_reportstates"
+                                text: qsTr("报告状态")
+                                compact: true
+                                subtle: true
+                                enabled: controller.hasModel
+                                onClicked: reportStateDialog.open()
+                            }
+                            AppButton {
+                                objectName: "btn_61850_server_reportevents"
+                                text: qsTr("报告事件")
+                                compact: true
+                                subtle: true
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 400
+                                ToolTip.text: qsTr("显示所有 IED 的报告事件，并重置事件和来源筛选")
+                                onClicked: {
+                                    controller.logController.resetEventFilters()
+                                    controller.logController.eventAnomaliesOnly = false
+                                    controller.logController.eventCategoryFilter = "report"
+                                    serverLog.currentTab = 0
+                                }
+                            }
                         }
                     }
                 }
                 }
+                AppButton {
+                    visible: !root.pointDetailsVisible
+                    Layout.alignment: Qt.AlignTop
+                    text: qsTr("展开详情")
+                    compact: true
+                    subtle: true
+                    onClicked: root.pointDetailsVisible = true
+                }
+                Panel {
+                    objectName: "panel_61850_server_pointdetails"
+                    visible: root.pointDetailsVisible
+                    Layout.preferredWidth: 265
+                    Layout.minimumWidth: 240
+                    Layout.maximumWidth: 310
+                    Layout.fillHeight: true
+                    contentPadding: 12
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 10
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("对象详情")
+                                color: Theme.primaryText
+                                font.pixelSize: Theme.fontSection
+                                font.weight: Font.Bold
+                            }
+                            AppToolButton {
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                Accessible.name: qsTr("收起详情")
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 400
+                                ToolTip.text: qsTr("收起详情")
+                                contentItem: AppIcon { name: "chevron"; iconSize: 13; iconColor: Theme.secondaryText }
+                                onClicked: root.pointDetailsVisible = false
+                            }
+                        }
+                        Label {
+                            objectName: "lbl_61850_server_pointreference"
+                            Layout.fillWidth: true
+                            text: pointList.currentItem ? pointList.currentItem.pointReference : qsTr("请选择点位")
+                            color: pointList.currentItem ? Theme.accentDark : Theme.mutedText
+                            font.pixelSize: Theme.fontSmall
+                            font.family: "Consolas"
+                            wrapMode: Text.WrapAnywhere
+                        }
+                        ScrollView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            ColumnLayout {
+                                width: parent.width
+                                spacing: 0
+                                Repeater {
+                                    model: pointList.currentItem ? [
+                                        [qsTr("描述"), pointList.currentItem.pointName],
+                                        [qsTr("访问点"), pointList.currentItem.accessPoint],
+                                        ["FC", pointList.currentItem.functionalConstraint],
+                                        ["CDC", pointList.currentItem.commonDataClass],
+                                        [qsTr("数据类型"), pointList.currentItem.basicType],
+                                        [qsTr("单位"), pointList.currentItem.unit || "—"],
+                                        [qsTr("当前值"), pointList.currentItem.pointValue],
+                                        [qsTr("预设值"), pointList.currentItem.hasPreset ? pointList.currentItem.presetValue : "—"],
+                                        [qsTr("读取状态"), pointList.currentItem.qualityText],
+                                        [qsTr("本地观测时间"), pointList.currentItem.updatedTime],
+                                        [qsTr("属性"), pointList.currentItem.attributeText]
+                                    ] : []
+                                    RowLayout {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 28
+                                        Label { Layout.preferredWidth: 86; text: modelData[0]; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight }
+                                        Label { Layout.fillWidth: true; text: modelData[1] || "—"; color: Theme.primaryText; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight }
+                                    }
+                                }
+                                Item { Layout.fillHeight: true }
+                            }
+                        }
+                    }
+                }
             }
 
             CommunicationLogPanel {
+                id: serverLog
                 SplitView.preferredHeight: 260
                 SplitView.minimumHeight: 210
                 logController: controller.logController

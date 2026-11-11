@@ -20,7 +20,7 @@ type "%BUILD_LOG%"
 echo.
 echo [信息] 完整日志：%BUILD_LOG%
 if "%BUILD_RESULT%"=="0" (
-    if defined BUILD_COMPLETED for %%A in ("%PROJECT_DIR%\install\bin\PowerComm104.exe") do if exist "%%~fA" echo [产物] %%~fA  修改时间：%%~tA  大小：%%~zA 字节
+    if defined BUILD_COMPLETED for %%A in ("%INSTALL_DIR%\bin\PowerComm104.exe") do if exist "%%~fA" echo [产物] %%~fA  修改时间：%%~tA  大小：%%~zA 字节
 ) else (
     echo [错误] 构建未完成，退出码：%BUILD_RESULT%。请查看上述日志。
 )
@@ -36,12 +36,13 @@ rem 默认使用本机 Visual Studio 2022 的 MSVC 工具链编译，
 rem 辅助脚本优先使用 PowerShell 7（pwsh 7.6 及以上），未安装时回退 Windows PowerShell。
 rem 编译完成后安装到仓库根目录的 install，可执行文件和 Qt 运行时 DLL 均位于 install\bin。
 rem
-rem 用法：build.bat [Release/Debug] [clean] [-qt Qt目录] [-jobs 并行数]
+rem 用法：build.bat [Release/Debug] [clean] [-qt Qt目录] [-jobs 并行数] [-install-dir 安装目录]
 rem   Release  构建配置，默认 Release
 rem   Debug    构建配置，输出调试版
 rem   clean    清理本脚本专用构建目录后重新配置编译
 rem   -qt      显式指定 Qt 目录，默认自动查找 Qt 6.10 及以上版本
 rem   -jobs    并行编译任务数，默认取本机 CPU 核数
+rem   -install-dir  安装到指定目录，默认使用仓库根目录下的 install
 rem ============================================================
 
 rem 脚本位于 install\bin，仓库根目录是其上两级。
@@ -82,6 +83,13 @@ if /i "%ARG%"=="-qt" (
 if /i "%ARG%"=="-jobs" (
     if "%~2"=="" goto :bad_usage
     set "BUILD_JOBS=%~2"
+    shift
+    shift
+    goto :parse_args
+)
+if /i "%ARG%"=="-install-dir" (
+    if "%~2"=="" goto :bad_usage
+    for %%I in ("%~2") do set "INSTALL_DIR=%%~fI"
     shift
     shift
     goto :parse_args
@@ -158,7 +166,12 @@ if errorlevel 1 goto :fail
 
 echo [信息] 安装到 %INSTALL_DIR% ...
 cmake --install "%BUILD_DIR%" %CONFIG_ARG% --prefix "%INSTALL_DIR%"
-if errorlevel 1 goto :fail
+if errorlevel 1 (
+    echo [ERROR] Installation failed. A running application may be using files in "%INSTALL_DIR%\bin".
+    echo [INFO] If the log reports a file access error, close the application using it and retry.
+    echo [INFO] To keep it running, use -install-dir with a separate installation directory.
+    goto :fail
+)
 
 set "MISSING_EXE="
 for %%A in (PowerCommTools PowerComm104 PowerComm61850 PowerCommModbus) do (
@@ -180,21 +193,22 @@ echo [完成] 可执行文件已输出到 %INSTALL_DIR%\bin
 exit /b 0
 
 :bad_jobs
-echo [错误] -jobs 必须为正整数。
+echo [ERROR] -jobs must be a positive integer.
 :fail
 popd
 echo [错误] 构建失败，请查看上面的日志。
 exit /b 1
 
 :usage
-echo 用法：build.bat [Release/Debug] [clean] [-qt Qt目录] [-jobs 并行数]
+echo Usage: build.bat [Release/Debug] [clean] [-qt QtDir] [-jobs N] [-install-dir Dir]
 echo 示例：build.bat
 echo       build.bat Debug -jobs 8
 echo       build.bat Release clean -qt C:\Qt\6.10.3\msvc2022_64
+echo       build.bat -install-dir "%PROJECT_DIR%\install\alternate"
 exit /b 0
 
 :bad_usage
-echo 用法：build.bat [Release/Debug] [clean] [-qt Qt目录] [-jobs 并行数]
+echo Usage: build.bat [Release/Debug] [clean] [-qt QtDir] [-jobs N] [-install-dir Dir]
 exit /b 1
 
 rem ---------- 子过程 ----------

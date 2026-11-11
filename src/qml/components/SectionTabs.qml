@@ -13,6 +13,9 @@ TabBar {
     property var enabledFlags: []
     // 与 titles 一一对应的悬浮说明；仅在页签被置灰时显示。
     property var tooltips: []
+    property var tabCounts: []
+
+    signal tabActivated(int index)
 
     spacing: 3
     padding: 3
@@ -33,8 +36,11 @@ TabBar {
             readonly property bool active: root.currentIndex === tabIndex
             readonly property bool available: tabIndex >= root.enabledFlags.length
                 || root.enabledFlags[tabIndex] !== false
-            text: root.translationContext.length > 0
+            readonly property string title: root.translationContext.length > 0
                 ? qsTranslate(root.translationContext, modelData) : modelData
+            text: tabIndex < root.tabCounts.length
+                ? "%1（%2）".arg(title).arg(root.tabCounts[tabIndex] || 0) : title
+            onClicked: root.tabActivated(tabIndex)
             enabled: available
             opacity: available ? 1 : 0.4
             implicitHeight: 32

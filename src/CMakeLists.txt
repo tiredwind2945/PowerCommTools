@@ -45,7 +45,6 @@ target_compile_definitions(powercommtools_applicationruntime PRIVATE
 include(app/sources.cmake)
 include(qml/sources.cmake)
 include(modules/network/sources.cmake)
-include(modules/fileanalysis/sources.cmake)
 
 set_source_files_properties(resources/icons/app.png
     PROPERTIES QT_RESOURCE_ALIAS icons/app.png)
@@ -94,12 +93,29 @@ if(WIN32)
     target_link_libraries(powercommtools_appsupportqml PRIVATE dwmapi)
 endif()
 
+# Qt's import scanner output can outlive a moved module's directory.
+include(${PROJECT_SOURCE_DIR}/cmake/qmlimportscan.cmake)
+
+# Remove the old generated module index, which Qt can mistake for the built-in
+# QML module on case-insensitive filesystems after the output directory moves.
+set(_legacy_suite_qmldir "${CMAKE_CURRENT_BINARY_DIR}/qml/qmldir")
+if(EXISTS "${_legacy_suite_qmldir}")
+    file(STRINGS "${_legacy_suite_qmldir}" _legacy_suite_module LIMIT_COUNT 1)
+    if(_legacy_suite_module STREQUAL "module PowerCommTools")
+        file(REMOVE "${_legacy_suite_qmldir}")
+    endif()
+endif()
+powercommtools_invalidate_legacy_qml_scan(powercommtools "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+foreach(_app IN ITEMS powercomm104 powercomm61850 powercommmodbus)
+    powercommtools_invalidate_legacy_qml_scan(${_app} "${CMAKE_CURRENT_BINARY_DIR}/app/${_app}" "${CMAKE_CURRENT_BINARY_DIR}")
+endforeach()
+
 qt_add_qml_module(powercommtools_qml
     STATIC
     URI PowerCommTools
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
-    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qml
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/PowerCommTools
     NO_GENERATE_EXTRA_QMLDIRS
     IMPORTS
         TARGET powercommtools_controlsqml
@@ -108,22 +124,23 @@ qt_add_qml_module(powercommtools_qml
         TARGET powercommtools_iec104qml
         TARGET powercommtools_iec61850qml
         TARGET powercommtools_modbusqml
+        TARGET powercommtools_fileanalysisqml
     QML_FILES
         qml/Main.qml
         ${powercommtools_application_qml_files}
-        ${powercommtools_fileanalysis_qml_files}
         ${powercommtools_network_qml_files}
     SOURCES
         ${powercommtools_network_qml_types}
-        ${powercommtools_fileanalysis_qml_types}
     RESOURCES
         resources/images/brandmark.png
         resources/images/homehero.png
 )
 
+# Keep the former direct resource URL available to existing consumers.
+qt_add_resources(powercommtools_qml modules/fileanalysis/fileanalysislegacy.qrc)
+
 target_link_libraries(powercommtools_qml PRIVATE
     powercommtools_network
-    powercommtools_fileanalysis
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
 )
 
@@ -162,6 +179,7 @@ if(POWERCOMMTOOLS_BUILD_SUITE)
             powercommtools_iec104qmlplugin
             powercommtools_iec61850qmlplugin
             powercommtools_modbusqmlplugin
+            powercommtools_fileanalysisqmlplugin
     )
 endif()
 

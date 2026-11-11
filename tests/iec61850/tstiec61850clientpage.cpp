@@ -1,4 +1,5 @@
 #include "iec61850clientcontroller.h"
+#include "iec61850clientsessionmanager.h"
 
 #include <QFile>
 #include <QJSValue>
@@ -8,7 +9,21 @@
 #include <QQuickStyle>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QTcpServer>
 #include <QtTest>
+
+static QQuickItem *findVisualItem(QQuickItem *parent, const QString &objectName)
+{
+    if (!parent)
+        return nullptr;
+    if (parent->objectName() == objectName)
+        return parent;
+    for (QQuickItem *child : parent->childItems()) {
+        if (auto *match = findVisualItem(child, objectName))
+            return match;
+    }
+    return nullptr;
+}
 
 class Iec61850ClientPageTest : public QObject
 {
@@ -17,7 +32,11 @@ class Iec61850ClientPageTest : public QObject
 private slots:
     void refreshesPreviewWhenCategoryAndModelChange();
     void pickerFiltersTargetsAndColumnFilterIsDebounced();
+    void clearsPointSelectionWhenFilterChanges();
+    void keepsSearchAccessibleWhenOptionsShrink();
+    void clearsReportSelectionWhenFiltered();
     void exposesDiagnosticsAndExportActions();
+    void switchesConcurrentIedSessions();
 };
 
 void Iec61850ClientPageTest::refreshesPreviewWhenCategoryAndModelChange()
@@ -100,15 +119,21 @@ void Iec61850ClientPageTest::pickerFiltersTargetsAndColumnFilterIsDebounced()
     QTest::qWait(50);
 
     // 三个遥控点：用于验证目标选择器的搜索与下标映射。
-    const QByteArray model = R"(<SCL><IED name="IED1"><AccessPoint name="S1"><Server><LDevice inst="LD0"><LN lnClass="CSWI" inst="1" lnType="L"/></LDevice></Server></AccessPoint></IED><DataTypeTemplates><LNodeType id="L" lnClass="CSWI"><DO name="Pos1" type="D"/><DO name="Pos2" type="D"/><DO name="Pos3" type="D"/></LNodeType><DOType id="D" cdc="SPC"><DA name="Oper" bType="Struct" type="O" fc="CO"/></DOType><DAType id="O"><BDA name="ctlVal" bType="BOOLEAN"/></DAType></DataTypeTemplates></SCL>)";
+    const QByteArray model = R"(<SCL><IED name="IED1"><AccessPoint name="S1"><Server><LDevice inst="LD0"><LN lnClass="CSWI" inst="1" lnType="L"/></LDevice></Server></AccessPoint></IED><DataTypeTemplates><LNodeType id="L" lnClass="CSWI"><DO name="Pos1" type="D"/><DO name="Pos2" type="D"/><DO name="Pos3" type="D"/><DO name="Set" type="A"/></LNodeType><DOType id="D" cdc="SPC"><DA name="Oper" bType="Struct" type="O" fc="CO"/></DOType><DOType id="A" cdc="APC"><DA name="setVal" bType="FLOAT32" fc="SP"/></DOType><DAType id="O"><BDA name="ctlVal" bType="BOOLEAN"/></DAType></DataTypeTemplates></SCL>)";
     QFile file(directory.filePath(QStringLiteral("model.scd")));
     QVERIFY(file.open(QIODevice::WriteOnly));
     QCOMPARE(file.write(model), model.size());
     file.close();
     controller->openModel(QUrl::fromLocalFile(file.fileName()));
     QTRY_VERIFY(!controller->loading());
+    controller->setPointColumnFilter(1, QStringLiteral("no-such-point"));
     controller->setCategory(Iec61850PointRow::TeleControl);
     QTRY_COMPARE(controller->visiblePointCount(), 3);
+    controller->setCategory(Iec61850PointRow::TeleSignal);
+    QCOMPARE(controller->visiblePointCount(), 0);
+    controller->setCategory(Iec61850PointRow::TeleControl);
+    QTRY_COMPARE(controller->visiblePointCount(), 3);
+    controller->setPointColumnFilter(1, QString());
 
     auto *picker = page->findChild<QObject *>(QStringLiteral("picker_61850_control_target"));
     QVERIFY(picker);
@@ -118,6 +143,34 @@ void Iec61850ClientPageTest::pickerFiltersTargetsAndColumnFilterIsDebounced()
     QTRY_COMPARE(picker->property("optionCount").toInt(), 1);
     // 过滤后仍要回写被过滤前在可见点表中的行下标（Pos2 排第二）。
     QCOMPARE(picker->property("selectedIndex").toInt(), 1);
+    QTRY_COMPARE(page->property("selectedDataIndex").toInt(), 1);
+
+    // 无匹配结果必须清除实际操作目标，不能保留上一个选择。
+    QVERIFY(QMetaObject::invokeMethod(picker, "setSearchText",
+                                      Q_ARG(QVariant, QStringLiteral("no such target"))));
+    QTRY_COMPARE(picker->property("optionCount").toInt(), 0);
+    QTRY_COMPARE(page->property("selectedDataIndex").toInt(), -1);
+    auto *operate = page->findChild<QQuickItem *>(QStringLiteral("btn_61850_client_operate"));
+    QVERIFY(operate);
+    QVERIFY(!operate->isEnabled());
+
+    // 两个选择器的搜索互不覆盖，切换后仅活动页面可以改变目标。
+    controller->setCategory(Iec61850PointRow::TeleAdjust);
+    auto *adjust = page->findChild<QObject *>(QStringLiteral("picker_61850_adjust_target"));
+    QVERIFY(adjust);
+    QTRY_COMPARE(adjust->property("optionCount").toInt(), 1);
+    QTRY_COMPARE(page->property("selectedDataIndex").toInt(), 0);
+    QVERIFY(QMetaObject::invokeMethod(adjust, "setSearchText",
+                                      Q_ARG(QVariant, QStringLiteral("missing"))));
+    QTRY_COMPARE(page->property("selectedDataIndex").toInt(), -1);
+    auto *write = page->findChild<QQuickItem *>(QStringLiteral("btn_61850_client_adjust"));
+    QVERIFY(write);
+    QVERIFY(!write->isEnabled());
+    controller->setCategory(Iec61850PointRow::TeleControl);
+    QTRY_COMPARE(picker->property("optionCount").toInt(), 0);
+    QTRY_COMPARE(page->property("selectedDataIndex").toInt(), -1);
+    QVERIFY(QMetaObject::invokeMethod(picker, "setSearchText",
+                                      Q_ARG(QVariant, QStringLiteral("Pos2"))));
     QTRY_COMPARE(page->property("selectedDataIndex").toInt(), 1);
 
     // 列过滤防抖：连续输入只提交最后一次，且延迟提交。
@@ -144,6 +197,205 @@ void Iec61850ClientPageTest::pickerFiltersTargetsAndColumnFilterIsDebounced()
                             .arg(buttonRect.right()).arg(pageItem->width())));
 }
 
+void Iec61850ClientPageTest::clearsPointSelectionWhenFilterChanges()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ClientPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *controller = page->findChild<Iec61850ClientController *>();
+    QVERIFY(controller);
+    const QByteArray model = R"(<SCL><IED name="IED1"><AccessPoint name="S1"><Server><LDevice inst="LD0"><LN lnClass="GGIO" inst="1" lnType="L"/></LDevice></Server></AccessPoint></IED><DataTypeTemplates><LNodeType id="L" lnClass="GGIO"><DO name="Ind1" type="D"/><DO name="Ind2" type="D"/><DO name="Pos" type="C"/></LNodeType><DOType id="D" cdc="SPS"><DA name="stVal" bType="BOOLEAN" fc="ST"/></DOType><DOType id="C" cdc="SPC"><DA name="Oper" bType="Struct" type="O" fc="CO"/></DOType><DAType id="O"><BDA name="ctlVal" bType="BOOLEAN"/></DAType></DataTypeTemplates></SCL>)";
+    QFile file(directory.filePath(QStringLiteral("model.scd")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(model), model.size());
+    file.close();
+    controller->openModel(QUrl::fromLocalFile(file.fileName()));
+    QTRY_VERIFY(!controller->loading());
+    QTRY_COMPARE(controller->visiblePointCount(), 2);
+    QVERIFY(page->setProperty("selectedDataIndex", 1));
+    controller->setPointColumnFilter(1, QStringLiteral("Ind1"));
+    QTRY_COMPARE(controller->visiblePointCount(), 1);
+    QCOMPARE(page->property("selectedDataIndex").toInt(), -1);
+    QVERIFY(controller->pointDetails(-1).isEmpty());
+    QVERIFY(page->setProperty("selectedDataIndex", 0));
+    QVERIFY(controller->pointDetails(0).value(QStringLiteral("reference")).toString()
+                .contains(QStringLiteral("Ind1")));
+    controller->setCategory(Iec61850PointRow::TeleControl);
+    QTRY_COMPARE(controller->visiblePointCount(), 1);
+    controller->setCategory(Iec61850PointRow::TeleSignal);
+    QTRY_COMPARE(controller->visiblePointCount(), 1);
+    QVERIFY(controller->pointDetails(0).value(QStringLiteral("reference")).toString()
+                .contains(QStringLiteral("Ind1")));
+    controller->setPointColumnFilter(1, QStringLiteral("no-such-point"));
+    QTRY_COMPARE(controller->visiblePointCount(), 0);
+    QCOMPARE(page->property("selectedDataIndex").toInt(), -1);
+}
+
+void Iec61850ClientPageTest::keepsSearchAccessibleWhenOptionsShrink()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850PointPicker.qml")));
+    QStringList options;
+    for (int i = 0; i < 31; ++i)
+        options.append(QStringLiteral("Point%1").arg(i));
+    QScopedPointer<QObject> picker(component.createWithInitialProperties(
+        {{QStringLiteral("optionLabels"), options}}));
+    QVERIFY2(picker, qPrintable(component.errorString()));
+    QVERIFY(picker->property("searchVisible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(picker.get(), "setSearchText",
+                                      Q_ARG(QVariant, QStringLiteral("Point30"))));
+    QCOMPARE(picker->property("optionCount").toInt(), 1);
+    QVERIFY(picker->setProperty("optionLabels", QStringList{QStringLiteral("Other")}));
+    QCOMPARE(picker->property("optionCount").toInt(), 0);
+    QVERIFY(picker->property("searchVisible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(picker.get(), "setSearchText", Q_ARG(QVariant, QString())));
+    QCOMPARE(picker->property("optionCount").toInt(), 1);
+    QVERIFY(!picker->property("searchVisible").toBool());
+}
+
+void Iec61850ClientPageTest::clearsReportSelectionWhenFiltered()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ClientPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *controller = page->findChild<Iec61850ClientController *>();
+    QVERIFY(controller);
+    auto *proxy = qobject_cast<QSortFilterProxyModel *>(controller->reportModel());
+    QVERIFY(proxy);
+    auto *reports = qobject_cast<Iec61850ClientReportModel *>(proxy->sourceModel());
+    QVERIFY(reports);
+    Iec61850ClientReportRow first;
+    first.reference = first.displayReference = QStringLiteral("first");
+    Iec61850ClientReportRow second;
+    second.reference = second.displayReference = QStringLiteral("second");
+    reports->setRows({first, second});
+    QCOMPARE(proxy->rowCount(), 2);
+    QVERIFY(page->setProperty("selectedReportIndex", 0));
+    controller->setReportSearchText(QStringLiteral("second"));
+    QCOMPARE(proxy->rowCount(), 1);
+    QCOMPARE(page->property("selectedReportIndex").toInt(), -1);
+    QVERIFY(page->setProperty("selectedReportIndex", 0));
+    controller->setReportSearchText(QString());
+    QCOMPARE(proxy->rowCount(), 2);
+    QCOMPARE(page->property("selectedReportIndex").toInt(), -1);
+
+    auto *adjust = page->findChild<QObject *>(QStringLiteral("le_61850_client_adjustvalue"));
+    QVERIFY(adjust);
+    QVERIFY(adjust->setProperty("text", QStringLiteral("0.000000001")));
+    QVERIFY(adjust->property("acceptableInput").toBool());
+    QVERIFY(adjust->setProperty("text", QStringLiteral("1e-20")));
+    QVERIFY(adjust->property("acceptableInput").toBool());
+}
+
+void Iec61850ClientPageTest::switchesConcurrentIedSessions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+    const QByteArray model = R"(<SCL><IED name="IED1"><AccessPoint name="S1"><Server><LDevice inst="LD0"><LN lnClass="GGIO" inst="1" lnType="L"/></LDevice></Server></AccessPoint></IED><IED name="IED2"><AccessPoint name="S1"><Server><LDevice inst="LD0"><LN lnClass="GGIO" inst="1" lnType="L"/></LDevice></Server></AccessPoint></IED><DataTypeTemplates><LNodeType id="L" lnClass="GGIO"><DO name="Ind1" type="D"/></LNodeType><DOType id="D" cdc="SPS"><DA name="stVal" bType="BOOLEAN" fc="ST"/></DOType></DataTypeTemplates></SCL>)";
+    QFile file(directory.filePath(QStringLiteral("two.scd")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write(model), model.size());
+    file.close();
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ClientPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *pageItem = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(pageItem);
+    pageItem->setWidth(1120);
+    pageItem->setHeight(720);
+    auto *manager = page->findChild<Iec61850ClientSessionManager *>();
+    QVERIFY(manager);
+    auto *first = manager->activeController();
+    first->openModel(QUrl::fromLocalFile(file.fileName()));
+    QTRY_VERIFY(!first->loading());
+    QVERIFY2(first->hasModel(), qPrintable(first->errorText()));
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    QVERIFY(first->connectToIed(QStringLiteral("127.0.0.1"), QString::number(server.serverPort())));
+
+    auto *header = page->findChild<QObject *>(QStringLiteral("header_61850_client_points"));
+    QQuickItem *column = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((column = findVisualItem(pageItem, QStringLiteral("le_61850_client_pointfilter_1"))), 5000);
+    auto *reportSearch = page->findChild<QObject *>(QStringLiteral("le_61850_reportsearch"));
+    QVERIFY(header);
+    QVERIFY(column);
+    QVERIFY(reportSearch);
+    auto reportModel = [](Iec61850ClientController *controller) {
+        auto *proxy = qobject_cast<QSortFilterProxyModel *>(controller->reportModel());
+        auto *source = proxy ? qobject_cast<Iec61850ClientReportModel *>(proxy->sourceModel()) : nullptr;
+        if (source) {
+            Iec61850ClientReportRow report;
+            report.reference = report.displayReference = QStringLiteral("ExampleReport");
+            source->setRows({report});
+        }
+        return proxy;
+    };
+    auto *firstReports = reportModel(first);
+    QVERIFY(firstReports);
+    QCOMPARE(first->visiblePointCount(), 1);
+    QSignalSpy filterSpy(header, SIGNAL(filterTextEdited(int, QString)));
+    QVERIFY(column->setProperty("text", QStringLiteral("missing")));
+    QVERIFY(QMetaObject::invokeMethod(column, "textEdited"));
+    QCOMPARE(filterSpy.count(), 0);
+    QVERIFY(reportSearch->setProperty("text", QStringLiteral("missing")));
+    QVERIFY(QMetaObject::invokeMethod(reportSearch, "textEdited"));
+    QCOMPARE(firstReports->rowCount(), 0);
+
+    // 输入还在防抖期时切换，当前文本立即作用于新设备，不留延迟任务。
+    QVERIFY(QMetaObject::invokeMethod(page.data(), "selectIed", Q_ARG(QVariant, 1)));
+    auto *second = manager->activeController();
+    QVERIFY(second != first);
+    QCOMPARE(second->currentIedName(), QStringLiteral("IED2"));
+    QCOMPARE(column->property("text").toString(), QStringLiteral("missing"));
+    QCOMPARE(second->visiblePointCount(), 0);
+    auto *secondReports = reportModel(second);
+    QVERIFY(secondReports);
+    QCOMPARE(secondReports->rowCount(), 0);
+    QTest::qWait(250);
+    QCOMPARE(first->visiblePointCount(), 1);
+    QCOMPARE(second->visiblePointCount(), 0);
+    QVERIFY(first->connecting() || first->connected());
+    QCOMPARE(manager->iedStates().value(QStringLiteral("IED1")).toString(), QStringLiteral("connecting"));
+    auto *modelButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_model"));
+    QVERIFY(modelButton);
+    QVERIFY(!modelButton->property("enabled").toBool());
+    QVERIFY(second->connectToIed(QStringLiteral("127.0.0.1"), QString::number(server.serverPort())));
+    QCOMPARE(manager->activeConnectionCount(), 2);
+
+    // 在第二个设备修改条件后立即返回，第一个设备必须使用屏幕上最新的条件。
+    QVERIFY(column->setProperty("text", QStringLiteral("Ind1")));
+    const int emittedBeforeEdit = filterSpy.count();
+    QVERIFY(QMetaObject::invokeMethod(column, "textEdited"));
+    QCOMPARE(filterSpy.count(), emittedBeforeEdit);
+    QVERIFY(reportSearch->setProperty("text", QStringLiteral("Example")));
+    QVERIFY(QMetaObject::invokeMethod(reportSearch, "textEdited"));
+    QVERIFY(QMetaObject::invokeMethod(page.data(), "selectIed", Q_ARG(QVariant, 0)));
+    QCOMPARE(manager->activeController(), first);
+    QCOMPARE(page->property("currentIedName").toString(), QStringLiteral("IED1"));
+    QCOMPARE(column->property("text").toString(), QStringLiteral("Ind1"));
+    QCOMPARE(first->visiblePointCount(), 1);
+    QCOMPARE(firstReports->rowCount(), 1);
+    QTest::qWait(250);
+    QCOMPARE(second->visiblePointCount(), 0);
+    QVERIFY(QMetaObject::invokeMethod(page.data(), "selectIed", Q_ARG(QVariant, 1)));
+    QCOMPARE(second->visiblePointCount(), 1);
+    QCOMPARE(secondReports->rowCount(), 1);
+    QVERIFY(second->connecting() || second->connected());
+    QVERIFY(manager->requestClose());
+    QTRY_COMPARE(manager->activeConnectionCount(), 0);
+}
+
 void Iec61850ClientPageTest::exposesDiagnosticsAndExportActions()
 {
     QTemporaryDir directory;
@@ -159,6 +411,15 @@ void Iec61850ClientPageTest::exposesDiagnosticsAndExportActions()
     QVERIFY(controller);
 
     // 诊断与交付入口必须是真实控件，而不是只写在评审建议里。
+    auto *detailButton = page->findChild<QObject *>(QStringLiteral("btn_61850_client_pointdetails"));
+    auto *detailPanel = page->findChild<QObject *>(QStringLiteral("panel_61850_client_pointdetails"));
+    QVERIFY(detailButton);
+    QVERIFY(detailPanel);
+    QVERIFY(page->property("pointDetailsVisible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(detailButton, "clicked"));
+    QVERIFY(!page->property("pointDetailsVisible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(detailButton, "clicked"));
+    QVERIFY(page->property("pointDetailsVisible").toBool());
     QVERIFY(page->findChild<QObject *>(QStringLiteral("lsv_61850_client_entries")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_61850_client_exportentries")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_61850_client_clearentries")));

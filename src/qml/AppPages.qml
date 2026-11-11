@@ -8,6 +8,7 @@ import PowerComm.Services
 import PowerComm.IEC104
 import PowerComm.IEC61850
 import PowerComm.Modbus
+import PowerComm.FileAnalysis
 
 Item {
     id: root

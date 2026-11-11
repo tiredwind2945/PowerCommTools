@@ -133,6 +133,10 @@ QVariantMap ScdViewerController::communicationSummary() const
 {
     return m_communicationSummary;
 }
+QVariantList ScdViewerController::communicationAddresses() const
+{
+    return m_communicationAddresses;
+}
 QAbstractItemModel *ScdViewerController::treeModel() { return &m_treeModel; }
 QAbstractItemModel *ScdViewerController::dataObjectModel() { return &m_dataObjectModel; }
 QAbstractItemModel *ScdViewerController::validationModel() { return &m_validationIssueModel; }
@@ -208,7 +212,18 @@ void ScdViewerController::openFile(const QUrl &fileUrl)
             return result;
         }
         result.model = parser.model();
-        result.communication = parser.communication();
+        const CommunicationInfo &communication = parser.communication();
+        for (const SubNetworkInfo &subNetwork : communication.subnetworks) {
+            for (const ConnectedAPInfo &connected : subNetwork.connectedAPs) {
+                result.communicationByIed[connected.iedName].append(QVariantMap{
+                    {QStringLiteral("accessPoint"), connected.apName},
+                    {QStringLiteral("subNetwork"), subNetwork.name},
+                    {QStringLiteral("ip"), connected.address.ip},
+                    {QStringLiteral("subnet"), connected.address.subnet},
+                    {QStringLiteral("gateway"), connected.address.gateway},
+                    {QStringLiteral("mac"), connected.address.mac}});
+            }
+        }
         ScdValidator validator(parser.getIED());
         ValidateResult validation;
         validator.validate(validation);
@@ -233,7 +248,7 @@ void ScdViewerController::closeFile()
         return;
     }
     m_document = {};
-    m_communication = {};
+    m_communicationByIed.clear();
     m_validationIssueModel.clear();
     m_filePath.clear();
     m_fileSize.clear();
@@ -372,7 +387,7 @@ void ScdViewerController::applyLoadResult(LoadResult result)
         return;
     }
     m_document = std::move(result.model);
-    m_communication = std::move(result.communication);
+    m_communicationByIed = std::move(result.communicationByIed);
     m_validationIssueModel.setIssues(std::move(result.validationIssues));
     m_filePath = result.path;
     m_fileSize = result.size;
@@ -400,6 +415,7 @@ void ScdViewerController::clearSelection()
     m_dataSetSummary.clear();
     m_reportSummary.clear();
     m_communicationSummary.clear();
+    m_communicationAddresses.clear();
     m_dataObjectModel.setRows({});
     emit selectionChanged();
 }
@@ -629,18 +645,27 @@ void ScdViewerController::updateAssociationSummaries(const ScdTreeModel::Node &n
                               {QStringLiteral("accessPoint"), QStringLiteral("-")},
                               {QStringLiteral("ip"), QStringLiteral("-")},
                               {QStringLiteral("subNetwork"), QStringLiteral("-")},
-                              {QStringLiteral("mac"), QStringLiteral("-")}};
-    for (const SubNetworkInfo &subNetwork : m_communication.subnetworks) {
-        for (const ConnectedAPInfo &connected : subNetwork.connectedAPs) {
-            if (connected.iedName != iedName)
-                continue;
-            communication[QStringLiteral("accessPoint")] = present(connected.apName);
-            communication[QStringLiteral("ip")] = present(connected.address.ip);
-            communication[QStringLiteral("subNetwork")] = present(subNetwork.name);
-            communication[QStringLiteral("mac")] = present(connected.address.mac);
-            m_communicationSummary = communication;
-            return;
+                              {QStringLiteral("mac"), QStringLiteral("-")},
+                              {QStringLiteral("count"), 0}};
+    m_communicationAddresses.clear();
+    const SclAccessPointModel *accessPoint = accessPointForNode(node);
+    if (!iedName.isEmpty()) {
+        const QVariantList addresses = m_communicationByIed.value(iedName);
+        if (!accessPoint) {
+            m_communicationAddresses = addresses;
+        } else {
+            for (const QVariant &entry : addresses) {
+                if (entry.toMap().value(QStringLiteral("accessPoint")).toString() == accessPoint->name)
+                    m_communicationAddresses.append(entry);
+            }
         }
     }
+    if (!m_communicationAddresses.isEmpty()) {
+        const QVariantMap first = m_communicationAddresses.first().toMap();
+        for (const QString &key : {QStringLiteral("accessPoint"), QStringLiteral("ip"),
+                                   QStringLiteral("subNetwork"), QStringLiteral("mac")})
+            communication[key] = present(first.value(key).toString());
+    }
+    communication[QStringLiteral("count")] = m_communicationAddresses.size();
     m_communicationSummary = communication;
 }

@@ -1,22 +1,8 @@
-include(../../src/modules/fileanalysis/sources.cmake)
-
 qt_add_executable(scdviewercontrollertest
     tstscdviewercontroller.cpp
 )
 target_compile_definitions(scdviewercontrollertest PRIVATE
     POWERCOMMTOOLS_TEST_ARTIFACT_DIR="${CMAKE_CURRENT_BINARY_DIR}/visualqa")
-
-qt_add_qml_module(scdviewercontrollertest
-    URI PowerCommTools
-    VERSION 1.0
-    NO_CACHEGEN
-    NO_GENERATE_EXTRA_QMLDIRS
-    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/scdqml/PowerCommTools
-    QML_FILES
-        ${powercommtools_fileanalysis_qml_files}
-    SOURCES
-        ${powercommtools_fileanalysis_qml_types}
-)
 
 target_include_directories(scdviewercontrollertest PRIVATE
     ../../src/modules/fileanalysis
@@ -24,6 +10,7 @@ target_include_directories(scdviewercontrollertest PRIVATE
 
 target_link_libraries(scdviewercontrollertest PRIVATE
     powercommtools_fileanalysis
+    powercommtools_fileanalysisqmlplugin
     powercommtools_controlsqmlplugin
     PowerComm::Data
     QXlsx::QXlsx

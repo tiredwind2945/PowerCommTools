@@ -1,12 +1,16 @@
 import QtQuick
+import QtQuick.Layouts
 import PowerComm.AppSupport
 import PowerComm.IEC61850
+import PowerComm.FileAnalysis
 
 ProtocolApplicationWindow {
     id: window
     applicationTitle: "PowerComm61850"
+    documentationButtonVisible: true
+    onDocumentationRequested: engineeringGuideDialog.open()
     selectedModeId: "iec61850-client"
-    modeSelectorSubtitle: qsTr("选择本次要使用的 IEC 61850 工作端")
+    modeSelectorSubtitle: qsTr("选择本次要使用的 IEC 61850 工作模式")
     modeOptions: [
         {
             "modeId": "iec61850-client",
@@ -31,13 +35,37 @@ ProtocolApplicationWindow {
                 qsTr("配置 MMS 服务地址"),
                 qsTr("维护模拟值并响应客户端")
             ]
+        },
+        {
+            "modeId": "iec61850-files",
+            "title": qsTr("文件查看"),
+            "description": qsTr("浏览和校验 SCD、CID 等工程文件"),
+            "iconName": "folder",
+            "actionText": qsTr("进入文件查看"),
+            "bullets": [
+                qsTr("浏览 IED 与逻辑节点模型"),
+                qsTr("查看数据对象和通信配置"),
+                qsTr("校验文件并定位问题")
+            ]
         }
     ]
 
-    Iec61850Workspace {
+    Iec61850EngineeringGuideDialog {
+        id: engineeringGuideDialog
+    }
+
+    StackLayout {
         anchors.fill: parent
-        currentTool: window.activeModeId.length > 0
-                     ? window.activeModeId : window.selectedModeId
-        onCloseReady: window.completeClose()
+        currentIndex: window.activeModeId === "iec61850-files" ? 1 : 0
+
+        function requestClose() { return protocolWorkspace.requestClose() }
+
+        Iec61850Workspace {
+            id: protocolWorkspace
+            currentTool: window.activeModeId.length > 0
+                         ? window.activeModeId : window.selectedModeId
+            onCloseReady: window.completeClose()
+        }
+        FileAnalysisWorkspacePage { sclOnly: true }
     }
 }

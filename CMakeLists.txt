@@ -130,13 +130,30 @@ foreach(_target IN LISTS _powercommtools_gui_targets)
     if(WIN32)
         list(APPEND _deploy_extra_options NO_COMPILER_RUNTIME)
     endif()
-    qt_generate_deploy_qml_app_script(
-        TARGET ${_target}
-        OUTPUT_SCRIPT _deploy_script
-        NO_UNSUPPORTED_PLATFORM_ERROR
-        DEPLOY_USER_QML_MODULES_ON_UNSUPPORTED_PLATFORM
-        ${_deploy_extra_options}
-    )
+    if(WIN32 AND QT6_IS_SHARED_LIBS_BUILD AND NOT CMAKE_CROSSCOMPILING)
+        # qt_generate_deploy_qml_app_script forces replacement on Windows.
+        # Let windeployqt reuse unchanged files that may be in use instead.
+        qt6_generate_deploy_script(
+            TARGET ${_target}
+            OUTPUT_SCRIPT _deploy_script
+            CONTENT "
+qt6_deploy_qml_imports(TARGET ${_target} PLUGINS_FOUND plugins_found)
+qt6_deploy_runtime_dependencies(
+    EXECUTABLE \"$<TARGET_FILE:${_target}>\"
+    ADDITIONAL_MODULES \${plugins_found}
+    GENERATE_QT_CONF
+    NO_COMPILER_RUNTIME
+    NO_OVERWRITE
+)")
+    else()
+        qt_generate_deploy_qml_app_script(
+            TARGET ${_target}
+            OUTPUT_SCRIPT _deploy_script
+            NO_UNSUPPORTED_PLATFORM_ERROR
+            DEPLOY_USER_QML_MODULES_ON_UNSUPPORTED_PLATFORM
+            ${_deploy_extra_options}
+        )
+    endif()
     install(SCRIPT ${_deploy_script})
 endforeach()
 unset(_deploy_extra_options)

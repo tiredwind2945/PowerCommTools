@@ -168,8 +168,12 @@ Linux 使用 `pkexec` 的标准管道；管理员侧在修改前保存仅管理�
 地址，并可以在本次已启动的 IED 间切换展示；模拟值和带 IED/AccessPoint 身份的客户端写入
 通过 Core 精确接口关联。点表行以 AccessPoint、MMS 域与引用三元组标识，共享点表 Model 按
 该三元组回填，同名引用不再依赖单一字段区分，协议事件和原始帧适配到统一通信日志。
-IEC61850 入口由模块内 `Iec61850Workspace.qml` 组合 Client/Server 标签页。Client 通过独立
-Controller 接入 Core 的 Qt 6 `IEC61850Client`，负责关联、在线模型枚举、顺序读写、控制、
+IEC61850 入口由模块内 `Iec61850Workspace.qml` 组合 Client/Server 标签页。Client 会话管理器
+最多允许 10 个同时连接或正在连接的 IED，每个会话以独立 Controller 接入 Core 的 Qt 6
+`IEC61850Client`，分别持有连接、点表、报告、控制状态和通信日志；工程模型在会话间复用，
+点击工程 IED 只切换展示，通过连接按钮建立当前 IED 的连接；切换不关闭其他会话，
+控制操作或预置未结束时拒绝切换，更换工程模型前必须断开所有会话。
+未加载工程模型时可直接连接远端 IED，关闭工作区时逐个断开。Controller 负责关联、在线模型枚举、顺序读写、控制、
 报告订阅和通信日志适配；点表与报告列表由 C++ Model 持有。主工作区按遥信、遥测、遥控、
 遥调分类，报告订阅作为独立入口。Client 默认导航以 IED 为最小节点，选中 IED 后切换其
 全部四遥和报告信息；LD/LN/DO/DA 协议层级只在辅助的完整模型对话框中展开，不占用日常
@@ -280,14 +284,15 @@ QML 按依赖边界拆成静态模块：`PowerComm.Controls` 承载主题、稳�
 设置与通信日志页面及 QML 类型，`PowerComm.AppSupport` 承载协议独立程序共用的窗口外壳、
 主题与界面语言入口和应用级服务，`PowerComm.IEC104` 与
 `PowerComm.IEC61850` 分别承载对应协议的工作区、页面和 QML 类型，`PowerComm.Modbus`
-承载 Modbus TCP/RTU 工作区、页面和 QML 类型。完整工具集专属的首页、导航登记、网络和
-文件分析页面继续由 `PowerCommTools` 承载。模块间使用 QML
+承载 Modbus TCP/RTU 工作区、页面和 QML 类型。`PowerComm.FileAnalysis` 承载文件分析工作区
+及其 QML 类型，供完整工具集和独立 PowerComm61850 复用；完整工具集专属的首页、导航登记和网络页面
+继续由 `PowerCommTools` 承载。模块间使用 QML
 `IMPORTS` 声明导入关系，不通过链接无关模块形成隐式依赖。
 
 各模块的 `*qmltypes.h` 用 `QML_FOREIGN` 登记库内类型，库通过 `qt_extract_metatypes`
 提供类型元数据。`powercommtools` 链接全部 QML 模块并加载 `PowerCommTools` 根组件；
 `powercomm104` 只链接公共 Controls、Services、AppSupport 和 IEC104 QML 模块，
-`powercomm61850` 对应链接公共模块与 IEC61850 QML 模块，`powercommmodbus` 对应链接公共模块与
+`powercomm61850` 对应链接公共模块、IEC61850 和文件分析 QML 模块，启动时可选择客户端、服务端或文件查看，文件选择器限定 SCD、ICD、CID 和 SSD；`powercommmodbus` 对应链接公共模块与
 Modbus QML 模块。三个协议独立程序只负责装配根页面或工作区，不链接完整工具集 QML 模块，也不复制
 页面、Controller 或 Model。
 注册声明不混入业务类，应用入口只负责装配根页面及链接模块。源码和 QML 清单由所属模块或

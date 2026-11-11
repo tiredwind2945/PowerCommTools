@@ -4,13 +4,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import PowerCommTools
+import PowerComm.FileAnalysis
 import PowerComm.Controls
 
 Item {
     id: root
 
     property bool embedded: false
+    property bool sclOnly: false
     property bool sessionActive: true
     readonly property url sourceFileUrl: session.sourceFileUrl
     readonly property bool structuredActive: session.structuredActive
@@ -324,7 +325,8 @@ Item {
                     Layout.fillWidth: true
                     text: root.loading
                           ? root.fileName
-                          : qsTr("打开 SCL/CCD、RCD、CIM/E、点表、CFG/DAT、SVG 或 DWG 开始浏览")
+                          : root.sclOnly ? qsTr("打开 SCD、ICD、CID 或 SSD 文件开始浏览")
+                                         : qsTr("打开 SCL/CCD、RCD、CIM/E、点表、CFG/DAT、SVG 或 DWG 开始浏览")
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.secondaryText
                     font.pixelSize: 13

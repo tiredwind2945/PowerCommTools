@@ -41,6 +41,7 @@ private slots:
     void acceptsDwgHeader();
     void loadsProvidedDwgSamples();
     void loadsAndBrowsesModel();
+    void showsCommunicationAddresses();
     void filtersTree();
     void rejectsUnsupportedAndMalformedFiles();
     void browsesRcdFile();
@@ -135,7 +136,7 @@ void ScdViewerControllerTest::retainsSvgFrameDuringZoom()
     const QString path = writeScd(directory, "continuous.svg", svg);
     QQmlEngine engine;
     QQmlComponent component(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/SvgFileBrowser.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/components/SvgFileBrowser.qml")));
     QScopedPointer<QObject> object(component.createWithInitialProperties({{"source", QUrl::fromLocalFile(path)}}));
     QVERIFY2(object, qPrintable(component.errorString()));
     auto *browser = qobject_cast<QQuickItem *>(object.data());
@@ -184,7 +185,7 @@ void ScdViewerControllerTest::rendersSvgDetailAtCurrentZoom()
         "<path d=\"M0 50000H100000\" stroke=\"black\" stroke-width=\"40\"/></svg>");
     QQmlEngine engine;
     QQmlComponent component(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/SvgFileBrowser.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/components/SvgFileBrowser.qml")));
     QScopedPointer<QObject> object(component.createWithInitialProperties({{"source", QUrl::fromLocalFile(path)}}));
     QVERIFY2(object, qPrintable(component.errorString()));
     auto *browser = qobject_cast<QQuickItem *>(object.data());
@@ -226,7 +227,7 @@ void ScdViewerControllerTest::previewsSvgAndSwitchesViews()
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"800\" height=\"400\" viewBox=\"0 0 800 400\">"
         "<rect width=\"800\" height=\"400\" fill=\"red\"/></svg>");
     QQmlEngine engine;
-    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/pages/FileAnalysisPage.qml")));
     QScopedPointer<QObject> pageObject(component.create());
     QVERIFY2(pageObject, qPrintable(component.errorString()));
     auto *page = qobject_cast<QQuickItem *>(pageObject.data());
@@ -290,7 +291,7 @@ void ScdViewerControllerTest::previewsSvgAndSwitchesViews()
     QCOMPARE(preview->property("source").toUrl(), QUrl());
 
     QQmlComponent previewComponent(&engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/components/SvgFileBrowser.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/components/SvgFileBrowser.qml")));
     QScopedPointer<QObject> failed(previewComponent.createWithInitialProperties(
         {{"source", QUrl::fromLocalFile(directory.filePath("missing.svg"))}}));
     QVERIFY2(failed, qPrintable(previewComponent.errorString()));
@@ -360,7 +361,7 @@ void ScdViewerControllerTest::browsesComtradeAndSvg()
     QVERIFY(!session.hasDocument());
 
     QQmlEngine engine;
-    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/pages/FileAnalysisPage.qml")));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
     auto *pageItem = qobject_cast<QQuickItem *>(page.data());
@@ -745,6 +746,119 @@ void ScdViewerControllerTest::loadsAndBrowsesModel()
              QStringLiteral("192.168.1.20"));
 }
 
+void ScdViewerControllerTest::showsCommunicationAddresses()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QByteArray contents = validScd();
+    const QByteArray originalCommunication = R"(<Communication><SubNetwork name="StationBus" type="8-MMS"><ConnectedAP iedName="P_MU01" apName="AP1">
+<Address><P type="IP">192.168.1.20</P><P type="IP-SUBNET">255.255.255.0</P></Address>
+</ConnectedAP></SubNetwork></Communication>)";
+    const QByteArray communication = R"(<Communication>
+<SubNetwork name="Bus-A" type="8-MMS">
+  <ConnectedAP iedName="P_MU01" apName="AP1"><Address><P type="MAC-Address">00-11-22-33-44-55</P></Address></ConnectedAP>
+  <ConnectedAP iedName="P_MU01" apName="AP2"><Address><P type="IP">192.168.2.20</P><P type="IP-GATEWAY">192.168.2.1</P></Address></ConnectedAP>
+  <ConnectedAP iedName="OTHER" apName="AP1"><Address><P type="IP">10.0.0.1</P></Address></ConnectedAP>
+</SubNetwork>
+<SubNetwork name="Bus-B" type="8-MMS">
+  <ConnectedAP iedName="P_MU01" apName="AP1"><Address><P type="IP">192.168.1.20</P><P type="IP-SUBNET">255.255.255.0</P></Address></ConnectedAP>
+</SubNetwork></Communication>)";
+    QVERIFY(contents.contains(originalCommunication));
+    contents.replace(originalCommunication, communication);
+    contents.replace("</AccessPoint></IED>",
+                     "</AccessPoint><AccessPoint name=\"AP2\"/><AccessPoint name=\"AP3\"/></IED>"
+                     "<IED name=\"OTHER\"><AccessPoint name=\"AP1\"/></IED>");
+    const QString path = writeScd(directory, QStringLiteral("addresses.scd"), contents);
+    QVERIFY(!path.isEmpty());
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/pages/FileAnalysisPage.qml")));
+    QScopedPointer<QObject> pageObject(component.create());
+    QVERIFY2(pageObject, qPrintable(component.errorString()));
+    auto *page = qobject_cast<QQuickItem *>(pageObject.get());
+    QVERIFY(page);
+    QQuickWindow window;
+    window.resize(1600, 1000);
+    page->setParentItem(window.contentItem());
+    page->setSize(QSizeF(1600, 1000));
+    window.show();
+    auto *controller = page->findChild<ScdViewerController *>();
+    QVERIFY(controller);
+    QVERIFY(openPageFile(page, QUrl::fromLocalFile(path)));
+    QTRY_VERIFY_WITH_TIMEOUT(!controller->loading(), 5000);
+    QVERIFY2(controller->hasDocument(), qPrintable(controller->errorMessage()));
+
+    QAbstractItemModel *tree = controller->treeModel();
+    const QModelIndex ied = tree->index(0, 0);
+    const QModelIndex ap1 = tree->index(0, 0, ied);
+    const QModelIndex ap2 = tree->index(1, 0, ied);
+    const QModelIndex ap3 = tree->index(2, 0, ied);
+    const QModelIndex otherIed = tree->index(1, 0);
+    QVERIFY(ied.isValid());
+    QVERIFY(ap1.isValid());
+    QVERIFY(ap2.isValid());
+    QVERIFY(ap3.isValid());
+    QVERIFY(otherIed.isValid());
+    controller->selectNode(ied);
+    QVariantList rows = controller->communicationAddresses();
+    QCOMPARE(rows.size(), 3);
+    QCOMPARE(controller->communicationSummary().value(QStringLiteral("count")).toInt(), 3);
+    QCOMPARE(rows.at(0).toMap().value(QStringLiteral("ip")).toString(), QString());
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("accessPoint")).toString(), QStringLiteral("AP2"));
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("gateway")).toString(), QStringLiteral("192.168.2.1"));
+    QCOMPARE(rows.at(2).toMap().value(QStringLiteral("subNetwork")).toString(), QStringLiteral("Bus-B"));
+    QCOMPARE(rows.at(2).toMap().value(QStringLiteral("subnet")).toString(), QStringLiteral("255.255.255.0"));
+    QQuickItem *addressTable = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((addressTable = findVisualItem(page, QStringLiteral("tbv_scd_communication"))), 1000);
+    QVERIFY(addressTable->isVisible());
+    QQuickItem *ipLabel = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((ipLabel = findVisualItem(page, QStringLiteral("lbl_scd_communication_2_2"))), 1000);
+    QCOMPARE(ipLabel->property("text").toString(), QStringLiteral("192.168.1.20"));
+    QQuickItem *emptyLabel = nullptr;
+    QTRY_VERIFY_WITH_TIMEOUT((emptyLabel = findVisualItem(page, QStringLiteral("lbl_scd_communication_0_2"))), 1000);
+    QCOMPARE(emptyLabel->property("text").toString(), QStringLiteral("未配置"));
+    auto *summary = findVisualItem(page, QStringLiteral("lbl_scd_communication_summary"));
+    QVERIFY(summary);
+    QCOMPARE(summary->property("text").toString(), QStringLiteral("3 条记录"));
+    auto *rightPane = page->findChild<QQuickItem *>(QStringLiteral("col_scd_related"));
+    auto *toggle = page->findChild<QObject *>(QStringLiteral("btn_scd_toggle_details"));
+    QVERIFY(rightPane);
+    QVERIFY(toggle);
+    QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+    QTRY_VERIFY(!rightPane->isVisible());
+    QVERIFY(addressTable->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(toggle, "clicked"));
+    QTRY_VERIFY(rightPane->isVisible());
+
+    controller->selectNode(ap1);
+    rows = controller->communicationAddresses();
+    QCOMPARE(rows.size(), 2);
+    QCOMPARE(rows.at(1).toMap().value(QStringLiteral("ip")).toString(), QStringLiteral("192.168.1.20"));
+    const QModelIndex logicalDevice = tree->index(0, 0, ap1);
+    QVERIFY(logicalDevice.isValid());
+    controller->selectNode(logicalDevice);
+    QCOMPARE(controller->communicationAddresses().size(), 2);
+    controller->selectNode(ap2);
+    rows = controller->communicationAddresses();
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows.first().toMap().value(QStringLiteral("ip")).toString(), QStringLiteral("192.168.2.20"));
+    QTRY_VERIFY_WITH_TIMEOUT((summary = findVisualItem(page, QStringLiteral("lbl_scd_communication_summary"))), 1000);
+    QTRY_COMPARE(summary->property("text").toString(), QStringLiteral("192.168.2.20"));
+    controller->selectNode(ap3);
+    QVERIFY(controller->communicationAddresses().isEmpty());
+    QCOMPARE(controller->communicationSummary().value(QStringLiteral("count")).toInt(), 0);
+    QVERIFY(!addressTable->isVisible());
+    QTRY_VERIFY_WITH_TIMEOUT((summary = findVisualItem(page, QStringLiteral("lbl_scd_communication_summary"))), 1000);
+    QTRY_COMPARE(summary->property("text").toString(), QStringLiteral("未配置"));
+    controller->selectNode(otherIed);
+    rows = controller->communicationAddresses();
+    QCOMPARE(rows.size(), 1);
+    QCOMPARE(rows.first().toMap().value(QStringLiteral("ip")).toString(), QStringLiteral("10.0.0.1"));
+    controller->closeFile();
+    QVERIFY(controller->communicationAddresses().isEmpty());
+}
+
 void ScdViewerControllerTest::filtersTree()
 {
     QTemporaryDir directory;
@@ -1032,7 +1146,7 @@ void ScdViewerControllerTest::createsFileAnalysisPage()
 {
     QQmlEngine engine;
     QQmlComponent component(&engine,
-                            QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
+                            QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/pages/FileAnalysisPage.qml")));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
 }
@@ -1062,7 +1176,7 @@ void ScdViewerControllerTest::opensMultipleDocumentTabs()
     QQmlEngine engine;
     QQmlComponent component(
         &engine,
-        QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisWorkspacePage.qml")));
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/pages/FileAnalysisWorkspacePage.qml")));
     QScopedPointer<QObject> workspaceObject(component.create());
     QVERIFY2(workspaceObject, qPrintable(component.errorString()));
     auto *workspace = qobject_cast<QQuickItem *>(workspaceObject.get());
@@ -1161,7 +1275,7 @@ void ScdViewerControllerTest::opensValidationPanelAndLocatesIssue()
 
     QQmlEngine engine;
     QQmlComponent component(&engine,
-                            QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
+                            QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/pages/FileAnalysisPage.qml")));
     QScopedPointer<QObject> pageObject(component.create());
     QVERIFY2(pageObject, qPrintable(component.errorString()));
     auto *page = qobject_cast<QQuickItem *>(pageObject.get());
@@ -1235,7 +1349,7 @@ void ScdViewerControllerTest::resizesFileAnalysisColumns()
 
     QQmlEngine engine;
     QQmlComponent component(&engine,
-                            QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
+                            QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/pages/FileAnalysisPage.qml")));
     QScopedPointer<QObject> pageObject(component.create());
     QVERIFY2(pageObject, qPrintable(component.errorString()));
     auto *page = qobject_cast<QQuickItem *>(pageObject.get());
@@ -1406,7 +1520,7 @@ void ScdViewerControllerTest::capturesStructuredBrowserPages()
 
     QQmlEngine engine;
     QQmlComponent component(&engine,
-                            QUrl(QStringLiteral("qrc:/qt/qml/PowerCommTools/qml/pages/FileAnalysisPage.qml")));
+                            QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/pages/FileAnalysisPage.qml")));
     QScopedPointer<QObject> pageObject(component.create());
     QVERIFY2(pageObject, qPrintable(component.errorString()));
     auto *page = qobject_cast<QQuickItem *>(pageObject.get());

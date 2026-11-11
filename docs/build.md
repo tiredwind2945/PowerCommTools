@@ -17,6 +17,7 @@ install\bin\build.bat                                  :: Release，自动查找
 install\bin\build.bat Debug                            :: 调试版
 install\bin\build.bat Release clean                    :: 清理本脚本构建目录后重新编译
 install\bin\build.bat -qt C:\Qt\6.10.3\msvc2022_64 -jobs 8
+install\bin\build.bat -install-dir install\alternate  :: 安装到独立目录
 ```
 
 双击脚本后，窗口会等待构建结束并显示完整结果，再按任意键关闭；成功与失败的输出均保存到
@@ -27,6 +28,8 @@ install\bin\build.bat -qt C:\Qt\6.10.3\msvc2022_64 -jobs 8
 `.build\windows-msvc-<config>` 互不影响。编译时在 MSBuild 项目和各项目的 MSVC 编译任务之间
 分配并行度，`-jobs` 可调整总并行规模。安装时会把 Qt 运行库、QML 模块以及
 `libexec\libredwg\dwg2dxf.exe` 一并部署到 `install`。
+Windows 部署会复用未变化的运行库；如果安装日志报告文件被占用且需要更新，请先关闭正在使用该文件的程序，再重新执行脚本。
+也可使用 `-install-dir <目录>` 将本次结果安装到另一套目录；该目录的 `bin` 包含新程序及其运行库，原安装目录不会被更新。
 
 Windows 安装布局：
 

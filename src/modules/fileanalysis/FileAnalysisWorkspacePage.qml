@@ -4,12 +4,14 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import PowerCommTools
+import PowerComm.FileAnalysis
 import PowerComm.Controls
 
 Item {
     id: root
+    objectName: "page_fileanalysis_workspace"
 
+    property bool sclOnly: false
     property int currentTabIndex: 0
     readonly property int tabCount: documentModel.count
     readonly property var activeDocument:
@@ -134,7 +136,9 @@ Item {
     FileDialog {
         id: openDialog
         title: qsTr("打开工程数据文件")
-        nameFilters: [
+        nameFilters: root.sclOnly ? [
+            qsTr("SCL 文件（SCD / ICD / CID / SSD） (*.scd *.cid *.icd *.ssd)")
+        ] : [
             qsTr("支持的文件 (*.scd *.cid *.icd *.ssd *.ccd *.rcd *.e *.cime *.xls *.xlsx *.csv *.cfg *.dat *.svg *.dwg)"),
             qsTr("SCL 文件（SCD / ICD / CID / SSD） (*.scd *.cid *.icd *.ssd)"),
             qsTr("CCD 装置配置 (*.ccd)"),
@@ -174,10 +178,12 @@ Item {
         PageHeader {
             Layout.fillWidth: true
             title: qsTr("文件解析")
-            subtitle: qsTr("多文件模型浏览、校验与点表转换工作区")
+            subtitle: root.sclOnly ? qsTr("多文件模型浏览与校验工作区")
+                                   : qsTr("多文件模型浏览、校验与点表转换工作区")
             iconName: "document"
             highlighted: true
-            badgeText: qsTr("SCL/CCD · RCD · CIM/E · 点表 · CFG/DAT · SVG · DWG")
+            badgeText: root.sclOnly ? "SCD / ICD / CID / SSD"
+                                    : qsTr("SCL/CCD · RCD · CIM/E · 点表 · CFG/DAT · SVG · DWG")
 
             AppButton {
                 objectName: "btn_fileanalysis_open"
@@ -204,6 +210,7 @@ Item {
             }
             AppButton {
                 text: qsTr("生成点表")
+                visible: !root.sclOnly
                 iconName: "report"
                 primary: true
                 enabled: false
@@ -394,6 +401,7 @@ Item {
                     required property int index
                     required property string fileUrl
                     embedded: true
+                    sclOnly: root.sclOnly
                     sessionActive: root.currentTabIndex === index
                     onRequestOpen: root.chooseFile()
                 }

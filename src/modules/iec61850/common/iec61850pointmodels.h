@@ -74,6 +74,8 @@ struct Iec61850PointRow
     /// 枚举类点的 ord → 文本表（来自 SCL EnumType）；为空表示文件未提供定义。
     QHash<int, QString> enumValues;
     QVariant value;
+    /// 未启动服务时准备的值，不代表从设备读到的当前值。
+    QVariant presetValue;
     QDateTime updatedAt;
     Category category = TeleSignal;
     QualityState quality = NotRead;
@@ -82,9 +84,9 @@ struct Iec61850PointRow
     int changeCount = 0;
     QDateTime lastChangeAt;
     QVariant previousValue;
-    /// 该数据对象在模型里是否声明了品质（q）与时标（t）：决定读取时是否追加这两次请求。
-    bool hasQualityAttribute = false;
-    bool hasTimeAttribute = false;
+    /// 从工程模型确认的同一数据对象与 FC 的 MMS 属性引用；未知时留空。
+    QString qualityItem;
+    QString timeItem;
     /// 装置侧品质与时标（来自带品质读取）；未读取过时为空，不能当成“良好/当前”。
     std::optional<PowerComm::Iec61850::Quality> deviceQuality;
     std::optional<PowerComm::Iec61850::UtcTime> deviceTime;
@@ -123,7 +125,9 @@ public:
         DeviceQualityStateRole,
         /// 装置时标文本与时钟可信度（时钟失步/故障时页面要能提示）。
         DeviceTimeRole,
-        DeviceTimeWarningRole
+        DeviceTimeWarningRole,
+        PresetValueRole,
+        HasPresetRole
     };
 
     explicit Iec61850PointModel(QObject *parent = nullptr);
@@ -160,6 +164,8 @@ public:
     void markAllStale();
     void setPending(const QString &accessPoint, const QString &domain,
                     const QString &reference, bool pending);
+    void setPresetValue(const QString &accessPoint, const QString &domain,
+                        const QString &reference, const QVariant &value);
     int categoryCount(int category) const;
     void refreshTranslations();
 
@@ -209,12 +215,14 @@ public:
     void setCategory(int category);
     void setSearchText(const QString &text);
     bool setColumnFilter(int column, const QString &text);
+    void setColumnFiltersEnabled(bool enabled);
 
 protected:
     bool filterAcceptsRow(int sourceRow, const QModelIndex &sourceParent) const override;
 
 private:
     int m_category = Iec61850PointRow::TeleSignal;
+    bool m_columnFiltersEnabled = true;
     QString m_searchText;
     std::array<QString, FilterColumnCount> m_columnFilters;
 };
