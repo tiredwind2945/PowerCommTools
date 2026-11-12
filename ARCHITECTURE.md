@@ -309,8 +309,9 @@ Modbus QML 模块。三个协议独立程序只负责装配根页面或工作区
 
 打包只消费已安装的 Release 树，不从编译中间目录任意抓取文件。Windows 使用
 `windeployqt --qmldir` 收集 Qt/QML 运行时；完整工具集发布为目录 ZIP，PowerComm104
-还提供基于同一安装树的单文件自解压交付，包内只包含该独立入口的运行时依赖。Linux 打包入口先保留明确检查，待目标
-发行版和部署格式确定后再完善，不假定开发机产物可直接跨发行版运行。
+还提供基于同一安装树的单文件自解压交付，包内只包含该独立入口的运行时依赖。Linux CI 将
+PowerComm104 和 PowerComm61850 分别打包为自解压 `.run`，收集 Qt、QML 和非系统依赖；
+系统基础库及图形驱动由目标环境提供，跨发行版运行需要验证。
 Linux 本地 `install/bin/build.sh` 使用独立的 `.build/linux-local-release/` 构建目录，安装到
 `install/`，四个可执行程序位于 `install/bin/`；预设构建仍安装到 `install/<preset>/`。
 本地构建脚本 `build.sh` 和 `build.bat` 以及 Windows 单文件打包入口

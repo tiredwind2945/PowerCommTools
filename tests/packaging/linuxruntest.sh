@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf -- "$work"' EXIT
+export TEST_QT="$work/qt"
+mkdir -p "$work/install/bin" "$work/out" "$work/tools" "$TEST_QT"/{bin,lib,libexec,qml,plugins/platforms,plugins/imageformats,plugins/iconengines}
+for app in PowerComm104 PowerComm61850; do
+    printf '#!/usr/bin/env bash\nprintf "%%s:%%s\\n" "$(basename "$0")" "$*"\n' > "$work/install/bin/$app"
+    chmod +x "$work/install/bin/$app"
+done
+for plugin in platforms/libqxcb.so imageformats/libqsvg.so iconengines/libqsvgicon.so; do
+    : > "$TEST_QT/plugins/$plugin"
+done
+cat > "$work/tools/qmake6" <<'EOF'
+#!/usr/bin/env bash
+case "$2" in
+ QT_INSTALL_PREFIX) echo "$TEST_QT";; QT_INSTALL_LIBS) echo "$TEST_QT/lib";;
+ QT_INSTALL_PLUGINS) echo "$TEST_QT/plugins";; QT_INSTALL_QML) echo "$TEST_QT/qml";;
+ QT_INSTALL_LIBEXECS) echo "$TEST_QT/libexec";; QT_INSTALL_BINS) echo "$TEST_QT/bin";;
+ *) exit 1;;
+esac
+EOF
+cat > "$work/tools/ldd" <<'EOF'
+#!/usr/bin/env bash
+if [ "${TEST_MISSING:-0}" = 1 ]; then echo 'libmissing.so => not found'; exit 0; fi
+echo 'libc.so.6 => /usr/lib/libc.so.6 (0x1)'
+EOF
+cat > "$work/tools/python3" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+printf '#!/usr/bin/env bash\nexit 0\n' > "$TEST_QT/libexec/qmlimportscanner"
+chmod +x "$work/tools/"* "$TEST_QT/libexec/qmlimportscanner"
+export PATH="$work/tools:$PATH"
+for app in PowerComm104 PowerComm61850; do
+    bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" "$app" 1.2.3
+    output="$(bash "$work/out/${app}_1.2.3.run" argument)"
+    [ "$output" = "$app:argument" ]
+done
+if bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" Unsupported 1.2.3; then exit 1; fi
+if bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" PowerComm104 invalid; then exit 1; fi
+if TEST_MISSING=1 bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" PowerComm104 1.2.3; then exit 1; fi
+[ "$(bash "$work/out/PowerComm104_1.2.3.run" argument)" = 'PowerComm104:argument' ]
+echo 'Linux .run packaging tests passed'

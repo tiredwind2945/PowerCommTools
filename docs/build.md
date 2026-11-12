@@ -165,22 +165,20 @@ cmake --install .build/linux-debug
 - `build_linux`：在带 `qt6-ubuntu22` 标签的 Runner 上执行 Release 构建，
   使用 `local/qt-builder:6.10.2-cpp17-ubuntu22.04` 构建镜像；
   先通过 `GITLAB_DEPENDENCY_USER` / `GITLAB_DEPENDENCY_PASSWORD` 克隆同级
-  PowerCommFramework，再以 Ninja 生成器只构建 `powercomm104` 目标，产物安装到 `install/`；
-  随后用 `packaging/package_linux.sh`（`PACKAGE_NO_TARBALL=1`，不生成 tar.gz）
-  收集 Qt/PowerCommCore 共享库、Qt 插件和 QML 模块，再经
-  `packaging/appimage_linux.sh` 生成 PowerComm104 自包含单文件 AppImage，作为 artifact 保留。
-- `publish_to_nextcloud`：拉取 `build_linux` 的 artifact，将
-  `PowerComm104-<版本>-x86_64.AppImage` 通过 WebDAV 上传到 `NEXTCLOUD_DAV_URL`，
-  即 Nextcloud 的 `07 产品发布/测试工具` 目录。
+  PowerCommFramework，再以 Ninja 生成器构建 `powercomm104` 和 `powercomm61850`，安装到 `install/`；
+  `packaging/packagerunlinux.sh` 分别收集各程序的 Qt、QML 和共享库依赖，生成
+  `PowerComm104_<版本>.run` 和 `PowerComm61850_<版本>.run`，作为 artifacts 保留 7 天。
+- `publish_to_nextcloud`：将两份发布包分别上传到 `NEXTCLOUD_DAV_URL` 下的
+  `104测试工具` 和 `61850测试工具` 子目录。这两个 Nextcloud 目录须事先存在。
 
 `NEXTCLOUD_PASSWORD`（上传密码）、`GITLAB_DEPENDENCY_USER` 与
 `GITLAB_DEPENDENCY_PASSWORD`（框架依赖克隆凭据）由 GitLab Runner 的
 `config.toml` `environment` 注入，无需在项目 Settings → CI/CD → Variables 中重复配置。
 认证方式与公开的 WebDAV 地址与 pointmatchguide 保持一致。
 
-AppImage 是 CI 的正式交付形态：单文件、内含 Qt 库/插件/QML，目标机无需安装
-Qt，直接 `chmod +x` 双击或命令行执行即可。构建镜像内置了 AppImageKit 的 `appimagetool`
-（x86_64，封装的包装脚本固定 `ARCH=x86_64`）。
+`.run` 是自解压程序，执行前使用 `chmod +x` 赋予权限；它在临时目录解压、启动并在退出后清理。
+Qt、QML 和所需的非系统库随包提供；glibc、图形驱动和桌面服务仍由目标系统提供。
+发布包基于 CI 的 Ubuntu 22.04 构建环境，跨发行版兼容性需要在目标机验证。
 
 `packaging/package_linux.sh` 同时用于本地发布：消费 `install/` 目录中已安装的四个 Release
 可执行文件，将其与通过 `ldd` 收集的 Qt/PowerCommCore 共享库、Qt 插件与 QML 模块打包为
