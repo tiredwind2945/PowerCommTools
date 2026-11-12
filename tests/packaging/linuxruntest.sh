@@ -24,6 +24,7 @@ EOF
 cat > "$work/tools/ldd" <<'EOF'
 #!/usr/bin/env bash
 if [ "${TEST_MISSING:-0}" = 1 ]; then echo 'libmissing.so => not found'; exit 0; fi
+if [ -n "${TEST_QT_LIBRARY:-}" ]; then echo "libQt6Core.so.6 => $TEST_QT_LIBRARY (0x1)"; exit 0; fi
 echo 'libc.so.6 => /usr/lib/libc.so.6 (0x1)'
 EOF
 cat > "$work/tools/python3" <<'EOF'
@@ -33,6 +34,21 @@ EOF
 printf '#!/usr/bin/env bash\nexit 0\n' > "$TEST_QT/libexec/qmlimportscanner"
 chmod +x "$work/tools/"* "$TEST_QT/libexec/qmlimportscanner"
 export PATH="$work/tools:$PATH"
+# Exercise installed Qt copies, SDK originals, and incompatible/missing SDK
+# libraries through the actual dependency collector.
+source "$root/packaging/linuxdependencies.sh"
+mkdir -p "$work/install/lib" "$work/collected" "$work/other"
+printf 'matching Qt library' > "$TEST_QT/lib/libQt6Core.so.6"
+cp "$TEST_QT/lib/libQt6Core.so.6" "$work/install/lib/libQt6Core.so.6"
+export TEST_QT_LIBRARY="$work/install/lib/libQt6Core.so.6"
+collect_application_runtime "$work/install/bin/PowerComm104" "$work/collected" "$TEST_QT/lib"
+cmp "$TEST_QT/lib/libQt6Core.so.6" "$work/collected/libQt6Core.so.6"
+TEST_QT_LIBRARY="$TEST_QT/lib/libQt6Core.so.6" collect_application_runtime "$work/install/bin/PowerComm104" "$work/other" "$TEST_QT/lib"
+printf 'different Qt library' > "$work/install/lib/libQt6Core.so.6"
+if collect_application_runtime "$work/install/bin/PowerComm104" "$work/other" "$TEST_QT/lib"; then exit 1; fi
+rm "$TEST_QT/lib/libQt6Core.so.6"
+if collect_application_runtime "$work/install/bin/PowerComm104" "$work/other" "$TEST_QT/lib"; then exit 1; fi
+unset TEST_QT_LIBRARY
 for app in PowerComm104 PowerComm61850; do
     bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" "$app" 1.2.3
     output="$(bash "$work/out/${app}_1.2.3.run" argument)"

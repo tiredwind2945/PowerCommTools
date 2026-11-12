@@ -61,7 +61,11 @@ collect_runtime_dependencies() {
         fi
         canonical="$(realpath -e -- "$resolved")" || return 1
         if [[ "$name" == libQt6*.so* && -n "$qt_root" && "$canonical" != "$qt_root/"* && "$canonical" != "$destination_root/"* ]]; then
-            echo "错误：Qt 运行库不属于选择的安装：$name => $canonical" >&2; return 1
+            # cmake --install may deploy a copy alongside the executable. Accept
+            # it only when it is identical to this SDK's library for the SONAME.
+            if [ ! -f "$qt_root/$name" ] || ! cmp -s -- "$canonical" "$qt_root/$name"; then
+                echo "错误：Qt 运行库不属于选择的安装：$name => $canonical" >&2; return 1
+            fi
         fi
         if [ -e "$destination/$name" ]; then
             if ! cmp -s -- "$resolved" "$destination/$name"; then
