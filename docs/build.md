@@ -162,8 +162,9 @@ cmake --install .build/linux-debug
 
 仓库根目录的 `.gitlab-ci.yml` 定义了推送到 `main` 分支后的自动发布流程：
 
-- `build_linux`：在带 `qt6-ubuntu22` 标签的 Runner 上执行 Release 构建，
-  使用 `local/qt-builder:6.10.2-cpp17-ubuntu22.04` 构建镜像；
+- `build_linux`：在带 `qt5-ubuntu20` 标签的 Runner 上执行 Qt 6 Release 构建，
+  复用 pointmatchguide 的 `local/qt-builder:6.10.3-pointmatchguide-ubuntu20.04` 镜像。
+  编译前检查待打包的 Qt 插件和 QML 模块是否存在缺失的动态依赖；
   先通过 `GITLAB_DEPENDENCY_USER` / `GITLAB_DEPENDENCY_PASSWORD` 克隆同级
   PowerCommFramework，再以 Ninja 生成器构建 `powercomm104` 和 `powercomm61850`，安装到 `install/`；
   `packaging/packagerunlinux.sh` 分别收集各程序的 Qt、QML 和共享库依赖，生成
@@ -178,7 +179,7 @@ cmake --install .build/linux-debug
 
 `.run` 是自解压程序，执行前使用 `chmod +x` 赋予权限；它在临时目录解压、启动并在退出后清理。
 Qt、QML 和所需的非系统库随包提供；glibc、图形驱动和桌面服务仍由目标系统提供。
-发布包基于 CI 的 Ubuntu 22.04 构建环境，跨发行版兼容性需要在目标机验证。
+发布包基于 CI 的 Ubuntu 20.04 构建环境，跨发行版兼容性需要在目标机验证。
 
 `packaging/package_linux.sh` 同时用于本地发布：消费 `install/` 目录中已安装的四个 Release
 可执行文件，将其与通过 `ldd` 收集的 Qt/PowerCommCore 共享库、Qt 插件与 QML 模块打包为

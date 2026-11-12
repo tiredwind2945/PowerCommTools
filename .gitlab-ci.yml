@@ -3,14 +3,16 @@ stages:
   - publish
 
 variables:
-  BUILD_IMAGE: "local/qt-builder:6.10.2-cpp17-ubuntu22.04"
+  BUILD_IMAGE: "local/qt-builder:6.10.3-pointmatchguide-ubuntu20.04"
+  QT_ROOT: "/opt/Qt/6.10.3/gcc_64"
+  LC_ALL: "C.UTF-8"
   NEXTCLOUD_USER: "1"
   NEXTCLOUD_DAV_URL: "http://172.18.87.100/remote.php/dav/files/1/07%20%E4%BA%A7%E5%93%81%E5%8F%91%E5%B8%83/%E6%B5%8B%E8%AF%95%E5%B7%A5%E5%85%B7"
 
 build_linux:
   stage: build
   tags:
-    - qt6-ubuntu22
+    - qt5-ubuntu20
   image:
     name: $BUILD_IMAGE
     pull_policy: if-not-present
@@ -23,6 +25,8 @@ build_linux:
     - mkdir -p build install package
     - bash tests/packaging/linuxruntest.sh
     - python3 tests/packaging/linuxqmltest.py
+    - export PATH="$QT_ROOT/bin:$PATH" CMAKE_PREFIX_PATH="$QT_ROOT" LD_LIBRARY_PATH="$QT_ROOT/lib"
+    - bash packaging/checklinuxqt.sh
     - |
       git config --global credential.helper '!f() { echo username=$GITLAB_DEPENDENCY_USER; echo password=$GITLAB_DEPENDENCY_PASSWORD; }; f'
       rm -rf ../powercommframework
@@ -57,7 +61,7 @@ build_linux:
 publish_to_nextcloud:
   stage: publish
   tags:
-    - qt6-ubuntu22
+    - qt5-ubuntu20
   image:
     name: $BUILD_IMAGE
     pull_policy: if-not-present

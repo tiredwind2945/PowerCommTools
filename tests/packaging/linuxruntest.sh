@@ -49,6 +49,8 @@ if collect_application_runtime "$work/install/bin/PowerComm104" "$work/other" "$
 rm "$TEST_QT/lib/libQt6Core.so.6"
 if collect_application_runtime "$work/install/bin/PowerComm104" "$work/other" "$TEST_QT/lib"; then exit 1; fi
 unset TEST_QT_LIBRARY
+bash "$root/packaging/checklinuxqt.sh"
+if TEST_MISSING=1 bash "$root/packaging/checklinuxqt.sh"; then exit 1; fi
 for app in PowerComm104 PowerComm61850; do
     bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" "$app" 1.2.3
     output="$(bash "$work/out/${app}_1.2.3.run" argument)"
