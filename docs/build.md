@@ -168,7 +168,8 @@ cmake --install .build/linux-debug
   先通过 `GITLAB_DEPENDENCY_USER` / `GITLAB_DEPENDENCY_PASSWORD` 克隆同级
   PowerCommFramework，再以 Ninja 生成器构建 `powercomm104` 和 `powercomm61850`，安装到 `install/`；
   `packaging/packagerunlinux.sh` 分别收集各程序的 Qt、QML 和共享库依赖，生成
-  `PowerComm104_<版本>.run` 和 `PowerComm61850_<版本>.run`，作为 artifacts 保留 7 天。
+  `PowerComm104_<版本>.run` 和 `PowerComm61850_<版本>.run`，通过 Xvfb 检查实际发布包能显示并关闭主窗口，
+  然后作为 artifacts 保留 7 天。
 - `publish_to_nextcloud`：将两份发布包分别上传到 `NEXTCLOUD_DAV_URL` 下的
   `104测试工具` 和 `61850测试工具` 子目录。这两个 Nextcloud 目录须事先存在。
 
@@ -178,7 +179,7 @@ cmake --install .build/linux-debug
 认证方式与公开的 WebDAV 地址与 pointmatchguide 保持一致。
 
 `.run` 是自解压程序，执行前使用 `chmod +x` 赋予权限；它在临时目录解压、启动并在退出后清理。
-Qt、QML 和所需的非系统库随包提供；glibc、图形驱动和桌面服务仍由目标系统提供。
+Qt、QML、ICU、XCB/XKB 和所需的非系统库随包提供；glibc、图形驱动和桌面服务仍由目标系统提供。
 发布包基于 CI 的 Ubuntu 20.04 构建环境，跨发行版兼容性需要在目标机验证。
 
 `packaging/package_linux.sh` 同时用于本地发布：消费 `install/` 目录中已安装的四个 Release

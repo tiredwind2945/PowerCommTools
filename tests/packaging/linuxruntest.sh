@@ -24,6 +24,7 @@ EOF
 cat > "$work/tools/ldd" <<'EOF'
 #!/usr/bin/env bash
 if [ "${TEST_MISSING:-0}" = 1 ]; then echo 'libmissing.so => not found'; exit 0; fi
+if [ -n "${TEST_ICU_LIBRARY:-}" ]; then echo "libicui18n.so.66 => $TEST_ICU_LIBRARY (0x1)"; exit 0; fi
 if [ -n "${TEST_QT_LIBRARY:-}" ]; then echo "libQt6Core.so.6 => $TEST_QT_LIBRARY (0x1)"; exit 0; fi
 echo 'libc.so.6 => /usr/lib/libc.so.6 (0x1)'
 EOF
@@ -38,6 +39,13 @@ export PATH="$work/tools:$PATH"
 # libraries through the actual dependency collector.
 source "$root/packaging/linuxdependencies.sh"
 mkdir -p "$work/install/lib" "$work/collected" "$work/other"
+for name in libicui18n.so.66 libicuuc.so.66 libicudata.so.66; do
+    linux_bundled_dependency "$name" "/usr/lib/x86_64-linux-gnu/$name"
+    linux_bundled_dependency "$name" "/lib/x86_64-linux-gnu/$name"
+done
+printf 'ICU runtime' > "$work/collected/libicui18n.so.66"
+TEST_ICU_LIBRARY="$work/collected/libicui18n.so.66" validate_runtime_bundle "$work/install/bin/PowerComm104" "$work/collected"
+if TEST_ICU_LIBRARY=/usr/lib/x86_64-linux-gnu/libicui18n.so.66 validate_runtime_bundle "$work/install/bin/PowerComm104" "$work/collected"; then exit 1; fi
 printf 'matching Qt library' > "$TEST_QT/lib/libQt6Core.so.6"
 cp "$TEST_QT/lib/libQt6Core.so.6" "$work/install/lib/libQt6Core.so.6"
 export TEST_QT_LIBRARY="$work/install/lib/libQt6Core.so.6"

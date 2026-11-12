@@ -50,6 +50,7 @@ build_linux:
       for app in PowerComm104 PowerComm61850; do
         bash packaging/packagerunlinux.sh "$CI_PROJECT_DIR/install" "$CI_PROJECT_DIR/package" "$app" "$version"
         test -s "$CI_PROJECT_DIR/package/${app}_${version}.run"
+        bash packaging/linuxsmoketest.sh "$CI_PROJECT_DIR/package/${app}_${version}.run" "$app"
       done
   artifacts:
     when: always
