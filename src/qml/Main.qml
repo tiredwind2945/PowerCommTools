@@ -185,8 +185,24 @@ ApplicationWindow {
                 DragHandler {
                     enabled: !windowChrome.nativeChromeAvailable
                     target: null
-                    onActiveChanged: if (active)
-                        window.startSystemMove()
+                    property bool manualMove: false
+                    property point pressPosition
+                    property point initialPosition
+                    onActiveChanged: {
+                        manualMove = false
+                        if (active) {
+                            pressPosition = titleBar.mapToGlobal(centroid.position.x, centroid.position.y)
+                            initialPosition = Qt.point(window.x, window.y)
+                            manualMove = !window.startSystemMove()
+                        }
+                    }
+                    onCentroidChanged: {
+                        if (!manualMove)
+                            return
+                        const position = titleBar.mapToGlobal(centroid.position.x, centroid.position.y)
+                        window.x = initialPosition.x + position.x - pressPosition.x
+                        window.y = initialPosition.y + position.y - pressPosition.y
+                    }
                 }
                 TapHandler {
                     enabled: !windowChrome.nativeChromeAvailable
