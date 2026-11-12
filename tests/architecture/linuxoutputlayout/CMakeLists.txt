@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.22)
+project(Iec61850LinuxOutputLayout NONE)
+
+# Configure the real application CMake file with minimal Qt stand-ins so the
+# output-path contract can be checked on any host without building the GUI.
+set(UNIX TRUE)
+set(APPLE FALSE)
+function(qt_add_executable target)
+    add_executable(${target} IMPORTED GLOBAL)
+endfunction()
+function(qt_add_qml_module target)
+    cmake_parse_arguments(ARG "" "OUTPUT_DIRECTORY" "" ${ARGN})
+    set_property(TARGET ${target} PROPERTY TEST_QML_OUTPUT_DIRECTORY "${ARG_OUTPUT_DIRECTORY}")
+endfunction()
+function(target_link_libraries)
+endfunction()
+function(powercommtools_invalidate_legacy_qml_scan)
+endfunction()
+function(powercommtools_configure_gui_target)
+endfunction()
+
+add_subdirectory("${PROJECT_ROOT}/src/app/powercomm61850" app)
+get_target_property(runtime_dir powercomm61850 RUNTIME_OUTPUT_DIRECTORY)
+get_target_property(qml_dir powercomm61850 TEST_QML_OUTPUT_DIRECTORY)
+if(NOT runtime_dir OR "${runtime_dir}/PowerComm61850" STREQUAL "${qml_dir}")
+    message(FATAL_ERROR "PowerComm61850 executable and QML output paths collide: ${runtime_dir}/PowerComm61850; ${qml_dir}")
+endif()

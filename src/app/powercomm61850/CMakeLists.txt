@@ -1,5 +1,12 @@
 qt_add_executable(powercomm61850 main.cpp)
 
+# On Linux the executable has no suffix, so it cannot share a path with the
+# PowerComm61850 QML module's output directory.
+if(UNIX AND NOT APPLE)
+    set_target_properties(powercomm61850 PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+endif()
+
 # The previous output directory can shadow Qt's built-in QML module on Windows.
 set(_legacy_61850_qmldir "${CMAKE_CURRENT_BINARY_DIR}/qml/qmldir")
 if(EXISTS "${_legacy_61850_qmldir}")

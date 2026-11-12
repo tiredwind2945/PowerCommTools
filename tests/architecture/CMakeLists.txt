@@ -13,6 +13,12 @@ add_test(NAME qmlimportscan
         -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/qmlimportscan
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tstqmlimportscan.cmake)
 
+add_test(NAME iec61850linuxoutputlayout
+    COMMAND ${CMAKE_COMMAND}
+        -S ${CMAKE_CURRENT_SOURCE_DIR}/linuxoutputlayout
+        -B ${CMAKE_CURRENT_BINARY_DIR}/linuxoutputlayout
+        -DPROJECT_ROOT=${PROJECT_SOURCE_DIR})
+
 if(WIN32)
     set_tests_properties(architecture PROPERTIES
         ENVIRONMENT_MODIFICATION
