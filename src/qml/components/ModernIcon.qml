@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Shapes
 import PowerComm.Controls
 
-// Tabler Icons v3.34.1 (MIT); extracted path data, see 3rdparty/tablericons.
+// 常用图标包含 Tabler Icons v3.34.1 (MIT) 路径及兼容 AppIcon 的补充路径。
 // 窗口控制与主题切换按钮的路径数据取自 PointMatchGuide 的 theme/*.svg 资源，
 // 按各图标原始 viewBox 直接绘制，不依赖平台图标字体。
 Item {
@@ -13,6 +13,16 @@ Item {
     implicitWidth: iconSize
     implicitHeight: iconSize
     readonly property var paths: ({
+            "home": "M3 10l9 -7l9 7 M5 9v11h14v-11 M9 20v-6h6v6",
+            "client": "M3 5h18v11h-18z M8 20h8 M12 16v4",
+            "question": "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0 -18 M9.5 9a2.5 2.5 0 1 1 4 2c-1 .7-1.5 1.2-1.5 2.5 M12 17v.01",
+            "bell": "M18 8a6 6 0 0 0 -12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 20h4",
+            "more": "M5 12h.01 M12 12h.01 M19 12h.01",
+            "tree": "M5 4h4l2 3h8a2 2 0 0 1 2 2v8a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 2 -3",
+            "table": "M4 4h16v16h-16z M4 9h16 M4 14h16 M10 9v11 M15 9v11",
+            "upload": "M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2 M7 9l5 -5l5 5 M12 4v12",
+            "clock": "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0 -18 M12 7v5l3 2",
+            "arrow": "M4 12h16 M14 6l6 6l-6 6",
             "settings": "M14 6m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M4 6l8 0 M16 6l4 0 M8 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M4 12l2 0 M10 12l10 0 M17 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M4 18l11 0 M19 18l1 0",
             "report": "M3 13a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z M15 9a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z M9 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z M4 20h14",
             "document": "M14 3v4a1 1 0 0 0 1 1h4 M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z M9 9l1 0 M9 13l6 0 M9 17l6 0",
@@ -89,12 +99,13 @@ Item {
             return 1.8
         return declared * Math.min(1 / Math.max(root.artboardScale, 0.05), 1.35)
     }
-    AppIcon {
+    Text {
         anchors.centerIn: parent
         visible: !root.paths[root.name]
-        name: root.name
-        iconSize: root.iconSize
-        iconColor: root.iconColor
+        text: Qt.platform.os === "windows" ? "\uE10C" : "?"
+        color: root.iconColor
+        font.family: Qt.platform.os === "windows" ? "Segoe Fluent Icons" : "sans-serif"
+        font.pixelSize: root.iconSize
     }
     Item {
         width: root.artboardWidth

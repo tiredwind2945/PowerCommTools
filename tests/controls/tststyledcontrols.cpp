@@ -13,9 +13,34 @@ class StyledControlsTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void appIconsCanBeCreated();
     void styledControlsPreserveInteraction();
     void remainingControlsPreserveInteraction();
 };
+
+void StyledControlsTest::appIconsCanBeCreated()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import PowerComm.Controls
+        Item {
+            AppIcon { objectName: "knownIcon"; name: "home"; iconSize: 24 }
+            AppIcon { objectName: "unknownIcon"; name: "unknown"; iconSize: 18 }
+            AppButton { objectName: "button"; iconName: "home" }
+        }
+    )", QUrl());
+    QScopedPointer<QObject> owner(component.create());
+    QVERIFY2(owner, qPrintable(component.errorString()));
+    for (const QString &name : {QStringLiteral("knownIcon"), QStringLiteral("unknownIcon")}) {
+        auto *icon = owner->findChild<QQuickItem *>(name);
+        QVERIFY(icon);
+        QVERIFY(icon->implicitWidth() > 0);
+        QVERIFY(icon->implicitHeight() > 0);
+    }
+    QVERIFY(owner->findChild<QObject *>(QStringLiteral("button")));
+}
 
 void StyledControlsTest::styledControlsPreserveInteraction()
 {

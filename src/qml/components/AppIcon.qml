@@ -1,9 +1,8 @@
 import QtQuick
 import PowerComm.Controls
 
-// Segoe Fluent Icons is the native Windows icon library. The symbol fallback
-// keeps labels readable on platforms where that font is not installed.
-Text {
+// Windows uses Segoe Fluent Icons; other platforms use the bundled paths.
+Item {
     id: root
     required property string name
     property color iconColor: Theme.secondaryText
@@ -46,10 +45,26 @@ Text {
             "check": "\uE73E"
         })
 
-    text: glyphs[name] || "\uE10C"
-    color: iconColor
-    font.family: Qt.platform.os === "windows" ? "Segoe Fluent Icons" : "Noto Sans Symbols 2"
-    font.pixelSize: iconSize
-    horizontalAlignment: Text.AlignHCenter
-    verticalAlignment: Text.AlignVCenter
+    implicitWidth: Qt.platform.os === "windows" ? glyph.implicitWidth : iconSize
+    implicitHeight: Qt.platform.os === "windows" ? glyph.implicitHeight : iconSize
+
+    Text {
+        id: glyph
+        anchors.centerIn: parent
+        visible: Qt.platform.os === "windows"
+        text: root.glyphs[root.name] || "\uE10C"
+        color: root.iconColor
+        font.family: "Segoe Fluent Icons"
+        font.pixelSize: root.iconSize
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+    }
+
+    ModernIcon {
+        anchors.centerIn: parent
+        visible: Qt.platform.os !== "windows"
+        name: root.name
+        iconSize: root.iconSize
+        iconColor: root.iconColor
+    }
 }
