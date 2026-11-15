@@ -110,7 +110,18 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
     QCoreApplication::instance()->installEventFilter(this);
     m_iedFilter.setSourceModel(&m_ieds);
     m_points.setReadStatePresentation(true);
+    m_points.setSignalBinaryPresentation(true);
     m_pointFilter.setSourceModel(&m_points);
+    connect(&m_points, &QAbstractItemModel::dataChanged, this,
+            [this](const QModelIndex &first, const QModelIndex &last, const QList<int> &roles) {
+        if (!roles.isEmpty() && !roles.contains(Iec61850PointModel::ValueRole))
+            return;
+        for (int row = first.row(); row <= last.row(); ++row) {
+            const QModelIndex visible = m_pointFilter.mapFromSource(m_points.index(row, 0));
+            if (visible.isValid())
+                emit pointValueReceived(visible.row());
+        }
+    });
     m_reportFilter.setSourceModel(&m_reports);
     const auto updateControlContext = [this] {
         ++m_controlContextRevision;
@@ -2345,7 +2356,7 @@ QVariantMap Iec61850ClientController::pointDetails(int visibleRow) const
             {QStringLiteral("cdc"), point->cdc},
             {QStringLiteral("type"), point->basicType},
             {QStringLiteral("unit"), point->unit},
-            {QStringLiteral("value"), Iec61850PointModel::valueText(point->value)},
+            {QStringLiteral("value"), m_pointFilter.index(visibleRow, 0).data(Iec61850PointModel::ValueRole)},
             {QStringLiteral("quality"), m_points.data(m_points.index(m_pointFilter.mapToSource(m_pointFilter.index(visibleRow, 0)).row()), Iec61850PointModel::QualityRole).toString()},
             {QStringLiteral("updated"), point->updatedAt.isValid()
                  ? point->updatedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))
@@ -2354,7 +2365,7 @@ QVariantMap Iec61850ClientController::pointDetails(int visibleRow) const
             {QStringLiteral("lastChange"), point->lastChangeAt.isValid()
                  ? point->lastChangeAt.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))
                  : QStringLiteral("—")},
-            {QStringLiteral("previousValue"), Iec61850PointModel::valueText(point->previousValue)},
+            {QStringLiteral("previousValue"), m_pointFilter.index(visibleRow, 0).data(Iec61850PointModel::PreviousValueRole)},
             {QStringLiteral("deviceQuality"),
              Iec61850PointModel::deviceQualityText(point->deviceQuality)},
             {QStringLiteral("deviceQualityState"),
@@ -2501,7 +2512,7 @@ bool Iec61850ClientController::exportPoints(const QUrl &fileUrl)
             point->cdc,
             point->basicType,
             point->unit,
-            Iec61850PointModel::valueText(point->value),
+            source.data(Iec61850PointModel::ValueRole).toString(),
             Iec61850PointModel::deviceQualityText(point->deviceQuality),
             point->deviceTime && point->deviceTime->absoluteUtc.isValid()
                 ? point->deviceTime->absoluteUtc.toLocalTime()
@@ -2517,7 +2528,7 @@ bool Iec61850ClientController::exportPoints(const QUrl &fileUrl)
             point->lastChangeAt.isValid()
                 ? point->lastChangeAt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss.zzz"))
                 : QStringLiteral("—"),
-            Iec61850PointModel::valueText(point->previousValue)});
+            source.data(Iec61850PointModel::PreviousValueRole).toString()});
     }
     if (rows.size() <= 1) {
         setError(tr("当前分类没有可导出的点"));

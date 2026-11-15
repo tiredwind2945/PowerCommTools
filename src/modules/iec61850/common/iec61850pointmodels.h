@@ -137,6 +137,7 @@ public:
     void setRows(QVector<Iec61850PointRow> rows);
     const Iec61850PointRow *row(int index) const;
     void setReadStatePresentation(bool enabled) { m_readStatePresentation = enabled; }
+    void setSignalBinaryPresentation(bool enabled) { m_signalBinaryPresentation = enabled; }
     /// 点的身份是“AccessPoint + 域 + 引用”三元组：同名引用可能来自同一个 IED 的多个
     /// Server。accessPoint 为空表示不区分访问点（在线侧只能看到域时的客户端场景）。
     /// quality/time 为空表示本次没有读取装置元数据（普通读取或报告回填），
@@ -169,7 +170,7 @@ public:
     int categoryCount(int category) const;
     void refreshTranslations();
 
-    static QString valueText(const QVariant &value);
+    static QString valueText(const QVariant &value, bool signalBinary = false);
     static QString qualityText(Iec61850PointRow::QualityState quality);
     static QString editorKind(const QString &basicType);
     /// 装置品质的本地化文本与状态等级；未读取时返回空文本、等级 0。
@@ -188,6 +189,7 @@ private:
     QHash<QString, QVector<int>> m_referenceRows;
     std::array<int, 4> m_categoryCounts{};
     bool m_readStatePresentation = false;
+    bool m_signalBinaryPresentation = false;
 };
 
 class Iec61850PointFilterModel : public QSortFilterProxyModel

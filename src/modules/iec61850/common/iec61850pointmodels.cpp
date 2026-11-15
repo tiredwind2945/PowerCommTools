@@ -91,7 +91,7 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
     case FcRole: return item->fc;
     case CdcRole: return item->cdc;
     case TypeRole: return item->basicType;
-    case ValueRole: return valueText(item->value);
+    case ValueRole: return valueText(item->value, m_signalBinaryPresentation && item->category == Iec61850PointRow::TeleSignal);
     case UnitRole: return item->unit;
     case QualityRole:
         return m_readStatePresentation ? readStateText(item->quality)
@@ -128,7 +128,7 @@ QVariant Iec61850PointModel::data(const QModelIndex &index, int role) const
         return item->lastChangeAt.isValid()
             ? item->lastChangeAt.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))
             : QStringLiteral("—");
-    case PreviousValueRole: return valueText(item->previousValue);
+    case PreviousValueRole: return valueText(item->previousValue, m_signalBinaryPresentation && item->category == Iec61850PointRow::TeleSignal);
     case DeviceQualityRole: return deviceQualityText(item->deviceQuality);
     case DeviceQualityStateRole: return deviceQualityState(item->deviceQuality);
     case DeviceTimeRole: return deviceTimeText(item->deviceTime);
@@ -353,10 +353,12 @@ void Iec61850PointModel::refreshTranslations()
     }
 }
 
-QString Iec61850PointModel::valueText(const QVariant &value)
+QString Iec61850PointModel::valueText(const QVariant &value, bool signalBinary)
 {
     if (!value.isValid() || value.isNull())
         return QStringLiteral("—");
+    if (signalBinary && (value.toString() == QLatin1String("0") || value.toString() == QLatin1String("1")))
+        return value.toString() == QLatin1String("1") ? QStringLiteral("true") : QStringLiteral("false");
     if (value.metaType().id() == QMetaType::Bool)
         return value.toBool() ? QStringLiteral("true") : QStringLiteral("false");
     if (value.metaType().id() == QMetaType::QByteArray)

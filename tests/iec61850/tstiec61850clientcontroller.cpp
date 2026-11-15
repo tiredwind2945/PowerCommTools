@@ -200,6 +200,7 @@ private slots:
     void rechecksFullModelAfterReconnect();
     void rejectsStaleControlConfirmation();
     void indexedUpdatesRespectPointIdentity();
+    void presentsAndLocatesReceivedPoints();
     void rejectsInvalidModelFiles();
     void discoversAndReadsOnlinePoint();
     void batchReadsAllVisiblePoints();
@@ -405,6 +406,50 @@ void Iec61850ClientControllerTest::indexedUpdatesRespectPointIdentity()
     model.setValue({}, "D", a.reference, 42, now);
     QVERIFY(!model.row(0)->value.isValid());
     QCOMPARE(model.categoryCount(0), 0);
+}
+
+void Iec61850ClientControllerTest::presentsAndLocatesReceivedPoints()
+{
+    Iec61850ClientController controller;
+    auto *proxy = qobject_cast<Iec61850PointFilterModel *>(controller.pointModel());
+    QVERIFY(proxy);
+    auto *points = qobject_cast<Iec61850PointModel *>(proxy->sourceModel());
+    QVERIFY(points);
+    Iec61850PointRow first;
+    first.name = QStringLiteral("First");
+    first.domain = QStringLiteral("D");
+    first.reference = QStringLiteral("D/First");
+    auto second = first;
+    second.name = QStringLiteral("Second");
+    second.reference = QStringLiteral("D/Second");
+    auto telemetry = first;
+    telemetry.reference = QStringLiteral("D/Telemetry");
+    telemetry.category = Iec61850PointRow::Telemetry;
+    points->setRows({first, second, telemetry});
+    QSignalSpy received(&controller, &Iec61850ClientController::pointValueReceived);
+    const auto now = QDateTime::currentDateTimeUtc();
+    points->setValueAtRow(1, 1, now);
+    QCOMPARE(received.count(), 1);
+    QCOMPARE(received.takeFirst().at(0).toInt(), 1);
+    QCOMPARE(proxy->index(1, 0).data(Iec61850PointModel::ValueRole).toString(), QStringLiteral("true"));
+    points->setValueAtRow(1, 0, now);
+    QCOMPARE(proxy->index(1, 0).data(Iec61850PointModel::ValueRole).toString(), QStringLiteral("false"));
+    QCOMPARE(controller.pointDetails(1).value(QStringLiteral("previousValue")).toString(), QStringLiteral("true"));
+    points->setValueAtRow(1, 2, now);
+    QCOMPARE(proxy->index(1, 0).data(Iec61850PointModel::ValueRole).toString(), QStringLiteral("2"));
+    received.clear();
+    points->setReadFailed({}, QStringLiteral("D"), QStringLiteral("D/First"));
+    points->setValueAtRow(2, 1, now);
+    QVERIFY(received.isEmpty());
+    controller.setPointColumnFilter(0, QStringLiteral("First"));
+    points->setValueAtRow(1, 1, now);
+    QVERIFY(received.isEmpty());
+    points->setValueAtRow(0, 0, now);
+    QCOMPARE(received.count(), 1);
+    QCOMPARE(received.takeFirst().at(0).toInt(), 0);
+    controller.setPointColumnFilter(0, {});
+    controller.setCategory(Iec61850PointRow::Telemetry);
+    QCOMPARE(proxy->index(0, 0).data(Iec61850PointModel::ValueRole).toString(), QStringLiteral("1"));
 }
 
 void Iec61850ClientControllerTest::managesTenIedConnections()

@@ -179,6 +179,7 @@ signals:
     void stateChanged();
     void filterChanged();
     void pointsChanged();
+    void pointValueReceived(int visibleRow);
     void reportsChanged();
     void messageChanged();
     void autoRefreshChanged();

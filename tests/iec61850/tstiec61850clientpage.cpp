@@ -5,6 +5,7 @@
 #include <QJSValue>
 #include <QQmlComponent>
 #include <QQuickItem>
+#include <QQuickWindow>
 #include <QQmlEngine>
 #include <QQuickStyle>
 #include <QSettings>
@@ -37,7 +38,76 @@ private slots:
     void clearsReportSelectionWhenFiltered();
     void exposesDiagnosticsAndExportActions();
     void switchesConcurrentIedSessions();
+    void followsReceivedVisiblePoints();
 };
+
+void Iec61850ClientPageTest::followsReceivedVisiblePoints()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ClientPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(item);
+    QQuickWindow window;
+    window.resize(1120, 720);
+    item->setParentItem(window.contentItem());
+    item->setSize(window.size());
+    window.show();
+    auto *controller = page->findChild<Iec61850ClientController *>();
+    QVERIFY(controller);
+    auto *proxy = qobject_cast<Iec61850PointFilterModel *>(controller->pointModel());
+    QVERIFY(proxy);
+    auto *points = qobject_cast<Iec61850PointModel *>(proxy->sourceModel());
+    QVERIFY(points);
+    QVector<Iec61850PointRow> rows;
+    for (int i = 0; i < 50; ++i) {
+        Iec61850PointRow row;
+        row.name = QStringLiteral("Signal%1").arg(i);
+        row.reference = QStringLiteral("D/Signal%1").arg(i);
+        row.domain = QStringLiteral("D");
+        rows.append(row);
+    }
+    Iec61850PointRow telemetry;
+    telemetry.name = QStringLiteral("Telemetry");
+    telemetry.reference = QStringLiteral("D/Telemetry");
+    telemetry.domain = QStringLiteral("D");
+    telemetry.category = Iec61850PointRow::Telemetry;
+    rows.append(telemetry);
+    points->setRows(rows);
+    auto *list = page->findChild<QObject *>(QStringLiteral("lsv_61850_client_signal"));
+    QVERIFY(list);
+    const auto now = QDateTime::currentDateTimeUtc();
+    points->setValueAtRow(40, 1, now);
+    QTRY_COMPARE(page->property("selectedDataIndex").toInt(), 40);
+    QTRY_VERIFY(list->property("contentY").toDouble() > 0);
+    QCOMPARE(proxy->index(40, 0).data(Iec61850PointModel::ValueRole).toString(), QStringLiteral("true"));
+    QCOMPARE(controller->pointDetails(40).value(QStringLiteral("value")).toString(), QStringLiteral("true"));
+    points->setValueAtRow(40, 0, now);
+    QCOMPARE(proxy->index(40, 0).data(Iec61850PointModel::ValueRole).toString(), QStringLiteral("false"));
+    QCOMPARE(controller->pointDetails(40).value(QStringLiteral("previousValue")).toString(), QStringLiteral("true"));
+    points->setValueAtRow(40, 2, now);
+    QCOMPARE(proxy->index(40, 0).data(Iec61850PointModel::ValueRole).toString(), QStringLiteral("2"));
+    points->setReadFailed({}, QStringLiteral("D"), QStringLiteral("D/Signal1"));
+    QCOMPARE(page->property("selectedDataIndex").toInt(), 40);
+    PowerComm::Iec61850::Quality quality;
+    points->setDeviceMetadataAtRow(1, quality, std::nullopt);
+    QCOMPARE(page->property("selectedDataIndex").toInt(), 40);
+    points->setValueAtRow(50, 1, now);
+    QCOMPARE(page->property("selectedDataIndex").toInt(), 40);
+    controller->setPointColumnFilter(0, QStringLiteral("Signal1"));
+    QTRY_COMPARE(page->property("selectedDataIndex").toInt(), -1);
+    points->setValueAtRow(40, 1, now);
+    QCOMPARE(page->property("selectedDataIndex").toInt(), -1);
+    controller->setPointColumnFilter(0, QString());
+    controller->setCategory(Iec61850PointRow::Telemetry);
+    QCOMPARE(proxy->index(0, 0).data(Iec61850PointModel::ValueRole).toString(), QStringLiteral("1"));
+    points->setValueAtRow(50, 0, now);
+    QTRY_COMPARE(page->property("selectedDataIndex").toInt(), 0);
+    QCOMPARE(proxy->index(0, 0).data(Iec61850PointModel::ValueRole).toString(), QStringLiteral("0"));
+    item->setParentItem(nullptr);
+}
 
 void Iec61850ClientPageTest::refreshesPreviewWhenCategoryAndModelChange()
 {

@@ -31,6 +31,12 @@ Item {
     Connections {
         target: controller
         function onPointsChanged() { root.refreshSelectedPointDetails() }
+        function onPointValueReceived(visibleRow) {
+            if (root.stackedIndex !== 0 || visibleRow < 0)
+                return
+            root.selectedDataIndex = visibleRow
+            dataList.positionViewAtIndex(visibleRow, ListView.Contain)
+        }
         function onControlContextChanged() { root.refreshSelectedPointDetails() }
         function onFilterChanged() {
             // 过滤会改变可见行与对象的对应关系，不能沿用旧行号读取其他点。
