@@ -113,6 +113,11 @@ IEC104 入口在应用导航中按客户端调试、模拟服务端、通信日�
 `Iec104Workspace.qml` 保持 Client/Server 页面及各自 Controller 常驻，切换子工具时保留
 当前连接、点表和日志。日志分析页集中查看两端当前会话日志，故障排查页只组合 Controller
 已经暴露的连接、监听、点表和通信统计状态。Server 的点表、选择、过滤与客户端会话由 C++ Model 管理。
+Server 的 `Iec104ServerSimulation` 在本模块内维护全点表遥信/遥测的随机规则与周期，
+QtConcurrent 任务仅捕获值，每批最多 100 点；Controller 在 GUI 线程发布 Model，
+通过 Core 异步确认更新快照后再向活动主站上送。无主站时仍更新快照，周期触发合并且不积压；
+停止监听先结算模拟的在途更新，再切换 Core 监听代次。模拟生命周期独立于页面可见性，
+仅四项默认参数经设置服务保存，不引入工程文件、离线事件缓存或协议实现。
 Client 的 `Iec104ConnectionModel` 在客户端模块内持有多个独立 Controller，每个 Controller
 继续独占一个 Core 客户端、点表 Model、遥信历史 Model、命令状态与通信日志；QML 只将当前选择绑定到原有工作区，
 不因切换销毁后台连接。界面先新建连接参数，再复用 `Iec104PointImportDialog` 为该连接导入一份点表；

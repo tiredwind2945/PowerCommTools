@@ -59,9 +59,10 @@ bool isKnownBusinessDataType(int typeId)
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
     : QObject(parent), m_importer(this), m_server(this), m_points(this), m_filter(this),
-      m_sessions(this), m_log(this), m_conformanceMatrix(this)
+      m_sessions(this), m_log(this), m_conformanceMatrix(this), m_simulation(this)
 {
     m_filter.setSourceModel(&m_points);
+    initializeSimulation();
     // 语言切换走共享通知源，避免每端各装一个全局事件过滤器。
     if (auto *notifier = Iec104Shared::LanguageNotifier::instance()) {
         connect(notifier, &Iec104Shared::LanguageNotifier::languageChanged, this, [this] {
@@ -1109,7 +1110,12 @@ void Iec104ServerController::stop()
     m_drainingTestEvents = false;
     m_commandCaptures.clear();
     emit pointsChanged();
-    m_server.stop();
+    if (simulationActive()) {
+        m_stopListenerAfterSimulation = true;
+        stopSimulation();
+    } else {
+        m_server.stop();
+    }
 }
 bool Iec104ServerController::saveConfiguration(const QString &port, const QString &maximum)
 {
@@ -1255,6 +1261,7 @@ void Iec104ServerController::setPointColumnFilter(int column, const QString &tex
 }
 bool Iec104ServerController::sendSelected(const QString &targetKey)
 {
+    if (simulationActive()) return fail(tr("请先停止数据模拟，再手工上送。"));
     if (sending()) return false;
     bool ok = false;
     const quint64 id = targetKey.toULongLong(&ok);
@@ -1281,6 +1288,7 @@ bool Iec104ServerController::submitPointSnapshots(const QList<int> &ioas,
 
 void Iec104ServerController::setTestSubmission(bool enabled)
 {
+    if (simulationActive()) return;
     if (m_testSubmission == enabled) return;
     m_testSubmission = enabled;
     emit submissionOptionsChanged();
@@ -1291,6 +1299,8 @@ bool Iec104ServerController::assignStatusValue(int ioa, bool on, int quality,
 {
     const auto *point = m_points.point(ioa);
     if (!point) return fail(tr("IOA %1 不在点表中，无法赋值。").arg(ioa));
+    if (simulationActive() && point->type == pointYx)
+        return fail(tr("该点正在自动模拟，请先停止数据模拟再赋值。"));
     if (point->type != pointYx && point->type != pointYk)
         return fail(tr("IOA %1 不是遥信或遥控点，不能赋布尔值。").arg(ioa));
     // 遥控行与同 IOA 的遥信反馈点共用地址：写入的是反馈点，控制允许项不变。
@@ -1302,6 +1312,8 @@ bool Iec104ServerController::assignMeasurementValue(int ioa, double value, int q
 {
     const auto *point = m_points.point(ioa);
     if (!point) return fail(tr("IOA %1 不在点表中，无法赋值。").arg(ioa));
+    if (simulationActive() && point->type == pointYc)
+        return fail(tr("该点正在自动模拟，请先停止数据模拟再赋值。"));
     if (point->type != pointYc && point->type != pointYt)
         return fail(tr("IOA %1 不是遥测或遥调点，不能赋数值。").arg(ioa));
     // double 有限不代表能装入短浮点：溢出值会被原样编码进 M_ME_NC_1。

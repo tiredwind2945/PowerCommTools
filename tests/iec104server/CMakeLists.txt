@@ -31,6 +31,30 @@ add_test(NAME iec104conformance COMMAND iec104servertest
     conformanceSystemAndParameterCatalog conformanceFileCatalog conformanceLinkFaults
     loadsAndOperatesConformancePage
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-conformance-test.txt,txt)
+
+qt_add_executable(iec104serversimulationtest tstiec104serversimulation.cpp)
+target_link_libraries(iec104serversimulationtest PRIVATE powercommtools_iec104server
+    powercommtools_controlsqmlplugin powercommtools_servicesqmlplugin
+    powercommtools_iec104qmlplugin Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+add_test(NAME iec104serversimulation COMMAND iec104serversimulationtest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-server-simulation-test.txt,txt)
+add_test(NAME iec104serversimulationregression COMMAND iec104servertest
+    assignsPointValuesAndSendsTestFlag loopbackInterrogationAndSubmission
+    pointFiltersSelectionAndLimit setpointFeedbackKeepsControlType
+    failureCancelRestartAndRelease reimportsPointTable restoresLastPointTable
+    loadsAndOperatesPage
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-server-simulation-regression-test.txt,txt)
+set_tests_properties(iec104serversimulation iec104serversimulationregression PROPERTIES
+    TIMEOUT 90 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+# 既有页面交互用例使用中文界面文字定位；只固定该入口的运行环境。
+set_property(TEST iec104serversimulationregression APPEND PROPERTY ENVIRONMENT
+    "LC_ALL=zh_CN.UTF-8" "LANG=zh_CN.UTF-8" "LANGUAGE=zh_CN:zh")
+if(WIN32)
+    set_property(TEST iec104serversimulation iec104serversimulationregression APPEND PROPERTY
+        ENVIRONMENT "QT_QPA_FONTDIR=C:/Windows/Fonts")
+    set_tests_properties(iec104serversimulation iec104serversimulationregression PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
 set_tests_properties(iec104servercontroller iec104loggingworkflow iec104conformance iec104matrix
     iec104servertriage PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

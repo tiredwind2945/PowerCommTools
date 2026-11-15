@@ -198,6 +198,53 @@ void Iec104ServerPointModel::markSubmitted(int ioa)
         upsert(updated);
     }
 }
+
+void Iec104ServerPointModel::notifyRows(QList<int> rows, const QList<int> &roles)
+{
+    if (rows.isEmpty()) return;
+    std::sort(rows.begin(), rows.end());
+    int first = rows.first(), last = first;
+    for (int row : rows) {
+        if (row > last + 1) {
+            emit dataChanged(index(first), index(last), roles);
+            first = row;
+        }
+        last = row;
+    }
+    emit dataChanged(index(first), index(last), roles);
+}
+
+void Iec104ServerPointModel::applySimulationValues(const QHash<int, double> &values)
+{
+    QList<int> rows;
+    for (auto it = values.cbegin(); it != values.cend(); ++it) {
+        const auto row = m_rows.constFind(it.key());
+        if (row == m_rows.cend()) continue;
+        auto &point = m_points[*row];
+        point.value = it.value();
+        point.quality = 0;
+        point.pending = true;
+        rows.append(*row);
+    }
+    notifyRows(rows, {ValueRole, ValueOnRole, QualityRole, QualityTextRole,
+                      QualityGoodRole, PendingRole});
+}
+
+void Iec104ServerPointModel::markSubmitted(const QSet<int> &ioas)
+{
+    QList<int> rows;
+    const auto time = QDateTime::currentDateTimeUtc();
+    for (int ioa : ioas) {
+        const auto row = m_rows.constFind(ioa);
+        if (row == m_rows.cend()) continue;
+        auto &point = m_points[*row];
+        point.pending = false;
+        point.submittedAt = time;
+        rows.append(*row);
+    }
+    notifyRows(rows, {PendingRole, TimeRole});
+}
+
 Iec104ServerPointFilter::Iec104ServerPointFilter(QObject *parent) : QSortFilterProxyModel(parent) {}
 void Iec104ServerPointFilter::setType(int type)
 {

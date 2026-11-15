@@ -17,6 +17,7 @@ IEC61850 服务端同样只记录最近成功加载的模型文件路径，不�
 | IEC104 客户端 | `protocols/iec104/client` | `iec104Client` |
 | IEC104 客户端连接列表 | `protocols/iec104/clientConnections` | 首次使用时读取原单连接配置 |
 | IEC104 服务端 | `protocols/iec104/server` | `iec104server` |
+| IEC104 服务端数据模拟 | `protocols/iec104/server/simulation` | 无 |
 | IEC61850 客户端 | `protocols/iec61850/client` | 无 |
 | IEC61850 服务端 | `protocols/iec61850/server` | `iec61850server` |
 | Modbus RTU | `protocols/modbus/rtu` | 无 |
@@ -43,6 +44,14 @@ IEC104 客户端连接列表使用版本 1：`connections` 保存最多 64 条�
 
 当前应用没有持久工程根。如果以后需要连接方案的导入导出或随工程共享的协议配置，应另行
 设计显式工程文件；`QSettings` 只保存用户级应用偏好、连接列表和最近一次默认参数。
+
+IEC104 服务端数据模拟分组使用版本 1，只保存 `minimum`、`maximum`、
+`measurementIntervalMs` 和 `statusChangeIntervalMs` 四项默认参数。
+参数窗口可在未导入点表、未启动监听时保存，不会自动启动模拟；窗口保存失败时保留原参数并提示错误。
+上下限须为有限短浮点数且顺序有效，遥测周期为 1000–60000 ms，遥信间隔为
+1000–3600000 ms；损坏的历史参数整组回退到 0–100、2000 ms 和 10000 ms。
+点值、随机状态、发送计数和运行标志均不持久化，重启不会自动运行。
+启动模拟时的参数写入失败只影响下次恢复，不阻断当前模拟。
 
 专项测试目标为 `settingsservicetest`，CTest 用例名为 `settingsservice`。测试使用临时 INI
 目录，不读写开发机的真实注册表或用户配置。

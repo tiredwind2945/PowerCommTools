@@ -65,6 +65,10 @@ Item {
         id: assignDialog
         targetController: controller
     }
+    Iec104ServerSimulationDialog {
+        id: simulationDialog
+        targetController: controller
+    }
     Connections {
         target: controller
         function onImportChanged() {
@@ -391,16 +395,131 @@ Item {
                                     message: controller.errorText
                                 }
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
-                                Label { text: qsTr("响应设置"); font.pixelSize: Theme.fontBody; font.bold: true; color: Theme.primaryText }
-                                AppCheckBox {
-                                    text: qsTr("自动响应总召")
-                                    checked: controller.automaticInterrogation
-                                    onToggled: controller.automaticInterrogation = checked
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Label {
+                                        text: qsTr("响应设置")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.primaryText
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    AppToolButton {
+                                        id: responseSettingsToggle
+                                        implicitWidth: 28
+                                        implicitHeight: 28
+                                        checkable: true
+                                        checked: false
+                                        Accessible.name: checked ? qsTr("收起响应设置") : qsTr("展开响应设置")
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: Accessible.name
+                                        contentItem: Item {
+                                            ModernIcon {
+                                                anchors.centerIn: parent
+                                                name: "chevron"
+                                                iconSize: 18
+                                                iconColor: Theme.secondaryText
+                                                rotation: responseSettingsToggle.checked ? 90 : 0
+                                            }
+                                        }
+                                    }
                                 }
-                                AppCheckBox {
-                                    text: qsTr("应答时钟同步")
-                                    checked: controller.clockSyncResponse
-                                    onToggled: controller.clockSyncResponse = checked
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    visible: responseSettingsToggle.checked
+                                    spacing: 7
+                                    AppCheckBox {
+                                        text: qsTr("自动响应总召")
+                                        checked: controller.automaticInterrogation
+                                        onToggled: controller.automaticInterrogation = checked
+                                    }
+                                    AppCheckBox {
+                                        text: qsTr("应答时钟同步")
+                                        checked: controller.clockSyncResponse
+                                        onToggled: controller.clockSyncResponse = checked
+                                    }
+                                }
+                                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Label {
+                                        text: qsTr("数据模拟")
+                                        font.pixelSize: Theme.fontBody
+                                        font.bold: true
+                                        color: Theme.primaryText
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    AppButton {
+                                        objectName: "btn_104srv_simulation_settings"
+                                        iconName: "settings"
+                                        modernIcons: true
+                                        windowControlStyle: true
+                                        windowControlIconSize: 18
+                                        implicitWidth: 28
+                                        implicitHeight: 28
+                                        enabled: !controller.simulationActive
+                                        Accessible.name: qsTr("模拟参数")
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: qsTr("设置并保存数据模拟参数")
+                                        onClicked: simulationDialog.open()
+                                    }
+                                    AppToolButton {
+                                        id: simulationSectionToggle
+                                        implicitWidth: 28
+                                        implicitHeight: 28
+                                        checkable: true
+                                        checked: false
+                                        Accessible.name: checked ? qsTr("收起数据模拟") : qsTr("展开数据模拟")
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: Accessible.name
+                                        contentItem: Item {
+                                            ModernIcon {
+                                                anchors.centerIn: parent
+                                                name: "chevron"
+                                                iconSize: 18
+                                                iconColor: Theme.secondaryText
+                                                rotation: simulationSectionToggle.checked ? 90 : 0
+                                            }
+                                        }
+                                    }
+                                }
+                                AppSwitch {
+                                    Layout.fillWidth: true
+                                    visible: simulationSectionToggle.checked
+                                    objectName: "swt_104srv_simulation"
+                                    text: controller.simulationState === 3
+                                        ? qsTr("正在停止…") : qsTr("启用模拟")
+                                    Accessible.name: qsTr("数据模拟")
+                                    checked: controller.simulationActive
+                                        && controller.simulationState !== 3
+                                    enabled: controller.simulationState !== 3
+                                        && (controller.simulationActive
+                                            || (controller.running && !controller.busy
+                                                && !controller.importing && !controller.sending
+                                                && (controller.tabAvailability[0]
+                                                    || controller.tabAvailability[1])))
+                                    onClicked: {
+                                        if (controller.simulationActive)
+                                            controller.stopSimulation()
+                                        else
+                                            controller.startSimulation(controller.simulationOptions)
+                                        // 启动失败或停止仍在收尾时，开关始终显示控制器的实际状态。
+                                        checked = Qt.binding(function() {
+                                            return controller.simulationActive
+                                                && controller.simulationState !== 3
+                                        })
+                                    }
+                                    HoverHandler { id: simulationSwitchHover }
+                                    ToolTip.visible: simulationSwitchHover.hovered
+                                    ToolTip.delay: 400
+                                    ToolTip.text: controller.simulationActive
+                                        ? qsTr("关闭后停止新增模拟数据，保留当前点值和监听；已提交的报文可能继续送达。")
+                                        : qsTr("使用已保存参数模拟全部遥信、遥测；请先导入点表并启动监听，齿轮入口可提前设置参数。")
                                 }
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
                                 RowLayout {
@@ -654,6 +773,8 @@ Item {
                                                 AppMenuItem {
                                                     text: qsTr("赋值…")
                                                     enabled: pointMenu.rightClickedItem !== null
+                                                        && (!controller.simulationActive
+                                                            || pointMenu.rightClickedItem.pointType > 2)
                                                     onTriggered: assignDialog.openForPoint(
                                                         pointMenu.rightClickedItem)
                                                 }
@@ -752,6 +873,20 @@ Item {
                             }
                             RowLayout {
                                 Layout.fillWidth: true
+                                Layout.leftMargin: 10
+                                Layout.rightMargin: 10
+                                Layout.topMargin: 6
+                                Label {
+                                    objectName: "lbl_104srv_simulation_status"
+                                    Layout.fillWidth: true
+                                    text: controller.simulationStatus
+                                    color: Theme.secondaryText
+                                    font.pixelSize: Theme.fontSmall
+                                    wrapMode: Text.Wrap
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
                                 Layout.margins: 10
                                 AppButton { text: qsTr("全选"); compact: true; onClicked: controller.selectVisible(true) }
                                 AppButton { text: qsTr("取消选择"); compact: true; onClicked: controller.selectVisible(false) }
@@ -765,6 +900,7 @@ Item {
                                     textRole: "text"
                                     valueRole: "key"
                                     enabled: controller.activeClientCount > 0 && !controller.sending
+                                        && !controller.simulationActive
                                 }
                                 // 上送与赋值的立即变位共用同一测试位开关：置 COT 的 TEST 位，
                                 // 供现场在不影响装置数据的前提下核对链路。
@@ -772,6 +908,7 @@ Item {
                                     objectName: "chk_104srv_testflag"
                                     text: qsTr("测试位（T=1）")
                                     checked: controller.testSubmission
+                                    enabled: !controller.simulationActive
                                     onToggled: controller.testSubmission = checked
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 400
@@ -781,7 +918,9 @@ Item {
                                     objectName: "btn_104srv_send"
                                     primary: true
                                     text: controller.sending ? qsTr("提交中…") : qsTr("上送选中")
-                                    enabled: controller.running && controller.activeClientCount > 0 && controller.selectedCount > 0 && !controller.sending
+                                    enabled: controller.running && controller.activeClientCount > 0
+                                        && controller.selectedCount > 0 && !controller.sending
+                                        && !controller.simulationActive
                                     // 按钮只重发已有点值，不改值：说明清楚，避免与双击行的“赋值”混淆。
                                     ToolTip.visible: hovered
                                     ToolTip.delay: 400

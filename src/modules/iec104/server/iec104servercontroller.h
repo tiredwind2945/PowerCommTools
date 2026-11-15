@@ -5,6 +5,7 @@
 #include "communicationlogcontroller.h"
 #include "iec104pointimporter.h"
 #include "iec104servertriage.h"
+#include "iec104serversimulation.h"
 #include <powercomm/iec104/iec104server.h>
 #include <QHash>
 #include <QSet>
@@ -23,6 +24,10 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY stateChanged)
     Q_PROPERTY(bool sending READ sending NOTIFY pointsChanged)
+    Q_PROPERTY(bool simulationActive READ simulationActive NOTIFY simulationChanged)
+    Q_PROPERTY(int simulationState READ simulationState NOTIFY simulationChanged)
+    Q_PROPERTY(QString simulationStatus READ simulationStatus NOTIFY simulationChanged)
+    Q_PROPERTY(QVariantMap simulationOptions READ simulationOptions NOTIFY simulationChanged)
     Q_PROPERTY(int cachedTestEventCount READ cachedTestEventCount NOTIFY cachedTestEventsChanged)
     Q_PROPERTY(QString stateText READ stateText NOTIFY stateChanged)
     Q_PROPERTY(QString connectionSummary READ connectionSummary NOTIFY connectionSummaryChanged)
@@ -87,6 +92,13 @@ public:
     Q_INVOKABLE bool importPointTable(
         const QUrl &url, const QString &encoding = QStringLiteral("UTF-8"));
     explicit Iec104ServerController(QObject *parent = nullptr);
+    bool simulationActive() const { return m_simulation.active(); }
+    int simulationState() const { return int(m_simulation.state()); }
+    QString simulationStatus() const;
+    QVariantMap simulationOptions() const { return m_simulationOptions.toMap(); }
+    Q_INVOKABLE bool saveSimulationOptions(const QVariantMap &options);
+    Q_INVOKABLE bool startSimulation(const QVariantMap &options);
+    Q_INVOKABLE void stopSimulation();
     bool running() const { return m_phase == Listening; }
     bool busy() const { return m_phase == Starting || m_phase == Stopping; }
     bool sending() const
@@ -239,7 +251,13 @@ signals:
     void commandAutoDismissRequested();
     void conformanceFeedbackChanged();
     void submissionOptionsChanged();
+    void simulationChanged();
 private:
+    void initializeSimulation();
+    void beginSimulationBatch(const QVector<Iec104ServerSimulationPoint> &points);
+    void finishSimulationUpdates();
+    void sendNextSimulationPoint();
+    void finishSimulationBatch();
     QVariantMap triageToMap(const Iec104ServerTriage::Verdict &verdict) const;
     /// 只在判定内容真正变化时发 triageChanged：统计节拍会持续触发重算，
     /// 无条件重发会让界面每秒销毁重建全部结论委托。
@@ -300,6 +318,26 @@ private:
     QSet<quint64> m_sessionsWithBusinessData;
     CommunicationLogController m_log;
     Iec104ConformanceMatrix m_conformanceMatrix;
+    Iec104ServerSimulation m_simulation;
+    Iec104ServerSimulationOptions m_simulationOptions;
+    QVector<Iec104ServerSimulationPoint> m_simulationBatch;
+    QHash<quint64, int> m_simulationUpdates;
+    QHash<int, double> m_simulationValues;
+    QSet<int> m_simulationSubmissions;
+    QSet<int> m_simulationSubmitted;
+    QTimer m_simulationSendTimer;
+    QVector<int> m_simulationSendQueue;
+    int m_simulationSendCursor = 0;
+    QElapsedTimer m_simulationClock;
+    QElapsedTimer m_simulationSummaryClock;
+    qint64 m_simulationBackoffUntil = 0;
+    quint64 m_simulationUpdatedCount = 0;
+    quint64 m_simulationSubmittedCount = 0;
+    quint64 m_simulationFailedCount = 0;
+    QString m_simulationBatchError;
+    bool m_simulationUpdateFailed = false;
+    bool m_simulationTest = false;
+    bool m_stopListenerAfterSimulation = false;
     struct PendingSubmission {
         quint64 sessionId;
         QString endpoint;

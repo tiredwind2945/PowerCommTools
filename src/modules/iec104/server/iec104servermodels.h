@@ -3,6 +3,7 @@
 #include <QAbstractListModel>
 #include <QDateTime>
 #include <QHash>
+#include <QSet>
 #include <QSortFilterProxyModel>
 #include <QStringList>
 #include <array>
@@ -47,6 +48,9 @@ public:
     int selectedCount() const { return m_selectedCount; }
     QList<int> selectedIoas() const;
     void markSubmitted(int ioa);
+    QList<Iec104ServerPoint> snapshot() const { return m_points; }
+    void applySimulationValues(const QHash<int, double> &values);
+    void markSubmitted(const QSet<int> &ioas);
     /// 四遥类型显示文本：表格过滤与页面复制文本共用同一份映射。
     static QString pointTypeText(int type);
     /// 单一四遥类别的点数（type 1..4）：数据区页签据此置灰。
@@ -57,6 +61,7 @@ public:
     static constexpr int MaximumPoints = PowerComm::Iec104::Iec104Server::MaximumPointCount;
 private:
     void changeTypeCount(int type, int delta);
+    void notifyRows(QList<int> rows, const QList<int> &roles);
     QList<Iec104ServerPoint> m_points;
     QHash<int, int> m_rows;
     int m_selectedCount = 0;

@@ -38,6 +38,8 @@ AppDialog {
     function openForPoint(row) {
         if (!row)
             return false
+        if (targetController.simulationActive && row.pointType <= 2)
+            return false
         pointIoa = row.ioa
         pointIoaText = row.ioaText
         pointType = row.pointType
@@ -170,7 +172,7 @@ AppDialog {
             id: testField
             objectName: "chk_104srv_assign_test"
             text: qsTr("测试位（T=1）")
-            enabled: spontaneousField.checked
+            enabled: spontaneousField.checked && !root.targetController.simulationActive
             checked: root.targetController.testSubmission
             onToggled: root.targetController.testSubmission = checked
             ToolTip.visible: hovered

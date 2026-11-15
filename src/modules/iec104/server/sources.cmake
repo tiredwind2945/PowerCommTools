@@ -1,6 +1,9 @@
 set(powercommtools_iec104server_sources
     ${CMAKE_CURRENT_LIST_DIR}/iec104servercontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104servercontroller.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/iec104serversimulation.h
+    ${CMAKE_CURRENT_LIST_DIR}/iec104serversimulation.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/iec104serversimulationcontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104servertriage.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104servertriage.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104serverconformance.cpp
@@ -17,6 +20,7 @@ set(powercommtools_iec104server_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ConformanceFeedbackStrip.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerCommandDrawer.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerAssignDialog.qml
+    ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerSimulationDialog.qml
 )
 foreach(_qml IN LISTS powercommtools_iec104server_qml_files)
     get_filename_component(_name ${_qml} NAME)
