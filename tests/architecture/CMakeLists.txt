@@ -16,8 +16,22 @@ add_test(NAME qmlimportscan
 add_test(NAME iec61850linuxoutputlayout
     COMMAND ${CMAKE_COMMAND}
         -S ${CMAKE_CURRENT_SOURCE_DIR}/linuxoutputlayout
-        -B ${CMAKE_CURRENT_BINARY_DIR}/linuxoutputlayout
+        -B ${CMAKE_CURRENT_BINARY_DIR}/linuxoutputlayout/clean
         -DPROJECT_ROOT=${PROJECT_SOURCE_DIR})
+
+add_test(NAME linuxincrementaloutputlayout
+    COMMAND ${CMAKE_COMMAND}
+        -S ${CMAKE_CURRENT_SOURCE_DIR}/linuxoutputlayout
+        -B ${CMAKE_CURRENT_BINARY_DIR}/linuxoutputlayout/legacy
+        -DPROJECT_ROOT=${PROJECT_SOURCE_DIR}
+        -DLEGACY_EXECUTABLES=ON)
+
+add_test(NAME linuxlegacyqmloutputlayout
+    COMMAND ${CMAKE_COMMAND}
+        -S ${CMAKE_CURRENT_SOURCE_DIR}/linuxoutputlayout
+        -B ${CMAKE_CURRENT_BINARY_DIR}/linuxoutputlayout/legacyqml
+        -DPROJECT_ROOT=${PROJECT_SOURCE_DIR}
+        -DLEGACY_QML_DIRECTORIES=ON)
 
 if(WIN32)
     set_tests_properties(architecture PROPERTIES

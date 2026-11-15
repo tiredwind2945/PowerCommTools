@@ -21,7 +21,7 @@ qt_add_qml_module(powercomm61850
     URI PowerComm61850
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
-    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/PowerComm61850
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qmlmodules/PowerComm61850
     IMPORTS
         TARGET powercommtools_appsupportqml
         TARGET powercommtools_iec61850qml

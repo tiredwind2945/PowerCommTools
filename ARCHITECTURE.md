@@ -303,6 +303,11 @@ Modbus QML 模块。三个协议独立程序只负责装配根页面或工作区
 注册声明不混入业务类，应用入口只负责装配根页面及链接模块。源码和 QML 清单由所属模块或
 服务维护，宿主只消费所属 QML 插件目标，不直接枚举其他目录中的实现文件。
 
+完整工具集和 IEC61850 独立宿主的 QML 构建产物分别位于各自二进制目录的
+`qmlmodules/PowerCommTools` 和 `qmlmodules/PowerComm61850`；Linux 上两者的
+可执行文件输出到各自二进制目录的 `bin/`。新路径避开旧可执行文件和旧 QML 目录，
+支持直接增量配置与编译；安装布局不受影响。
+
 公共 GUI 启动、语言初始化和进程日志生命周期编入 `powercommtools_applicationruntime`；
 四个进程（powercommtools/powercomm104/powercomm61850/powercommmodbus）使用相同组织名但不同应用名，因此默认拥有彼此隔离的 `QSettings` 与用户日志目录。
 

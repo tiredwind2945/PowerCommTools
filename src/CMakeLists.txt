@@ -110,12 +110,14 @@ foreach(_app IN ITEMS powercomm104 powercomm61850 powercommmodbus)
     powercommtools_invalidate_legacy_qml_scan(${_app} "${CMAKE_CURRENT_BINARY_DIR}/app/${_app}" "${CMAKE_CURRENT_BINARY_DIR}")
 endforeach()
 
+# Keep generated QML files separate from Linux executables, including binaries
+# left at the former output paths by an earlier incremental build.
 qt_add_qml_module(powercommtools_qml
     STATIC
     URI PowerCommTools
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
-    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/PowerCommTools
+    OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/qmlmodules/PowerCommTools
     NO_GENERATE_EXTRA_QMLDIRS
     IMPORTS
         TARGET powercommtools_controlsqml
@@ -172,6 +174,11 @@ endfunction()
 
 if(POWERCOMMTOOLS_BUILD_SUITE)
     qt_add_executable(powercommtools app/main.cpp)
+    # Reused build trees may still contain a PowerCommTools QML directory.
+    if(UNIX AND NOT APPLE)
+        set_target_properties(powercommtools PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
+    endif()
     target_link_libraries(powercommtools PRIVATE powercommtools_iec61850server)
     powercommtools_configure_gui_target(powercommtools "PowerCommTools"
         QML_PLUGINS
