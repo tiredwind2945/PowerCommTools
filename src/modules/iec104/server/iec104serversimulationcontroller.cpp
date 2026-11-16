@@ -98,7 +98,8 @@ bool Iec104ServerController::saveSimulationOptions(const QVariantMap &options)
     Iec104ServerSimulationOptions parsed;
     if (!Iec104ServerSimulationOptions::fromMap(options, &parsed))
         return fail(tr("请检查模拟范围和周期：上下限须为有限短浮点数且下限不大于上限，"
-                       "遥测周期为 1–60 秒，遥信间隔为 1–3600 秒。"));
+                       "遥测周期为 1–60 秒，遥信间隔为 1–3600 秒，变化比例为 1–100% 的整数，"
+                       "遥测波动幅度为量程的 0–100%。"));
     if (!parsed.save()) return fail(tr("模拟参数保存失败，请检查设置存储是否可写。"));
     clearError();
     m_simulationOptions = parsed;
@@ -117,7 +118,8 @@ bool Iec104ServerController::startSimulation(const QVariantMap &options)
     Iec104ServerSimulationOptions parsed;
     if (!Iec104ServerSimulationOptions::fromMap(options, &parsed))
         return fail(tr("请检查模拟范围和周期：上下限须为有限短浮点数且下限不大于上限，"
-                       "遥测周期为 1–60 秒，遥信间隔为 1–3600 秒。"));
+                       "遥测周期为 1–60 秒，遥信间隔为 1–3600 秒，变化比例为 1–100% 的整数，"
+                       "遥测波动幅度为量程的 0–100%。"));
     clearError();
     m_simulationOptions = parsed;
     m_simulationTest = m_testSubmission;

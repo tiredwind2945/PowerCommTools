@@ -9,7 +9,9 @@ AppDialog {
     objectName: "dlg_104srv_simulation"
     parent: Overlay.overlay
     anchors.centerIn: parent
-    implicitWidth: 480
+    implicitWidth: 880
+    width: Math.min(implicitWidth, parent ? Math.max(0, parent.width - 32) : implicitWidth)
+    readonly property real unitColumnWidth: Math.max(amplitudeUnit.implicitWidth, statusUnit.implicitWidth)
     modal: true
     title: qsTr("网关数据模拟")
     property string applyError: ""
@@ -19,15 +21,19 @@ AppDialog {
         minimumField.text = String(options.minimum)
         maximumField.text = String(options.maximum)
         measurementField.text = String(options.measurementIntervalMs / 1000)
+        measurementPercentField.text = String(options.measurementChangePercent)
+        amplitudeField.text = String(options.measurementAmplitudePercent)
         statusField.text = String(options.statusChangeIntervalMs / 1000)
+        percentField.text = String(options.statusChangePercent)
         applyError = ""
     }
 
     function apply() {
-        const fields = [minimumField, maximumField, measurementField, statusField]
+        const fields = [minimumField, maximumField, measurementField, measurementPercentField,
+                        amplitudeField, statusField, percentField]
         for (const field of fields) {
             if (field.text.trim().length === 0 || !isFinite(Number(field.text))) {
-                applyError = qsTr("请输入有效的数值和周期。")
+                applyError = qsTr("请输入有效的数值、比例和周期。")
                 return
             }
         }
@@ -35,70 +41,190 @@ AppDialog {
             minimum: Number(minimumField.text),
             maximum: Number(maximumField.text),
             measurementIntervalMs: Number(measurementField.text) * 1000,
-            statusChangeIntervalMs: Number(statusField.text) * 1000
+            measurementChangePercent: Number(measurementPercentField.text),
+            measurementAmplitudePercent: Number(amplitudeField.text),
+            statusChangeIntervalMs: Number(statusField.text) * 1000,
+            statusChangePercent: Number(percentField.text)
         })) close()
         else applyError = targetController.errorText
     }
 
     contentItem: ColumnLayout {
-        spacing: 10
+        spacing: 12
         Label {
             Layout.fillWidth: true
-            text: qsTr("模拟整份点表中的遥信、遥测，向所有活动主站上送。遥测共用以下范围，各点保留原单位。")
+            text: qsTr("依据已导入点表模拟数据，向所有活动主站上送。")
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap
         }
         GridLayout {
             Layout.fillWidth: true
-            columns: 2
-            columnSpacing: 8
-            rowSpacing: 10
-            // 字段共用同一列，单位单独成列，避免后缀长度改变输入框宽度。
-            FormField {
-                id: minimumField
-                objectName: "le_104srv_simulation_minimum"
+            columns: width >= 760 ? 2 : 1
+            uniformCellWidths: true
+            columnSpacing: 12
+            rowSpacing: 12
+            Frame {
                 Layout.fillWidth: true
-                label: qsTr("遥测下限")
-                validator: DoubleValidator { notation: DoubleValidator.ScientificNotation }
+                Layout.fillHeight: true
+                padding: 12
+                background: Rectangle {
+                    radius: Theme.radiusSmall
+                    color: Theme.surfaceMuted
+                    border.color: Theme.border
+                }
+                contentItem: ColumnLayout {
+                    spacing: 10
+                    Label {
+                        text: qsTr("遥测设置")
+                        color: Theme.primaryText
+                        font.pixelSize: Theme.fontSection
+                        font.weight: Font.DemiBold
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
+                        // 两组共用标签宽度和单位列宽，输入框左右边缘保持对齐。
+                        FormField {
+                            id: minimumField
+                            objectName: "le_104srv_simulation_minimum"
+                            Layout.fillWidth: true
+                            label: qsTr("下限")
+                            labelWidth: 64
+                            validator: DoubleValidator { notation: DoubleValidator.ScientificNotation }
+                        }
+                        Item { Layout.preferredWidth: root.unitColumnWidth }
+                        FormField {
+                            id: maximumField
+                            objectName: "le_104srv_simulation_maximum"
+                            Layout.fillWidth: true
+                            label: qsTr("上限")
+                            labelWidth: 64
+                            validator: DoubleValidator { notation: DoubleValidator.ScientificNotation }
+                        }
+                        Item { Layout.preferredWidth: root.unitColumnWidth }
+                        FormField {
+                            id: measurementField
+                            objectName: "le_104srv_simulation_measurement_interval"
+                            Layout.fillWidth: true
+                            label: qsTr("更新周期")
+                            labelWidth: 64
+                            validator: IntValidator { bottom: 1; top: 60 }
+                        }
+                        Label {
+                            Layout.preferredWidth: root.unitColumnWidth
+                            text: qsTr("秒（1–60）")
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        FormField {
+                            id: measurementPercentField
+                            objectName: "le_104srv_simulation_measurement_percent"
+                            Layout.fillWidth: true
+                            label: qsTr("变化比例")
+                            labelWidth: 64
+                            validator: IntValidator { bottom: 1; top: 100 }
+                        }
+                        Label {
+                            Layout.preferredWidth: root.unitColumnWidth
+                            text: qsTr("%（1–100）")
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        FormField {
+                            id: amplitudeField
+                            objectName: "le_104srv_simulation_measurement_amplitude"
+                            Layout.fillWidth: true
+                            label: qsTr("波动幅度")
+                            labelWidth: 64
+                            validator: DoubleValidator { bottom: 0; top: 100; notation: DoubleValidator.StandardNotation }
+                        }
+                        Label {
+                            id: amplitudeUnit
+                            Layout.preferredWidth: root.unitColumnWidth
+                            text: qsTr("%量程（0–100）")
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("每轮按比例随机选点，其余点保持原值；波动幅度按上限与下限之差计算，各点保留原单位。")
+                        color: Theme.mutedText
+                        font.pixelSize: Theme.fontSmall
+                        wrapMode: Text.Wrap
+                    }
+                }
             }
-            Item {}
-            FormField {
-                id: maximumField
-                objectName: "le_104srv_simulation_maximum"
+            Frame {
                 Layout.fillWidth: true
-                label: qsTr("遥测上限")
-                validator: DoubleValidator { notation: DoubleValidator.ScientificNotation }
-            }
-            Item {}
-            FormField {
-                id: measurementField
-                objectName: "le_104srv_simulation_measurement_interval"
-                Layout.fillWidth: true
-                label: qsTr("遥测周期")
-                validator: IntValidator { bottom: 1; top: 60 }
-            }
-            Label {
-                text: qsTr("秒（1–60）")
-                color: Theme.secondaryText
-                font.pixelSize: Theme.fontSmall
-            }
-            FormField {
-                id: statusField
-                objectName: "le_104srv_simulation_status_interval"
-                Layout.fillWidth: true
-                label: qsTr("遥信间隔")
-                validator: IntValidator { bottom: 1; top: 3600 }
-            }
-            Label {
-                text: qsTr("秒（1–3600）")
-                color: Theme.secondaryText
-                font.pixelSize: Theme.fontSmall
+                Layout.fillHeight: true
+                padding: 12
+                background: Rectangle {
+                    radius: Theme.radiusSmall
+                    color: Theme.surfaceMuted
+                    border.color: Theme.border
+                }
+                contentItem: ColumnLayout {
+                    spacing: 10
+                    Label {
+                        text: qsTr("遥信设置")
+                        color: Theme.primaryText
+                        font.pixelSize: Theme.fontSection
+                        font.weight: Font.DemiBold
+                    }
+                    GridLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        columns: 2
+                        columnSpacing: 8
+                        rowSpacing: 8
+                        FormField {
+                            id: statusField
+                            objectName: "le_104srv_simulation_status_interval"
+                            Layout.fillWidth: true
+                            label: qsTr("翻转间隔")
+                            labelWidth: 64
+                            validator: IntValidator { bottom: 1; top: 3600 }
+                        }
+                        Label {
+                            id: statusUnit
+                            Layout.preferredWidth: root.unitColumnWidth
+                            text: qsTr("秒（1–3600）")
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        FormField {
+                            id: percentField
+                            objectName: "le_104srv_simulation_status_percent"
+                            Layout.fillWidth: true
+                            label: qsTr("变化比例")
+                            labelWidth: 64
+                            validator: IntValidator { bottom: 1; top: 100 }
+                        }
+                        Label {
+                            Layout.preferredWidth: root.unitColumnWidth
+                            text: qsTr("%（1–100）")
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("按比例随机翻转合分状态，数量向上取整，同一轮不重复选点。")
+                        color: Theme.mutedText
+                        font.pixelSize: Theme.fontSmall
+                        wrapMode: Text.Wrap
+                    }
+                    Item { Layout.fillHeight: true }
+                }
             }
         }
         Label {
             Layout.fillWidth: true
-            text: qsTr("遥测从范围内随机初值开始，每轮波动不超过量程的1%；每个遥信间隔随机翻转一个点。无主站时继续更新，总召返回当前值。")
+            text: qsTr("启动时全部遥测在范围内初始化；无主站时继续更新，点数较多时实际周期可能延长。")
             color: Theme.mutedText
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap

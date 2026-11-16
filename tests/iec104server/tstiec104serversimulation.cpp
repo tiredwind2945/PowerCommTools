@@ -81,6 +81,8 @@ struct Samples : QObject {
     QSet<quint32> spontaneous;
     bool testSeen = false;
     int statusSpontaneous = 0;
+    QVector<PointSample> statusChanges;
+    QVector<PointSample> measurementChanges;
     void attach(Iec104Client &client)
     {
         QObject::connect(&client, &Iec104Client::pointSampleReceived, this,
@@ -88,7 +90,11 @@ struct Samples : QObject {
             latest.insert(sample.ioa, sample);
             if (sample.causeOfTransmission == 3) {
                 spontaneous.insert(sample.ioa);
-                if (sample.typeId == 1) ++statusSpontaneous;
+                if (sample.typeId == 1) {
+                    ++statusSpontaneous;
+                    statusChanges.append(sample);
+                }
+                if (sample.typeId == 13) measurementChanges.append(sample);
                 if (sample.test) testSeen = true;
             }
         });
@@ -102,11 +108,21 @@ class Iec104ServerSimulationTest : public QObject
 private slots:
     void init() { QSettings().clear(); }
     void validatesAndPersistsOptions();
+    void restoresLegacySimulationOptions_data();
+    void restoresLegacySimulationOptions();
     void savesControllerOptionsWithoutListening();
     void generatesBoundedValuesWithFixedSeed();
+    void generatesConfiguredMeasurementAmplitude_data();
+    void generatesConfiguredMeasurementAmplitude();
     void schedulesWithControlledTimeAndBackpressure();
+    void changesConfiguredPointShare_data();
+    void changesConfiguredPointShare();
     void validatesControllerAndContinuesAfterSaveFailure();
     void simulatesWholeTableForTwoMasters();
+    void flipsStatusAndSendsChangesToTwoMasters_data();
+    void flipsStatusAndSendsChangesToTwoMasters();
+    void changesMeasurementsForTwoMasters_data();
+    void changesMeasurementsForTwoMasters();
     void updatesOfflineAndServesCurrentValuesAfterReconnect();
     void submissionFailurePreservesSnapshot();
     void stopsWhileTransmissionIsPaced();
@@ -122,7 +138,10 @@ void Iec104ServerSimulationTest::validatesAndPersistsOptions()
     QCOMPARE(options.minimum, 0.0);
     QCOMPARE(options.maximum, 100.0);
     QCOMPARE(options.measurementIntervalMs, 2000);
-    QCOMPARE(options.statusChangeIntervalMs, 10000);
+    QCOMPARE(options.measurementChangePercent, 100);
+    QCOMPARE(options.measurementAmplitudePercent, 1.0);
+    QCOMPARE(options.statusChangeIntervalMs, 1000);
+    QCOMPARE(options.statusChangePercent, 20);
     QVERIFY(Options::fromMap(constantOptions(42), &options));
     QVERIFY(options.save());
     QCOMPARE(Options::load().toMap(), options.toMap());
@@ -136,7 +155,24 @@ void Iec104ServerSimulationTest::validatesAndPersistsOptions()
         {QStringLiteral("measurementIntervalMs"), 60001},
         {QStringLiteral("measurementIntervalMs"), 1000.5},
         {QStringLiteral("statusChangeIntervalMs"), 999},
-        {QStringLiteral("statusChangeIntervalMs"), 3600001}};
+        {QStringLiteral("statusChangeIntervalMs"), 3600001},
+        {QStringLiteral("statusChangePercent"), 0},
+        {QStringLiteral("statusChangePercent"), 101},
+        {QStringLiteral("statusChangePercent"), 20.5},
+        {QStringLiteral("statusChangePercent"), std::numeric_limits<double>::quiet_NaN()},
+        {QStringLiteral("statusChangePercent"), std::numeric_limits<double>::infinity()},
+        {QStringLiteral("statusChangePercent"), QStringLiteral("bad")},
+        {QStringLiteral("measurementChangePercent"), 0},
+        {QStringLiteral("measurementChangePercent"), 101},
+        {QStringLiteral("measurementChangePercent"), 20.5},
+        {QStringLiteral("measurementChangePercent"), std::numeric_limits<double>::quiet_NaN()},
+        {QStringLiteral("measurementChangePercent"), std::numeric_limits<double>::infinity()},
+        {QStringLiteral("measurementChangePercent"), QStringLiteral("bad")},
+        {QStringLiteral("measurementAmplitudePercent"), -0.01},
+        {QStringLiteral("measurementAmplitudePercent"), 100.01},
+        {QStringLiteral("measurementAmplitudePercent"), std::numeric_limits<double>::quiet_NaN()},
+        {QStringLiteral("measurementAmplitudePercent"), std::numeric_limits<double>::infinity()},
+        {QStringLiteral("measurementAmplitudePercent"), QStringLiteral("bad")}};
     for (const auto &bad : badValues) {
         auto values = Options{}.toMap();
         values[bad.first] = bad.second;
@@ -147,12 +183,55 @@ void Iec104ServerSimulationTest::validatesAndPersistsOptions()
     limits[QStringLiteral("maximum")] = 3.4e38;
     limits[QStringLiteral("measurementIntervalMs")] = 60000;
     limits[QStringLiteral("statusChangeIntervalMs")] = 3600000;
+    limits[QStringLiteral("statusChangePercent")] = 100;
+    limits[QStringLiteral("measurementChangePercent")] = 100;
+    limits[QStringLiteral("measurementAmplitudePercent")] = 100;
     QVERIFY(Options::fromMap(limits, &options));
     QVERIFY(std::isfinite(float(options.minimum)));
+    limits[QStringLiteral("statusChangePercent")] = 1;
+    limits[QStringLiteral("measurementChangePercent")] = 1;
+    limits[QStringLiteral("measurementAmplitudePercent")] = 0;
+    QVERIFY(Options::fromMap(limits, &options));
     QSettings settings;
     settings.setValue(QStringLiteral("protocols/iec104/server/simulation/minimum"), 1000);
     settings.sync();
     QCOMPARE(Options::load().toMap(), Options{}.toMap());
+}
+
+void Iec104ServerSimulationTest::restoresLegacySimulationOptions_data()
+{
+    QTest::addColumn<int>("version");
+    QTest::newRow("version-one") << 1;
+    QTest::newRow("version-two") << 2;
+}
+
+void Iec104ServerSimulationTest::restoresLegacySimulationOptions()
+{
+    QFETCH(int, version);
+    auto values = constantOptions(12);
+    values.remove(QStringLiteral("measurementChangePercent"));
+    values.remove(QStringLiteral("measurementAmplitudePercent"));
+    if (version == 1) values.remove(QStringLiteral("statusChangePercent"));
+    else values[QStringLiteral("statusChangePercent")] = 70;
+    values[QStringLiteral("statusChangeIntervalMs")] = 10000;
+    QSettings settings;
+    const auto prefix = QStringLiteral("protocols/iec104/server/simulation/");
+    settings.setValue(prefix + QStringLiteral("schemaVersion"), version);
+    for (auto it = values.cbegin(); it != values.cend(); ++it)
+        settings.setValue(prefix + it.key(), it.value());
+    settings.sync();
+    const auto restored = Options::load();
+    values[QStringLiteral("statusChangePercent")] = version == 1 ? 20 : 70;
+    values[QStringLiteral("measurementChangePercent")] = 100;
+    values[QStringLiteral("measurementAmplitudePercent")] = 1.0;
+    QCOMPARE(restored.toMap(), values);
+    QVERIFY(restored.save());
+    settings.sync();
+    QCOMPARE(settings.value(prefix + QStringLiteral("schemaVersion")).toInt(), 3);
+    QCOMPARE(settings.value(prefix + QStringLiteral("statusChangePercent")).toInt(), version == 1 ? 20 : 70);
+    QCOMPARE(settings.value(prefix + QStringLiteral("measurementChangePercent")).toInt(), 100);
+    QCOMPARE(settings.value(prefix + QStringLiteral("measurementAmplitudePercent")).toDouble(), 1.0);
+    QCOMPARE(settings.value(prefix + QStringLiteral("statusChangeIntervalMs")).toInt(), 10000);
 }
 
 void Iec104ServerSimulationTest::savesControllerOptionsWithoutListening()
@@ -229,6 +308,42 @@ void Iec104ServerSimulationTest::generatesBoundedValuesWithFixedSeed()
     for (int i = 1; i < constant.size(); ++i) QCOMPARE(constant.at(i).value, 12.5);
 }
 
+void Iec104ServerSimulationTest::generatesConfiguredMeasurementAmplitude_data()
+{
+    QTest::addColumn<double>("amplitude");
+    QTest::newRow("constant") << 0.0;
+    QTest::newRow("fractional") << 0.25;
+    QTest::newRow("five-percent") << 5.0;
+    QTest::newRow("full-range") << 100.0;
+}
+
+void Iec104ServerSimulationTest::generatesConfiguredMeasurementAmplitude()
+{
+    QFETCH(double, amplitude);
+    Options options;
+    options.measurementAmplitudePercent = amplitude;
+    const QVector<Iec104ServerSimulationPoint> points{{1, 2, 0, false},
+                                                     {2, 2, 50, false},
+                                                     {3, 2, 100, false}};
+    bool largeChange = false;
+    for (quint32 seed = 0; seed < 20; ++seed) {
+        const auto next = Simulation::generateBatch(points, options, false, seed);
+        const auto repeated = Simulation::generateBatch(points, options, false, seed);
+        for (int i = 0; i < next.size(); ++i) {
+            QCOMPARE(next.at(i).value, repeated.at(i).value);
+            QVERIFY(next.at(i).value >= 0 && next.at(i).value <= 100);
+            const double step = std::abs(next.at(i).value - points.at(i).value);
+            QVERIFY(step <= amplitude + 0.00001);
+            if (step > 1) largeChange = true;
+            if (amplitude == 0) QCOMPARE(next.at(i).value, points.at(i).value);
+        }
+    }
+    if (amplitude > 1) QVERIFY(largeChange);
+    options.minimum = options.maximum = 7;
+    const auto constant = Simulation::generateBatch(points, options, false, 1234);
+    for (const auto &point : constant) QCOMPARE(point.value, 7.0);
+}
+
 void Iec104ServerSimulationTest::schedulesWithControlledTimeAndBackpressure()
 {
     qint64 clock = 0;
@@ -252,7 +367,9 @@ void Iec104ServerSimulationTest::schedulesWithControlledTimeAndBackpressure()
         batches.append(batch);
         if (complete) simulation.completeBatch();
     });
-    QVERIFY(simulation.start(snapshot, {}));
+    Options options;
+    options.statusChangeIntervalMs = 10000;
+    QVERIFY(simulation.start(snapshot, options));
     QVERIFY(!simulation.start(snapshot, {}));
     QTRY_COMPARE(simulation.state(), Simulation::Running);
     QCOMPARE(batches.size(), 3);
@@ -269,24 +386,129 @@ void Iec104ServerSimulationTest::schedulesWithControlledTimeAndBackpressure()
     QCOMPARE(batches.size(), 3);
     clock = 10000;
     QVERIFY(QMetaObject::invokeMethod(&simulation, "tick"));
-    QTRY_COMPARE(batches.size(), 7); // 一次遥信变位，随后三个遥测批次。
-    QCOMPARE(batches.at(3).size(), 1);
+    QTRY_COMPARE(batches.size(), 6); // 同时到期的遥信和遥测合成三个批次。
+    QCOMPARE(batches.at(3).size(), 100);
     QCOMPARE(batches.at(3).first().type, 1);
     QVERIFY(batches.at(3).first().transmit);
+    int statuses = 0, measurements = 0;
+    for (const auto &batch : batches.mid(3)) {
+        for (const auto &point : batch) {
+            if (point.type == 1) ++statuses;
+            if (point.type == 2) ++measurements;
+        }
+    }
+    QCOMPARE(statuses, 1);
+    QCOMPARE(measurements, 205);
     complete = false;
     clock = 12000;
     QVERIFY(QMetaObject::invokeMethod(&simulation, "tick"));
-    QTRY_COMPARE(batches.size(), 8);
+    QTRY_COMPARE(batches.size(), 7);
     clock = 100000;
     for (int i = 0; i < 20; ++i) QVERIFY(QMetaObject::invokeMethod(&simulation, "tick"));
     QTest::qWait(10);
-    QCOMPARE(batches.size(), 8);
+    QCOMPARE(batches.size(), 7);
     simulation.stop();
     QCOMPARE(simulation.state(), Simulation::Stopping);
     simulation.completeBatch();
     QCOMPARE(simulation.state(), Simulation::Stopped);
     QTest::qWait(10);
-    QCOMPARE(batches.size(), 8);
+    QCOMPARE(batches.size(), 7);
+}
+
+void Iec104ServerSimulationTest::changesConfiguredPointShare_data()
+{
+    QTest::addColumn<int>("pointType");
+    QTest::addColumn<int>("pointCount");
+    QTest::addColumn<int>("percent");
+    QTest::addColumn<int>("expectedCount");
+    const struct { const char *name; int count; int percent; int expected; } cases[]{
+        {"none", 0, 20, 0}, {"single", 1, 20, 1}, {"less-than-five", 4, 20, 1},
+        {"round-up", 6, 20, 2}, {"one-percent", 10, 1, 1}, {"half", 11, 50, 6},
+        {"multiple-batches", 1005, 20, 201}, {"all", 501, 100, 501}};
+    for (int type : {1, 2}) {
+        for (const auto &test : cases) {
+            const auto name = QStringLiteral("%1-%2").arg(type == 1 ? "yx" : "yc", test.name);
+            QTest::newRow(qPrintable(name)) << type << test.count << test.percent << test.expected;
+        }
+    }
+}
+
+void Iec104ServerSimulationTest::changesConfiguredPointShare()
+{
+    QFETCH(int, pointType);
+    QFETCH(int, pointCount);
+    QFETCH(int, percent);
+    QFETCH(int, expectedCount);
+    qint64 clock = 0;
+    Simulation simulation(nullptr, [&clock] { return clock; });
+    QList<Iec104ServerPoint> snapshot;
+    QHash<int, double> currentValues;
+    for (int i = 0; i < pointCount; ++i) {
+        Iec104ServerPoint point;
+        point.ioa = 2000 + i;
+        point.type = pointType;
+        point.value = i % 2;
+        snapshot.append(point);
+        currentValues.insert(point.ioa, point.value);
+    }
+    for (int type : {3 - pointType, 3, 4}) {
+        Iec104ServerPoint point;
+        point.ioa = 100 + type;
+        point.type = type;
+        snapshot.append(point);
+    }
+    QVector<QVector<Iec104ServerSimulationPoint>> batches;
+    connect(&simulation, &Simulation::batchReady, this, [&](const auto &batch) {
+        batches.append(batch);
+        if (simulation.state() == Simulation::Initializing)
+            for (const auto &point : batch) currentValues[point.ioa] = point.value;
+        simulation.completeBatch();
+    });
+    Options options;
+    if (pointType == 1) {
+        options.statusChangePercent = percent;
+        options.measurementIntervalMs = 60000;
+    } else {
+        options.measurementChangePercent = percent;
+        options.measurementIntervalMs = 1000;
+        options.statusChangeIntervalMs = 60000;
+    }
+    options.measurementAmplitudePercent = 25;
+    QVERIFY(simulation.start(snapshot, options));
+    QTRY_COMPARE(simulation.state(), Simulation::Running);
+    QCOMPARE(currentValues.size(), pointCount + 1);
+    batches.clear();
+    clock = 999;
+    QVERIFY(QMetaObject::invokeMethod(&simulation, "tick"));
+    QTest::qWait(10);
+    QVERIFY(batches.isEmpty());
+    for (int round = 1; round <= 2; ++round) {
+        clock = round * 1000;
+        QVERIFY(QMetaObject::invokeMethod(&simulation, "tick"));
+        QTRY_COMPARE(batches.size(), (expectedCount + Simulation::BatchSize - 1) / Simulation::BatchSize);
+        QTest::qWait(10);
+        QSet<int> selected;
+        for (const auto &batch : batches) {
+            QVERIFY(batch.size() <= Simulation::BatchSize);
+            for (const auto &point : batch) {
+                QCOMPARE(point.type, pointType);
+                QVERIFY(point.transmit);
+                QVERIFY(!selected.contains(point.ioa));
+                selected.insert(point.ioa);
+                if (pointType == 1) {
+                    QCOMPARE(point.value, currentValues.value(point.ioa) == 1 ? 0.0 : 1.0);
+                } else {
+                    QVERIFY(point.value >= 0 && point.value <= 100);
+                    QVERIFY(std::abs(point.value - currentValues.value(point.ioa)) <= 25.00001);
+                }
+                currentValues[point.ioa] = point.value;
+            }
+        }
+        QCOMPARE(selected.size(), expectedCount);
+        batches.clear();
+    }
+    simulation.stop();
+    QTRY_COMPARE(simulation.state(), Simulation::Stopped);
 }
 
 void Iec104ServerSimulationTest::validatesControllerAndContinuesAfterSaveFailure()
@@ -375,6 +597,172 @@ void Iec104ServerSimulationTest::simulatesWholeTableForTwoMasters()
     controller.stopSimulation();
     QTRY_VERIFY(!controller.simulationActive());
     QVERIFY(controller.running());
+    controller.stop();
+    QTRY_VERIFY(!controller.busy());
+}
+
+void Iec104ServerSimulationTest::flipsStatusAndSendsChangesToTwoMasters_data()
+{
+    QTest::addColumn<int>("statusCount");
+    QTest::addColumn<int>("percent");
+    QTest::addColumn<int>("expectedCount");
+    QTest::newRow("single") << 1 << 20 << 1;
+    QTest::newRow("round-up") << 6 << 20 << 2;
+    QTest::newRow("half") << 11 << 50 << 6;
+    QTest::newRow("all") << 5 << 100 << 5;
+}
+
+void Iec104ServerSimulationTest::flipsStatusAndSendsChangesToTwoMasters()
+{
+    QFETCH(int, statusCount);
+    QFETCH(int, percent);
+    QFETCH(int, expectedCount);
+    Iec104ServerController controller;
+    auto csv = measurementTable(3);
+    for (int i = 0; i < statusCount; ++i)
+        csv += QByteArray::number(2001 + i) + ",status,YX,\n";
+    QVERIFY(importTable(controller, csv));
+    QVERIFY(listen(controller));
+    QTRY_VERIFY(controller.running());
+    Iec104Client first, second;
+    Samples firstSamples, secondSamples;
+    firstSamples.attach(first);
+    secondSamples.attach(second);
+    first.connectTo(QStringLiteral("127.0.0.1"), controller.listenPort());
+    second.connectTo(QStringLiteral("127.0.0.1"), controller.listenPort());
+    QTRY_COMPARE(controller.activeClientCount(), 2);
+    auto options = constantOptions(42);
+    options[QStringLiteral("statusChangeIntervalMs")] = 1000;
+    options[QStringLiteral("statusChangePercent")] = percent;
+    QVERIFY(controller.startSimulation(options));
+    QTRY_COMPARE(controller.simulationState(), int(Simulation::Running));
+    QVERIFY(!pointIndex(controller, 2001).data(Iec104ServerPointModel::ValueOnRole).toBool());
+    QCOMPARE(firstSamples.statusSpontaneous, 0);
+    QCOMPARE(secondSamples.statusSpontaneous, 0);
+
+    QHash<int, bool> currentValues;
+    for (int round = 1; round <= 2; ++round) {
+        QTRY_COMPARE_WITH_TIMEOUT(firstSamples.statusSpontaneous, round * expectedCount, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(secondSamples.statusSpontaneous, round * expectedCount, 5000);
+        const auto changes = firstSamples.statusChanges.mid((round - 1) * expectedCount, expectedCount);
+        QSet<int> selected;
+        for (const auto &sample : changes) {
+            const int ioa = int(sample.ioa);
+            QVERIFY(!selected.contains(ioa));
+            selected.insert(ioa);
+            QCOMPARE(sample.value.toBool(), !currentValues.value(ioa));
+            currentValues[ioa] = sample.value.toBool();
+        }
+        QCOMPARE(selected.size(), expectedCount);
+        for (const auto *samples : {&firstSamples, &secondSamples}) {
+            QSet<int> received;
+            for (const auto &sample : samples->statusChanges.mid((round - 1) * expectedCount, expectedCount)) {
+                QVERIFY(!received.contains(int(sample.ioa)));
+                received.insert(int(sample.ioa));
+                QCOMPARE(sample.typeId, quint8(1));
+                QCOMPARE(sample.causeOfTransmission, quint8(3));
+                QCOMPARE(sample.value.toBool(), currentValues.value(int(sample.ioa)));
+                QCOMPARE(sample.quality, quint8(0));
+                QVERIFY(!sample.test);
+            }
+            QCOMPARE(received, selected);
+        }
+        for (int i = 0; i < statusCount; ++i)
+            QCOMPARE(pointIndex(controller, 2001 + i).data(Iec104ServerPointModel::ValueOnRole).toBool(),
+                     currentValues.value(2001 + i));
+    }
+    controller.stopSimulation();
+    QTRY_VERIFY(!controller.simulationActive());
+    firstSamples.latest.clear();
+    first.sendGeneralInterrogation();
+    QTRY_COMPARE(firstSamples.latest.size(), statusCount + 3);
+    for (int i = 0; i < statusCount; ++i)
+        QCOMPARE(firstSamples.latest.value(2001 + i).value.toBool(), currentValues.value(2001 + i));
+    QCOMPARE(firstSamples.statusSpontaneous, 2 * expectedCount);
+    controller.stop();
+    QTRY_VERIFY(!controller.busy());
+}
+
+void Iec104ServerSimulationTest::changesMeasurementsForTwoMasters_data()
+{
+    QTest::addColumn<int>("pointCount");
+    QTest::addColumn<int>("percent");
+    QTest::addColumn<int>("expectedCount");
+    QTest::addColumn<double>("amplitude");
+    QTest::newRow("twenty-percent") << 6 << 20 << 2 << 5.0;
+    QTest::newRow("fractional-amplitude") << 11 << 50 << 6 << 0.25;
+    QTest::newRow("zero-amplitude") << 5 << 100 << 5 << 0.0;
+    QTest::newRow("full-amplitude") << 11 << 1 << 1 << 100.0;
+}
+
+void Iec104ServerSimulationTest::changesMeasurementsForTwoMasters()
+{
+    QFETCH(int, pointCount);
+    QFETCH(int, percent);
+    QFETCH(int, expectedCount);
+    QFETCH(double, amplitude);
+    Iec104ServerController controller;
+    QVERIFY(importTable(controller, measurementTable(pointCount)));
+    QVERIFY(listen(controller));
+    QTRY_VERIFY(controller.running());
+    Iec104Client first, second;
+    Samples firstSamples, secondSamples;
+    firstSamples.attach(first);
+    secondSamples.attach(second);
+    first.connectTo(QStringLiteral("127.0.0.1"), controller.listenPort());
+    second.connectTo(QStringLiteral("127.0.0.1"), controller.listenPort());
+    QTRY_COMPARE(controller.activeClientCount(), 2);
+    auto options = Options{}.toMap();
+    options[QStringLiteral("measurementIntervalMs")] = 1000;
+    options[QStringLiteral("measurementChangePercent")] = percent;
+    options[QStringLiteral("measurementAmplitudePercent")] = amplitude;
+    QVERIFY(controller.startSimulation(options));
+    QTRY_COMPARE(controller.simulationState(), int(Simulation::Running));
+    QTRY_COMPARE(firstSamples.measurementChanges.size(), pointCount);
+    QTRY_COMPARE(secondSamples.measurementChanges.size(), pointCount);
+    QHash<int, double> currentValues;
+    for (int i = 0; i < pointCount; ++i)
+        currentValues[1000 + i] = firstSamples.latest.value(1000 + i).measurement;
+    firstSamples.measurementChanges.clear();
+    secondSamples.measurementChanges.clear();
+    QTRY_COMPARE_WITH_TIMEOUT(firstSamples.measurementChanges.size(), expectedCount, 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(secondSamples.measurementChanges.size(), expectedCount, 5000);
+    QSet<int> selected;
+    for (const auto &sample : firstSamples.measurementChanges) {
+        const int ioa = int(sample.ioa);
+        QVERIFY(!selected.contains(ioa));
+        selected.insert(ioa);
+        QVERIFY(sample.measurement >= 0 && sample.measurement <= 100);
+        QVERIFY(std::abs(sample.measurement - currentValues.value(ioa)) <= amplitude + 0.00001);
+        if (amplitude == 0) QCOMPARE(double(sample.measurement), currentValues.value(ioa));
+        currentValues[ioa] = sample.measurement;
+    }
+    QCOMPARE(selected.size(), expectedCount);
+    for (const auto *samples : {&firstSamples, &secondSamples}) {
+        QSet<int> received;
+        for (const auto &sample : samples->measurementChanges) {
+            QVERIFY(!received.contains(int(sample.ioa)));
+            received.insert(int(sample.ioa));
+            QCOMPARE(sample.typeId, quint8(13));
+            QCOMPARE(sample.causeOfTransmission, quint8(3));
+            QCOMPARE(double(sample.measurement), currentValues.value(int(sample.ioa)));
+            QCOMPARE(sample.quality, quint8(0));
+            QVERIFY(!sample.test);
+        }
+        QCOMPARE(received, selected);
+    }
+    for (int i = 0; i < pointCount; ++i) {
+        const auto index = pointIndex(controller, 1000 + i);
+        QVERIFY(std::abs(index.data(Iec104ServerPointModel::ValueRole).toDouble()
+                         - currentValues.value(1000 + i)) < 0.00001);
+    }
+    controller.stopSimulation();
+    QTRY_VERIFY(!controller.simulationActive());
+    firstSamples.latest.clear();
+    first.sendGeneralInterrogation();
+    QTRY_COMPARE(firstSamples.latest.size(), pointCount);
+    for (int i = 0; i < pointCount; ++i)
+        QCOMPARE(double(firstSamples.latest.value(1000 + i).measurement), currentValues.value(1000 + i));
     controller.stop();
     QTRY_VERIFY(!controller.busy());
 }
@@ -580,11 +968,16 @@ void Iec104ServerSimulationTest::operatesSimulationPage()
     auto *maximum = page->findChild<QObject *>(QStringLiteral("le_104srv_simulation_maximum"));
     auto *measurementInterval = page->findChild<QObject *>(
         QStringLiteral("le_104srv_simulation_measurement_interval"));
+    auto *measurementPercent = page->findChild<QObject *>(
+        QStringLiteral("le_104srv_simulation_measurement_percent"));
+    auto *amplitude = page->findChild<QObject *>(
+        QStringLiteral("le_104srv_simulation_measurement_amplitude"));
     auto *statusInterval = page->findChild<QObject *>(
         QStringLiteral("le_104srv_simulation_status_interval"));
+    auto *percent = page->findChild<QObject *>(QStringLiteral("le_104srv_simulation_status_percent"));
     auto *status = page->findChild<QObject *>(QStringLiteral("lbl_104srv_simulation_status"));
     QVERIFY(controller && button && settings && dialog && save && minimum && maximum
-            && measurementInterval && statusInterval && status);
+            && measurementInterval && measurementPercent && amplitude && statusInterval && percent && status);
     QVERIFY(!button->property("enabled").toBool());
     QVERIFY(settings->property("enabled").toBool());
     QVERIFY(!controller->running());
@@ -593,7 +986,10 @@ void Iec104ServerSimulationTest::operatesSimulationPage()
     QTRY_VERIFY(dialog->property("visible").toBool());
     QCOMPARE(minimum->property("text").toString(), QStringLiteral("0"));
     QCOMPARE(measurementInterval->property("text").toString(), QStringLiteral("2"));
-    QCOMPARE(statusInterval->property("text").toString(), QStringLiteral("10"));
+    QCOMPARE(measurementPercent->property("text").toString(), QStringLiteral("100"));
+    QCOMPARE(amplitude->property("text").toString(), QStringLiteral("1"));
+    QCOMPARE(statusInterval->property("text").toString(), QStringLiteral("1"));
+    QCOMPARE(percent->property("text").toString(), QStringLiteral("20"));
     minimum->setProperty("text", QStringLiteral("200"));
     QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
     QVERIFY(dialog->property("visible").toBool());
@@ -602,6 +998,19 @@ void Iec104ServerSimulationTest::operatesSimulationPage()
     maximum->setProperty("text", QStringLiteral("58"));
     measurementInterval->setProperty("text", QStringLiteral("1"));
     statusInterval->setProperty("text", QStringLiteral("1"));
+    percent->setProperty("text", QStringLiteral("0"));
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+    QVERIFY(dialog->property("visible").toBool());
+    QVERIFY(!controller->errorText().isEmpty());
+    percent->setProperty("text", QStringLiteral("40"));
+    measurementPercent->setProperty("text", QStringLiteral("0"));
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+    QVERIFY(dialog->property("visible").toBool());
+    measurementPercent->setProperty("text", QStringLiteral("30"));
+    amplitude->setProperty("text", QStringLiteral("101"));
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+    QVERIFY(dialog->property("visible").toBool());
+    amplitude->setProperty("text", QStringLiteral("2.5"));
     QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(!controller->running());
@@ -611,6 +1020,9 @@ void Iec104ServerSimulationTest::operatesSimulationPage()
     QTRY_VERIFY(dialog->property("visible").toBool());
     QCOMPARE(minimum->property("text").toString(), QStringLiteral("58"));
     QCOMPARE(measurementInterval->property("text").toString(), QStringLiteral("1"));
+    QCOMPARE(percent->property("text").toString(), QStringLiteral("40"));
+    QCOMPARE(measurementPercent->property("text").toString(), QStringLiteral("30"));
+    QCOMPARE(amplitude->property("text").toString(), QStringLiteral("2.5"));
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
     QTRY_VERIFY(!dialog->property("visible").toBool());
     QVERIFY(importTable(*controller, measurementTable(3)));
@@ -622,6 +1034,9 @@ void Iec104ServerSimulationTest::operatesSimulationPage()
     QVERIFY(!settings->property("enabled").toBool());
     QCOMPARE(controller->simulationOptions().value(QStringLiteral("measurementIntervalMs")).toInt(), 1000);
     QCOMPARE(controller->simulationOptions().value(QStringLiteral("statusChangeIntervalMs")).toInt(), 1000);
+    QCOMPARE(controller->simulationOptions().value(QStringLiteral("statusChangePercent")).toInt(), 40);
+    QCOMPARE(controller->simulationOptions().value(QStringLiteral("measurementChangePercent")).toInt(), 30);
+    QCOMPARE(controller->simulationOptions().value(QStringLiteral("measurementAmplitudePercent")).toDouble(), 2.5);
     QCOMPARE(status->property("text").toString(), controller->simulationStatus());
     auto *send = page->findChild<QObject *>(QStringLiteral("btn_104srv_send"));
     auto *test = page->findChild<QObject *>(QStringLiteral("chk_104srv_testflag"));

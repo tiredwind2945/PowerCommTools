@@ -14,7 +14,10 @@ struct Iec104ServerSimulationOptions
     double minimum = 0;
     double maximum = 100;
     int measurementIntervalMs = 2000;
-    int statusChangeIntervalMs = 10000;
+    int measurementChangePercent = 100;
+    double measurementAmplitudePercent = 1;
+    int statusChangeIntervalMs = 1000;
+    int statusChangePercent = 20;
 
     QVariantMap toMap() const;
     static bool fromMap(const QVariantMap &values, Iec104ServerSimulationOptions *options);
@@ -82,7 +85,6 @@ private:
     bool m_computing = false;
     bool m_batchActive = false;
     bool m_roundActive = false;
-    bool m_statusDue = false;
     QVector<Iec104ServerSimulationPoint> m_points;
     QVector<int> m_measurements;
     QVector<int> m_statuses;
