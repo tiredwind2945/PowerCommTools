@@ -706,8 +706,13 @@ Item {
                                                qsTr("点表中没有遥调点")]
                                     // 过滤类型 0 = 全部、1..4 = 四遥；
                                     // 页签索引从 0 开始对应遥信。
-                                    onCurrentIndexChanged: controller.filterPoints(
-                                        currentIndex >= 0 ? currentIndex + 1 : 0)
+                                    onCurrentIndexChanged: {
+                                        if (pointView)
+                                            pointView.switchScrollTab(currentIndex)
+                                        controller.filterPoints(currentIndex >= 0 ? currentIndex + 1 : 0)
+                                        if (pointView)
+                                            pointView.restoreScrollTab(currentIndex)
+                                    }
                                 }
                             }
                             Item {
@@ -742,6 +747,34 @@ Item {
                                             Layout.fillHeight: true
                                             clip: true
                                             model: controller.pointModel
+                                            property var scrollPositions: ({})
+                                            property int activeScrollTab: -1
+                                            property int scrollRevision: 0
+                                            property bool scrollRestorePending: false
+                                            Component.onCompleted: activeScrollTab = dataTabs.currentIndex
+
+                                            function switchScrollTab(index) {
+                                                if (!scrollRestorePending && activeScrollTab >= 0)
+                                                    scrollPositions[activeScrollTab] = Math.max(0, contentY - originY)
+                                                activeScrollTab = index
+                                                scrollRestorePending = true
+                                                ++scrollRevision
+                                            }
+
+                                            function restoreScrollTab(index) {
+                                                const revision = scrollRevision
+                                                Qt.callLater(function() {
+                                                    if (revision !== pointView.scrollRevision)
+                                                        return
+                                                    if (index >= 0) {
+                                                        pointView.forceLayout()
+                                                        const offset = pointView.scrollPositions[index] || 0
+                                                        pointView.contentY = pointView.originY + Math.min(offset,
+                                                            Math.max(0, pointView.contentHeight - pointView.height))
+                                                    }
+                                                    pointView.scrollRestorePending = false
+                                                })
+                                            }
                                             ScrollBar.vertical: AppScrollBar {}
                                             // 第 0 列是选择框，没有可复制文本，
                                             // 数据列从第 1 列开始。

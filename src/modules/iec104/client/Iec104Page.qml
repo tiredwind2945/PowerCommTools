@@ -12,7 +12,7 @@ Item {
     readonly property bool connected: controller.connected
     property bool autoScroll: true
     onControllerChanged: {
-        if (!dataHeader) return
+        if (!dataHeader || !tableView) return
         triagePopup.visible = false
         importDialog.startAfterImport = false
         importDialog.importInitiated = false
@@ -26,10 +26,12 @@ Item {
         commandToast.visible = false
         commandToastTimer.stop()
         autoScrollTimer.stop()
+        tableView.resetScrollPositions()
         const kinds = controller.pointKindKeys()
         dataTabs.currentIndex = controller.typeFilter === "events"
             ? kinds.length : Math.max(0, kinds.indexOf(controller.typeFilter))
         root.ensureAvailableTab()
+        tableView.activeScrollTab = dataTabs.currentIndex
         for (let column = 0; column < dataHeader.filterFields.length; ++column) {
             const field = dataHeader.filterFields[column]
             if (field) field.text = controller.dataColumnFilter(column)
@@ -513,10 +515,14 @@ Item {
                                            qsTr("点表中没有遥脉点"),
                                            qsTr("点表中没有遥信点，且暂无变位/SOE 事件")]
                                 onCurrentIndexChanged: {
+                                    if (tableView)
+                                        tableView.switchScrollTab(currentIndex)
                                     const values = controller.pointKindKeys()
                                     controller.typeFilter = currentIndex >= 0
                                         && currentIndex < values.length
                                         ? values[currentIndex] : "events"
+                                    if (tableView)
+                                        tableView.restoreScrollTab(currentIndex)
                                 }
                             }
                         }
@@ -551,6 +557,50 @@ Item {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             model: controller.realTimeDataModel
+                            property var scrollPositions: ({})
+                            property var scrollController: null
+                            property int activeScrollTab: -1
+                            property int scrollRevision: 0
+                            property bool scrollRestorePending: false
+                            Component.onCompleted: {
+                                scrollController = root.controller
+                                activeScrollTab = dataTabs.currentIndex
+                            }
+
+                            function resetScrollPositions() {
+                                scrollPositions = ({})
+                                scrollController = root.controller
+                                activeScrollTab = -1
+                                scrollRestorePending = false
+                                ++scrollRevision
+                            }
+
+                            function switchScrollTab(index) {
+                                if (scrollController !== root.controller)
+                                    resetScrollPositions()
+                                if (!scrollRestorePending && activeScrollTab >= 0
+                                        && activeScrollTab < controller.pointKindKeys().length)
+                                    scrollPositions[activeScrollTab] = Math.max(0, contentY - originY)
+                                activeScrollTab = index
+                                scrollRestorePending = true
+                                ++scrollRevision
+                                autoScrollTimer.stop()
+                            }
+
+                            function restoreScrollTab(index) {
+                                const revision = scrollRevision
+                                Qt.callLater(function() {
+                                    if (revision !== tableView.scrollRevision)
+                                        return
+                                    if (index >= 0 && index < controller.pointKindKeys().length) {
+                                        tableView.forceLayout()
+                                        const offset = tableView.scrollPositions[index] || 0
+                                        tableView.contentY = tableView.originY + Math.min(offset,
+                                            Math.max(0, tableView.contentHeight - tableView.height))
+                                    }
+                                    tableView.scrollRestorePending = false
+                                })
+                            }
                             ScrollBar.vertical: AppScrollBar {
                                 policy: ScrollBar.AsNeeded
                             }
