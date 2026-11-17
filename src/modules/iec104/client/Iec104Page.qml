@@ -544,8 +544,12 @@ Item {
                             loadColumnState: () => Iec104TableLayout.load("client-data-v2")
                             saveColumnState: state => Iec104TableLayout.save(
                                 "client-data-v2", state)
-                            onFilterTextEdited: (column, text) =>
+                            onFilterTextEdited: (column, text) => {
+                                autoScrollTimer.stop()
+                                tableView.changingFilter = true
                                 controller.setDataColumnFilter(column, text)
+                                tableView.changingFilter = false
+                            }
                         }
 
                         ListView {
@@ -562,6 +566,7 @@ Item {
                             property int activeScrollTab: -1
                             property int scrollRevision: 0
                             property bool scrollRestorePending: false
+                            property bool changingFilter: false
                             Component.onCompleted: {
                                 scrollController = root.controller
                                 activeScrollTab = dataTabs.currentIndex
@@ -798,7 +803,10 @@ Item {
                             AppSwitch {
                                 id: autoSwitch
                                 checked: root.autoScroll
-                                onToggled: root.autoScroll = checked
+                                onToggled: {
+                                    root.autoScroll = checked
+                                    if (!checked) autoScrollTimer.stop()
+                                }
                             }
                             Label {
                                 text: qsTr("自动滚动")
@@ -930,10 +938,19 @@ Item {
     }
 
     Connections {
-        target: controller
-        function onDataArrived() {
-            if (root.autoScroll)
-                autoScrollTimer.restart()
+        target: controller.realTimeDataModel
+        function onDataChanged(topLeft, bottomRight) {
+            if (topLeft.row === bottomRight.row)
+                autoScrollTimer.followRow(topLeft.row)
+        }
+        function onRowsInserted(parent, first, last) {
+            autoScrollTimer.followRow(last)
+        }
+        function onRowsRemoved() {
+            autoScrollTimer.stop()
+        }
+        function onModelReset() {
+            autoScrollTimer.stop()
         }
     }
 
@@ -950,6 +967,17 @@ Item {
         id: autoScrollTimer
         interval: 40
         repeat: false
-        onTriggered: tableView.positionViewAtEnd()
+        property int row: -1
+        function followRow(index) {
+            if (!root.autoScroll || !tableView.visible || tableView.changingFilter
+                    || tableView.scrollRestorePending)
+                return
+            row = index
+            if (!running) start()
+        }
+        onTriggered: {
+            if (root.autoScroll && tableView.visible && row >= 0 && row < tableView.count)
+                tableView.positionViewAtIndex(row, ListView.Contain)
+        }
     }
 }

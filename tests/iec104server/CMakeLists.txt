@@ -25,6 +25,11 @@ add_test(NAME iec104loggingworkflow COMMAND iec104servertest
     submissionLogsKeepRequestedPeerAfterClosure assignsPointValuesAndSendsTestFlag
     failureCancelRestartAndRelease
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-logging-workflow-test.txt,txt)
+add_test(NAME iec104feedbackmapping COMMAND iec104servertest
+    configuredFeedbackMapsCommandsAndRestores feedbackMappingRejectsInvalidTargetsAndChangedTable
+    feedbackTargetTypeChangeDisablesMapping feedbackMappingWriteFailureKeepsPrevious
+    loadsAndOperatesPage
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-feedback-mapping-test.txt,txt)
 add_test(NAME iec104conformance COMMAND iec104servertest
     preparesAndSubmitsManualTestPoint conformanceDataValidationAndCache
     conformanceControlAndSetpointCatalog
@@ -55,13 +60,15 @@ if(WIN32)
     set_tests_properties(iec104serversimulation iec104serversimulationregression PROPERTIES
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
-set_tests_properties(iec104servercontroller iec104loggingworkflow iec104conformance iec104matrix
+set_tests_properties(iec104servercontroller iec104loggingworkflow iec104feedbackmapping iec104conformance iec104matrix
     iec104servertriage PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+set_property(TEST iec104feedbackmapping APPEND PROPERTY ENVIRONMENT
+    "LC_ALL=zh_CN.UTF-8" "LANG=zh_CN.UTF-8" "LANGUAGE=zh_CN:zh")
 if(WIN32)
-    set_property(TEST iec104servercontroller iec104loggingworkflow iec104conformance iec104matrix
+    set_property(TEST iec104servercontroller iec104loggingworkflow iec104feedbackmapping iec104conformance iec104matrix
         iec104servertriage APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=C:/Windows/Fonts")
-    set_tests_properties(iec104servercontroller iec104loggingworkflow iec104conformance iec104matrix
+    set_tests_properties(iec104servercontroller iec104loggingworkflow iec104feedbackmapping iec104conformance iec104matrix
         iec104servertriage PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()

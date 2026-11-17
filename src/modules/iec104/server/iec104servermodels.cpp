@@ -6,6 +6,29 @@
 
 #include <algorithm>
 
+Iec104ServerFeedbackFilter::Iec104ServerFeedbackFilter(QObject *parent)
+    : QSortFilterProxyModel(parent) {}
+
+void Iec104ServerFeedbackFilter::setCriteria(int pointType, const QString &text)
+{
+    m_type = pointType;
+    m_text = text.trimmed();
+    invalidateFilter();
+}
+
+bool Iec104ServerFeedbackFilter::filterAcceptsRow(int row, const QModelIndex &parent) const
+{
+    const QModelIndex i = sourceModel()->index(row, 0, parent);
+    if (!i.data(Iec104ServerPointModel::ImportedRole).toBool()
+        || i.data(Iec104ServerPointModel::TypeRole).toInt() != m_type) return false;
+    if (m_text.isEmpty()) return true;
+    const int number = i.data(Iec104ServerPointModel::PointNoRole).toInt();
+    return i.data(Iec104ServerPointModel::NameRole).toString().contains(m_text, Qt::CaseInsensitive)
+        || i.data(Iec104ServerPointModel::IoaTextRole).toString().contains(m_text, Qt::CaseInsensitive)
+        || QString::number(i.data(Iec104ServerPointModel::IoaRole).toInt()).contains(m_text)
+        || (number >= 0 && QString::number(number).contains(m_text));
+}
+
 namespace {
 // 四遥类型编号取值统一来自共享层的具名常量，不再引用全局 PointType。
 constexpr int pointYx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
@@ -64,6 +87,7 @@ QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
     case QualityTextRole: return Iec104Shared::qualityText(p.quality);
     case QualityGoodRole: return p.quality == 0;
     case ValueOnRole: return (p.type == pointYx || p.type == pointYk) && p.value == 1;
+    case ImportedRole: return p.imported;
     default: return {};
     }
 }
@@ -74,7 +98,7 @@ QHash<int, QByteArray> Iec104ServerPointModel::roleNames() const
             {ValueRole, "pointValue"}, {UnitRole, "unit"}, {QualityRole, "quality"},
             {SelectedRole, "pointSelected"}, {PendingRole, "pending"}, {TimeRole, "submittedTime"},
             {QualityTextRole, "qualityText"}, {QualityGoodRole, "qualityGood"},
-            {ValueOnRole, "valueOn"}};
+            {ValueOnRole, "valueOn"}, {ImportedRole, "imported"}};
 }
 const Iec104ServerPoint *Iec104ServerPointModel::point(int ioa) const
 {

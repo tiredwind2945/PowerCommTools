@@ -62,6 +62,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
       m_sessions(this), m_log(this), m_conformanceMatrix(this), m_simulation(this)
 {
     m_filter.setSourceModel(&m_points);
+    m_feedbackFilter.setSourceModel(&m_points);
     initializeSimulation();
     // 语言切换走共享通知源，避免每端各装一个全局事件过滤器。
     if (auto *notifier = Iec104Shared::LanguageNotifier::instance()) {
@@ -114,6 +115,14 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_importSkippedRows = result.skippedRows;
         m_importOverwrittenRows = result.overwrittenRows;
         m_importBaseSummary = result.baseSummary;
+        m_pendingPointTableDigest = result.fileDigest;
+        const auto previousDigest = Iec104Shared::loadServerPointTableDigest();
+        m_previousFeedbackNotApplied = m_savedPointTablePath == m_pendingPointTablePath
+            && !previousDigest.isEmpty() && previousDigest != result.fileDigest
+            && !Iec104Shared::loadServerFeedbackMappings(previousDigest).isEmpty()
+            && Iec104Shared::loadServerFeedbackMappings(result.fileDigest).isEmpty();
+        m_feedbackMappings.clear();
+        m_feedbackCommands.clear();
         m_importOffset = 0;
         m_importControlOffset = 0;
         for (auto it = m_controlTypes.cbegin(); it != m_controlTypes.cend(); ++it)
@@ -572,6 +581,7 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             m_server.removePoint(ioa);
             fail(tr("点表已达到 10000 点上限，已拒绝接收该点"));
         }
+        syncControlFeedbackValues(ioa);
         emit pointsChanged();
     });
 }
@@ -1201,6 +1211,14 @@ bool Iec104ServerController::triggerConformanceLinkFault(int caseTypeId, int tim
 void Iec104ServerController::invalidateControlMappingForFeedback(int feedbackIoa,
                                                                  int actualPointType)
 {
+    for (int commandIoa : m_feedbackCommands.values(feedbackIoa)) {
+        const int type = m_controlTypes.value(commandIoa, 0);
+        if (!type || actualPointType == (type == pointYt ? pointYc : pointYx)) continue;
+        m_server.removeCommandMapping(commandIoa, type);
+        m_controlTypes.remove(commandIoa);
+        event(tr("反馈 IOA %1 的类型已变化，已撤销命令 IOA %2 的控制允许项。")
+                  .arg(feedbackIoa).arg(commandIoa));
+    }
     int commandIoa = feedbackIoa;
     int commandType = m_controlTypes.value(commandIoa, 0);
     if (feedbackIoa == m_conformanceFeedbackIoa && m_conformanceCommandIoa > 0) {
@@ -1226,6 +1244,131 @@ void Iec104ServerController::invalidateControlMappingForFeedback(int feedbackIoa
               .arg(commandIoa)
               .arg(commandType == pointYt ? tr("遥调") : tr("遥控")));
 }
+void Iec104ServerController::searchFeedbackPoints(int commandIoa, const QString &text)
+{
+    const auto *command = m_points.point(commandIoa);
+    const int type = command ? command->type : 0;
+    m_feedbackFilter.setCriteria(type == pointYk ? pointYx : type == pointYt ? pointYc : 0,
+                                 text);
+}
+
+QVariantMap Iec104ServerController::feedbackMapping(int commandIoa) const
+{
+    const int feedbackIoa = m_feedbackMappings.value(commandIoa, commandIoa);
+    const auto *feedback = m_points.point(feedbackIoa);
+    const auto *command = m_points.point(commandIoa);
+    const int type = command ? command->type : 0;
+    const bool configured = m_feedbackMappings.contains(commandIoa);
+    const bool valid = !configured || (feedback && feedback->imported && m_controlTypes.contains(commandIoa)
+        && feedback->type == (type == pointYk ? pointYx : pointYc));
+    return {{QStringLiteral("configured"), configured},
+            {QStringLiteral("valid"), valid},
+            {QStringLiteral("ioa"), feedbackIoa},
+            {QStringLiteral("ioaText"), Iec104Shared::formatIoa(quint32(feedbackIoa))},
+            {QStringLiteral("pointNo"), feedback ? feedback->pointNo : -1},
+            {QStringLiteral("name"), feedback ? feedback->name : QString()},
+            {QStringLiteral("value"), feedback ? feedback->value : 0.0}};
+}
+
+bool Iec104ServerController::persistFeedbackMappings(const QHash<int, int> &mappings)
+{
+    QVariantList entries;
+    for (auto it = mappings.cbegin(); it != mappings.cend(); ++it)
+        entries.append(QVariantMap{{QStringLiteral("commandIoa"), it.key()},
+                                   {QStringLiteral("feedbackIoa"), it.value()}});
+    return Iec104Shared::saveServerFeedbackMappings(m_pointTableDigest, entries);
+}
+
+bool Iec104ServerController::setFeedbackMapping(int commandIoa, int feedbackIoa)
+{
+    const auto *command = m_points.point(commandIoa);
+    const int type = command ? command->type : 0;
+    if (importing() || !command || !command->imported || (type != pointYk && type != pointYt)
+        || m_pointTableDigest.isEmpty())
+        return fail(tr("当前控制点不可配置反馈关联。"));
+    if (feedbackIoa != 0) {
+        const auto *feedback = m_points.point(feedbackIoa);
+        if (!feedback || !feedback->imported || feedback->type != (type == pointYk ? pointYx : pointYc))
+            return fail(tr("请选择点表中类型匹配的反馈点。"));
+    }
+    auto mappings = m_feedbackMappings;
+    if (feedbackIoa == 0) mappings.remove(commandIoa);
+    else mappings.insert(commandIoa, feedbackIoa);
+    if (!persistFeedbackMappings(mappings))
+        return fail(tr("反馈关联保存失败，原关联未修改。"));
+    m_feedbackMappings = mappings;
+    m_feedbackCommands.clear();
+    for (auto it = mappings.cbegin(); it != mappings.cend(); ++it)
+        m_feedbackCommands.insert(it.value(), it.key());
+    const int effectiveIoa = feedbackIoa ? feedbackIoa : commandIoa;
+    if (!feedbackIoa)
+        m_server.setPointValue(commandIoa, type == pointYk ? pointYx : pointYc,
+                               command->value != 0, float(command->value), command->quality, false);
+    m_controlTypes.insert(commandIoa, type);
+    m_server.setCommandMapping(commandIoa, type, effectiveIoa);
+    syncControlFeedbackValues(effectiveIoa);
+    clearError();
+    event(tr("命令 IOA %1 的反馈关联已设为 IOA %2。")
+              .arg(commandIoa).arg(effectiveIoa));
+    emit pointsChanged();
+    return true;
+}
+
+void Iec104ServerController::restoreFeedbackMappings()
+{
+    int restored = 0;
+    int invalid = 0;
+    const auto entries = Iec104Shared::loadServerFeedbackMappings(m_pointTableDigest);
+    for (const auto &entry : entries) {
+        const auto item = entry.toMap();
+        const int commandIoa = item.value(QStringLiteral("commandIoa")).toInt();
+        const int feedbackIoa = item.value(QStringLiteral("feedbackIoa")).toInt();
+        if (m_feedbackMappings.contains(commandIoa)) {
+            ++invalid;
+            continue;
+        }
+        const int type = m_controlTypes.value(commandIoa, 0);
+        const auto *command = m_points.point(commandIoa);
+        const auto *feedback = m_points.point(feedbackIoa);
+        if (!command || command->type != type || (type != pointYk && type != pointYt)
+            || !feedback || !feedback->imported || feedback->type != (type == pointYk ? pointYx : pointYc)) {
+            if (command && (type == pointYk || type == pointYt)) {
+                m_feedbackMappings.insert(commandIoa, feedbackIoa);
+                m_feedbackCommands.insert(feedbackIoa, commandIoa);
+                m_server.removeCommandMapping(commandIoa, type);
+                m_controlTypes.remove(commandIoa);
+            }
+            ++invalid;
+            continue;
+        }
+        m_feedbackMappings.insert(commandIoa, feedbackIoa);
+        m_feedbackCommands.insert(feedbackIoa, commandIoa);
+        m_server.setCommandMapping(commandIoa, type, feedbackIoa);
+        syncControlFeedbackValues(feedbackIoa);
+        ++restored;
+    }
+    if (restored) event(tr("已恢复 %1 条点表反馈关联。").arg(restored));
+    if (invalid) event(tr("%1 条反馈关联的点不存在或类型不匹配，未恢复。").arg(invalid));
+}
+
+void Iec104ServerController::syncControlFeedbackValues(int feedbackIoa)
+{
+    const auto *feedback = m_points.point(feedbackIoa);
+    if (!feedback) return;
+    const Iec104ServerPoint source = *feedback;
+    for (int commandIoa : m_feedbackCommands.values(feedbackIoa)) {
+        const auto *control = m_points.point(commandIoa);
+        if (!control || !m_controlTypes.contains(commandIoa)
+            || source.type != (control->type == pointYk ? pointYx : pointYc)) continue;
+        Iec104ServerPoint updated = *control;
+        updated.value = source.value;
+        updated.quality = source.quality;
+        updated.pending = source.pending;
+        updated.submittedAt = source.submittedAt;
+        m_points.upsert(updated);
+    }
+}
+
 void Iec104ServerController::selectPoint(int ioa, bool selected)
 {
     if (m_points.select(ioa, selected))
@@ -1303,7 +1446,13 @@ bool Iec104ServerController::assignStatusValue(int ioa, bool on, int quality,
         return fail(tr("该点正在自动模拟，请先停止数据模拟再赋值。"));
     if (point->type != pointYx && point->type != pointYk)
         return fail(tr("IOA %1 不是遥信或遥控点，不能赋布尔值。").arg(ioa));
-    // 遥控行与同 IOA 的遥信反馈点共用地址：写入的是反馈点，控制允许项不变。
+    if (point->type == pointYk) {
+        if (!feedbackMapping(ioa).value(QStringLiteral("valid")).toBool())
+            return fail(tr("反馈关联无效，请重新选择反馈点。"));
+        if (simulationActive() && m_feedbackMappings.contains(ioa))
+            return fail(tr("关联反馈点正在自动模拟，请先停止数据模拟再赋值。"));
+        ioa = m_feedbackMappings.value(ioa, ioa);
+    }
     return assignPointValue(ioa, coreTypeStatus, on, 0.0, quality, spontaneous, test);
 }
 
@@ -1319,7 +1468,13 @@ bool Iec104ServerController::assignMeasurementValue(int ioa, double value, int q
     // double 有限不代表能装入短浮点：溢出值会被原样编码进 M_ME_NC_1。
     if (!std::isfinite(float(value)))
         return fail(tr("点值超出短浮点表示范围。"));
-    // 遥调行写入同 IOA 的遥测反馈点。
+    if (point->type == pointYt) {
+        if (!feedbackMapping(ioa).value(QStringLiteral("valid")).toBool())
+            return fail(tr("反馈关联无效，请重新选择反馈点。"));
+        if (simulationActive() && m_feedbackMappings.contains(ioa))
+            return fail(tr("关联反馈点正在自动模拟，请先停止数据模拟再赋值。"));
+        ioa = m_feedbackMappings.value(ioa, ioa);
+    }
     return assignPointValue(ioa, coreTypeMeasurement, false, value, quality, spontaneous, test);
 }
 
@@ -1367,6 +1522,7 @@ void Iec104ServerController::applyAssignedValue(int ioa, bool yxOn, double ycVal
         point.submittedAt = QDateTime::currentDateTimeUtc();
     }
     m_points.upsert(point);
+    syncControlFeedbackValues(ioa);
     emit pointsChanged();
 }
 
@@ -1428,6 +1584,7 @@ void Iec104ServerController::applyImportBatch()
             // 导入的模拟点初值即可用：质量位全清零，总召与自发上送都按有效上送，
             // 避免主站把模拟值一律判为 IV。需要演示无效品质时由赋值弹窗显式选择。
             point.quality = 0;
+            point.imported = true;
             m_points.upsert(point);
             m_server.setPointValue(point.ioa, point.type, false, 0, 0, false);
         }
@@ -1448,6 +1605,7 @@ void Iec104ServerController::applyImportBatch()
             point.name = definition.name;
             point.unit = definition.unit;
             point.quality = 0;
+            point.imported = true;
             if (m_points.point(point.ioa))
                 m_server.removePoint(point.ioa);
             m_points.upsert(point);
@@ -1463,7 +1621,10 @@ void Iec104ServerController::applyImportBatch()
         QTimer::singleShot(0, this, &Iec104ServerController::applyImportBatch);
         return;
     }
-    const int importedControls = m_controlTypes.size();
+    m_pointTableDigest = m_pendingPointTableDigest;
+    m_pendingPointTableDigest.clear();
+    restoreFeedbackMappings();
+    const int importedControls = m_importControls.size();
     const int importedPoints = m_points.rowCount() - importedControls;
     m_importMessage = tr("已替换点表：%1 个遥信/遥测，%2 个遥控/遥调；初值 0、质量有效。")
         .arg(importedPoints).arg(importedControls);
@@ -1473,6 +1634,8 @@ void Iec104ServerController::applyImportBatch()
         m_importMessage += tr(" %1 个重复地址采用文件中最后一条。").arg(m_importOverwrittenRows);
     if (!m_importBaseSummary.isEmpty())
         m_importMessage += tr(" %1").arg(m_importBaseSummary);
+    if (m_previousFeedbackNotApplied)
+        m_importMessage += tr(" 点表内容已变化，旧反馈关联未应用，请重新配置。");
     // 新点表可能没有当前筛选类别的点：回退到第一个非空类别，全部为空时回全部。
     if (m_pointFilterType >= 1 && m_points.typeCount(m_pointFilterType) == 0) {
         int fallback = 0;
@@ -1491,6 +1654,7 @@ void Iec104ServerController::applyImportBatch()
     // 写失败不影响已生效的点表，仅下次启动回到“未导入”。
     m_savedPointTablePath = m_pendingPointTablePath;
     Iec104Shared::saveServerPointTablePath(m_savedPointTablePath);
+    Iec104Shared::saveServerPointTableDigest(m_pointTableDigest);
     m_restoringPointTable = false;
     m_pendingPointTableName.clear();
     m_pendingPointTablePath.clear();

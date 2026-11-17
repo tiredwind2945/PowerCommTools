@@ -124,6 +124,10 @@ private slots:
     void tabAvailabilityFollowsPointTable();
     void mapsStructuredCommandStage();
     void setpointFeedbackKeepsControlType();
+    void configuredFeedbackMapsCommandsAndRestores();
+    void feedbackMappingRejectsInvalidTargetsAndChangedTable();
+    void feedbackTargetTypeChangeDisablesMapping();
+    void feedbackMappingWriteFailureKeepsPrevious();
     void commandTerminalStatesAndFrameCorrelation();
     void unrelatedFramesDoNotAcquireCommandIdentity();
     void logsStructuredConnectionDiagnostics();
@@ -677,6 +681,122 @@ void Iec104ServerControllerTest::setpointFeedbackKeepsControlType()
 
     client.disconnect();
     c.stop(); QTRY_VERIFY(!c.busy());
+}
+
+void Iec104ServerControllerTest::configuredFeedbackMapsCommandsAndRestores()
+{
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QString path = writePointTable(dir, QByteArrayLiteral(
+        "ioa,name,type\n69,breaker,YX\n250,power,YC\n24577,control,YK\n25089,setpoint,YT\n"));
+    {
+        Iec104ServerController c;
+        QVERIFY(importPoints(c, path));
+        QCOMPARE(c.pointCount(), 4);
+        QVERIFY(c.setFeedbackMapping(24577, 69));
+        QVERIFY(c.setFeedbackMapping(25089, 250));
+        c.searchFeedbackPoints(24577, QStringLiteral("breaker"));
+        QCOMPARE(c.feedbackPointModel()->rowCount(), 1);
+        QCOMPARE(c.feedbackPointModel()->index(0, 0).data(Iec104ServerPointModel::IoaRole).toInt(), 69);
+        c.searchFeedbackPoints(24577, QStringLiteral("0x000045"));
+        QCOMPARE(c.feedbackPointModel()->rowCount(), 1);
+        c.searchFeedbackPoints(24577, QStringLiteral("not found"));
+        QCOMPARE(c.feedbackPointModel()->rowCount(), 0);
+        c.searchFeedbackPoints(25089, QStringLiteral("250"));
+        QCOMPARE(c.feedbackPointModel()->rowCount(), 1);
+        const QString port = freePort(); QVERIFY(!port.isEmpty());
+        QVERIFY(startServer(c, "127.0.0.1", port, "1", "2"));
+        QTRY_VERIFY(c.running());
+        Iec104Client client;
+        QSignalSpy yx(&client, &Iec104Client::yxDataReceived);
+        QSignalSpy yc(&client, &Iec104Client::ycDataReceived);
+        client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
+        QTRY_VERIFY(client.isConnected());
+        QVERIFY(client.sendRemoteControl(24577, true));
+        QTRY_VERIFY_WITH_TIMEOUT(!yx.isEmpty(), 5000);
+        QCOMPARE(yx.last().at(0).toUInt(), quint32(69));
+        QCOMPARE(yx.last().at(1).toBool(), true);
+        QTRY_VERIFY(!client.isCommandBusy());
+        QVERIFY(client.sendSetpoint(25089, 37.25f));
+        QTRY_VERIFY_WITH_TIMEOUT(!yc.isEmpty(), 5000);
+        QCOMPARE(yc.last().at(0).toUInt(), quint32(250));
+        QCOMPARE(yc.last().at(1).toFloat(), 37.25f);
+        QVERIFY(c.assignStatusValue(24577, false, 0, false, false));
+        QCOMPARE(c.feedbackMapping(24577).value(QStringLiteral("value")).toDouble(), 0.0);
+        client.disconnect(); c.stop(); QTRY_VERIFY(!c.busy());
+    }
+    Iec104ServerController restored;
+    QVERIFY(importPoints(restored, path));
+    QCOMPARE(restored.feedbackMapping(24577).value(QStringLiteral("ioa")).toInt(), 69);
+    QCOMPARE(restored.feedbackMapping(25089).value(QStringLiteral("ioa")).toInt(), 250);
+    QVERIFY(restored.setFeedbackMapping(24577, 0));
+    QVERIFY(!restored.feedbackMapping(24577).value(QStringLiteral("configured")).toBool());
+}
+
+void Iec104ServerControllerTest::feedbackMappingRejectsInvalidTargetsAndChangedTable()
+{
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    const QByteArray original("ioa,name,type\n69,breaker,YX\n250,power,YC\n24577,control,YK\n");
+    const QString path = writePointTable(dir, original);
+    Iec104ServerController c;
+    QVERIFY(importPoints(c, path));
+    QVERIFY(!c.setFeedbackMapping(24577, 250));
+    QVERIFY(!c.setFeedbackMapping(24577, 999));
+    QVERIFY(!c.setFeedbackMapping(69, 250));
+    QVERIFY(c.setFeedbackMapping(24577, 69));
+    QVERIFY(!c.setFeedbackMapping(24577, 250));
+    QCOMPARE(c.feedbackMapping(24577).value(QStringLiteral("ioa")).toInt(), 69);
+    QVERIFY(!writePointTable(dir, QByteArrayLiteral(
+        "ioa,name,type\n69,different breaker,YX\n250,power,YC\n24577,control,YK\n")).isEmpty());
+    QVERIFY(importPoints(c, path));
+    QVERIFY(!c.feedbackMapping(24577).value(QStringLiteral("configured")).toBool());
+    QCOMPARE(c.feedbackMapping(24577).value(QStringLiteral("ioa")).toInt(), 24577);
+    QVERIFY(c.importMessage().contains(QStringLiteral("旧反馈关联未应用")));
+}
+
+void Iec104ServerControllerTest::feedbackTargetTypeChangeDisablesMapping()
+{
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    Iec104ServerController c;
+    QVERIFY(importPoints(c, writePointTable(dir, QByteArrayLiteral(
+        "ioa,name,type\n69,breaker,YX\n24577,control,YK\n"))));
+    QVERIFY(c.setFeedbackMapping(24577, 69));
+    const QString port = freePort(); QVERIFY(!port.isEmpty());
+    QVERIFY(startServer(c, "127.0.0.1", port, "1", "2"));
+    QTRY_VERIFY(c.running());
+    Iec104Client client;
+    client.connectTo(QStringLiteral("127.0.0.1"), port.toInt());
+    QTRY_VERIFY(client.isConnected());
+    client.sendYC(69, 12.5f);
+    QTRY_VERIFY(!c.feedbackMapping(24577).value(QStringLiteral("valid")).toBool());
+    QVERIFY(!c.assignStatusValue(24577, true, 0, false, false));
+    QVERIFY(client.sendRemoteSelect(24577, true));
+    QTRY_VERIFY(c.commandRejected());
+    QVERIFY(c.setFeedbackMapping(24577, 0));
+    QVERIFY(c.feedbackMapping(24577).value(QStringLiteral("valid")).toBool());
+    client.disconnect(); c.stop(); QTRY_VERIFY(!c.busy());
+}
+
+void Iec104ServerControllerTest::feedbackMappingWriteFailureKeepsPrevious()
+{
+    QTemporaryDir dir; QVERIFY(dir.isValid());
+    Iec104ServerController c;
+    QVERIFY(importPoints(c, writePointTable(dir, QByteArrayLiteral(
+        "ioa,name,type\n69,breaker,YX\n70,other,YX\n24577,control,YK\n"))));
+    QVERIFY(c.setFeedbackMapping(24577, 69));
+    const QString blockingPath = dir.filePath(QStringLiteral("not-a-directory"));
+    QFile blockingFile(blockingPath);
+    QVERIFY(blockingFile.open(QIODevice::WriteOnly));
+    blockingFile.write("x"); blockingFile.close();
+    const auto originalFormat = QSettings::defaultFormat();
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, blockingPath);
+    const bool saved = c.setFeedbackMapping(24577, 70);
+    const QString error = c.errorText();
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, QString());
+    QSettings::setDefaultFormat(originalFormat);
+    QVERIFY(!saved);
+    QVERIFY(error.contains(QStringLiteral("保存失败")));
+    QCOMPARE(c.feedbackMapping(24577).value(QStringLiteral("ioa")).toInt(), 69);
 }
 
 void Iec104ServerControllerTest::commandTerminalStatesAndFrameCorrelation()
@@ -1646,6 +1766,45 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QVERIFY(assignedRow.isValid());
     QTRY_COMPARE(assignedRow.data(Iec104ServerPointModel::ValueRole).toString(),
                  QStringLiteral("合"));
+
+    c->filterPoints(3);
+    QTRY_VERIFY(findItem(QStringLiteral("chk_104srv_pointselect"))
+        && findItem(QStringLiteral("chk_104srv_pointselect"))->parentItem()->parentItem()
+               ->property("ioa").toInt() == 901);
+    auto *controlCheck = findItem(QStringLiteral("chk_104srv_pointselect"));
+    auto *controlRow = controlCheck->parentItem()->parentItem();
+    QVERIFY(QMetaObject::invokeMethod(assignDialog, "openForPoint",
+                                      Q_RETURN_ARG(QVariant, assigned),
+                                      Q_ARG(QVariant, QVariant::fromValue(controlRow))));
+    QVERIFY(assigned.toBool());
+    auto *chooseFeedback = page->findChild<QObject *>("btn_104srv_feedback_choose");
+    auto *searchFeedback = page->findChild<QObject *>("le_104srv_feedback_search");
+    auto *saveFeedback = page->findChild<QObject *>("btn_104srv_feedback_save");
+    QVERIFY(chooseFeedback && searchFeedback && saveFeedback);
+    QVERIFY(QMetaObject::invokeMethod(chooseFeedback, "clicked"));
+    QVERIFY(searchFeedback->setProperty("text", QStringLiteral("900")));
+    QTRY_COMPARE(c->feedbackPointModel()->rowCount(), 1);
+    auto *feedbackList = page->findChild<QQuickItem *>("lsv_104srv_feedback_points");
+    QVERIFY(feedbackList);
+    const auto findFeedbackCandidate = [feedbackList]() -> QQuickItem * {
+        QList<QQuickItem *> pending = feedbackList->childItems();
+        while (!pending.isEmpty()) {
+            auto *child = pending.takeFirst();
+            if (child->objectName() == QStringLiteral("btn_104srv_feedback_candidate"))
+                return child;
+            pending.append(child->childItems());
+        }
+        return nullptr;
+    };
+    QQuickItem *candidate = nullptr;
+    QTRY_VERIFY((candidate = findFeedbackCandidate()));
+    QVERIFY(QMetaObject::invokeMethod(candidate, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(saveFeedback, "clicked"));
+    QCOMPARE(c->feedbackMapping(901).value(QStringLiteral("ioa")).toInt(), 900);
+    auto *cancelAssign = page->findChild<QObject *>("btn_104srv_assign_cancel");
+    QVERIFY(cancelAssign);
+    QVERIFY(QMetaObject::invokeMethod(cancelAssign, "clicked"));
+    c->filterPoints(0);
 
     QVERIFY(!page->findChild<QObject *>("btn_104srv_add"));
     QVERIFY(!page->findChild<QObject *>("btn_104srv_edit"));

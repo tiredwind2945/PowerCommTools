@@ -114,9 +114,8 @@ Item {
         scale: root.artboardScale
         visible: !!root.paths[root.name]
         Shape {
-            // 显式要求曲线渲染器：它按设备像素重建几何，
-            // 不会像几何渲染器那样因固定细分精度在小尺寸下把细描边和短曲线画毛。
-            preferredRendererType: Shape.CurveRenderer
+            // 几何渲染器可同时绘制闭合轮廓和最小化、关闭等开放直线路径。
+            preferredRendererType: Shape.GeometryRenderer
             antialiasing: true
             anchors.fill: parent
             ShapePath {

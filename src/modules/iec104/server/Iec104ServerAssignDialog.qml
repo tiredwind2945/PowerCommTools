@@ -5,8 +5,7 @@ import PowerComm.Controls
 import PowerComm.IEC104
 
 // 服务端点表赋值弹窗：模拟装置改变点值，可选立即以 COT=3 变位上送（可分测试位）。
-// 遥控/遥调行与同 IOA 的反馈点共用地址，赋值写入的是反馈点（遥信/遥测），
-// 不修改控制允许项。
+// 控制点可关联已有的遥信/遥测；赋值写入当前关联的反馈点。
 AppDialog {
     id: root
     objectName: "dlg_104srv_assign"
@@ -27,6 +26,19 @@ AppDialog {
     property string pointQualityText: ""
     property bool pointStatusValue: false
     property string applyError: ""
+    property var feedback: ({})
+    property bool choosingFeedback: false
+    property int selectedFeedbackIoa: 0
+
+    function refreshFeedback() {
+        feedback = targetController.feedbackMapping(pointIoa)
+        if (feedback.valid) {
+            if (isStatusPoint)
+                statusField.currentIndex = Number(feedback.value) === 0 ? 0 : 1
+            else
+                measurementField.text = String(feedback.value)
+        }
+    }
 
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -49,6 +61,10 @@ AppDialog {
         pointQualityText = row.qualityText
         pointStatusValue = row.valueOn === true
         applyError = ""
+        choosingFeedback = false
+        selectedFeedbackIoa = 0
+        feedback = targetController.feedbackMapping(pointIoa)
+        feedbackSearch.text = ""
         statusField.currentIndex = pointStatusValue ? 1 : 0
         measurementField.text = isStatusPoint ? "" : String(row.pointValue)
         spontaneousField.checked = true
@@ -110,10 +126,121 @@ AppDialog {
         Label {
             Layout.fillWidth: true
             visible: root.isControlPoint
-            text: qsTr("遥控/遥调与同 IOA 的反馈点共用地址：赋值写入该反馈点，不影响控制允许项。")
+            text: qsTr("赋值写入当前关联的反馈点；遥控执行成功时也更新该反馈点。")
             color: Theme.mutedText
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap
+        }
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: root.isControlPoint
+            spacing: 6
+            Label {
+                text: qsTr("反馈关联")
+                color: Theme.secondaryText
+                font.pixelSize: Theme.fontBody
+            }
+            Label {
+                objectName: "lbl_104srv_feedback_mapping"
+                Layout.fillWidth: true
+                text: !root.feedback.valid ? qsTr("关联点无效，请重新选择")
+                    : root.feedback.configured
+                      ? qsTr("%1 · 点号 %2 · %3").arg(root.feedback.ioaText)
+                            .arg(root.feedback.pointNo >= 0 ? root.feedback.pointNo : "—")
+                            .arg(root.feedback.name)
+                      : qsTr("默认使用命令的同一 IOA：%1").arg(root.feedback.ioaText || "")
+                color: Theme.primaryText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                AppButton {
+                    objectName: "btn_104srv_feedback_choose"
+                    text: root.choosingFeedback ? qsTr("收起") : qsTr("选择反馈点")
+                    compact: true
+                    onClicked: {
+                        root.choosingFeedback = !root.choosingFeedback
+                        if (root.choosingFeedback)
+                            root.targetController.searchFeedbackPoints(root.pointIoa, feedbackSearch.text)
+                    }
+                }
+                AppButton {
+                    objectName: "btn_104srv_feedback_default"
+                    text: qsTr("恢复同 IOA")
+                    compact: true
+                    enabled: root.feedback.configured === true
+                    onClicked: {
+                        if (root.targetController.setFeedbackMapping(root.pointIoa, 0)) {
+                            root.refreshFeedback()
+                            root.choosingFeedback = false
+                            root.applyError = ""
+                        } else root.applyError = root.targetController.errorText
+                    }
+                }
+            }
+            AppTextField {
+                id: feedbackSearch
+                objectName: "le_104srv_feedback_search"
+                Layout.fillWidth: true
+                visible: root.choosingFeedback
+                placeholderText: qsTr("搜索点号、IOA 或名称")
+                onTextChanged: if (root.choosingFeedback) {
+                    root.selectedFeedbackIoa = 0
+                    root.targetController.searchFeedbackPoints(root.pointIoa, text)
+                }
+            }
+            ListView {
+                id: feedbackList
+                objectName: "lsv_104srv_feedback_points"
+                Layout.fillWidth: true
+                Layout.preferredHeight: root.choosingFeedback ? 150 : 0
+                visible: root.choosingFeedback
+                clip: true
+                model: root.targetController.feedbackPointModel
+                ScrollBar.vertical: ScrollBar { }
+                delegate: ItemDelegate {
+                    objectName: "btn_104srv_feedback_candidate"
+                    required property int ioa
+                    required property string ioaText
+                    required property int pointNo
+                    required property string pointName
+                    width: feedbackList.width
+                    text: (pointNo >= 0 ? qsTr("点号 %1 · ").arg(pointNo) : "")
+                          + ioaText + " · " + pointName
+                    highlighted: ioa === root.selectedFeedbackIoa
+                    onClicked: root.selectedFeedbackIoa = ioa
+                }
+            }
+            RowLayout {
+                visible: root.choosingFeedback
+                Label {
+                    Layout.fillWidth: true
+                    text: root.selectedFeedbackIoa ? qsTr("已选择 IOA %1").arg(root.selectedFeedbackIoa)
+                                                   : qsTr("请选择反馈点")
+                    color: Theme.secondaryText
+                    font.pixelSize: Theme.fontSmall
+                }
+                AppButton {
+                    objectName: "btn_104srv_feedback_save"
+                    text: qsTr("保存关联")
+                    compact: true
+                    enabled: root.selectedFeedbackIoa > 0
+                    onClicked: {
+                        if (root.targetController.setFeedbackMapping(root.pointIoa, root.selectedFeedbackIoa)) {
+                            root.refreshFeedback()
+                            root.choosingFeedback = false
+                            root.applyError = ""
+                        } else root.applyError = root.targetController.errorText
+                    }
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("关联单独保存；更改关联会取消该遥控已完成的预置。")
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
         RowLayout {

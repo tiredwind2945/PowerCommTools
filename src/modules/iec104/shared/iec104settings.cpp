@@ -136,6 +136,33 @@ bool saveServerPointTablePath(const QString &path)
         {{QString::fromLatin1(serverPointTablePathKey), path.trimmed()}});
 }
 
+QByteArray loadServerPointTableDigest()
+{
+    return readGroup(serverSettingsGroup, serverLegacySettingsGroup)
+        .value(QStringLiteral("pointTableDigest")).toByteArray();
+}
+
+bool saveServerPointTableDigest(const QByteArray &digest)
+{
+    return SettingsService::writeVersionedGroup(
+        QString::fromLatin1(serverSettingsGroup), settingsSchemaVersion,
+        {{QStringLiteral("pointTableDigest"), digest}});
+}
+
+QVariantList loadServerFeedbackMappings(const QByteArray &fileDigest)
+{
+    if (fileDigest.isEmpty()) return {};
+    return SettingsService::readGroup(QStringLiteral("protocols/iec104/serverfeedback"))
+        .value(QString::fromLatin1(fileDigest)).toList();
+}
+
+bool saveServerFeedbackMappings(const QByteArray &fileDigest, const QVariantList &mappings)
+{
+    if (fileDigest.isEmpty()) return false;
+    return SettingsService::writeGroup(QStringLiteral("protocols/iec104/serverfeedback"),
+                                       {{QString::fromLatin1(fileDigest), mappings}});
+}
+
 QString loadPointTableDirectory()
 {
     return SettingsService::readGroup(QString::fromLatin1(pointTableSettingsGroup))

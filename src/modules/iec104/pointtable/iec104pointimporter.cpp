@@ -5,6 +5,8 @@
 #include <powercomm/data/parser/pointtableparser.h>
 #include <powercomm/data/parser/rcdparser.h>
 #include <QFileInfo>
+#include <QFile>
+#include <QCryptographicHash>
 #include <QHash>
 #include <QPointer>
 #include <QSet>
@@ -96,6 +98,23 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
         output.error = tr("文件不存在或超过 32 MiB：%1").arg(file.fileName());
         return output;
     }
+    QFile source(path);
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    if (!source.open(QIODevice::ReadOnly) || !hash.addData(&source)) {
+        output.error = tr("无法读取点表：%1").arg(file.fileName());
+        return output;
+    }
+    output.fileDigest = hash.result().toHex();
+    source.close();
+    const auto verifySourceUnchanged = [&] {
+        QFile current(path);
+        QCryptographicHash currentHash(QCryptographicHash::Sha256);
+        if (current.open(QIODevice::ReadOnly) && currentHash.addData(&current)
+            && currentHash.result().toHex() == output.fileDigest) return;
+        output.points.clear();
+        output.controls.clear();
+        output.error = tr("点表在导入期间发生变化或无法读取，请重新导入。");
+    };
     const QString extension = file.suffix().toLower();
     const bool excelFile = extension == QStringLiteral("xls")
         || extension == QStringLiteral("xlsx");
@@ -204,6 +223,7 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
                 ? tr("未从 RCD 中找到可导入的遥信、遥测、遥控或遥调点。")
                 : tr("未从 RCD 中找到可导入的遥信或遥测点。");
         }
+        if (output.error.isEmpty()) verifySourceUnchanged();
         return output;
     }
     CsvPointTableOptions options;
@@ -368,5 +388,6 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
             ? tr("未找到可导入的遥信、遥测、遥控或遥调点。")
             : tr("未找到可导入的遥信或遥测点；遥控点当前不接入。");
     }
+    if (output.error.isEmpty()) verifySourceUnchanged();
     return output;
 }

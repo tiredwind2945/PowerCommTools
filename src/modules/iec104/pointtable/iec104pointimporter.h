@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QByteArray>
 #include <QFutureWatcher>
 #include <QObject>
 #include <QUrl>
@@ -41,6 +42,7 @@ struct Iec104PointImportResult
     Iec104PointBaseInfo ykBase;
     Iec104PointBaseInfo ytBase;
     QString baseSummary; // 人类可读的汇总，如 "YX:0基(起始0) YC:1基(默认1001) ..."
+    QByteArray fileDigest; // 点表内容身份，供服务端安全恢复用户配置的反馈关联。
     bool isCsvAbsolute = false; // CSV 使用绝对 IOA，无基址概念
 };
 

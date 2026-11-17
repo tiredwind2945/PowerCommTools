@@ -52,6 +52,7 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(QVariantList sendTargets READ sendTargets NOTIFY sessionsChanged)
     Q_PROPERTY(QAbstractItemModel *sessionModel READ sessionModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *pointModel READ pointModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *feedbackPointModel READ feedbackPointModel CONSTANT)
     Q_PROPERTY(int pointCount READ pointCount NOTIFY pointsChanged)
     Q_PROPERTY(int visiblePointCount READ visiblePointCount NOTIFY pointsChanged)
     Q_PROPERTY(int selectedCount READ selectedCount NOTIFY pointsChanged)
@@ -136,6 +137,11 @@ public:
     QVariantList sendTargets() const { return m_sessions.targets(); }
     QAbstractItemModel *sessionModel() { return &m_sessions; }
     QAbstractItemModel *pointModel() { return &m_filter; }
+    QAbstractItemModel *feedbackPointModel() { return &m_feedbackFilter; }
+    Q_INVOKABLE void searchFeedbackPoints(int commandIoa, const QString &text);
+    Q_INVOKABLE QVariantMap feedbackMapping(int commandIoa) const;
+    /// feedbackIoa=0 恢复同 IOA 默认行为。
+    Q_INVOKABLE bool setFeedbackMapping(int commandIoa, int feedbackIoa);
     int pointCount() const { return m_points.rowCount(); }
     int visiblePointCount() const { return m_filter.rowCount(); }
     int selectedCount() const { return m_points.selectedCount(); }
@@ -195,7 +201,7 @@ public:
     Q_INVOKABLE void setPointColumnFilter(int column, const QString &text);
     Q_INVOKABLE bool sendSelected(const QString &targetKey);
     /// 赋值（模拟装置点值变化）：布尔用于遥信/遥控点，数值用于遥测/遥调点；
-    /// 遥控/遥调行写入同 IOA 的反馈点。spontaneous=true 时立即以 COT=3 上送
+    /// 遥控/遥调行写入其关联反馈点。spontaneous=true 时立即以 COT=3 上送
     /// （test 置测试位），false 仅更新总召数据源，不产生报文。
     Q_INVOKABLE bool assignStatusValue(int ioa, bool on, int quality,
                                        bool spontaneous, bool test);
@@ -281,6 +287,14 @@ private:
     int m_importSkippedRows = 0;
     int m_importOverwrittenRows = 0;
     QString m_importBaseSummary;
+    QByteArray m_pointTableDigest;
+    QByteArray m_pendingPointTableDigest;
+    bool m_previousFeedbackNotApplied = false;
+    QHash<int, int> m_feedbackMappings;
+    QMultiHash<int, int> m_feedbackCommands;
+    void restoreFeedbackMappings();
+    bool persistFeedbackMappings(const QHash<int, int> &mappings);
+    void syncControlFeedbackValues(int feedbackIoa);
     void applyImportBatch();
     /// 按上次成功导入的文件重建模拟点表；文件缺失时保持空点表且不报错。
     void restoreLastPointTable();
@@ -314,6 +328,7 @@ private:
     PowerComm::Iec104::Iec104Server m_server;
     Iec104ServerPointModel m_points;
     Iec104ServerPointFilter m_filter;
+    Iec104ServerFeedbackFilter m_feedbackFilter;
     Iec104ServerSessionModel m_sessions;
     QSet<quint64> m_sessionsWithBusinessData;
     CommunicationLogController m_log;

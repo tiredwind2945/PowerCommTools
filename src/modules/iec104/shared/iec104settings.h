@@ -1,6 +1,8 @@
 #pragma once
 
 #include <QString>
+#include <QByteArray>
+#include <QVariantList>
 #include <QVariantMap>
 
 // IEC104 客户端连接参数与服务端监听参数的持久化：分组名、历史分组名、
@@ -55,6 +57,10 @@ bool saveServerOptions(const ServerOptions &options);
 /// 与客户端一致只记录路径：点表本身属于大型结构化数据，不进设置。
 QString loadServerPointTablePath();
 bool saveServerPointTablePath(const QString &path);
+QByteArray loadServerPointTableDigest();
+bool saveServerPointTableDigest(const QByteArray &digest);
+QVariantList loadServerFeedbackMappings(const QByteArray &fileDigest);
+bool saveServerFeedbackMappings(const QByteArray &fileDigest, const QVariantList &mappings);
 
 /// 最近一次导入点表所在目录，客户端与服务端共用同一份记录；无历史时返回空串。
 QString loadPointTableDirectory();

@@ -20,6 +20,7 @@ struct Iec104ServerPoint
     QString unit;
     quint8 quality = 0;
     bool selected = false;
+    bool imported = false;
     bool pending = true;
     QDateTime submittedAt;
 };
@@ -33,7 +34,7 @@ public:
                 QualityTextRole, QualityGoodRole,
                 /// 遥信/遥控行的原始布尔值（其余类型无布尔语义，恒为 false），
                 /// 供赋值弹窗不依赖显示文本取默认点值。
-                ValueOnRole };
+                ValueOnRole, ImportedRole };
     explicit Iec104ServerPointModel(QObject *parent = nullptr);
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -81,6 +82,18 @@ protected:
 private:
     int m_type = 0;
     QStringList m_columnFilters = QStringList(9);
+};
+
+class Iec104ServerFeedbackFilter : public QSortFilterProxyModel
+{
+public:
+    explicit Iec104ServerFeedbackFilter(QObject *parent = nullptr);
+    void setCriteria(int pointType, const QString &text);
+protected:
+    bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
+private:
+    int m_type = 0;
+    QString m_text;
 };
 
 class Iec104ServerSessionModel : public QAbstractListModel

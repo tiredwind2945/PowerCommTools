@@ -185,6 +185,8 @@ void Iec104ServerController::beginSimulationBatch(
 void Iec104ServerController::finishSimulationUpdates()
 {
     m_points.applySimulationValues(m_simulationValues);
+    for (auto it = m_simulationValues.cbegin(); it != m_simulationValues.cend(); ++it)
+        syncControlFeedbackValues(it.key());
     emit pointsChanged();
     if (m_simulationUpdateFailed) m_simulation.stop();
     if (running() && m_simulation.state() != Iec104ServerSimulation::Stopping
