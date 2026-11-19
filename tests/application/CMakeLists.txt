@@ -1,4 +1,25 @@
 qt_add_executable(applicationnavigationtest tstapplicationnavigation.cpp)
+qt_add_executable(windowchrometest
+    tstwindowchrome.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/windowchrome.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/windowchrome.h
+)
+target_include_directories(windowchrometest PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+target_compile_definitions(windowchrometest PRIVATE
+    WINDOW_RESIZE_HANDLES_FILE="${PROJECT_SOURCE_DIR}/src/qml/components/WindowResizeHandles.qml")
+target_link_libraries(windowchrometest PRIVATE Qt6::Qml Qt6::Quick Qt6::Test)
+if(WIN32)
+    target_link_libraries(windowchrometest PRIVATE dwmapi)
+elseif(POWERCOMMTOOLS_HAS_XCB)
+    target_link_libraries(windowchrometest PRIVATE X11::xcb)
+endif()
+add_test(NAME windowchrome COMMAND windowchrometest)
+set_tests_properties(windowchrome PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+if(WIN32)
+    set_tests_properties(windowchrome PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
 target_link_libraries(applicationnavigationtest PRIVATE
     powercommtools_applicationlogging
     powercommtools_language

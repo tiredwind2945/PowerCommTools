@@ -91,6 +91,8 @@ target_link_libraries(powercommtools_appsupportqml PRIVATE
 
 if(WIN32)
     target_link_libraries(powercommtools_appsupportqml PRIVATE dwmapi)
+elseif(POWERCOMMTOOLS_HAS_XCB)
+    target_link_libraries(powercommtools_appsupportqml PRIVATE X11::xcb)
 endif()
 
 # Qt's import scanner output can outlive a moved module's directory.

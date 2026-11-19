@@ -45,7 +45,15 @@ public:
     void setDarkFrame(bool dark);
     bool maximizeButtonHovered() const;
 
+    Q_INVOKABLE QPointF pointerGlobalPosition() const;
+    Q_INVOKABLE QRectF pointerWindowGeometry() const;
+    Q_INVOKABLE void setWindowGeometry(const QRect &geometry);
+    Q_INVOKABLE void toggleMaximized();
+
     bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override;
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 signals:
     void windowChanged();
@@ -68,4 +76,16 @@ private:
     bool m_filterInstalled = false;
     bool m_darkFrame = false;
     bool m_maximizeButtonHovered = false;
+    QPointF m_pointerGlobalPosition;
+    QPointF m_pointerWindowPosition;
+    QRect m_manualGeometry;
+    bool m_manualGeometryValid = false;
+    bool m_manualGeometryPending = false;
+#if defined(Q_OS_LINUX) && QT_CONFIG(xcb)
+    WId m_xcbWindowId = 0;
+    quint32 m_xcbRoot = 0;
+    quint32 m_xcbWmState = 0;
+    quint32 m_xcbMaximizedHorizontal = 0;
+    quint32 m_xcbMaximizedVertical = 0;
+#endif
 };

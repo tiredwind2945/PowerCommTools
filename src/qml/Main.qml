@@ -163,7 +163,7 @@ ApplicationWindow {
                         forcedHover: windowChrome.maximizeButtonHovered
                         leftPadding: 0
                         rightPadding: 0
-                        onClicked: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
+                        onClicked: windowChrome.toggleMaximized()
                     }
                     AppButton {
                         id: btn_close
@@ -188,26 +188,34 @@ ApplicationWindow {
                     property bool manualMove: false
                     property point pressPosition
                     property point initialPosition
+                    property size initialSize
+                    function updateManualMove() {
+                        if (!manualMove)
+                            return
+                        const position = windowChrome.pointerGlobalPosition()
+                        windowChrome.setWindowGeometry(Qt.rect(
+                            initialPosition.x + position.x - pressPosition.x,
+                            initialPosition.y + position.y - pressPosition.y,
+                            initialSize.width, initialSize.height))
+                    }
                     onActiveChanged: {
+                        if (!active)
+                            updateManualMove()
                         manualMove = false
                         if (active) {
-                            pressPosition = titleBar.mapToGlobal(centroid.position.x, centroid.position.y)
-                            initialPosition = Qt.point(window.x, window.y)
+                            pressPosition = windowChrome.pointerGlobalPosition()
+                            const geometry = windowChrome.pointerWindowGeometry()
+                            initialPosition = Qt.point(geometry.x, geometry.y)
+                            initialSize = Qt.size(geometry.width, geometry.height)
                             manualMove = !window.startSystemMove()
                         }
                     }
-                    onCentroidChanged: {
-                        if (!manualMove)
-                            return
-                        const position = titleBar.mapToGlobal(centroid.position.x, centroid.position.y)
-                        window.x = initialPosition.x + position.x - pressPosition.x
-                        window.y = initialPosition.y + position.y - pressPosition.y
-                    }
+                    onCentroidChanged: updateManualMove()
                 }
                 TapHandler {
                     enabled: !windowChrome.nativeChromeAvailable
                     acceptedButtons: Qt.LeftButton
-                    onDoubleTapped: window.visibility === Window.Maximized ? window.showNormal() : window.showMaximized()
+                    onDoubleTapped: windowChrome.toggleMaximized()
                 }
             }
 
@@ -245,6 +253,7 @@ ApplicationWindow {
     WindowResizeHandles {
         anchors.fill: parent
         targetWindow: window
+        chrome: windowChrome
         enabled: !windowChrome.nativeChromeAvailable && window.visibility !== Window.Maximized
         z: 1000
     }

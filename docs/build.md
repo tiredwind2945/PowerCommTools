@@ -136,7 +136,9 @@ DWG 浏览使用 GNU LibreDWG `dwg2dxf`（锁定 0.13.4）。完整标签源码�
 
 ## Linux
 
-确保 Qt 6.10+、CMake 3.22+ 和 Ninja 可用。
+确保 Qt 6.10+、CMake 3.22+ 和 Ninja 可用。若 Qt 启用了 xcb 支持，还需安装
+libxcb 开发文件（Ubuntu 为 `libxcb1-dev`）。窗口外壳使用发行版提供的 X.Org libxcb
+（版本随系统，MIT 许可，无本地修改）。
 Linux 桌面运行还需要 Qt xcb 插件的系统依赖；Ubuntu 缺少 `libxcb-cursor.so.0` 时安装
 `libxcb-cursor0`。脚本会在安装后检查 xcb 插件是否还有缺失的共享库。
 

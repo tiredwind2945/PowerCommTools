@@ -3,6 +3,7 @@ import QtQuick
 Item {
     id: root
     required property var targetWindow
+    required property var chrome
     property int handleSize: 7
 
     property bool manualResize: false
@@ -18,8 +19,7 @@ Item {
             return
         root.resizeEdges = edges
         root.pressPosition = globalPosition
-        root.initialGeometry = Qt.rect(root.targetWindow.x, root.targetWindow.y,
-                                       root.targetWindow.width, root.targetWindow.height)
+        root.initialGeometry = root.chrome.pointerWindowGeometry()
         root.manualResize = true
     }
 
@@ -39,12 +39,16 @@ Item {
         const height = Math.max(root.targetWindow.minimumHeight,
                                 Math.min(root.targetWindow.maximumHeight,
                                          root.initialGeometry.height + (top ? -dy : bottom ? dy : 0)))
-        if (left)
-            root.targetWindow.x = root.initialGeometry.x + root.initialGeometry.width - width
-        if (top)
-            root.targetWindow.y = root.initialGeometry.y + root.initialGeometry.height - height
-        root.targetWindow.width = width
-        root.targetWindow.height = height
+        const x = left ? root.initialGeometry.x + root.initialGeometry.width - width
+                       : root.initialGeometry.x
+        const y = top ? root.initialGeometry.y + root.initialGeometry.height - height
+                      : root.initialGeometry.y
+        root.chrome.setWindowGeometry(Qt.rect(x, y, width, height))
+    }
+
+    function endResize() {
+        root.updateResize(root.chrome.pointerGlobalPosition())
+        root.manualResize = false
     }
 
     MouseArea {
@@ -52,10 +56,11 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: root.handleSize
+        preventStealing: true
         cursorShape: Qt.SizeHorCursor
-        onPressed: mouse => root.beginResize(Qt.LeftEdge, mapToGlobal(mouse.x, mouse.y))
-        onPositionChanged: mouse => root.updateResize(mapToGlobal(mouse.x, mouse.y))
-        onReleased: root.manualResize = false
+        onPressed: root.beginResize(Qt.LeftEdge, root.chrome.pointerGlobalPosition())
+        onPositionChanged: root.updateResize(root.chrome.pointerGlobalPosition())
+        onReleased: root.endResize()
         onCanceled: root.manualResize = false
     }
     MouseArea {
@@ -63,10 +68,11 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: root.handleSize
+        preventStealing: true
         cursorShape: Qt.SizeHorCursor
-        onPressed: mouse => root.beginResize(Qt.RightEdge, mapToGlobal(mouse.x, mouse.y))
-        onPositionChanged: mouse => root.updateResize(mapToGlobal(mouse.x, mouse.y))
-        onReleased: root.manualResize = false
+        onPressed: root.beginResize(Qt.RightEdge, root.chrome.pointerGlobalPosition())
+        onPositionChanged: root.updateResize(root.chrome.pointerGlobalPosition())
+        onReleased: root.endResize()
         onCanceled: root.manualResize = false
     }
     MouseArea {
@@ -74,10 +80,11 @@ Item {
         anchors.right: parent.right
         anchors.top: parent.top
         height: root.handleSize
+        preventStealing: true
         cursorShape: Qt.SizeVerCursor
-        onPressed: mouse => root.beginResize(Qt.TopEdge, mapToGlobal(mouse.x, mouse.y))
-        onPositionChanged: mouse => root.updateResize(mapToGlobal(mouse.x, mouse.y))
-        onReleased: root.manualResize = false
+        onPressed: root.beginResize(Qt.TopEdge, root.chrome.pointerGlobalPosition())
+        onPositionChanged: root.updateResize(root.chrome.pointerGlobalPosition())
+        onReleased: root.endResize()
         onCanceled: root.manualResize = false
     }
     MouseArea {
@@ -85,10 +92,11 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: root.handleSize
+        preventStealing: true
         cursorShape: Qt.SizeVerCursor
-        onPressed: mouse => root.beginResize(Qt.BottomEdge, mapToGlobal(mouse.x, mouse.y))
-        onPositionChanged: mouse => root.updateResize(mapToGlobal(mouse.x, mouse.y))
-        onReleased: root.manualResize = false
+        onPressed: root.beginResize(Qt.BottomEdge, root.chrome.pointerGlobalPosition())
+        onPositionChanged: root.updateResize(root.chrome.pointerGlobalPosition())
+        onReleased: root.endResize()
         onCanceled: root.manualResize = false
     }
 
@@ -127,10 +135,11 @@ Item {
             x: modelData.left ? 0 : root.width - width
             y: modelData.top ? 0 : root.height - height
             z: 1
+            preventStealing: true
             cursorShape: modelData.cursor
-            onPressed: mouse => root.beginResize(modelData.edges, mapToGlobal(mouse.x, mouse.y))
-            onPositionChanged: mouse => root.updateResize(mapToGlobal(mouse.x, mouse.y))
-            onReleased: root.manualResize = false
+            onPressed: root.beginResize(modelData.edges, root.chrome.pointerGlobalPosition())
+            onPositionChanged: root.updateResize(root.chrome.pointerGlobalPosition())
+            onReleased: root.endResize()
             onCanceled: root.manualResize = false
         }
     }
