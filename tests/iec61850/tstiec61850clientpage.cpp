@@ -36,6 +36,7 @@ private slots:
     void clearsPointSelectionWhenFilterChanges();
     void keepsSearchAccessibleWhenOptionsShrink();
     void clearsReportSelectionWhenFiltered();
+    void keepsBatchReportSelectionAcrossFilterAndTabs();
     void exposesDiagnosticsAndExportActions();
     void switchesConcurrentIedSessions();
     void followsReceivedVisiblePoints();
@@ -362,6 +363,70 @@ void Iec61850ClientPageTest::clearsReportSelectionWhenFiltered()
     QVERIFY(adjust->property("acceptableInput").toBool());
     QVERIFY(adjust->setProperty("text", QStringLiteral("1e-20")));
     QVERIFY(adjust->property("acceptableInput").toBool());
+}
+
+void Iec61850ClientPageTest::keepsBatchReportSelectionAcrossFilterAndTabs()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ClientPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(item);
+    QQuickWindow window;
+    window.resize(1120, 720);
+    item->setParentItem(window.contentItem());
+    item->setSize(window.size());
+    window.show();
+    auto *controller = page->findChild<Iec61850ClientController *>();
+    QVERIFY(controller);
+    auto *proxy = qobject_cast<QSortFilterProxyModel *>(controller->reportModel());
+    auto *reports = proxy ? qobject_cast<Iec61850ClientReportModel *>(proxy->sourceModel()) : nullptr;
+    QVERIFY(reports);
+    Iec61850ClientReportRow first;
+    first.domain = QStringLiteral("D");
+    first.reference = first.displayReference = QStringLiteral("first");
+    Iec61850ClientReportRow second;
+    second.domain = QStringLiteral("D");
+    second.reference = second.displayReference = QStringLiteral("second");
+    reports->setRows({first, second});
+    QVERIFY(QMetaObject::invokeMethod(controller, "reportsChanged"));
+    QVERIFY(page->setProperty("reportsVisible", true));
+    QQuickItem *rowCheckbox = nullptr;
+    QTRY_VERIFY((rowCheckbox = findVisualItem(item, QStringLiteral("chk_61850_client_reportselection"))));
+    auto *reportList = page->findChild<QQuickItem *>(QStringLiteral("lsv_61850_client_reports"));
+    QVERIFY(reportList);
+    QTRY_VERIFY(reportList->height() >= rowCheckbox->height());
+    const QPoint checkboxPosition = rowCheckbox->mapToScene(
+        QPointF(rowCheckbox->width() / 2, rowCheckbox->height() / 2)).toPoint();
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, checkboxPosition);
+    QTRY_COMPARE(controller->selectedReportCount(), 1);
+    auto *selectAll = page->findChild<QQuickItem *>(QStringLiteral("chk_61850_client_selectvisiblereports"));
+    auto *tabs = page->findChild<QObject *>(QStringLiteral("tab_61850_client_reports"));
+    auto *restore = page->findChild<QObject *>(QStringLiteral("chk_61850_client_reportrestore"));
+    QVERIFY(selectAll);
+    QVERIFY(tabs);
+    QVERIFY(restore);
+    QVERIFY(!restore->property("checked").toBool());
+    QCOMPARE(selectAll->property("checkState").toInt(), int(Qt::PartiallyChecked));
+    const QPoint selectAllPosition = selectAll->mapToScene(
+        QPointF(selectAll->width() / 2, selectAll->height() / 2)).toPoint();
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, selectAllPosition);
+    QTRY_COMPARE(controller->selectedReportCount(), 2);
+    QCOMPARE(selectAll->property("checkState").toInt(), int(Qt::Checked));
+    controller->setReportSearchText(QStringLiteral("second"));
+    QVERIFY(tabs->setProperty("currentIndex", 1));
+    QVERIFY(tabs->setProperty("currentIndex", 0));
+    QCOMPARE(controller->selectedReportCount(), 2);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, selectAllPosition);
+    QTRY_COMPARE(controller->selectedReportCount(), 1);
+    QCOMPARE(selectAll->property("checkState").toInt(), int(Qt::Unchecked));
+    controller->setReportSearchText(QString());
+    QCOMPARE(selectAll->property("checkState").toInt(), int(Qt::PartiallyChecked));
+    QVERIFY(proxy->index(0, 0).data(Iec61850ClientReportModel::SelectedRole).toBool());
+    QVERIFY(!proxy->index(1, 0).data(Iec61850ClientReportModel::SelectedRole).toBool());
+    item->setParentItem(nullptr);
 }
 
 void Iec61850ClientPageTest::switchesConcurrentIedSessions()

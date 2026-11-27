@@ -97,6 +97,8 @@ Item {
             objectName: "pnl_communicationlog_archive"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            // 离线查看整页铺满，没有可压缩的宿主高度，不提供整卡折叠。
+            collapsible: false
             logController: archive.logController
             allowOfflineOpen: false
             enabled: !archive.loading

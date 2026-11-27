@@ -90,7 +90,7 @@ struct Samples : QObject {
             latest.insert(sample.ioa, sample);
             if (sample.causeOfTransmission == 3) {
                 spontaneous.insert(sample.ioa);
-                if (sample.typeId == 1) {
+                if (sample.typeId == 1 || sample.typeId == 30) {
                     ++statusSpontaneous;
                     statusChanges.append(sample);
                 }
@@ -606,10 +606,12 @@ void Iec104ServerSimulationTest::flipsStatusAndSendsChangesToTwoMasters_data()
     QTest::addColumn<int>("statusCount");
     QTest::addColumn<int>("percent");
     QTest::addColumn<int>("expectedCount");
-    QTest::newRow("single") << 1 << 20 << 1;
-    QTest::newRow("round-up") << 6 << 20 << 2;
-    QTest::newRow("half") << 11 << 50 << 6;
-    QTest::newRow("all") << 5 << 100 << 5;
+    QTest::addColumn<bool>("soeEnabled");
+    QTest::newRow("single") << 1 << 20 << 1 << false;
+    QTest::newRow("round-up") << 6 << 20 << 2 << false;
+    QTest::newRow("half") << 11 << 50 << 6 << false;
+    QTest::newRow("all") << 5 << 100 << 5 << false;
+    QTest::newRow("soe") << 5 << 100 << 5 << true;
 }
 
 void Iec104ServerSimulationTest::flipsStatusAndSendsChangesToTwoMasters()
@@ -617,11 +619,13 @@ void Iec104ServerSimulationTest::flipsStatusAndSendsChangesToTwoMasters()
     QFETCH(int, statusCount);
     QFETCH(int, percent);
     QFETCH(int, expectedCount);
+    QFETCH(bool, soeEnabled);
     Iec104ServerController controller;
     auto csv = measurementTable(3);
     for (int i = 0; i < statusCount; ++i)
         csv += QByteArray::number(2001 + i) + ",status,YX,\n";
     QVERIFY(importTable(controller, csv));
+    QVERIFY(controller.applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1, 2, soeEnabled).isEmpty());
     QVERIFY(listen(controller));
     QTRY_VERIFY(controller.running());
     Iec104Client first, second;
@@ -659,7 +663,12 @@ void Iec104ServerSimulationTest::flipsStatusAndSendsChangesToTwoMasters()
             for (const auto &sample : samples->statusChanges.mid((round - 1) * expectedCount, expectedCount)) {
                 QVERIFY(!received.contains(int(sample.ioa)));
                 received.insert(int(sample.ioa));
-                QCOMPARE(sample.typeId, quint8(1));
+                QCOMPARE(sample.typeId, quint8(soeEnabled ? 30 : 1));
+                if (soeEnabled) {
+                    QCOMPARE(sample.timestamp.kind, PowerComm::Iec104::TimestampKind::Cp56Time2a);
+                    QVERIFY(sample.timestamp.date.isValid());
+                    QVERIFY(sample.timestamp.time.isValid());
+                }
                 QCOMPARE(sample.causeOfTransmission, quint8(3));
                 QCOMPARE(sample.value.toBool(), currentValues.value(int(sample.ioa)));
                 QCOMPARE(sample.quality, quint8(0));
@@ -676,8 +685,11 @@ void Iec104ServerSimulationTest::flipsStatusAndSendsChangesToTwoMasters()
     firstSamples.latest.clear();
     first.sendGeneralInterrogation();
     QTRY_COMPARE(firstSamples.latest.size(), statusCount + 3);
-    for (int i = 0; i < statusCount; ++i)
-        QCOMPARE(firstSamples.latest.value(2001 + i).value.toBool(), currentValues.value(2001 + i));
+    for (int i = 0; i < statusCount; ++i) {
+        const auto sample = firstSamples.latest.value(2001 + i);
+        QCOMPARE(sample.typeId, quint8(1));
+        QCOMPARE(sample.value.toBool(), currentValues.value(2001 + i));
+    }
     QCOMPARE(firstSamples.statusSpontaneous, 2 * expectedCount);
     controller.stop();
     QTRY_VERIFY(!controller.busy());

@@ -44,7 +44,8 @@ target_link_libraries(iec104serversimulationtest PRIVATE powercommtools_iec104se
 add_test(NAME iec104serversimulation COMMAND iec104serversimulationtest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-server-simulation-test.txt,txt)
 add_test(NAME iec104serversimulationregression COMMAND iec104servertest
-    assignsPointValuesAndSendsTestFlag loopbackInterrogationAndSubmission
+    assignsPointValuesAndSendsTestFlag timestampsSpontaneousStatusWhenSoeEnabled
+    loopbackInterrogationAndSubmission
     pointFiltersSelectionAndLimit setpointFeedbackKeepsControlType
     failureCancelRestartAndRelease reimportsPointTable restoresLastPointTable
     loadsAndOperatesPage

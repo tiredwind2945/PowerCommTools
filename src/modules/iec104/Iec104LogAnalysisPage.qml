@@ -61,6 +61,8 @@ Item {
             id: clientLogPanelComponent
             CommunicationLogPanel {
                 objectName: "pnl_104_loganalysis_client"
+                // 整页铺满日志，没有可压缩的高度，关掉整卡折叠入口。
+                collapsible: false
                 logController: root.clientLogController
                 detailsExpanded: true
                 active: root.visible
@@ -71,6 +73,7 @@ Item {
             id: serverLogPanelComponent
             CommunicationLogPanel {
                 objectName: "pnl_104_loganalysis_server"
+                collapsible: false
                 logController: root.serverLogController
                 detailsExpanded: true
                 active: root.visible

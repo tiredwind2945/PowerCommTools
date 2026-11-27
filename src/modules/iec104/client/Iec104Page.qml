@@ -917,8 +917,8 @@ Item {
                 triageEnabled: true
                 triageOpen: triagePopup.visible
                 SplitView.fillHeight: expanded
-                SplitView.preferredHeight: 260
-                SplitView.minimumHeight: 210
+                expandedHeight: 260
+                expandedMinimumHeight: 210
                 logController: controller.logController
                 connectionSummary: controller.connectionSummary
                 connectionSummaryDetail: controller.connectionSummaryDetail

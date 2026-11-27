@@ -24,6 +24,8 @@ private slots:
     void filtersAndSelectsIedLeaves();
     void filtersPointsByIndividualColumns();
     void searchesDisplayedPresetValue();
+    void filtersAfterPointModelReset();
+    void replacesCachedPointsOnModelReload();
     void distinguishesDuplicateReferencesByAccessPoint();
     void rejectsUnsupportedAndMalformedModels();
     void restoresLastSuccessfulModel();
@@ -41,6 +43,7 @@ private slots:
     void retainsFailedRollbackAddresses();
     void configuresConnectionLimit();
     void duplicateAddressProbeFailsClosed();
+    void detectsLocalServiceAddressConflicts();
     void allowsCloseAfterCleanupFailure();
     void rejectsOutOfRangeSimulationValues();
     void presetsValuesBeforeStart();
@@ -213,6 +216,61 @@ void Iec61850ServerControllerTest::searchesDisplayedPresetValue()
     QCOMPARE(filter.rowCount(), 0);
     filter.setSearchText({});
     QCOMPARE(filter.rowCount(), 1);
+}
+
+void Iec61850ServerControllerTest::filtersAfterPointModelReset()
+{
+    Iec61850PointRow signal;
+    signal.name = QStringLiteral("Signal");
+    Iec61850PointRow measurement;
+    measurement.name = QStringLiteral("Measurement");
+    measurement.category = Iec61850PointRow::Telemetry;
+    Iec61850PointModel source;
+    Iec61850PointFilterModel filter;
+    filter.setSourceModel(&source);
+    source.setRows({signal, measurement});
+    QCOMPARE(filter.rowCount(), 1);
+    QCOMPARE(filter.index(0, 0).data(Iec61850PointModel::NameRole).toString(), signal.name);
+    filter.setColumnFilter(Iec61850PointFilterModel::NameColumn, QStringLiteral("absent"));
+    QCOMPARE(filter.rowCount(), 0);
+    filter.setColumnFiltersEnabled(false);
+    QCOMPARE(filter.rowCount(), 1);
+    filter.setCategory(Iec61850PointRow::Telemetry);
+    source.setRows({signal, measurement});
+    QCOMPARE(filter.rowCount(), 1);
+    QCOMPARE(filter.index(0, 0).data(Iec61850PointModel::NameRole).toString(), measurement.name);
+    filter.setColumnFiltersEnabled(true);
+    QCOMPARE(filter.rowCount(), 0);
+    filter.setColumnFilter(Iec61850PointFilterModel::NameColumn, {});
+    QCOMPARE(filter.rowCount(), 1);
+    source.setRows({});
+    QCOMPARE(filter.rowCount(), 0);
+}
+
+void Iec61850ServerControllerTest::replacesCachedPointsOnModelReload()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = writeFile(directory, QStringLiteral("first.scd"), testScd());
+    Iec61850ServerController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY(controller.hasModel());
+    QVERIFY(controller.updatePoint(0, QStringLiteral("true")));
+    QVERIFY(controller.selectIed(1));
+    QVERIFY(controller.selectIed(0));
+    QByteArray replacement = testScd();
+    replacement.replace("Ind1", "Replacement");
+    const QString replacementPath = writeFile(directory, QStringLiteral("second.scd"), replacement);
+    QVERIFY(!replacementPath.isEmpty());
+    controller.openModel(QUrl::fromLocalFile(replacementPath));
+    QTRY_VERIFY(!controller.loading());
+    const auto *model = controller.pointModel();
+    QCOMPARE(model->rowCount(), 1);
+    const QModelIndex index = model->index(0, 0);
+    QVERIFY(index.data(model->roleNames().key("pointReference"))
+                .toString().contains(QStringLiteral("Replacement")));
+    QVERIFY(!index.data(model->roleNames().key("hasPreset")).toBool());
 }
 
 void Iec61850ServerControllerTest::tracksObservedReportStatesPerAssociation()
@@ -810,6 +868,71 @@ void Iec61850ServerControllerTest::duplicateAddressProbeFailsClosed()
     QVERIFY(iec61850ProbeDuplicateAddresses(selective, "eth0", addresses).contains("192.168.1.11"));
     QVERIFY(iec61850ProbeDuplicateAddresses({}, "eth0", {}).isEmpty());
 #endif
+}
+
+void Iec61850ServerControllerTest::detectsLocalServiceAddressConflicts()
+{
+    // 承载网卡 eth0 = 172.18.87.10/24，另一张物理网卡 eth1 = 192.168.1.5/24。
+    const QVector<Iec61850LocalAddressEntry> entries{
+        {QStringLiteral("172.18.87.10"), QStringLiteral("255.255.255.0"),
+         QStringLiteral("eth0"), 7},
+        // 上次未清理的 /32 辅助地址：可复用，不算冲突。
+        {QStringLiteral("172.18.87.236"), QStringLiteral("255.255.255.255"),
+         QStringLiteral("eth0"), 7},
+        {QStringLiteral("192.168.1.5"), QStringLiteral("255.255.255.0"),
+         QStringLiteral("eth1"), 9},
+    };
+
+    // 承载网卡同网段的新服务地址可以添加。
+    QVERIFY(iec61850FindLocalAddressConflicts(
+                entries, 7, {QStringLiteral("172.18.87.235")}).isEmpty());
+    QVERIFY(iec61850FindLocalAddressConflicts(
+                entries, 7, {QStringLiteral("172.18.87.236")}).isEmpty());
+
+    // 不同网段：192.168.1.x 与承载网卡 172.18.87.0/24 不在同一网段，仿真不会生效。
+    const auto otherSubnet = iec61850FindLocalAddressConflicts(
+        entries, 7, {QStringLiteral("192.168.1.20")});
+    QCOMPARE(otherSubnet.size(), 1);
+    QCOMPARE(int(otherSubnet.first().kind), int(Iec61850AddressConflictKind::SubnetMismatch));
+    QCOMPARE(otherSubnet.first().detail, QStringLiteral("172.18.87.0/24"));
+    QVERIFY(otherSubnet.first().reason.contains(QStringLiteral("172.18.87.0/24")));
+    const auto unrelatedSubnet = iec61850FindLocalAddressConflicts(
+        entries, 7, {QStringLiteral("10.10.10.10")});
+    QCOMPARE(unrelatedSubnet.size(), 1);
+    QCOMPARE(int(unrelatedSubnet.first().kind), int(Iec61850AddressConflictKind::SubnetMismatch));
+
+    // 与承载网卡主地址重复：不能把本机地址再当作服务地址。
+    const auto sameAsCarrier = iec61850FindLocalAddressConflicts(
+        entries, 7, {QStringLiteral("172.18.87.10")});
+    QCOMPARE(sameAsCarrier.size(), 1);
+    QCOMPARE(sameAsCarrier.first().address, QStringLiteral("172.18.87.10"));
+    QCOMPARE(int(sameAsCarrier.first().kind),
+             int(Iec61850AddressConflictKind::OccupiedByLocalAddress));
+    QVERIFY(sameAsCarrier.first().reason.contains(QStringLiteral("eth0")));
+
+    // 与另一张网卡的地址完全相同仍按地址重复处理，优先于网段判定。
+    const auto duplicateOnOther = iec61850FindLocalAddressConflicts(
+        entries, 7, {QStringLiteral("192.168.1.5")});
+    QCOMPARE(duplicateOnOther.size(), 1);
+    QCOMPARE(int(duplicateOnOther.first().kind),
+             int(Iec61850AddressConflictKind::OccupiedByLocalAddress));
+    QVERIFY(duplicateOnOther.first().reason.contains(QStringLiteral("eth1")));
+
+    // 多个地址混合时只返回冲突项，顺序与请求一致。
+    const auto mixed = iec61850FindLocalAddressConflicts(
+        entries, 7, {QStringLiteral("172.18.87.235"), QStringLiteral("192.168.1.20"),
+                     QStringLiteral("172.18.87.11"), QStringLiteral("192.168.1.30")});
+    QCOMPARE(mixed.size(), 2);
+    QCOMPARE(mixed.at(0).address, QStringLiteral("192.168.1.20"));
+    QCOMPARE(mixed.at(1).address, QStringLiteral("192.168.1.30"));
+
+    // 非法地址不做判定；承载网卡未知时不做网段结论，但地址重复仍然报告。
+    QVERIFY(iec61850FindLocalAddressConflicts(entries, 7, {QStringLiteral("not-an-ip")}).isEmpty());
+    QVERIFY(iec61850FindLocalAddressConflicts(entries, 0, {QStringLiteral("10.10.10.10")}).isEmpty());
+    const auto unknownCarrier = iec61850FindLocalAddressConflicts(
+        entries, 0, {QStringLiteral("172.18.87.236")});
+    QCOMPARE(unknownCarrier.size(), 1);
+    QVERIFY(unknownCarrier.first().reason.contains(QStringLiteral("eth0")));
 }
 
 void Iec61850ServerControllerTest::configuresConnectionLimit()

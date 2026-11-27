@@ -1064,8 +1064,13 @@ bool Iec104ServerController::applyConfiguration(const QString &port, const QStri
 QString Iec104ServerController::applyAdvancedSettings(const QString &listenAddress,
                                                      int commonAddress, int commonAddressSize)
 {
-    // 与客户端高级设置一致：仅当前会话生效、不写入配置；校验失败返回
-    // 可展示的错误文本，成功返回空串。
+    return applyAdvancedSettings(listenAddress, commonAddress, commonAddressSize, m_soeEnabled);
+}
+
+QString Iec104ServerController::applyAdvancedSettings(const QString &listenAddress,
+                                                     int commonAddress, int commonAddressSize,
+                                                     bool soeEnabled)
+{
     if (m_phase != Stopped) return tr("请先停止监听，再修改高级参数。");
     QHostAddress host;
     if (!Iec104Shared::parseListenAddress(listenAddress.trimmed(), &host))
@@ -1079,6 +1084,7 @@ QString Iec104ServerController::applyAdvancedSettings(const QString &listenAddre
     m_address = host.toString();
     m_ca = commonAddress;
     m_caSize = commonAddressSize;
+    m_soeEnabled = soeEnabled;
     clearError();
     emit configurationChanged();
     return {};
@@ -1097,12 +1103,13 @@ bool Iec104ServerController::start(const QString &port, const QString &maximum)
         return fail(m_startError);
     }
     // 启动监听即持久化“最后使用”的主参数（端口/客户端数/响应开关）；
-    // 写失败不阻断启动，仅记录错误提示。监听 IP 与公共地址不持久化。
+    // 写失败不阻断启动，仅记录错误提示。高级配置不持久化。
     if (!Iec104Shared::saveServerOptions({m_port, m_maximum,
                                           m_interrogation, m_clockSync}))
         fail(tr("监听参数自动保存失败，请检查配置写入权限。"));
     m_server.setServerOptions(m_maximum, true);
     m_server.setCommonAddressSize(m_caSize);
+    m_server.setSinglePointEventTimestampEnabled(m_soeEnabled && !m_conformanceMode);
     m_server.setResponseOptions(m_interrogation, m_clockSync);
     m_listenerError.clear();
     setPhase(Starting);

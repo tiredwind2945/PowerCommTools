@@ -953,8 +953,8 @@ Item {
             CommunicationLogPanel {
                 objectName: "pnl_104test_communicationlog"
                 SplitView.fillWidth: true
-                SplitView.preferredHeight: 260
-                SplitView.minimumHeight: 180
+                expandedHeight: 260
+                expandedMinimumHeight: 180
                 logController: controller.logController
                 detailsExpanded: false
                 active: root.visible

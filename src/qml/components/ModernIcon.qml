@@ -118,6 +118,14 @@ Item {
             preferredRendererType: Shape.GeometryRenderer
             antialiasing: true
             anchors.fill: parent
+            // 按最终显示尺寸和屏幕像素比超采样，避免大图标和高 DPI 屏幕放大低分辨率纹理。
+            layer.enabled: true
+            layer.textureSize: Qt.size(
+                Math.max(1, Math.ceil(width * root.artboardScale * Math.max(1, root.Screen.devicePixelRatio) * 2)),
+                Math.max(1, Math.ceil(height * root.artboardScale * Math.max(1, root.Screen.devicePixelRatio) * 2)))
+            layer.samples: 4
+            layer.smooth: true
+            layer.mipmap: true
             ShapePath {
                 strokeColor: root.iconColor
                 strokeWidth: root.scaledStrokeWidth

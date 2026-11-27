@@ -6,6 +6,7 @@
 #include "iec61850pointmodels.h"
 #include "iec61850serverreportmodel.h"
 
+#include <QElapsedTimer>
 #include <QFutureWatcher>
 #include <QHash>
 #include <QTimer>
@@ -223,6 +224,10 @@ private:
     void setError(const QString &message);
     void setError(const PowerComm::Error &error);
     void setStatus(const QString &message);
+    /// 启动耗时分段日志：不写入页面事件列表，只走统一日志，便于现场定位慢在哪一段。
+    void logStartupTiming(const QString &summary);
+    /// 用户重新选择网卡/地址后清掉上一次启动前检查的错误，避免旧提示挡住再次启动。
+    void clearStartPrecheckError();
 
     QFutureWatcher<LoadResult> m_loadWatcher;
     QFutureWatcher<Iec61850NetworkOperationResult> m_networkWatcher;
@@ -231,6 +236,9 @@ private:
     std::shared_ptr<QTemporaryDir> m_modelSnapshot;
     QHash<quint64, Iec61850PointRow> m_pendingReads;
     PowerComm::Data::SclModel m_document;
+    // 缓存最近两台 IED 的静态工程点表；预设和运行值始终单独应用。
+    QHash<int, QVector<Iec61850PointRow>> m_engineeringPointCache;
+    QList<int> m_engineeringPointCacheOrder;
     int m_selectedIed = -1;
     int m_category = Iec61850PointRow::TeleSignal;
     Iec61850IedModel m_ieds;
@@ -244,6 +252,9 @@ private:
     CommunicationLogController m_log;
     QTimer m_refreshTimer;
     QTimer m_networkMonitorTimer;
+    // 一次启动请求从点击到 Running 的分段耗时，仅用于日志与状态提示。
+    QElapsedTimer m_startClock;
+    qint64 m_networkPhaseMs = -1;
     int m_refreshRow = 0;
     QHash<quint64, PendingUpdate> m_pendingUpdates;
     QHash<QString, PresetValue> m_presets;
@@ -260,6 +271,8 @@ private:
     bool m_networkCleanupOperation = false;
     bool m_networkHealthy = true;
     bool m_shutdownRequested = false;
+    // 当前错误来自启动前的地址检查，用户调整网卡/地址后可以自动清除。
+    bool m_startPrecheckError = false;
     // 用户已确认“保留辅助 IP 并退出”：此后关闭不再尝试清理，避免退出被提权失败锁死。
     bool m_closeKeepingNetworkAddresses = false;
     bool m_aligningSelection = false;

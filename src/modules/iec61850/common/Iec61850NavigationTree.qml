@@ -12,22 +12,46 @@ Item {
     property int searchFontPixelSize: 11
     property int rowFontPixelSize: 12
     property int rowHeight: 30
+    property var collapsedNodes: ({})
     signal rowActivated(int rowIndex, var rowData)
 
-    // 搜索按节点标签过滤，层级缩进保持不变，便于定位 LD / LN / DO / DA。
+    // 搜索时直接显示匹配节点，不受其祖先的折叠状态影响。
     readonly property var visibleRows: {
         const text = searchField.text.trim().toLowerCase()
-        if (text.length === 0)
-            return root.rows
         const source = root.rows || []
         const result = []
+        const path = []
+        let hiddenBelowDepth = -1
         for (let index = 0; index < source.length; ++index) {
             const row = source[index]
+            const depth = row && row.depth !== undefined ? Number(row.depth) : 0
             const label = row && row.label !== undefined ? String(row.label) : ""
-            if (label.toLowerCase().indexOf(text) >= 0)
-                result.push(row)
+            const nextRow = index + 1 < source.length ? source[index + 1] : null
+            const hasChildren = nextRow && Number(nextRow.depth) > depth
+            path.length = depth
+            path.push(label)
+            const key = JSON.stringify(path)
+            const collapsed = root.collapsedNodes[key] === true
+
+            if (hiddenBelowDepth >= 0 && depth <= hiddenBelowDepth)
+                hiddenBelowDepth = -1
+            const hidden = hiddenBelowDepth >= 0
+            if (text.length > 0 ? label.toLowerCase().indexOf(text) >= 0 : !hidden)
+                result.push({ data: row, sourceIndex: index, key: key,
+                              hasChildren: hasChildren, collapsed: collapsed })
+            if (!hidden && hasChildren && collapsed)
+                hiddenBelowDepth = depth
         }
         return result
+    }
+
+    function toggleNode(key) {
+        const next = Object.assign({}, root.collapsedNodes)
+        if (next[key])
+            delete next[key]
+        else
+            next[key] = true
+        root.collapsedNodes = next
     }
 
     ColumnLayout {
@@ -84,18 +108,17 @@ Item {
                 id: treeRow
                 required property int index
                 required property var modelData
-                readonly property int rowDepth: modelData && modelData.depth !== undefined
-                    ? Number(modelData.depth) : 0
-                readonly property string rowLabel: modelData && modelData.label !== undefined
-                    ? String(modelData.label) : ""
-                readonly property bool rowExpanded: modelData && modelData.expanded !== undefined
-                    ? Boolean(modelData.expanded) : false
-                readonly property string rowIcon: modelData && modelData.icon !== undefined
-                    ? String(modelData.icon) : "document"
+                readonly property var rowData: modelData.data
+                readonly property int rowDepth: rowData && rowData.depth !== undefined
+                    ? Number(rowData.depth) : 0
+                readonly property string rowLabel: rowData && rowData.label !== undefined
+                    ? String(rowData.label) : ""
+                readonly property string rowIcon: rowData && rowData.icon !== undefined
+                    ? String(rowData.icon) : "document"
                 width: treeView.width
                 height: root.rowHeight
                 radius: 4
-                color: index === root.selectedIndex ? Theme.accentSoft : mouseArea.containsMouse ? Theme.surfaceMuted : "transparent"
+                color: modelData.sourceIndex === root.selectedIndex ? Theme.accentSoft : mouseArea.containsMouse ? Theme.surfaceMuted : "transparent"
 
                 Row {
                     anchors.fill: parent
@@ -105,9 +128,9 @@ Item {
                     AppIcon {
                         width: 12
                         height: parent.height
-                        visible: treeRow.rowExpanded
+                        visible: treeRow.modelData.hasChildren && searchField.text.trim().length === 0
                         name: "chevron"
-                        rotation: 90
+                        rotation: treeRow.modelData.collapsed ? 0 : 90
                         iconSize: 10
                         iconColor: Theme.mutedText
                     }
@@ -116,13 +139,13 @@ Item {
                         height: parent.height
                         name: treeRow.rowIcon
                         iconSize: 12
-                        iconColor: index === root.selectedIndex ? Theme.accent : Theme.accentDark
+                        iconColor: treeRow.modelData.sourceIndex === root.selectedIndex ? Theme.accent : Theme.accentDark
                     }
                     Label {
                         height: parent.height
                         text: treeRow.rowLabel
                         verticalAlignment: Text.AlignVCenter
-                        color: index === root.selectedIndex ? Theme.accentDark : Theme.secondaryText
+                        color: treeRow.modelData.sourceIndex === root.selectedIndex ? Theme.accentDark : Theme.secondaryText
                         font.pixelSize: root.rowFontPixelSize
                     }
                 }
@@ -132,8 +155,11 @@ Item {
                     anchors.fill: parent
                     hoverEnabled: true
                     onClicked: {
-                        root.selectedIndex = index
-                        root.rowActivated(treeRow.index, treeRow.modelData)
+                        const item = treeRow.modelData
+                        root.selectedIndex = item.sourceIndex
+                        if (item.hasChildren && searchField.text.trim().length === 0)
+                            root.toggleNode(item.key)
+                        root.rowActivated(item.sourceIndex, item.data)
                     }
                 }
             }

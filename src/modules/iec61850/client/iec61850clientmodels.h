@@ -16,6 +16,10 @@ struct Iec61850ClientReportRow
     QString reportId;
     bool reservationSupported = false;
     bool enabled = false;
+    bool selected = false;
+    bool pending = false;
+    bool pendingEnable = false;
+    QString failure;
     QDateTime updatedAt;
 };
 
@@ -30,7 +34,9 @@ public:
         TriggerRole,
         StateRole,
         EnabledRole,
-        UpdatedRole
+        UpdatedRole,
+        SelectedRole,
+        FailureRole
     };
 
     explicit Iec61850ClientReportModel(QObject *parent = nullptr);
@@ -40,6 +46,9 @@ public:
     void setRows(QVector<Iec61850ClientReportRow> rows);
     const Iec61850ClientReportRow *row(int index) const;
     void setEnabled(const QString &domain, const QString &reference, bool enabled);
+    void setSelected(int row, bool selected);
+    void setPending(const QString &domain, const QString &reference, bool enabled);
+    void setFailure(const QString &domain, const QString &reference, const QString &failure);
     void clearEnabled();
     void markUpdated(const QString &reportId, const QDateTime &updatedAt);
     void refreshTranslations();

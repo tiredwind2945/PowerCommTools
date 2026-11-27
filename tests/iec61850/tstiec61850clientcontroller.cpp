@@ -218,6 +218,7 @@ private slots:
     void controlPreviewPreservesNestedObjectPath();
     void persistsConnectionConfiguration();
     void selectsAccessPointAndScopesPointModel();
+    void replacesCachedEngineeringPointsOnModelReload();
     void capsBatchReadOfLargeCategories();
     void automaticRefreshReachesLargeCategoryTail();
     void detectsSilentConnectionWhileIdle();
@@ -225,6 +226,10 @@ private slots:
     void reportsSingleReadFailureInStatus();
     void autoRefreshSuspendsForCommandViews();
     void buildsOnlineReportControlsFromNameList();
+    void batchesAndRestoresReportSubscriptions();
+    void disablesAutoRefreshAfterReportSubscription();
+    void doesNotRestoreReportsForMismatchedModel();
+    void marksInterruptedReportBatchFailed();
     void rejectsWriteWithoutOnlineDataType();
     void validatesSetpointIntegerRanges_data();
     void validatesSetpointIntegerRanges();
@@ -1469,6 +1474,41 @@ void Iec61850ClientControllerTest::selectsAccessPointAndScopesPointModel()
     QCOMPARE(controller.accessPointIndex(), 2);
     controller.setAccessPointIndex(-5);
     QCOMPARE(controller.accessPointIndex(), 0);
+    QVERIFY(pointModel->data(pointModel->index(0, 0),
+                             pointModel->roleNames().key("pointReference")).toString()
+                .contains(QStringLiteral("LD0")));
+}
+
+void Iec61850ClientControllerTest::replacesCachedEngineeringPointsOnModelReload()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString path = directory.filePath(QStringLiteral("model.scd"));
+    const auto writeModel = [&path](const QByteArray &contents) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
+            && file.write(contents) == contents.size();
+    };
+    QVERIFY(writeModel(multiAccessPointAddressScd()));
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY(controller.hasModel());
+    controller.setAccessPointIndex(2);
+    controller.setAccessPointIndex(0);
+
+    QByteArray replacement = multiAccessPointAddressScd();
+    replacement.replace("Ind1", "Replacement");
+    QVERIFY(writeModel(replacement));
+    controller.openModel(QUrl::fromLocalFile(path));
+    QTRY_VERIFY(!controller.loading());
+    const auto *model = controller.pointModel();
+    QCOMPARE(model->rowCount(), 1);
+    QVERIFY(model->index(0, 0).data(model->roleNames().key("pointReference"))
+                .toString().contains(QStringLiteral("Replacement")));
+    controller.setAccessPointIndex(2);
+    QVERIFY(model->index(0, 0).data(model->roleNames().key("pointReference"))
+                .toString().contains(QStringLiteral("Replacement")));
 }
 
 void Iec61850ClientControllerTest::automaticRefreshReachesLargeCategoryTail()
@@ -2121,6 +2161,294 @@ void Iec61850ClientControllerTest::buildsOnlineReportControlsFromNameList()
 
     controller.disconnectFromIed();
     QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::batchesAndRestoresReportSubscriptions()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    const QString port = QString::number(server.serverPort());
+    const QStringList variables{QStringLiteral("LLN0$BR$one$RptEna"),
+                                QStringLiteral("LLN0$RP$two$RptEna")};
+
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"), port));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, variables));
+    QTRY_COMPARE(controller.reportCount(), 2);
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(!controller.autoRestoreReports());
+    QVERIFY(!controller.setSelectedReportsEnabled(true));
+    controller.selectVisibleReports(true);
+    QCOMPARE(controller.selectedReportCount(), 2);
+    controller.setAutoRestoreReports(true);
+    QVERIFY(controller.setSelectedReportsEnabled(true));
+    auto *model = controller.reportModel();
+    const auto roles = model->roleNames();
+    QCOMPARE(model->index(0, 0).data(roles.key("state")).toString(), QStringLiteral("订阅中"));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    QByteArray request = peer->readAll();
+    QVERIFY(request.contains("LLN0$BR$one$RptEna"));
+    QVERIFY(!request.contains("LLN0$RP$two$RptEna"));
+    peer->write(response(3, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY(request.contains("LLN0$RP$two$RptEna"));
+    peer->write(response(4, 0xA5, QByteArray::fromHex("800103")));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(model->index(0, 0).data(roles.key("subscribed")).toBool());
+    QVERIFY(!model->index(1, 0).data(roles.key("subscribed")).toBool());
+    QVERIFY(!model->index(1, 0).data(roles.key("failure")).toString().isEmpty());
+
+    // 重试失败项，再批量取消两项并重新启用第二项；恢复时只应再启用第二项。
+    QVERIFY(controller.setReportEnabled(1, true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(5, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    QCOMPARE(controller.selectedReportCount(), 2);
+    QVERIFY(controller.setSelectedReportsEnabled(false));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY(request.contains("LLN0$BR$one$RptEna"));
+    peer->write(response(6, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY(request.contains("LLN0$RP$two$RptEna"));
+    peer->write(response(7, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(!model->index(0, 0).data(roles.key("subscribed")).toBool());
+    QVERIFY(!model->index(1, 0).data(roles.key("subscribed")).toBool());
+    QVERIFY(controller.setReportEnabled(1, true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(8, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+    peer.reset();
+
+    controller.setAutoRefresh(true);
+    controller.setAutoRefreshSuspended(true);
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"), port));
+    QTRY_VERIFY(server.hasPendingConnections());
+    peer.reset(server.nextPendingConnection());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(9, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(10, variables));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    request = peer->readAll();
+    QVERIFY(request.contains("LLN0$RP$two$RptEna"));
+    QVERIFY(!request.contains("LLN0$BR$one$RptEna"));
+    QVERIFY(!request.contains("$GI"));
+    peer->write(response(11, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(controller.autoRestoreReports());
+    QVERIFY(!controller.autoRefresh());
+    QVERIFY(!model->index(0, 0).data(roles.key("subscribed")).toBool());
+    QVERIFY(model->index(1, 0).data(roles.key("subscribed")).toBool());
+    // 已启用的控制块再次执行启用时，也应关闭后来手动打开的自动刷新。
+    controller.setAutoRefresh(true);
+    QVERIFY(controller.setReportEnabled(1, true));
+    QVERIFY(!controller.autoRefresh());
+    QTcpServer otherServer;
+    QVERIFY(otherServer.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController otherController;
+    QVERIFY(otherController.connectToIed(QStringLiteral("127.0.0.1"),
+                                         QString::number(otherServer.serverPort())));
+    QVERIFY(!otherController.autoRestoreReports());
+    otherController.disconnectFromIed();
+    controller.setAutoRestoreReports(false);
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+    peer.reset();
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"), port));
+    QTRY_VERIFY(server.hasPendingConnections());
+    peer.reset(server.nextPendingConnection());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(12, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(13, variables));
+    QTRY_VERIFY(!controller.busy());
+    QTRY_COMPARE(controller.reportCount(), 2);
+    QTest::qWait(100);
+    QCOMPARE(peer->bytesAvailable(), 0);
+    QVERIFY(!controller.autoRestoreReports());
+    QVERIFY(!model->index(1, 0).data(roles.key("subscribed")).toBool());
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::disablesAutoRefreshAfterReportSubscription()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    controller.setAutoRefresh(false);
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("LLN0$RP$one$RptEna")}));
+    QTRY_COMPARE(controller.reportCount(), 1);
+    QTRY_VERIFY(!controller.busy());
+
+    controller.setAutoRefresh(true);
+    controller.setAutoRefreshSuspended(true);
+    Iec61850ClientController otherSession;
+    otherSession.setAutoRefresh(true);
+    QSignalSpy autoRefreshChanged(&controller, &Iec61850ClientController::autoRefreshChanged);
+    QVERIFY(controller.setReportEnabled(0, true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    QVERIFY(controller.autoRefresh());
+    peer->write(response(3, 0xA5, QByteArray::fromHex("800103")));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(controller.autoRefresh());
+    QCOMPARE(autoRefreshChanged.count(), 0);
+
+    QVERIFY(controller.setReportEnabled(0, true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(4, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(!controller.autoRefresh());
+    QCOMPARE(autoRefreshChanged.count(), 1);
+    QVERIFY(otherSession.autoRefresh());
+    Iec61850ClientController restoredSettings;
+    QVERIFY(!restoredSettings.autoRefresh());
+
+    // 用户仍可手动开启，取消订阅不再改变该开关。
+    controller.setAutoRefresh(true);
+    QVERIFY(controller.setReportEnabled(0, false));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(5, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    QVERIFY(controller.autoRefresh());
+    controller.setAutoRefresh(false);
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::doesNotRestoreReportsForMismatchedModel()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile modelFile(directory.filePath(QStringLiteral("client.scd")));
+    QVERIFY(modelFile.open(QIODevice::WriteOnly));
+    QCOMPARE(modelFile.write(controllerScd()), controllerScd().size());
+    modelFile.close();
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    const QString port = QString::number(server.serverPort());
+    Iec61850ClientController controller;
+    controller.openModel(QUrl::fromLocalFile(modelFile.fileName()));
+    QTRY_VERIFY(!controller.loading());
+    QVERIFY(controller.hasModel());
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"), port));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("CSWI1$CO$Pos$Oper$ctlVal"),
+                                     QStringLiteral("CSWI1$SP$Set$setVal"),
+                                     QStringLiteral("CSWI1$BR$brcb01$RptEna")}));
+    QTRY_VERIFY(!controller.busy());
+    controller.setAutoRestoreReports(true);
+    QVERIFY(controller.setReportEnabled(0, true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(response(3, 0xA5, QByteArray::fromHex("8100")));
+    QTRY_VERIFY(!controller.busy());
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+    peer.reset();
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"), port));
+    QTRY_VERIFY(server.hasPendingConnections());
+    peer.reset(server.nextPendingConnection());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(4, {QStringLiteral("OTHER")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(5, {QStringLiteral("LLN0$BR$brcb01$RptEna")}));
+    QTRY_VERIFY(controller.errorText().contains(QStringLiteral("不匹配")));
+    QTRY_VERIFY(!controller.busy());
+    QTest::qWait(100);
+    QCOMPARE(peer->bytesAvailable(), 0);
+    controller.disconnectFromIed();
+    QTRY_VERIFY(!controller.connected());
+}
+
+void Iec61850ClientControllerTest::marksInterruptedReportBatchFailed()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    Iec61850ClientController controller;
+    QVERIFY(controller.connectToIed(QStringLiteral("127.0.0.1"),
+                                    QString::number(server.serverPort())));
+    QTRY_VERIFY(server.hasPendingConnections());
+    QScopedPointer<QTcpSocket> peer(server.nextPendingConnection());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(associationFrames());
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(1, {QStringLiteral("IED1LD0")}));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->readAll();
+    peer->write(nameListResponse(2, {QStringLiteral("LLN0$BR$one$RptEna"),
+                                     QStringLiteral("LLN0$RP$two$RptEna")}));
+    QTRY_COMPARE(controller.reportCount(), 2);
+    QTRY_VERIFY(!controller.busy());
+    controller.selectVisibleReports(true);
+    QVERIFY(controller.setSelectedReportsEnabled(true));
+    QTRY_VERIFY(peer->bytesAvailable() > 0);
+    peer->disconnectFromHost();
+    QTRY_VERIFY(!controller.connected());
+    const auto *model = controller.reportModel();
+    const int failureRole = model->roleNames().key("failure");
+    QVERIFY(!model->index(0, 0).data(failureRole).toString().isEmpty());
+    QVERIFY(!model->index(1, 0).data(failureRole).toString().isEmpty());
 }
 
 void Iec61850ClientControllerTest::validatesSetpointIntegerRanges_data()

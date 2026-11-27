@@ -500,6 +500,8 @@ bool Iec61850PointFilterModel::setColumnFilter(int column, const QString &text)
     if (m_columnFilters.at(column) == normalized)
         return false;
     m_columnFilters.at(column) = normalized;
+    m_hasColumnFilters = std::any_of(m_columnFilters.cbegin(), m_columnFilters.cend(),
+                                    [](const QString &filter) { return !filter.isEmpty(); });
     invalidateFilter();
     return true;
 }
@@ -515,8 +517,16 @@ void Iec61850PointFilterModel::setColumnFiltersEnabled(bool enabled)
 bool Iec61850PointFilterModel::filterAcceptsRow(
     int sourceRow, const QModelIndex &sourceParent) const
 {
+    const auto *points = qobject_cast<const Iec61850PointModel *>(sourceModel());
+    const auto *point = points && !sourceParent.isValid() ? points->row(sourceRow) : nullptr;
+    if (point) {
+        if (point->category != m_category)
+            return false;
+        if (m_searchText.isEmpty() && (!m_columnFiltersEnabled || !m_hasColumnFilters))
+            return true;
+    }
     const QModelIndex index = sourceModel()->index(sourceRow, 0, sourceParent);
-    if (index.data(Iec61850PointModel::CategoryRole).toInt() != m_category)
+    if (!point && index.data(Iec61850PointModel::CategoryRole).toInt() != m_category)
         return false;
     const auto displayValueRole = index.data(Iec61850PointModel::HasPresetRole).toBool()
         ? Iec61850PointModel::PresetValueRole : Iec61850PointModel::ValueRole;

@@ -225,6 +225,7 @@ protected:
 private:
     int m_category = Iec61850PointRow::TeleSignal;
     bool m_columnFiltersEnabled = true;
+    bool m_hasColumnFilters = false;
     QString m_searchText;
     std::array<QString, FilterColumnCount> m_columnFilters;
 };

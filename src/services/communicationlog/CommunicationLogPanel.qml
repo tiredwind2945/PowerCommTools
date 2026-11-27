@@ -23,6 +23,13 @@ Panel {
     property bool expansionEnabled: false
     // 日志面板占满页面：只改变布局，不隐藏日志本身，也不改变通信与筛选状态。
     property bool expanded: false
+    // 整卡片折叠到标题行：只收版面高度，不中断采集、不改筛选，也不丢弃已选记录。
+    property bool collapsed: false
+    // 整页撑满展示的宿主（StackLayout、Layout.fillHeight）关掉折叠，避免点了没有高度变化。
+    property bool collapsible: true
+    // 宿主原本的高度由此传入，折叠时统一压到标题行高度。
+    property int expandedHeight: 260
+    property int expandedMinimumHeight: 210
     // 「问题排查」入口只在提供排查结论的协议页面上出现；浮层由页面持有。
     property bool triageEnabled: false
     property bool triageOpen: false
@@ -43,7 +50,12 @@ Panel {
         || logController.frameDirectionFilter !== ""
         || logController.frameLayerFilter !== ""
         || logController.frameFunctionFilter !== ""
-    readonly property bool compact: height < 520
+    // 折叠会让面板高度骤降，若仍按 height 重新判定紧凑模式，标题行会被换成另一套字号和高度。
+    // 因此折叠期间沿用折叠那一刻的判定，展开后恢复按实际高度判定。
+    property bool collapsedCompact: false
+    readonly property bool compact: collapsed ? collapsedCompact : height < 520
+    readonly property int headerHeight: compact ? 32 : 46
+    readonly property int collapsedHeight: headerHeight + contentPadding * 2
     readonly property bool sideBySide: width >= 980
     readonly property bool inlineDetails: !compact && detailsExpanded
     readonly property bool showSourcePerRow:
@@ -68,6 +80,15 @@ Panel {
     contentPadding: 8
     radius: Theme.radius
     clip: true
+    // 高度由面板自己按折叠状态给出，宿主只提供原始高度，避免十几处宿主各写一套三目。
+    SplitView.preferredHeight: collapsed ? collapsedHeight : expandedHeight
+    SplitView.minimumHeight: collapsed ? collapsedHeight : expandedMinimumHeight
+    // 折叠后不允许再往上拖大，否则会出现“标题行留白”的中间态。
+    SplitView.maximumHeight: collapsed ? collapsedHeight : Number.POSITIVE_INFINITY
+    // 整页展开时高度由宿主 fillHeight 决定，折叠没有可压缩的空间，直接退出折叠。
+    onExpandedChanged: if (expanded && collapsed) collapsed = false
+    // 折叠这一刻 height 还是折叠前的高度，用它锁定紧凑判定。
+    onCollapsedChanged: if (collapsed && height > 0) collapsedCompact = height < 520
     function selectEvent(row, modifiers) {
         currentTab = 0;
         logController.selectEventRow(row, selectionMode(modifiers));
@@ -1017,7 +1038,7 @@ Panel {
         spacing: 0
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: root.compact ? 32 : 46
+            Layout.preferredHeight: root.headerHeight
             color: Theme.surface
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter
@@ -1188,6 +1209,22 @@ Panel {
                     onClicked: moreMenu.popup()
                     contentItem: AppIcon { name: "more"; iconSize: 20; iconColor: root.ink; rotation: 90 }
                 }
+                Rectangle { visible: root.collapsible; width: 1; height: 22; color: root.ruleColor }
+                // 卡片右上角的整卡折叠：只保留标题行，其余内容连同高度一起收起。
+                Action {
+                    objectName: "btn_communicationlog_collapse"
+                    visible: root.collapsible
+                    implicitWidth: 26
+                    // 纯图标按钮：给内边距会压掉内容区，箭头会按剩余宽度缩小。
+                    leftPadding: 0; rightPadding: 0
+                    hint: root.collapsed ? qsTr("展开日志") : qsTr("收起日志")
+                    onClicked: root.collapsed = !root.collapsed
+                    contentItem: ModernIcon {
+                        name: root.collapsed ? "chevron-up" : "chevron-down"
+                        iconSize: 16
+                        iconColor: root.collapsed ? Theme.accent : root.ink
+                    }
+                }
             }
         }
         Rectangle {
@@ -1197,7 +1234,7 @@ Panel {
             Layout.minimumHeight: 0
             Layout.preferredHeight: root.channelScopeAvailable || root.groupScopeAvailable ? (root.compact ? 32 : 42) : 0
             color: Theme.surface
-            visible: root.channelScopeAvailable || root.groupScopeAvailable
+            visible: !root.collapsed && (root.channelScopeAvailable || root.groupScopeAvailable)
             RowLayout {
                 anchors.fill: parent; anchors.leftMargin: root.gutter; anchors.rightMargin: root.gutter; spacing: root.compact ? 8 : 12
                 Cell { visible: !root.compact; text: qsTr("通信对象"); font.weight: Font.Medium }
@@ -1223,7 +1260,7 @@ Panel {
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: root.ruleColor }
         }
         RowLayout {
-            visible: !root.sideBySide
+            visible: !root.collapsed && !root.sideBySide
             Layout.fillWidth: true
             Action { text: qsTr("通信事件"); accent: root.currentTab === 0; onClicked: root.currentTab = 0 }
             Action { text: qsTr("协议报文"); accent: root.currentTab === 1; onClicked: root.currentTab = 1 }
@@ -1231,6 +1268,7 @@ Panel {
         }
         SplitView {
             id: panes
+            visible: !root.collapsed
             Layout.fillWidth: true; Layout.fillHeight: true
             Layout.minimumHeight: 70
             orientation: Qt.Horizontal
@@ -1560,6 +1598,7 @@ ListView {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: root.compact ? 32 : 38
+            visible: !root.collapsed
             color: Theme.surface
             Rectangle {
                 anchors.left: parent.left

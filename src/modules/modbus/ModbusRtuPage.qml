@@ -772,8 +772,8 @@ Item {
                 id: communicationLog
                 objectName: "pnl_modbus_rtu_log"
                 SplitView.fillWidth: true
-                SplitView.minimumHeight: 250
-                SplitView.preferredHeight: verticalSplit.height * 0.36
+                expandedMinimumHeight: 250
+                expandedHeight: verticalSplit.height * 0.36
                 logController: controller.logController
             }
         }

@@ -1,6 +1,7 @@
 #include "iec61850networkhelper.h"
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QHostAddress>
@@ -21,10 +22,14 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <limits>
 #include <memory>
+#include <thread>
 #include <type_traits>
+#include <vector>
+#include <mutex>
 
 #ifdef Q_OS_WIN
 #include <winsock2.h>
@@ -936,6 +941,144 @@ bool isVirtualNetworkInterface(const QNetworkInterface &networkInterface)
                        });
 }
 
+namespace {
+
+int maskPrefixLength(quint32 mask)
+{
+    int bits = 0;
+    while (mask) {
+        bits += int(mask & 1u);
+        mask >>= 1;
+    }
+    return bits;
+}
+
+QString subnetText(quint32 address, quint32 mask)
+{
+    return QStringLiteral("%1/%2")
+        .arg(QHostAddress(address & mask).toString())
+        .arg(maskPrefixLength(mask));
+}
+
+} // namespace
+
+QVector<Iec61850AddressConflict> iec61850FindLocalAddressConflicts(
+    const QVector<Iec61850LocalAddressEntry> &entries, int carrierInterfaceIndex,
+    const QStringList &addresses)
+{
+    // 承载网卡自己的网段：服务地址必须落在其中之一，否则客户端在本链路上根本到不了。
+    QStringList carrierSubnets;
+    for (const auto &entry : entries) {
+        if (entry.interfaceIndex != carrierInterfaceIndex)
+            continue;
+        QHostAddress local;
+        QHostAddress mask;
+        if (!local.setAddress(entry.address) || !mask.setAddress(entry.netmask)
+            || local.protocol() != QAbstractSocket::IPv4Protocol
+            || mask.protocol() != QAbstractSocket::IPv4Protocol) {
+            continue;
+        }
+        const quint32 maskValue = mask.toIPv4Address();
+        if (maskValue == 0u || maskValue == 0xffffffffu)
+            continue; // /32 辅助地址不构成链路网段。
+        carrierSubnets.append(subnetText(local.toIPv4Address(), maskValue));
+    }
+
+    QVector<Iec61850AddressConflict> conflicts;
+    for (const QString &text : addresses) {
+        QHostAddress requested;
+        if (!requested.setAddress(text)
+            || requested.protocol() != QAbstractSocket::IPv4Protocol) {
+            continue; // 非法地址由 validate() 负责，这里不重复判定。
+        }
+        const quint32 target = requested.toIPv4Address();
+
+        // 与本机已有地址完全相同：无法作为服务地址添加，或本机地址被冒用。
+        bool duplicate = false;
+        for (const auto &entry : entries) {
+            QHostAddress local;
+            if (!local.setAddress(entry.address)
+                || local.protocol() != QAbstractSocket::IPv4Protocol
+                || local.toIPv4Address() != target) {
+                continue;
+            }
+            const bool onCarrier = entry.interfaceIndex == carrierInterfaceIndex;
+            // 承载网卡上遗留的 /32 辅助地址由上一次未清理的会话留下，可以直接复用。
+            if (onCarrier && entry.netmask == QLatin1String("255.255.255.255"))
+                break;
+            conflicts.append({text,
+                onCarrier
+                    ? QObject::tr("与承载网卡「%1」的主地址相同").arg(entry.adapterName)
+                    : QObject::tr("已被本机网卡「%1」占用").arg(entry.adapterName),
+                Iec61850AddressConflictKind::OccupiedByLocalAddress, QString()});
+            duplicate = true;
+            break;
+        }
+        if (duplicate)
+            continue;
+
+        // 与承载网卡不同网段：/32 辅助地址挂上去也不会在同一链路上被访问到。
+        bool sameSubnet = false;
+        for (const auto &entry : entries) {
+            if (entry.interfaceIndex != carrierInterfaceIndex)
+                continue;
+            QHostAddress local;
+            QHostAddress mask;
+            if (!local.setAddress(entry.address) || !mask.setAddress(entry.netmask)
+                || local.protocol() != QAbstractSocket::IPv4Protocol
+                || mask.protocol() != QAbstractSocket::IPv4Protocol) {
+                continue;
+            }
+            const quint32 maskValue = mask.toIPv4Address();
+            if (maskValue == 0u || maskValue == 0xffffffffu)
+                continue;
+            if ((local.toIPv4Address() & maskValue) == (target & maskValue)) {
+                sameSubnet = true;
+                break;
+            }
+        }
+        if (sameSubnet)
+            continue;
+        if (carrierInterfaceIndex <= 0)
+            continue; // 承载网卡未知时无法判断网段，交由后续网络操作给出结果。
+        conflicts.append({text,
+            carrierSubnets.isEmpty()
+                ? QObject::tr("承载网卡没有可用网段")
+                : QObject::tr("不在承载网卡网段 %1 内")
+                      .arg(carrierSubnets.join(QStringLiteral("、"))),
+            carrierSubnets.isEmpty() ? Iec61850AddressConflictKind::CarrierWithoutSubnet
+                                     : Iec61850AddressConflictKind::SubnetMismatch,
+            carrierSubnets.join(QStringLiteral("、"))});
+    }
+    return conflicts;
+}
+
+QVector<Iec61850AddressConflict> iec61850LocalAddressConflicts(
+    const Iec61850NetworkOperation &operation)
+{
+    QVector<Iec61850LocalAddressEntry> entries;
+    for (const QNetworkInterface &networkInterface : QNetworkInterface::allInterfaces()) {
+        if (!networkInterface.isValid()
+            || networkInterface.flags().testFlag(QNetworkInterface::IsLoopBack)
+            || isVirtualNetworkInterface(networkInterface)) {
+            continue;
+        }
+        for (const QNetworkAddressEntry &address : networkInterface.addressEntries()) {
+            if (address.ip().protocol() != QAbstractSocket::IPv4Protocol
+                || address.ip().isLoopback()) {
+                continue;
+            }
+            entries.append({address.ip().toString(), address.netmask().toString(),
+                            networkInterface.humanReadableName().isEmpty()
+                                ? networkInterface.name()
+                                : networkInterface.humanReadableName(),
+                            networkInterface.index()});
+        }
+    }
+    return iec61850FindLocalAddressConflicts(entries, operation.interfaceIndex,
+                                             operation.addresses);
+}
+
 QByteArray encodeIec61850RecoveryRecord(const Iec61850NetworkOperation &operation,
                                         const QStringList &addresses,
                                         const QString &ownerExecutable, qint64 ownerPid)
@@ -1105,6 +1248,19 @@ Iec61850NetworkOperationResult executeIec61850NetworkOperation(
     Iec61850NetworkOperation ownedOperation = operation;
     ownedOperation.ownerExecutable = QCoreApplication::applicationFilePath();
     ownedOperation.ownerPid = QCoreApplication::applicationPid();
+#ifdef Q_OS_WIN
+    // 添加辅助地址前先确认链路上没有主机占用该地址：这一步不需要提权，也不会修改网络，
+    // 可以把“提权→加地址→DAD 判重复→回滚→重试”的循环提前成一次明确的拒绝。
+    if (!ownedOperation.remove) {
+        const QStringList inUse = iec61850ProbeAddressInUseOnLink(ownedOperation);
+        if (!inUse.isEmpty()) {
+            result.error = QObject::tr("服务地址在承载网卡所在链路上已有主机应答：%1。"
+                                       "请先断开该真实装置或改用其它地址，网络未修改。")
+                               .arg(inUse.join(QStringLiteral("、")));
+            return result;
+        }
+    }
+#endif
     const QByteArray payload = QJsonDocument(encode(ownedOperation)).toJson(QJsonDocument::Compact)
                                    .toBase64(QByteArray::Base64UrlEncoding
                                              | QByteArray::OmitTrailingEquals);
@@ -1244,6 +1400,124 @@ Iec61850NetworkOperationResult executeIec61850NetworkOperation(
     }
     return result;
 }
+
+#ifdef Q_OS_WIN
+QStringList iec61850ProbeAddressInUseOnLink(const Iec61850NetworkOperation &operation)
+{
+    const QNetworkInterface carrier =
+        QNetworkInterface::interfaceFromIndex(operation.interfaceIndex);
+    if (!carrier.isValid()
+        || (!operation.systemName.isEmpty() && carrier.name() != operation.systemName)) {
+        // 网卡已变化：交给提权助手在管理员侧重新定位，这里不给出结论。
+        return {};
+    }
+    // 只有承载网卡本身具备真实网段时才能确定二层链路；/32 辅助地址不构成可探测网段。
+    QVector<quint32> localAddresses;
+    QVector<quint32> localMasks;
+    for (const QNetworkAddressEntry &entry : carrier.addressEntries()) {
+        if (entry.ip().protocol() != QAbstractSocket::IPv4Protocol || entry.ip().isLoopback())
+            continue;
+        const quint32 mask = entry.netmask().toIPv4Address();
+        if (mask == 0u || mask == 0xffffffffu)
+            continue;
+        localAddresses.append(entry.ip().toIPv4Address());
+        localMasks.append(mask);
+    }
+    if (localAddresses.isEmpty())
+        return {};
+
+    QVector<QPair<quint32, QString>> targets;
+    for (const QString &text : operation.addresses) {
+        QHostAddress requested;
+        if (!requested.setAddress(text)
+            || requested.protocol() != QAbstractSocket::IPv4Protocol) {
+            continue;
+        }
+        const quint32 target = requested.toIPv4Address();
+        for (int index = 0; index < localAddresses.size(); ++index) {
+            if ((localAddresses.at(index) & localMasks.at(index)) == (target & localMasks.at(index))) {
+                targets.append(qMakePair(target, text));
+                break;
+            }
+        }
+    }
+    if (targets.isEmpty())
+        return {};
+
+    // SendARP 对无应答地址要等满 ARP 解析超时（实测约 3 s），而在线装置通常几十毫秒内
+    // 就应答。因此按地址并行探测，并只等一个较短的预算：超时未应答的地址当作未占用，
+    // 由添加后的 DAD 兜底，避免把固定几秒加到每次正常启动上。
+    struct ProbeState
+    {
+        QMutex mutex;
+        QVector<QString> results;
+        int pending = 0;
+    };
+    constexpr int MaxParallelProbes = 8;
+    constexpr int ProbeBudgetMs = 700;
+    auto state = std::make_shared<ProbeState>();
+    state->results.resize(targets.size());
+    // 探测线程在超时后仍可能继续运行，因此所有共享状态都用 shared_ptr 持有，
+    // 不能引用本栈帧上的局部变量。
+    auto next = std::make_shared<std::atomic<int>>(0);
+    const int workerCount = qMin(MaxParallelProbes, int(targets.size()));
+    std::vector<std::thread> workers;
+    workers.reserve(static_cast<size_t>(workerCount));
+    for (int worker = 0; worker < workerCount; ++worker) {
+        {
+            const QMutexLocker locker(&state->mutex);
+            ++state->pending;
+        }
+        workers.emplace_back([targets, state, next] {
+            for (int index = next->fetch_add(1); index < targets.size();
+                 index = next->fetch_add(1)) {
+                ULONG mac[2] = {};
+                ULONG length = sizeof(mac);
+                // SendARP 只做地址解析，不改动本机配置，也不需要管理员权限。
+                if (SendARP(IPAddr(htonl(targets.at(index).first)), 0, mac, &length) != NO_ERROR
+                    || length < 6) {
+                    continue; // 无应答或探测被链路丢弃，不作冲突结论。
+                }
+                const auto *bytes = reinterpret_cast<const BYTE *>(mac);
+                QString macText;
+                for (int byte = 0; byte < 6; ++byte) {
+                    macText += (byte ? QStringLiteral(":") : QString())
+                        + QStringLiteral("%1")
+                              .arg(int(bytes[byte]), 2, 16, QLatin1Char('0'))
+                              .toUpper();
+                }
+                const QMutexLocker locker(&state->mutex);
+                state->results[index] = QStringLiteral("%1（%2）")
+                                            .arg(targets.at(index).second, macText);
+            }
+            const QMutexLocker locker(&state->mutex);
+            --state->pending;
+        });
+    }
+    // 探测线程共享 state，超时后仍可安全收尾；这里不 join 以免退化成等满 ARP 超时。
+    for (std::thread &worker : workers)
+        worker.detach();
+    QElapsedTimer budget;
+    budget.start();
+    while (budget.elapsed() < ProbeBudgetMs) {
+        {
+            const QMutexLocker locker(&state->mutex);
+            if (state->pending == 0)
+                break;
+        }
+        QThread::msleep(10);
+    }
+    QStringList inUse;
+    {
+        const QMutexLocker locker(&state->mutex);
+        for (const QString &result : std::as_const(state->results)) {
+            if (!result.isEmpty())
+                inUse.append(result);
+        }
+    }
+    return inUse;
+}
+#endif
 
 QString iec61850RollbackAddresses(QStringList *addresses,
     const std::function<QString(const QString &)> &removeAddress)

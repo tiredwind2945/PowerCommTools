@@ -383,9 +383,15 @@ AppDialog {
             spacing: 10
             ColumnLayout {
                 Layout.fillWidth: true
+                // 底部只有一行提示的高度：错误文本必须能被压缩，否则会把右侧按钮挤出可视区。
+                Layout.minimumWidth: 0
                 spacing: 1
                 Label {
+                    id: footerHint
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.maximumHeight: 34
+                    clip: true
                     text: controller.errorText ? controller.errorText
                         : controller.networkBusy ? controller.statusText
                         : qsTr("需要管理员权限；仅添加辅助 IP，不修改现有地址、DHCP、网关或 DNS")
@@ -394,6 +400,10 @@ AppDialog {
                     font.pixelSize: Theme.fontSmall
                     font.weight: Font.DemiBold
                     wrapMode: Text.WordWrap
+                    ToolTip.visible: footerHintHover.hovered && controller.errorText.length > 0
+                    ToolTip.delay: 400
+                    ToolTip.text: controller.errorText
+                    HoverHandler { id: footerHintHover }
                 }
                 AppCheckBox {
                     text: qsTr("停止服务时移除本次添加的辅助 IP")
@@ -414,8 +424,31 @@ AppDialog {
                 primary: true
                 enabled: !controller.networkBusy && controller.selectedNetworkAdapter >= 0
                          && controller.selectedNetworkIedCount > 0
-                onClicked: controller.applyNetworkAndStart(dialog.listenPortText)
+                onClicked: {
+                    // 启动前检查不通过时用弹窗说明原因，底部提示区只留一行，不挤压按钮。
+                    if (!controller.applyNetworkAndStart(dialog.listenPortText)) {
+                        precheckFailedDialog.message = controller.errorText
+                        precheckFailedDialog.open()
+                    }
+                }
             }
+        }
+    }
+
+    AppDialog {
+        id: precheckFailedDialog
+        objectName: "dlg_61850_precheck_failed"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        implicitWidth: 480
+        property string message
+        title: qsTr("无法启动服务")
+        modal: true
+        standardButtons: Dialog.Ok
+        contentItem: Label {
+            text: precheckFailedDialog.message
+            wrapMode: Text.WordWrap
+            color: Theme.primaryText
         }
     }
 }

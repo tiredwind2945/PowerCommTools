@@ -1,7 +1,7 @@
 import QtQuick
 import PowerComm.Controls
 
-// Windows uses Segoe Fluent Icons; other platforms use the bundled paths.
+// Windows uses Segoe Fluent Icons when a glyph is available; other icons use paths.
 Item {
     id: root
     required property string name
@@ -45,14 +45,18 @@ Item {
             "check": "\uE73E"
         })
 
-    implicitWidth: Qt.platform.os === "windows" ? glyph.implicitWidth : iconSize
-    implicitHeight: Qt.platform.os === "windows" ? glyph.implicitHeight : iconSize
+    readonly property bool useSystemGlyph: Qt.platform.os === "windows"
+                                          && !!glyphs[name]
+                                          && Qt.fontFamilies().indexOf("Segoe Fluent Icons") !== -1
+
+    implicitWidth: useSystemGlyph ? glyph.implicitWidth : iconSize
+    implicitHeight: useSystemGlyph ? glyph.implicitHeight : iconSize
 
     Text {
         id: glyph
         anchors.centerIn: parent
-        visible: Qt.platform.os === "windows"
-        text: root.glyphs[root.name] || "\uE10C"
+        visible: root.useSystemGlyph
+        text: root.glyphs[root.name] || ""
         color: root.iconColor
         font.family: "Segoe Fluent Icons"
         font.pixelSize: root.iconSize
@@ -62,7 +66,7 @@ Item {
 
     ModernIcon {
         anchors.centerIn: parent
-        visible: Qt.platform.os !== "windows"
+        visible: !root.useSystemGlyph
         name: root.name
         iconSize: root.iconSize
         iconColor: root.iconColor

@@ -35,10 +35,10 @@ set(powercommtools_iec61850_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec61850Workspace.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec61850EngineeringGuideDialog.qml
     ${CMAKE_CURRENT_LIST_DIR}/client/Iec61850ClientPage.qml
-    ${CMAKE_CURRENT_LIST_DIR}/client/Iec61850PropertyTable.qml
     ${CMAKE_CURRENT_LIST_DIR}/server/Iec61850ServerPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/server/Iec61850NetworkConfigDialog.qml
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850CategorySelector.qml
+    ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850PropertyTable.qml
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850IedTree.qml
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850ResizableHeader.qml
     ${CMAKE_CURRENT_LIST_DIR}/common/Iec61850PointPicker.qml

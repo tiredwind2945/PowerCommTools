@@ -202,6 +202,14 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
                 checkNetworkHealth();
                 m_networkMonitorTimer.start();
             }
+            if (m_startClock.isValid()) {
+                const qint64 total = m_startClock.elapsed();
+                const qint64 network = m_networkPhaseMs < 0 ? 0 : m_networkPhaseMs;
+                logStartupTiming(tr("启动完成 · 地址配置 %1 ms · 协议栈 %2 ms · 合计 %3 ms")
+                                     .arg(network).arg(total - network).arg(total));
+                m_startClock.invalidate();
+                m_networkPhaseMs = -1;
+            }
             setStatus(m_activeIedNames.size() > 1
                           ? tr("%1 个 IED 服务已启动 · 端口 %2")
                                 .arg(m_activeIedNames.size()).arg(m_listenPort)
@@ -655,6 +663,7 @@ void Iec61850ServerController::setUseBNetwork(bool useBNetwork)
             {{QStringLiteral("useBNetwork"), m_useBNetwork}})) {
         setError(tr("配置保存失败，请检查当前用户的配置写入权限。"));
     }
+    clearStartPrecheckError();
     emit networkConfigurationChanged();
 }
 
@@ -762,6 +771,8 @@ void Iec61850ServerController::applyLoadResult(LoadResult result)
     m_modelSnapshot = std::move(result.snapshot);
     m_filePath = result.path;
     m_document = std::move(result.model);
+    m_engineeringPointCache.clear();
+    m_engineeringPointCacheOrder.clear();
     // 换模型后旧的预设值与新点表不再对应。
     m_presets.clear();
     QVector<Iec61850ServiceAddressRow> addressRows;
@@ -831,7 +842,7 @@ bool Iec61850ServerController::selectIed(int visibleRow)
     rebuildPoints();
     if (running())
         startValueRefresh();
-    setStatus(tr("已选择 IED：%1").arg(currentIedName()));
+    setStatus(tr("已选择 %1，四遥数据已切换").arg(currentIedName()));
     emit selectionChanged();
     return true;
 }
@@ -853,6 +864,7 @@ bool Iec61850ServerController::prepareNetworkConfiguration()
         return false;
     }
     m_errorText.clear();
+    m_startPrecheckError = false;
     setStatus(tr("请选择承载网卡和要模拟的 IED 地址"));
     emit messageChanged();
     return true;
@@ -935,6 +947,7 @@ bool Iec61850ServerController::selectNetworkAdapter(int row)
                             : QStringLiteral("networkAdapterA"), adapter->systemName}})) {
         setError(tr("配置保存失败，请检查当前用户的配置写入权限。"));
     }
+    clearStartPrecheckError();
     emit networkConfigurationChanged();
     return true;
 }
@@ -944,6 +957,7 @@ bool Iec61850ServerController::setNetworkIedSelected(int row, bool selected)
     if (m_networkBusy || !m_networkIeds.setSelected(row, selected))
         return false;
     alignSelectionWithIedNames(m_networkIeds.selectedIedNames());
+    clearStartPrecheckError();
     emit networkConfigurationChanged();
     return true;
 }
@@ -954,6 +968,7 @@ void Iec61850ServerController::selectAllNetworkIeds(bool selected)
         return;
     m_networkIeds.selectAll(selected);
     alignSelectionWithIedNames(m_networkIeds.selectedIedNames());
+    clearStartPrecheckError();
     emit networkConfigurationChanged();
 }
 
@@ -982,54 +997,71 @@ int Iec61850ServerController::categoryCount(int category) const
 void Iec61850ServerController::rebuildPoints()
 {
     QVector<Iec61850PointRow> rows;
-    if (m_selectedIed >= 0 && m_selectedIed < m_document.ieds.size()) {
-        const SclIedModel &ied = m_document.ieds.at(m_selectedIed);
-        for (const auto &accessPoint : ied.accessPoints) {
-            for (const auto &logicalDevice : accessPoint.logicalDevices) {
-                const QString domain = logicalDeviceDomain(ied, logicalDevice);
-                for (const auto &logicalNode : logicalDevice.logicalNodes) {
-                    const QString lnName = logicalNodeName(logicalNode);
-                    for (const auto &object : logicalNode.dataObjects) {
-                        for (const auto &attribute : object.attributes) {
-                            const int category = categoryOf(attribute.fc, object.cdc);
-                            if (category < 0 || !isPrimaryPointAttribute(category, attribute))
-                                continue;
-                            Iec61850PointRow row;
-                            row.iedName = ied.name;
-                            row.accessPoint = accessPoint.name;
-                            row.domain = domain;
-                            row.name = pointName(lnName, object, attribute);
-                            row.fc = attribute.fc;
-                            row.basicType = attribute.basicType;
-                            row.cdc = object.cdc;
-                            row.unit = object.unit;
-                            row.enumValues = attribute.enumValues;
-                            row.category = Iec61850PointRow::Category(category);
-                            const QString objectPath = pathWithSeparator(object.name, QLatin1Char('$'));
-                            const QString attributePath = pathWithSeparator(attribute.path, QLatin1Char('$'));
-                            row.reference = domain + QLatin1Char('/') + lnName + QLatin1Char('$')
-                                + attribute.fc + QLatin1Char('$') + objectPath + QLatin1Char('$')
-                                + attributePath;
-                            row.displayReference = logicalDevice.inst + QLatin1Char('/') + lnName
-                                + QLatin1Char('.') + object.name + QLatin1Char('.') + attribute.path;
-                            const auto preset = m_presets.constFind(
-                                presetKey(row.iedName, row.accessPoint, row.reference));
-                            if (preset != m_presets.cend()) {
-                                row.presetValue = preset->value;
-                                row.pending = true;
+    const auto cached = m_engineeringPointCache.constFind(m_selectedIed);
+    if (cached != m_engineeringPointCache.cend()) {
+        rows = *cached;
+        m_engineeringPointCacheOrder.removeAll(m_selectedIed);
+        m_engineeringPointCacheOrder.append(m_selectedIed);
+    } else {
+        if (m_selectedIed >= 0 && m_selectedIed < m_document.ieds.size()) {
+            const SclIedModel &ied = m_document.ieds.at(m_selectedIed);
+            for (const auto &accessPoint : ied.accessPoints) {
+                for (const auto &logicalDevice : accessPoint.logicalDevices) {
+                    const QString domain = logicalDeviceDomain(ied, logicalDevice);
+                    for (const auto &logicalNode : logicalDevice.logicalNodes) {
+                        const QString lnName = logicalNodeName(logicalNode);
+                        for (const auto &object : logicalNode.dataObjects) {
+                            for (const auto &attribute : object.attributes) {
+                                const int category = categoryOf(attribute.fc, object.cdc);
+                                if (category < 0 || !isPrimaryPointAttribute(category, attribute))
+                                    continue;
+                                Iec61850PointRow row;
+                                row.iedName = ied.name;
+                                row.accessPoint = accessPoint.name;
+                                row.domain = domain;
+                                row.name = pointName(lnName, object, attribute);
+                                row.fc = attribute.fc;
+                                row.basicType = attribute.basicType;
+                                row.cdc = object.cdc;
+                                row.unit = object.unit;
+                                row.enumValues = attribute.enumValues;
+                                row.category = Iec61850PointRow::Category(category);
+                                const QString objectPath = pathWithSeparator(object.name, QLatin1Char('$'));
+                                const QString attributePath = pathWithSeparator(attribute.path, QLatin1Char('$'));
+                                row.reference = domain + QLatin1Char('/') + lnName + QLatin1Char('$')
+                                    + attribute.fc + QLatin1Char('$') + objectPath + QLatin1Char('$')
+                                    + attributePath;
+                                row.displayReference = logicalDevice.inst + QLatin1Char('/') + lnName
+                                    + QLatin1Char('.') + object.name + QLatin1Char('.') + attribute.path;
+                                rows.append(std::move(row));
                             }
-                            rows.append(std::move(row));
                         }
                     }
                 }
             }
         }
+        std::sort(rows.begin(), rows.end(), [](const auto &left, const auto &right) {
+            if (left.category != right.category)
+                return left.category < right.category;
+            return left.displayReference < right.displayReference;
+        });
+        if (m_selectedIed >= 0 && m_selectedIed < m_document.ieds.size()) {
+            if (m_engineeringPointCacheOrder.size() == 2)
+                m_engineeringPointCache.remove(m_engineeringPointCacheOrder.takeFirst());
+            m_engineeringPointCache.insert(m_selectedIed, rows);
+            m_engineeringPointCacheOrder.append(m_selectedIed);
+        }
     }
-    std::sort(rows.begin(), rows.end(), [](const auto &left, const auto &right) {
-        if (left.category != right.category)
-            return left.category < right.category;
-        return left.displayReference < right.displayReference;
-    });
+    if (!m_presets.isEmpty()) {
+        for (auto &row : rows) {
+            const auto preset = m_presets.constFind(
+                presetKey(row.iedName, row.accessPoint, row.reference));
+            if (preset != m_presets.cend()) {
+                row.presetValue = preset->value;
+                row.pending = true;
+            }
+        }
+    }
     m_refreshTimer.stop();
     m_points.setRows(std::move(rows));
     m_treeRowsDirty = true;
@@ -1124,6 +1156,8 @@ bool Iec61850ServerController::startConfiguredIeds(
     }
     m_errorText.clear();
     emit messageChanged();
+    // 地址配置完成后协议栈启动阶段没有任何网络提示，明确告知用户当前在等协议栈。
+    setStatus(tr("正在启动 %1 个 IED 服务…").arg(iedNames.size()));
     const PowerComm::Status status = m_server.startServer(m_listenAddress, m_listenPort);
     if (!status) {
         setError(status.error().message);
@@ -1166,6 +1200,55 @@ bool Iec61850ServerController::applyNetworkAndStart(const QString &port)
         }
         uniqueAddresses.insert(address);
     }
+    // 提权前先判定服务地址能否使用：与本机地址重复、与承载网卡不同网段，都不是事后
+    // 回滚能补齐的问题，直接在改网络前指出具体 IED 与网卡。
+    Iec61850NetworkOperation addressProbe;
+    addressProbe.interfaceIndex = adapter->interfaceIndex;
+    addressProbe.systemName = adapter->systemName;
+    addressProbe.addresses = addresses;
+    const QVector<Iec61850AddressConflict> conflicts =
+        iec61850LocalAddressConflicts(addressProbe);
+    if (!conflicts.isEmpty()) {
+        // 按类型汇总成一句，不逐个 IED 重复：现场只需要知道“网段不一样”。
+        bool subnetMismatch = false;
+        bool carrierWithoutSubnet = false;
+        QString carrierSubnet;
+        QStringList occupiedAddresses;
+        for (const auto &conflict : conflicts) {
+            switch (conflict.kind) {
+            case Iec61850AddressConflictKind::SubnetMismatch:
+                subnetMismatch = true;
+                if (carrierSubnet.isEmpty())
+                    carrierSubnet = conflict.detail;
+                break;
+            case Iec61850AddressConflictKind::CarrierWithoutSubnet:
+                carrierWithoutSubnet = true;
+                break;
+            case Iec61850AddressConflictKind::OccupiedByLocalAddress:
+                if (!occupiedAddresses.contains(conflict.address))
+                    occupiedAddresses.append(conflict.address);
+                break;
+            }
+        }
+        QStringList messages;
+        if (subnetMismatch) {
+            messages.append(tr("所选 IED 的服务地址与承载网卡「%1」不同网段（承载网段 %2），"
+                               "无法在同一链路上通信；请改选同网段地址或更换承载网卡。")
+                                .arg(adapter->displayName, carrierSubnet));
+        }
+        if (carrierWithoutSubnet) {
+            messages.append(tr("承载网卡「%1」没有可用的 IPv4 网段，无法承载服务地址。")
+                                .arg(adapter->displayName));
+        }
+        if (!occupiedAddresses.isEmpty()) {
+            messages.append(tr("服务地址 %1 已被本机占用，不能重复使用。")
+                                .arg(occupiedAddresses.join(QStringLiteral("、"))));
+        }
+        m_startPrecheckError = true;
+        setError(messages.join(QLatin1Char('\n')));
+        return false;
+    }
+    m_startPrecheckError = false;
 #ifdef Q_OS_LINUX
     if (m_listenPort < 1024) {
         QTcpServer permissionProbe;
@@ -1194,6 +1277,9 @@ bool Iec61850ServerController::applyNetworkAndStart(const QString &port)
     m_networkBusy = true;
     // 新一次网络操作重新获得清理授权，避免上次“保留地址退出”的决定影响本次停止。
     m_closeKeepingNetworkAddresses = false;
+    m_startClock.start();
+    m_networkPhaseMs = -1;
+    m_startPrecheckError = false;
     m_errorText.clear();
     setStatus(tr("正在申请管理员权限并配置 %1 个 IED 服务地址…").arg(addresses.size()));
     emit stateChanged();
@@ -1225,6 +1311,8 @@ void Iec61850ServerController::applyNetworkOperationResult(
     m_networkCleanupOperation = false;
     if (!result.success) {
         m_pendingNetworkOperation = {};
+        m_startClock.invalidate();
+        m_networkPhaseMs = -1;
         if (wasCleanup) {
             // 关闭过程中清理失败不能让应用静默退出，也不能把用户困在“关不掉”的循环里：
             // 保留地址与恢复记录，交由页面让用户选择“保留退出”或“重试清理”。
@@ -1286,12 +1374,22 @@ void Iec61850ServerController::applyNetworkOperationResult(
         emit networkConfigurationFinished(false);
         return;
     }
+    m_networkPhaseMs = m_startClock.isValid() ? m_startClock.elapsed() : -1;
+    if (m_networkPhaseMs >= 0) {
+        logStartupTiming(tr("辅助 IP 配置完成 · %1 个地址 · 耗时 %2 ms")
+                             .arg(m_appliedNetworkOperation.addresses.size())
+                             .arg(m_networkPhaseMs));
+    }
     const bool started = startConfiguredIeds(m_pendingIedNames, m_pendingIedBindings);
     m_pendingIedNames.clear();
     m_pendingIedBindings.clear();
     if (!started && !m_appliedNetworkOperation.addresses.isEmpty()
         && m_cleanupNetworkOnStop) {
         beginNetworkCleanup();
+    }
+    if (!started) {
+        m_startClock.invalidate();
+        m_networkPhaseMs = -1;
     }
     emit stateChanged();
     emit networkConfigurationChanged();
@@ -1719,4 +1817,23 @@ void Iec61850ServerController::setStatus(const QString &message)
 {
     m_statusText = message;
     emit messageChanged();
+}
+
+void Iec61850ServerController::clearStartPrecheckError()
+{
+    if (!m_startPrecheckError || m_loading || running() || m_networkBusy)
+        return;
+    m_startPrecheckError = false;
+    m_errorText.clear();
+    setStatus(tr("请选择承载网卡和要模拟的 IED 地址"));
+    emit messageChanged();
+}
+
+void Iec61850ServerController::logStartupTiming(const QString &summary)
+{
+    // 与 appendEvent 相同的日志前缀，便于和协议事件按时间线对齐；不进入页面事件列表。
+    const QString diagnostic =
+        QStringLiteral("IEC61850 startup session= channel=server remote= correlation=: %1")
+            .arg(summary);
+    qCInfo(PowerComm::Logging::communicationCategory).noquote() << diagnostic;
 }

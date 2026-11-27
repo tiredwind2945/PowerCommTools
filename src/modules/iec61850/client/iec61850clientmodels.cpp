@@ -20,8 +20,15 @@ QVariant Iec61850ClientReportModel::data(const QModelIndex &index, int role) con
     case KindRole: return item->kind;
     case DatasetRole: return item->dataset;
     case TriggerRole: return item->triggerOptions;
-    case StateRole: return item->enabled ? tr("已订阅") : tr("未订阅");
+    case StateRole:
+        if (item->pending)
+            return item->pendingEnable ? tr("订阅中") : tr("取消中");
+        if (!item->failure.isEmpty())
+            return tr("失败：%1").arg(item->failure);
+        return item->enabled ? tr("已订阅") : tr("未订阅");
     case EnabledRole: return item->enabled;
+    case SelectedRole: return item->selected;
+    case FailureRole: return item->failure;
     case UpdatedRole:
         return item->updatedAt.isValid()
             ? item->updatedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss"))
@@ -35,7 +42,8 @@ QHash<int, QByteArray> Iec61850ClientReportModel::roleNames() const
     return {{ReferenceRole, "rcb"}, {KindRole, "kind"},
             {DatasetRole, "dataset"}, {TriggerRole, "trigger"},
             {StateRole, "state"}, {EnabledRole, "subscribed"},
-            {UpdatedRole, "updated"}};
+            {UpdatedRole, "updated"}, {SelectedRole, "selected"},
+            {FailureRole, "failure"}};
 }
 
 void Iec61850ClientReportModel::setRows(QVector<Iec61850ClientReportRow> rows)
@@ -58,8 +66,47 @@ void Iec61850ClientReportModel::setEnabled(const QString &domain,
         if (row.domain != domain || row.reference != reference)
             continue;
         row.enabled = enabled;
+        row.pending = false;
+        row.failure.clear();
         emit dataChanged(this->index(index), this->index(index),
-                         {StateRole, EnabledRole});
+                         {StateRole, EnabledRole, FailureRole});
+        return;
+    }
+}
+
+void Iec61850ClientReportModel::setSelected(int row, bool selected)
+{
+    if (row < 0 || row >= m_rows.size() || m_rows[row].selected == selected)
+        return;
+    m_rows[row].selected = selected;
+    emit dataChanged(index(row), index(row), {SelectedRole});
+}
+
+void Iec61850ClientReportModel::setPending(const QString &domain, const QString &reference,
+                                            bool enabled)
+{
+    for (int i = 0; i < m_rows.size(); ++i) {
+        auto &row = m_rows[i];
+        if (row.domain != domain || row.reference != reference)
+            continue;
+        row.pending = true;
+        row.pendingEnable = enabled;
+        row.failure.clear();
+        emit dataChanged(index(i), index(i), {StateRole, FailureRole});
+        return;
+    }
+}
+
+void Iec61850ClientReportModel::setFailure(const QString &domain, const QString &reference,
+                                            const QString &failure)
+{
+    for (int i = 0; i < m_rows.size(); ++i) {
+        auto &row = m_rows[i];
+        if (row.domain != domain || row.reference != reference)
+            continue;
+        row.pending = false;
+        row.failure = failure;
+        emit dataChanged(index(i), index(i), {StateRole, FailureRole});
         return;
     }
 }
@@ -68,13 +115,14 @@ void Iec61850ClientReportModel::clearEnabled()
 {
     bool changed = false;
     for (auto &row : m_rows) {
-        if (!row.enabled)
+        if (!row.enabled && !row.pending)
             continue;
         row.enabled = false;
+        row.pending = false;
         changed = true;
     }
     if (changed && !m_rows.isEmpty())
-        emit dataChanged(index(0), index(m_rows.size() - 1), {StateRole, EnabledRole});
+        emit dataChanged(index(0), index(m_rows.size() - 1), {StateRole, EnabledRole, FailureRole});
 }
 
 void Iec61850ClientReportModel::refreshTranslations()

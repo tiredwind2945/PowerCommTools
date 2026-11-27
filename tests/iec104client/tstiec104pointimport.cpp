@@ -31,6 +31,7 @@ private slots:
     void detectsCsvEncodingWarning_data();
     void detectsCsvEncodingWarning();
     void importsExcelAddressAndUnit();
+    void importsExcelIdentifierHeaders();
     void importsRcdLikeReferenceServer();
     void importsAutomaticPointNumberingRule();
     void importsFrameworkFieldCorpus();
@@ -167,6 +168,32 @@ void Iec104PointImportTest::importsExcelAddressAndUnit()
     QCOMPARE(serverResult.controls.size(), 2);
     QCOMPARE(serverResult.controls.at(0).ioa, 0x6001);
     QCOMPARE(serverResult.controls.at(1).ioa, 0x6002);
+}
+
+void Iec104PointImportTest::importsExcelIdentifierHeaders()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("identifiers.xlsx"));
+    QXlsx::Document book;
+    for (const auto &sheet : {QStringLiteral("遥控"), QStringLiteral("遥调")}) {
+        QVERIFY(book.addSheet(sheet));
+        book.write(1, 1, QStringLiteral("序号"));
+        book.write(1, 2, QStringLiteral("装置ID"));
+        book.write(2, 1, 1);
+        book.write(2, 2, sheet + QStringLiteral("点"));
+    }
+    QVERIFY(book.saveAs(path));
+    for (bool server : {false, true}) {
+        const auto result = Iec104PointImporter::read(path, QStringLiteral("UTF-8"),
+                                                      10000, server, true);
+        QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+        QCOMPARE(result.controls.size(), 2);
+        QCOMPARE(result.controls.at(0).ioa, 0x6001);
+        QCOMPARE(result.controls.at(0).name, QStringLiteral("遥控点"));
+        QCOMPARE(result.controls.at(1).ioa, 0x6201);
+        QCOMPARE(result.controls.at(1).name, QStringLiteral("遥调点"));
+    }
 }
 
 void Iec104PointImportTest::importsRcdLikeReferenceServer()

@@ -81,8 +81,7 @@ Item {
             controller.start(portField.text, maximumField.text)
         }
     }
-    // 高级配置：监听 IP 与公共地址属于少数现场才需要的参数，仅当前会话生效、
-    // 不写入配置；点确定时经控制器校验，失败保留弹窗就地提示。
+    // 高级配置仅在当前应用会话生效。校验失败时保留弹窗并就地提示。
     AppDialog {
         id: advancedDialog
         objectName: "dlg_104srv_advanced"
@@ -146,6 +145,18 @@ Item {
                 font.pixelSize: Theme.fontSmall
                 wrapMode: Text.Wrap
             }
+            AppCheckBox {
+                id: advancedSoe
+                objectName: "chk_104srv_advanced_soe"
+                text: qsTr("启用 SOE")
+            }
+            Label {
+                Layout.fillWidth: true
+                text: qsTr("遥信自发上送携带本机时标（CP56Time2a）。仅当前应用会话生效。")
+                color: Theme.mutedText
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.Wrap
+            }
             Iec104ErrorLabel { message: advancedDialog.applyError }
         }
         // 取消与确定都用 ActionRole：同角色按钮按声明顺序排列，
@@ -168,7 +179,8 @@ Item {
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
                 onClicked: {
                     const message = controller.applyAdvancedSettings(
-                        advancedListenAddress.text, Number(advancedCa.text), advancedCaSize.currentIndex === 1 ? 1 : 2)
+                        advancedListenAddress.text, Number(advancedCa.text),
+                        advancedCaSize.currentIndex === 1 ? 1 : 2, advancedSoe.checked)
                     if (message.length === 0)
                         advancedDialog.close()
                     else
@@ -181,6 +193,7 @@ Item {
             advancedListenAddress.text = controller.listenAddress
             advancedCa.text = String(controller.commonAddress)
             advancedCaSize.currentIndex = controller.commonAddressSize === 1 ? 1 : 0
+            advancedSoe.checked = controller.soeEnabled
         }
     }
     AppDialog {
@@ -979,8 +992,8 @@ Item {
                 triageEnabled: true
                 triageOpen: triagePopup.visible
                 SplitView.fillHeight: expanded
-                SplitView.preferredHeight: 260
-                SplitView.minimumHeight: 210
+                expandedHeight: 260
+                expandedMinimumHeight: 210
                 logController: controller.logController
                 connectionSummary: controller.connectionSummary
                 connectionSummaryDetail: controller.connectionSummaryDetail

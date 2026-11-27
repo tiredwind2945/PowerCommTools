@@ -220,7 +220,7 @@ Item {
         spacing: 6
 
         Label {
-            visible: controller.autoRefreshSuspended
+            visible: controller.autoRefresh && controller.autoRefreshSuspended
             text: qsTr("自动刷新已暂停")
             color: Theme.mutedText
             font.pixelSize: Theme.fontSmall
@@ -242,12 +242,27 @@ Item {
             categoryActive: !root.reportsVisible
             onCategorySelected: category => root.selectCategory(category)
         }
-        AppButton {
+        // 详情展开后由面板标题旁的收起按钮负责收起，这里只在收起状态露出展开入口，避免两个同样的箭头同时出现。
+        AppToolButton {
             objectName: "btn_61850_client_pointdetails"
-            visible: root.stackedIndex === 0
-            text: root.pointDetailsVisible ? qsTr("收起详情") : qsTr("对象详情")
-            compact: true
-            subtle: true
+            visible: root.stackedIndex === 0 && !root.pointDetailsVisible
+            implicitWidth: 32
+            implicitHeight: 32
+            leftPadding: 0
+            rightPadding: 0
+            hoverEnabled: true
+            Accessible.name: qsTr("展开详情")
+            ToolTip.visible: hovered
+            ToolTip.delay: 400
+            ToolTip.text: qsTr("展开详情")
+            contentItem: Item {
+                AppIcon {
+                    anchors.centerIn: parent
+                    name: "chevron"
+                    iconSize: 14
+                    iconColor: Theme.secondaryText
+                }
+            }
             onClicked: root.pointDetailsVisible = !root.pointDetailsVisible
         }
     }
@@ -261,45 +276,42 @@ Item {
         title: qsTr("连接设置")
         modal: true
         standardButtons: Dialog.Close
-        contentItem: ColumnLayout {
-            spacing: 14
-            RowLayout {
+        contentItem: GridLayout {
+            columns: 3
+            columnSpacing: 8
+            rowSpacing: 14
+            Label { text: qsTr("端口"); color: Theme.secondaryText }
+            AppTextField {
+                id: portField
+                objectName: "le_61850_client_port"
                 Layout.fillWidth: true
-                Label { text: qsTr("端口"); color: Theme.secondaryText }
-                AppTextField {
-                    id: portField
-                    objectName: "le_61850_client_port"
-                    Layout.fillWidth: true
-                    text: controller.portText
-                    onTextEdited: controller.portText = text
-                    enabled: !root.connected && !controller.connecting && !controller.loading
-                    validator: IntValidator { bottom: 1; top: 65535 }
-                }
+                text: controller.portText
+                onTextEdited: controller.portText = text
+                enabled: !root.connected && !controller.connecting && !controller.loading
+                validator: IntValidator { bottom: 1; top: 65535 }
             }
-            RowLayout {
+            Item { Layout.preferredWidth: 28 }
+            Label { text: qsTr("本地网卡"); color: Theme.secondaryText }
+            AppComboBox {
+                id: localAddressBox
+                objectName: "cmb_61850_client_localaddress"
                 Layout.fillWidth: true
-                Label { text: qsTr("本地网卡"); color: Theme.secondaryText }
-                AppComboBox {
-                    id: localAddressBox
-                    objectName: "cmb_61850_client_localaddress"
-                    Layout.fillWidth: true
-                    model: controller.localAddressOptions
-                    currentIndex: controller.localAddressIndex
-                    translationContext: "Iec61850ClientController"
-                    onActivated: index => controller.setLocalAddressIndex(index)
-                    enabled: !root.connected && !controller.connecting && !controller.loading
-                }
-                AppToolButton {
-                    objectName: "btn_61850_client_rescanlocal"
-                    implicitWidth: 28
-                    implicitHeight: 28
-                    enabled: !root.connected && !controller.connecting && !controller.loading
-                    onClicked: controller.refreshLocalAddressOptions()
-                    contentItem: AppIcon {
-                        name: "refresh"
-                        iconSize: Theme.iconSmall
-                        iconColor: Theme.secondaryText
-                    }
+                model: controller.localAddressOptions
+                currentIndex: controller.localAddressIndex
+                translationContext: "Iec61850ClientController"
+                onActivated: index => controller.setLocalAddressIndex(index)
+                enabled: !root.connected && !controller.connecting && !controller.loading
+            }
+            AppToolButton {
+                objectName: "btn_61850_client_rescanlocal"
+                implicitWidth: 28
+                implicitHeight: 28
+                enabled: !root.connected && !controller.connecting && !controller.loading
+                onClicked: controller.refreshLocalAddressOptions()
+                contentItem: AppIcon {
+                    name: "refresh"
+                    iconSize: Theme.iconSmall
+                    iconColor: Theme.secondaryText
                 }
             }
         }
@@ -813,6 +825,11 @@ Item {
                                             MouseArea {
                                                 anchors.fill: parent
                                                 onClicked: root.selectedDataIndex = dataRow.index
+                                                // 双击整行等于“看这条的详情”：先选中再展开详情面板，已展开时不再重复动作。
+                                                onDoubleClicked: {
+                                                    root.selectedDataIndex = dataRow.index
+                                                    root.pointDetailsVisible = true
+                                                }
                                             }
                                             HoverHandler { id: dataHover }
                                             Keys.onReturnPressed: root.selectedDataIndex = dataRow.index
@@ -876,15 +893,6 @@ Item {
                                 }
                             }
 
-                            AppButton {
-                                visible: !root.pointDetailsVisible
-                                Layout.alignment: Qt.AlignTop
-                                text: qsTr("展开详情")
-                                compact: true
-                                subtle: true
-                                onClicked: root.pointDetailsVisible = true
-                            }
-
                             Panel {
                                 objectName: "panel_61850_client_pointdetails"
                                 visible: root.pointDetailsVisible
@@ -909,11 +917,17 @@ Item {
                                         AppToolButton {
                                             implicitWidth: 28
                                             implicitHeight: 28
+                                            hoverEnabled: true
                                             Accessible.name: qsTr("收起详情")
                                             ToolTip.visible: hovered
                                             ToolTip.delay: 400
                                             ToolTip.text: qsTr("收起详情")
-                                            contentItem: AppIcon { name: "chevron"; iconSize: 13; iconColor: Theme.secondaryText }
+                                            contentItem: AppIcon {
+                                                name: "chevron"
+                                                iconSize: 13
+                                                rotation: 180
+                                                iconColor: Theme.secondaryText
+                                            }
                                             onClicked: root.pointDetailsVisible = false
                                         }
                                     }
@@ -989,26 +1003,6 @@ Item {
                                                 font.pixelSize: Theme.fontSmall
                                                 wrapMode: Text.WordWrap
                                             }
-                                            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Label {
-                                                    Layout.fillWidth: true
-                                                    text: qsTr("自动刷新在上方工具条中开关，周期固定 1 秒")
-                                                    color: Theme.secondaryText
-                                                    font.pixelSize: Theme.fontSmall
-                                                    wrapMode: Text.WordWrap
-                                                }
-                                                AppButton {
-                                                    text: qsTr("立即读取")
-                                                    primary: true
-                                                    compact: true
-                                                    enabled: root.connected && root.selectedDataIndex >= 0
-                                                        && root.selectedDataIndex < controller.visiblePointCount
-                                                        && !controller.busy
-                                                    onClicked: controller.readPoint(root.selectedDataIndex)
-                                                }
-                                            }
                                         }
                                     }
                                 }
@@ -1019,261 +1013,350 @@ Item {
                             spacing: 8
                             Panel {
                                 Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                Layout.preferredHeight: 300
-                                contentPadding: 0
-                                ColumnLayout {
+                                Layout.preferredHeight: 54
+                                contentPadding: 8
+                                RowLayout {
                                     anchors.fill: parent
-                                    spacing: 0
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Layout.margins: 11
-                                        Layout.preferredHeight: Theme.controlHeight
-                                        Label {
+                                    SectionTabs {
+                                        id: reportTabs
+                                        objectName: "tab_61850_client_reports"
+                                        titles: [qsTr("报告控制块"), qsTr("报告条目")]
+                                        tabCounts: [controller.reportCount, controller.reportEntryCount]
+                                    }
+                                    Item { Layout.fillWidth: true }
+                                    WorkspaceNavigation {}
+                                }
+                            }
+                            StackLayout {
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                currentIndex: reportTabs.currentIndex
+                                Panel {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    contentPadding: 0
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        spacing: 0
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            text: qsTr("%1 · 报告控制块  ·  %2 项").arg(root.currentIedName).arg(controller.visibleReportCount)
-                                            color: Theme.primaryText
-                                            font.pixelSize: Theme.fontSection
-                                            font.weight: Font.Bold
-                                            elide: Text.ElideRight
+                                            Layout.margins: 11
+                                            Layout.preferredHeight: Theme.controlHeight
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: qsTr("%1 · 报告控制块  ·  %2 项").arg(root.currentIedName).arg(controller.visibleReportCount)
+                                                color: Theme.primaryText
+                                                font.pixelSize: Theme.fontSection
+                                                font.weight: Font.Bold
+                                                elide: Text.ElideRight
+                                            }
+                                            // 订阅与 GI 只保留页脚一处入口，避免同一动作两个按钮语义不一致。
+                                            AppTextField {
+                                                id: reportSearch
+                                                objectName: "le_61850_reportsearch"
+                                                Layout.preferredWidth: 190
+                                                Layout.minimumWidth: 120
+                                                placeholderText: qsTr("搜索 RCB…")
+                                                font.pixelSize: Theme.fontSmall
+                                                onTextEdited: controller.setReportSearchText(text)
+                                            }
                                         }
-                                        // 订阅与 GI 只保留页脚一处入口，避免同一动作两个按钮语义不一致。
-                                        AppTextField {
-                                            id: reportSearch
-                                            objectName: "le_61850_reportsearch"
-                                            Layout.preferredWidth: 190
-                                            Layout.minimumWidth: 120
-                                            placeholderText: qsTr("搜索 RCB…")
-                                            font.pixelSize: Theme.fontSmall
-                                            onTextEdited: controller.setReportSearchText(text)
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.leftMargin: 11
+                                            Layout.rightMargin: 11
+                                            Layout.bottomMargin: 8
+                                            AppCheckBox {
+                                                objectName: "chk_61850_client_selectvisiblereports"
+                                                text: qsTr("全选当前结果")
+                                                tristate: true
+                                                checkState: controller.selectedVisibleReportCount === 0 ? Qt.Unchecked
+                                                    : controller.selectedVisibleReportCount === controller.visibleReportCount
+                                                        ? Qt.Checked : Qt.PartiallyChecked
+                                                nextCheckState: function() {
+                                                    return controller.selectedVisibleReportCount === controller.visibleReportCount
+                                                        ? Qt.Unchecked : Qt.Checked
+                                                }
+                                                enabled: controller.visibleReportCount > 0 && !controller.busy
+                                                onClicked: controller.selectVisibleReports(
+                                                    controller.selectedVisibleReportCount < controller.visibleReportCount)
+                                            }
+                                            Label {
+                                                text: qsTr("已选 %1 项").arg(controller.selectedReportCount)
+                                                color: Theme.secondaryText
+                                                font.pixelSize: Theme.fontSmall
+                                            }
+                                            AppButton {
+                                                objectName: "btn_61850_client_subscribeselected"
+                                                text: qsTr("启用所选")
+                                                compact: true
+                                                primary: true
+                                                enabled: root.connected && controller.selectedReportCount > 0 && !controller.busy
+                                                onClicked: controller.setSelectedReportsEnabled(true)
+                                            }
+                                            AppButton {
+                                                objectName: "btn_61850_client_unsubscribeselected"
+                                                text: qsTr("取消所选订阅")
+                                                compact: true
+                                                subtle: true
+                                                enabled: root.connected && controller.selectedReportCount > 0 && !controller.busy
+                                                onClicked: controller.setSelectedReportsEnabled(false)
+                                            }
+                                            Item { Layout.fillWidth: true }
+                                            AppCheckBox {
+                                                objectName: "chk_61850_client_reportrestore"
+                                                text: qsTr("重连后恢复订阅")
+                                                checked: controller.autoRestoreReports
+                                                enabled: root.connected && !controller.busy
+                                                onClicked: controller.autoRestoreReports = checked
+                                            }
                                         }
-                                        WorkspaceNavigation {}
-                                    }
-                                    Iec61850ResizableHeader {
-                                        id: reportHeader
-                                        objectName: "header_61850_client_reports"
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: Theme.tableHeaderHeight
-                                        labels: [qsTr("RCB 对象引用"), qsTr("类型"), qsTr("数据集"), qsTr("触发选项"), qsTr("状态"), qsTr("最后报告")]
-                                        defaultFractions: [0.22, 0.14, 0.15, 0.18, 0.13, 0.18]
-                                        minimumColumnWidths: [110, 58, 76, 84, 64, 82]
-                                        filtersVisible: false
-                                        headerObjectNamePrefix: "header_61850_client_reports_"
-                                    }
-                                    ListView {
-                                        id: reportList
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        model: controller.reportModel
-                                        currentIndex: root.selectedReportIndex
-                                        clip: true
-                                        delegate: Rectangle {
-                                            id: reportRow
-                                            required property int index
-                                            required property string rcb
-                                            required property string kind
-                                            required property string dataset
-                                            required property string trigger
-                                            required property string state
-                                            required property bool subscribed
-                                            required property string updated
-                                            readonly property var cells: [rcb, kind, dataset, trigger, state, updated]
-                                            width: reportList.width
-                                            height: 44
-                                            color: index === root.selectedReportIndex ? Theme.accentSoft
-                                                : index % 2 ? Theme.tableZebra : Theme.surface
-                                            border.color: Theme.divider
-                                            Row {
-                                                anchors.fill: parent
-                                                Repeater {
-                                                    model: parent.parent.cells
-                                                    Label {
-                                                        required property int index
-                                                        required property var modelData
-                                                        width: reportHeader.columnWidth(index, reportList.width)
-                                                        height: 44
-                                                        leftPadding: 9
-                                                        rightPadding: 5
-                                                        text: index === 4 ? "●  " + modelData : modelData
-                                                        color: index === 4
-                                                            ? (reportRow.subscribed ? Theme.success : Theme.mutedText)
-                                                            : Theme.secondaryText
-                                                        font.pixelSize: Theme.fontSmall
-                                                        verticalAlignment: Text.AlignVCenter
-                                                        elide: Text.ElideRight
+                                        Iec61850ResizableHeader {
+                                            id: reportHeader
+                                            objectName: "header_61850_client_reports"
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Theme.tableHeaderHeight
+                                            labels: [qsTr("RCB 对象引用"), qsTr("类型"), qsTr("数据集"), qsTr("触发选项"), qsTr("状态"), qsTr("最后报告")]
+                                            defaultFractions: [0.22, 0.14, 0.15, 0.18, 0.13, 0.18]
+                                            minimumColumnWidths: [110, 58, 76, 84, 64, 82]
+                                            filtersVisible: false
+                                            headerObjectNamePrefix: "header_61850_client_reports_"
+                                        }
+                                        ListView {
+                                            id: reportList
+                                            objectName: "lsv_61850_client_reports"
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            model: controller.reportModel
+                                            currentIndex: root.selectedReportIndex
+                                            clip: true
+                                            delegate: Rectangle {
+                                                id: reportRow
+                                                required property int index
+                                                required property string rcb
+                                                required property string kind
+                                                required property string dataset
+                                                required property string trigger
+                                                required property string state
+                                                required property bool subscribed
+                                                required property bool selected
+                                                required property string failure
+                                                required property string updated
+                                                readonly property var cells: [rcb, kind, dataset, trigger, state, updated]
+                                                width: reportList.width
+                                                height: 44
+                                                color: index === root.selectedReportIndex ? Theme.accentSoft
+                                                    : index % 2 ? Theme.tableZebra : Theme.surface
+                                                border.color: Theme.divider
+                                                Row {
+                                                    anchors.fill: parent
+                                                    Repeater {
+                                                        model: parent.parent.cells
+                                                        Label {
+                                                            required property int index
+                                                            required property var modelData
+                                                            width: reportHeader.columnWidth(index, reportList.width)
+                                                            height: 44
+                                                            leftPadding: index === 0 ? 36 : 9
+                                                            rightPadding: 5
+                                                            text: index === 4 ? "●  " + modelData : modelData
+                                                            color: index === 4
+                                                                ? (reportRow.failure.length > 0 ? Theme.danger
+                                                                   : reportRow.subscribed ? Theme.success : Theme.mutedText)
+                                                                : Theme.secondaryText
+                                                            font.pixelSize: Theme.fontSmall
+                                                            verticalAlignment: Text.AlignVCenter
+                                                            elide: Text.ElideRight
+                                                        }
                                                     }
                                                 }
-                                            }
-                                            MouseArea {
-                                                anchors.fill: parent
-                                                onClicked: root.selectedReportIndex = reportRow.index
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    onClicked: root.selectedReportIndex = reportRow.index
+                                                }
+                                                AppCheckBox {
+                                                    objectName: "chk_61850_client_reportselection"
+                                                    anchors.left: parent.left
+                                                    anchors.leftMargin: 5
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    width: 28
+                                                    z: 1
+                                                    checked: reportRow.selected
+                                                    enabled: !controller.busy
+                                                    onClicked: controller.setReportSelected(reportRow.index, checked)
+                                                }
+                                                HoverHandler { id: reportHover }
+                                                ToolTip.visible: reportHover.hovered && reportRow.failure.length > 0
+                                                ToolTip.delay: 400
+                                                ToolTip.text: reportRow.failure
                                             }
                                         }
-                                    }
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Layout.margins: 12
-                                        Label {
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            text: reportList.currentItem
-                                                ? qsTr("选中 %1 · %2").arg(reportList.currentItem.rcb).arg(reportList.currentItem.state)
-                                                : controller.reportCount > 0
-                                                  ? qsTr("没有匹配的报告控制块") : qsTr("当前 IED 没有报告控制块")
-                                            color: Theme.secondaryText
-                                            font.pixelSize: Theme.fontSmall
-                                            elide: Text.ElideRight
-                                        }
-                                        Label {
-                                            text: qsTr("状态为本机订阅结果，未回读 RptEna")
-                                            color: Theme.mutedText
-                                            font.pixelSize: Theme.fontSmall
-                                        }
-                                        AppButton {
-                                            objectName: "btn_61850_client_subscribe"
-                                            text: reportList.currentItem && reportList.currentItem.subscribed
-                                                ? qsTr("取消订阅") : qsTr("启用订阅")
-                                            compact: true
-                                            primary: !(reportList.currentItem && reportList.currentItem.subscribed)
-                                            enabled: root.connected && reportList.currentItem && !controller.busy
-                                            onClicked: controller.setReportEnabled(root.selectedReportIndex,
-                                                !(reportList.currentItem && reportList.currentItem.subscribed))
-                                        }
-                                        AppButton {
-                                            text: qsTr("完整性扫描 GI")
-                                            iconName: "refresh"
-                                            compact: true
-                                            enabled: root.connected && reportList.currentItem
-                                                && reportList.currentItem.subscribed && !controller.busy
-                                            onClicked: controller.triggerGeneralInterrogation(root.selectedReportIndex)
+                                            Layout.margins: 12
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: reportList.currentItem
+                                                    ? qsTr("选中 %1 · %2").arg(reportList.currentItem.rcb).arg(reportList.currentItem.state)
+                                                    : controller.reportCount > 0
+                                                      ? qsTr("没有匹配的报告控制块") : qsTr("当前 IED 没有报告控制块")
+                                                color: Theme.secondaryText
+                                                font.pixelSize: Theme.fontSmall
+                                                elide: Text.ElideRight
+                                            }
+                                            Label {
+                                                text: qsTr("状态为本机订阅结果，未回读 RptEna")
+                                                color: Theme.mutedText
+                                                font.pixelSize: Theme.fontSmall
+                                            }
+                                            AppButton {
+                                                objectName: "btn_61850_client_subscribe"
+                                                text: reportList.currentItem && reportList.currentItem.subscribed
+                                                    ? qsTr("取消订阅") : qsTr("启用订阅")
+                                                compact: true
+                                                primary: !(reportList.currentItem && reportList.currentItem.subscribed)
+                                                enabled: root.connected && reportList.currentItem && !controller.busy
+                                                onClicked: controller.setReportEnabled(root.selectedReportIndex,
+                                                    !(reportList.currentItem && reportList.currentItem.subscribed))
+                                            }
+                                            AppButton {
+                                                text: qsTr("完整性扫描 GI")
+                                                iconName: "refresh"
+                                                compact: true
+                                                enabled: root.connected && reportList.currentItem
+                                                    && reportList.currentItem.subscribed && !controller.busy
+                                                onClicked: controller.triggerGeneralInterrogation(root.selectedReportIndex)
+                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            Panel {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                Layout.preferredHeight: 260
-                                contentPadding: 0
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    spacing: 0
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Layout.margins: 11
-                                        Layout.preferredHeight: Theme.controlHeight
-                                        Label {
+                                Panel {
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    contentPadding: 0
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        spacing: 0
+                                        RowLayout {
                                             Layout.fillWidth: true
-                                            text: qsTr("%1 · 报告条目  ·  %2 条")
-                                                .arg(root.currentIedName).arg(controller.reportEntryCount)
-                                            color: Theme.primaryText
-                                            font.pixelSize: Theme.fontSection
-                                            font.weight: Font.Bold
-                                            elide: Text.ElideRight
+                                            Layout.margins: 11
+                                            Layout.preferredHeight: Theme.controlHeight
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: qsTr("%1 · 当前连接的报告条目  ·  %2 条")
+                                                    .arg(root.currentIedName).arg(controller.reportEntryCount)
+                                                color: Theme.primaryText
+                                                font.pixelSize: Theme.fontSection
+                                                font.weight: Font.Bold
+                                                elide: Text.ElideRight
+                                            }
+                                            Label {
+                                                text: qsTr("装置时标优先；未上送时显示“—”")
+                                                color: Theme.mutedText
+                                                font.pixelSize: Theme.fontSmall
+                                            }
+                                            AppButton {
+                                                objectName: "btn_61850_client_clearentries"
+                                                text: qsTr("清空")
+                                                compact: true
+                                                subtle: true
+                                                enabled: controller.reportEntryCount > 0
+                                                onClicked: controller.clearReportEntries()
+                                            }
+                                            AppButton {
+                                                objectName: "btn_61850_client_exportentries"
+                                                text: qsTr("导出条目")
+                                                iconName: "download"
+                                                compact: true
+                                                subtle: true
+                                                enabled: controller.reportEntryCount > 0
+                                                onClicked: reportEntryExportDialog.open()
+                                            }
                                         }
-                                        Label {
-                                            text: qsTr("装置时标优先；未上送时显示“—”")
-                                            color: Theme.mutedText
-                                            font.pixelSize: Theme.fontSmall
+                                        Iec61850ResizableHeader {
+                                            id: entryHeader
+                                            objectName: "header_61850_client_entries"
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: Theme.tableHeaderHeight
+                                            labels: [qsTr("装置时标"), qsTr("本地接收"), qsTr("成员引用"),
+                                                     qsTr("值"), qsTr("上送原因"), "SqNum"]
+                                            defaultFractions: [0.22, 0.22, 0.28, 0.12, 0.10, 0.06]
+                                            minimumColumnWidths: [128, 128, 150, 56, 56, 48]
+                                            filtersVisible: false
+                                            headerObjectNamePrefix: "header_61850_client_entries_"
                                         }
-                                        AppButton {
-                                            objectName: "btn_61850_client_clearentries"
-                                            text: qsTr("清空")
-                                            compact: true
-                                            subtle: true
-                                            enabled: controller.reportEntryCount > 0
-                                            onClicked: controller.clearReportEntries()
-                                        }
-                                        AppButton {
-                                            objectName: "btn_61850_client_exportentries"
-                                            text: qsTr("导出条目")
-                                            iconName: "download"
-                                            compact: true
-                                            subtle: true
-                                            enabled: controller.reportEntryCount > 0
-                                            onClicked: reportEntryExportDialog.open()
-                                        }
-                                    }
-                                    Iec61850ResizableHeader {
-                                        id: entryHeader
-                                        objectName: "header_61850_client_entries"
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: Theme.tableHeaderHeight
-                                        labels: [qsTr("装置时标"), qsTr("本地接收"), qsTr("成员引用"),
-                                                 qsTr("值"), qsTr("上送原因"), "SqNum"]
-                                        defaultFractions: [0.22, 0.22, 0.28, 0.12, 0.10, 0.06]
-                                        minimumColumnWidths: [128, 128, 150, 56, 56, 48]
-                                        filtersVisible: false
-                                        headerObjectNamePrefix: "header_61850_client_entries_"
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.margins: 12
-                                        visible: controller.reportEntryCount === 0
-                                        text: qsTr("订阅报告并触发变位或总召后，这里按到达顺序列出每个成员的值、上送原因与装置时标。")
-                                        color: Theme.mutedText
-                                        font.pixelSize: Theme.fontSmall
-                                        wrapMode: Text.WordWrap
-                                    }
-                                    ListView {
-                                        id: entryList
-                                        objectName: "lsv_61850_client_entries"
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        visible: controller.reportEntryCount > 0
-                                        clip: true
-                                        model: controller.reportEntryModel
-                                        ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+                                        ListView {
+                                            id: entryList
+                                            objectName: "lsv_61850_client_entries"
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            clip: true
+                                            model: controller.reportEntryModel
+                                            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
-                                        function rowText(row) {
-                                            return row ? row.cells.join("\t") : ""
-                                        }
+                                            Label {
+                                                parent: entryList
+                                                anchors.centerIn: entryList
+                                                width: Math.min(implicitWidth, Math.max(0, entryList.width - 24))
+                                                visible: controller.reportEntryCount === 0
+                                                text: qsTr("订阅报告并触发变位或总召后，这里按到达顺序列出每个成员的值、上送原因与装置时标。")
+                                                color: Theme.mutedText
+                                                font.pixelSize: Theme.fontSmall
+                                                horizontalAlignment: Text.AlignHCenter
+                                                wrapMode: Text.WordWrap
+                                            }
 
-                                        Iec61850TableCopyMenu {
-                                            objectName: "menu_61850_client_entries_table"
-                                            target: entryList
-                                            referenceProperty: "entryReference"
-                                            rowTextProvider: row => entryList.rowText(row)
-                                            copyHandler: text => controller.copyToClipboard(text)
-                                        }
+                                            function rowText(row) {
+                                                return row ? row.cells.join("\t") : ""
+                                            }
 
-                                        delegate: Rectangle {
-                                            id: entryRow
-                                            required property int index
-                                            required property string deviceTime
-                                            required property string receivedTime
-                                            required property string entryReference
-                                            required property string entryValue
-                                            required property string entryReason
-                                            required property string entrySequence
-                                            required property bool bufferOverflow
-                                            // 缓冲溢出是现场最需要看见的异常：标在值前面而不是只留日志。
-                                            readonly property string valueCell: bufferOverflow
-                                                ? "⚠ " + entryValue : entryValue
-                                            readonly property var cells: [deviceTime, receivedTime,
-                                                entryReference, valueCell, entryReason, entrySequence]
-                                            width: entryList.width
-                                            height: 40
-                                            color: index % 2 ? Theme.tableZebra : Theme.surface
-                                            border.color: Theme.divider
-                                            Row {
-                                                anchors.fill: parent
-                                                Repeater {
-                                                    model: parent.parent.cells
-                                                    Label {
-                                                        required property int index
-                                                        required property var modelData
-                                                        width: entryHeader.columnWidth(index, entryList.width)
-                                                        height: 40
-                                                        leftPadding: 9
-                                                        rightPadding: 5
-                                                        text: modelData
-                                                        color: (entryRow.bufferOverflow && index === 3)
-                                                            ? Theme.danger : Theme.secondaryText
-                                                        font.pixelSize: Theme.fontSmall
-                                                        font.family: index === 2 ? "Cascadia Mono" : "Segoe UI"
-                                                        verticalAlignment: Text.AlignVCenter
-                                                        elide: Text.ElideRight
+                                            Iec61850TableCopyMenu {
+                                                objectName: "menu_61850_client_entries_table"
+                                                target: entryList
+                                                referenceProperty: "entryReference"
+                                                rowTextProvider: row => entryList.rowText(row)
+                                                copyHandler: text => controller.copyToClipboard(text)
+                                            }
+
+                                            delegate: Rectangle {
+                                                id: entryRow
+                                                required property int index
+                                                required property string deviceTime
+                                                required property string receivedTime
+                                                required property string entryReference
+                                                required property string entryValue
+                                                required property string entryReason
+                                                required property string entrySequence
+                                                required property bool bufferOverflow
+                                                // 缓冲溢出是现场最需要看见的异常：标在值前面而不是只留日志。
+                                                readonly property string valueCell: bufferOverflow
+                                                    ? "⚠ " + entryValue : entryValue
+                                                readonly property var cells: [deviceTime, receivedTime,
+                                                    entryReference, valueCell, entryReason, entrySequence]
+                                                width: entryList.width
+                                                height: 40
+                                                color: index % 2 ? Theme.tableZebra : Theme.surface
+                                                border.color: Theme.divider
+                                                Row {
+                                                    anchors.fill: parent
+                                                    Repeater {
+                                                        model: parent.parent.cells
+                                                        Label {
+                                                            required property int index
+                                                            required property var modelData
+                                                            width: entryHeader.columnWidth(index, entryList.width)
+                                                            height: 40
+                                                            leftPadding: 9
+                                                            rightPadding: 5
+                                                            text: modelData
+                                                            color: (entryRow.bufferOverflow && index === 3)
+                                                                ? Theme.danger : Theme.secondaryText
+                                                            font.pixelSize: Theme.fontSmall
+                                                            font.family: index === 2 ? "Cascadia Mono" : "Segoe UI"
+                                                            verticalAlignment: Text.AlignVCenter
+                                                            elide: Text.ElideRight
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1578,8 +1661,8 @@ Item {
             }
 
             CommunicationLogPanel {
-                SplitView.preferredHeight: 260
-                SplitView.minimumHeight: 210
+                expandedHeight: 260
+                expandedMinimumHeight: 210
                 logController: controller.logController
                 detailsExpanded: false
             }

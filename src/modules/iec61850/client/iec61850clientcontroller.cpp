@@ -5,6 +5,7 @@
 
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QEvent>
 #include <QFile>
 #include <QGuiApplication>
@@ -211,6 +212,16 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             startOnlineDiscovery();
         } else if (state == Iec61850Client::Disconnected) {
             flushReportWindows();
+            if (m_reportOperationsActive) {
+                const QString reason = tr("连接断开，报告操作未完成");
+                m_reports.setFailure(m_activeReportOperation.domain,
+                                     m_activeReportOperation.reference, reason);
+                for (const auto &operation : std::as_const(m_reportOperations))
+                    m_reports.setFailure(operation.domain, operation.reference, reason);
+            }
+            m_reportOperations.clear();
+            m_reportOperationsActive = false;
+            m_reportRestoreInitialRead = false;
             m_modelMatchesRemote = false;
             clearBusyFlag(BusyDiscovering);
             m_onlineDiscoveryComplete = false;
@@ -445,6 +456,34 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
             [this](const QString &domain, const QString &reference,
                    Iec61850Client::ReportControlAction action,
                    const PowerComm::Error &error) {
+        if (m_reportOperationsActive
+            && action != Iec61850Client::ReportControlAction::GeneralInterrogation) {
+            if (error) {
+                ++m_reportOperationsFailed;
+                const QString reason = error.message.isEmpty() ? tr("请求失败") : error.message;
+                m_reports.setFailure(domain, reference, reason);
+                setError(error, tr("报告控制 %1/%2 失败：%3").arg(domain, reference, reason));
+            } else {
+                ++m_reportOperationsSucceeded;
+                const bool enabled = action == Iec61850Client::ReportControlAction::Enable;
+                m_reports.setEnabled(domain, reference, enabled);
+                if (enabled)
+                    disableAutoRefreshForReport();
+                const QString key = domain + QLatin1Char('/') + reference;
+                if (enabled && m_autoRestoreReports && !m_savedReportReferences.contains(key))
+                    m_savedReportReferences.append(key);
+                if (!enabled)
+                    m_savedReportReferences.removeAll(key);
+                persistReportPreferences();
+                appendEvent(QStringLiteral("report"), tr("报告"),
+                            tr("报告订阅状态已更新：%1").arg(key),
+                            QStringLiteral("info"), {}, m_activeCorrelationId);
+            }
+            m_activeCorrelationId.clear();
+            emit reportsChanged();
+            startNextReportOperation();
+            return;
+        }
         clearBusyFlag(BusyCommandPending);
         if (error) {
             setError(error, tr("报告控制 %1/%2 失败：%3").arg(domain, reference, error.message));
@@ -946,6 +985,8 @@ void Iec61850ClientController::applyLoadResult(LoadResult result)
     }
     m_filePath = result.path;
     m_document = std::move(result.model);
+    m_engineeringPointCache.clear();
+    m_engineeringPointCacheOrder.clear();
     m_onlineVariables.clear();
     m_onlineDiscoveryComplete = false;
     m_modelMatchesRemote = true;
@@ -990,6 +1031,8 @@ void Iec61850ClientController::copyEngineeringModelFrom(
 {
     m_filePath = source.m_filePath;
     m_document = source.m_document;
+    m_engineeringPointCache.clear();
+    m_engineeringPointCacheOrder.clear();
     m_iedAccessPoints = source.m_iedAccessPoints;
     m_iedAddresses = source.m_iedAddresses;
     QVector<Iec61850IedRow> rows;
@@ -1117,6 +1160,7 @@ bool Iec61850ClientController::connectToIed(const QString &address, const QStrin
     emit reportsChanged();
     m_connectedAddress = parsedAddress.toString();
     m_connectedPort = parsedPort;
+    loadReportPreferences();
     m_errorText.clear();
     m_lastAddress = m_connectedAddress;
     // 地址与端口回填规范化后的值，避免输入框里残留 " 0102 " 之类的写法。
@@ -1153,84 +1197,95 @@ void Iec61850ClientController::disconnectFromIed()
 void Iec61850ClientController::rebuildPoints()
 {
     QVector<Iec61850PointRow> rows;
-    // 同一 IED 的多个 AccessPoint 可以复用同一个 LDevice（无 ldName 时域名相同）。
-    // 这类点在一次 MMS 关联中无法区分，只保留一条，避免出现同引用重复且只有首行更新的点。
-    QSet<QString> seenReferences;
-    if (m_selectedIed >= 0 && m_selectedIed < m_document.ieds.size()) {
-        const SclIedModel &ied = m_document.ieds.at(m_selectedIed);
-        for (const auto &accessPoint : ied.accessPoints) {
-            // 没有地址信息时展开全部访问点；选定访问点后只展开它的逻辑设备。
-            if (!m_accessPointFilter.isEmpty() && accessPoint.name != m_accessPointFilter)
-                continue;
-            for (const auto &logicalDevice : accessPoint.logicalDevices) {
-                const QString domain = logicalDeviceDomain(ied, logicalDevice);
-                for (const auto &logicalNode : logicalDevice.logicalNodes) {
-                    const QString lnName = logicalNodeName(logicalNode);
-                    for (const auto &object : logicalNode.dataObjects) {
-                        for (const auto &attribute : object.attributes) {
-                            const int category = categoryOf(attribute.fc, object.cdc);
-                            if (category < 0 || !isPrimaryPointAttribute(category, attribute))
-                                continue;
-                            Iec61850PointRow row;
-                            row.iedName = ied.name;
-                            row.accessPoint = accessPoint.name;
-                            row.domain = domain;
-                            row.name = pointDescription(lnName, object, attribute);
-                            row.fc = attribute.fc;
-                            row.basicType = attribute.basicType;
-                            row.cdc = object.cdc;
-                            row.unit = object.unit;
-                            row.enumValues = attribute.enumValues;
-                            row.category = Iec61850PointRow::Category(category);
-                            const QString objectPath = pathWithSeparator(object.name, QLatin1Char('$'));
-                            // SCL 展平后的属性保留各层 DA（包括 Struct）而不列出 SDO。
-                            // 第一个已声明 DA 之前的路径才是所属 SDO，不能按最后一段猜边界。
-                            const QStringList attributeParts = attribute.path.split(QLatin1Char('.'));
-                            QString objectPrefix;
-                            QString candidate;
-                            for (int part = 0; part < attributeParts.size(); ++part) {
-                                if (!candidate.isEmpty())
-                                    candidate += QLatin1Char('.');
-                                candidate += attributeParts.at(part);
-                                const bool declaredAttribute = std::any_of(
-                                    object.attributes.cbegin(), object.attributes.cend(),
-                                    [&](const auto &entry) {
-                                        return entry.fc == attribute.fc && entry.path == candidate;
-                                    });
-                                if (declaredAttribute)
-                                    break;
-                                objectPrefix = candidate + QLatin1Char('.');
-                            }
-                            const QString objectItem = lnName + QLatin1Char('$') + attribute.fc
-                                + QLatin1Char('$') + objectPath + QLatin1Char('$');
-                            for (const auto &sibling : object.attributes) {
-                                if (sibling.fc != attribute.fc)
+    const auto cacheKey = qMakePair(m_selectedIed, m_accessPointFilter);
+    const auto cached = m_engineeringPointCache.constFind(cacheKey);
+    if (cached != m_engineeringPointCache.cend()) {
+        rows = *cached;
+        m_engineeringPointCacheOrder.removeAll(cacheKey);
+        m_engineeringPointCacheOrder.append(cacheKey);
+    } else {
+        // 同一 IED 的多个 AccessPoint 可以复用同一个 LDevice（无 ldName 时域名相同）。
+        // 这类点在一次 MMS 关联中无法区分，只保留一条，避免出现同引用重复且只有首行更新的点。
+        QSet<QString> seenReferences;
+        if (m_selectedIed >= 0 && m_selectedIed < m_document.ieds.size()) {
+            const SclIedModel &ied = m_document.ieds.at(m_selectedIed);
+            for (const auto &accessPoint : ied.accessPoints) {
+                // 没有地址信息时展开全部访问点；选定访问点后只展开它的逻辑设备。
+                if (!m_accessPointFilter.isEmpty() && accessPoint.name != m_accessPointFilter)
+                    continue;
+                for (const auto &logicalDevice : accessPoint.logicalDevices) {
+                    const QString domain = logicalDeviceDomain(ied, logicalDevice);
+                    for (const auto &logicalNode : logicalDevice.logicalNodes) {
+                        const QString lnName = logicalNodeName(logicalNode);
+                        for (const auto &object : logicalNode.dataObjects) {
+                            QHash<QString, QSet<QString>> attributePaths;
+                            for (const auto &attribute : object.attributes)
+                                attributePaths[attribute.fc].insert(attribute.path);
+                            for (const auto &attribute : object.attributes) {
+                                const int category = categoryOf(attribute.fc, object.cdc);
+                                if (category < 0 || !isPrimaryPointAttribute(category, attribute))
                                     continue;
-                                if (sibling.path == objectPrefix + QLatin1String("q"))
-                                    row.qualityItem = objectItem + pathWithSeparator(sibling.path, QLatin1Char('$'));
-                                else if (sibling.path == objectPrefix + QLatin1String("t"))
-                                    row.timeItem = objectItem + pathWithSeparator(sibling.path, QLatin1Char('$'));
-                            }
-                            const QString attributePath = pathWithSeparator(attribute.path, QLatin1Char('$'));
-                            const QString item = lnName + QLatin1Char('$') + attribute.fc
-                                + QLatin1Char('$') + objectPath + QLatin1Char('$') + attributePath;
-                            row.reference = domain + QLatin1Char('/') + item;
-                            row.displayReference = displayReference(domain, item);
-                            if (!seenReferences.contains(row.reference)) {
-                                seenReferences.insert(row.reference);
-                                rows.append(std::move(row));
+                                Iec61850PointRow row;
+                                row.iedName = ied.name;
+                                row.accessPoint = accessPoint.name;
+                                row.domain = domain;
+                                row.name = pointDescription(lnName, object, attribute);
+                                row.fc = attribute.fc;
+                                row.basicType = attribute.basicType;
+                                row.cdc = object.cdc;
+                                row.unit = object.unit;
+                                row.enumValues = attribute.enumValues;
+                                row.category = Iec61850PointRow::Category(category);
+                                const QString objectPath = pathWithSeparator(object.name, QLatin1Char('$'));
+                                // SCL 展平后的属性保留各层 DA（包括 Struct）而不列出 SDO。
+                                // 第一个已声明 DA 之前的路径才是所属 SDO，不能按最后一段猜边界。
+                                const QStringList attributeParts = attribute.path.split(QLatin1Char('.'));
+                                QString objectPrefix;
+                                QString candidate;
+                                const auto &paths = attributePaths.constFind(attribute.fc).value();
+                                for (int part = 0; part < attributeParts.size(); ++part) {
+                                    if (!candidate.isEmpty())
+                                        candidate += QLatin1Char('.');
+                                    candidate += attributeParts.at(part);
+                                    if (paths.contains(candidate))
+                                        break;
+                                    objectPrefix = candidate + QLatin1Char('.');
+                                }
+                                const QString objectItem = lnName + QLatin1Char('$') + attribute.fc
+                                    + QLatin1Char('$') + objectPath + QLatin1Char('$');
+                                const QString qualityPath = objectPrefix + QLatin1String("q");
+                                const QString timePath = objectPrefix + QLatin1String("t");
+                                if (paths.contains(qualityPath))
+                                    row.qualityItem = objectItem + pathWithSeparator(qualityPath, QLatin1Char('$'));
+                                if (paths.contains(timePath))
+                                    row.timeItem = objectItem + pathWithSeparator(timePath, QLatin1Char('$'));
+                                const QString attributePath = pathWithSeparator(attribute.path, QLatin1Char('$'));
+                                const QString item = lnName + QLatin1Char('$') + attribute.fc
+                                    + QLatin1Char('$') + objectPath + QLatin1Char('$') + attributePath;
+                                row.reference = domain + QLatin1Char('/') + item;
+                                row.displayReference = displayReference(domain, item);
+                                if (!seenReferences.contains(row.reference)) {
+                                    seenReferences.insert(row.reference);
+                                    rows.append(std::move(row));
+                                }
                             }
                         }
                     }
                 }
             }
         }
+        std::sort(rows.begin(), rows.end(), [](const auto &left, const auto &right) {
+            if (left.category != right.category)
+                return left.category < right.category;
+            return left.displayReference < right.displayReference;
+        });
+        if (m_selectedIed >= 0 && m_selectedIed < m_document.ieds.size()) {
+            if (m_engineeringPointCacheOrder.size() == 2)
+                m_engineeringPointCache.remove(m_engineeringPointCacheOrder.takeFirst());
+            m_engineeringPointCache.insert(cacheKey, rows);
+            m_engineeringPointCacheOrder.append(cacheKey);
+        }
     }
-    std::sort(rows.begin(), rows.end(), [](const auto &left, const auto &right) {
-        if (left.category != right.category)
-            return left.category < right.category;
-        return left.displayReference < right.displayReference;
-    });
     m_points.setRows(std::move(rows));
     m_treeRowsDirty = true;
     m_pointFilter.setCategory(m_category);
@@ -1507,7 +1562,27 @@ void Iec61850ClientController::finishOnlineDiscovery()
     m_activeCorrelationId.clear();
     emit stateChanged();
     if (m_modelMatchesRemote) {
-        readVisiblePointsInternal(true);
+        QList<QPair<QString, QString>> reports;
+        if (m_autoRestoreReports) {
+            for (int i = 0; i < m_reports.rowCount(); ++i) {
+                const auto *report = m_reports.row(i);
+                if (report && m_savedReportReferences.contains(report->domain + QLatin1Char('/') + report->reference))
+                    reports.append(qMakePair(report->domain, report->reference));
+            }
+            for (const auto &saved : std::as_const(m_savedReportReferences)) {
+                const bool found = std::any_of(reports.cbegin(), reports.cend(),
+                    [&saved](const auto &report) {
+                        return report.first + QLatin1Char('/') + report.second == saved;
+                    });
+                if (!found) {
+                    appendEvent(QStringLiteral("report"), tr("报告"),
+                                tr("无法恢复报告订阅：未找到 %1").arg(saved),
+                                QStringLiteral("warning"));
+                }
+            }
+        }
+        if (!startReportOperations(reports, true, true))
+            readVisiblePointsInternal(true);
         m_refreshTimer.start();
     }
 }
@@ -2375,33 +2450,193 @@ QVariantMap Iec61850ClientController::pointDetails(int visibleRow) const
              Iec61850PointModel::deviceTimeWarning(point->deviceTime)}};
 }
 
+void Iec61850ClientController::loadReportPreferences()
+{
+    const QByteArray identity = QJsonDocument::fromVariant(QVariantList{
+        m_connectedAddress, m_connectedPort, hasModel() ? currentIedName() : QString()})
+                                    .toJson(QJsonDocument::Compact);
+    m_reportPreferencesGroup = QStringLiteral("protocols/iec61850/client/reportrestore/")
+        + QString::fromLatin1(QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex());
+    const auto settings = SettingsService::readVersionedGroup(m_reportPreferencesGroup, 1);
+    m_autoRestoreReports = settings.value(QStringLiteral("enabled"), false).toBool();
+    m_savedReportReferences = settings.value(QStringLiteral("references")).toStringList();
+    emit reportsChanged();
+}
+
+void Iec61850ClientController::persistReportPreferences()
+{
+    if (m_reportPreferencesGroup.isEmpty())
+        return;
+    if (!SettingsService::writeVersionedGroup(m_reportPreferencesGroup, 1,
+            {{QStringLiteral("enabled"), m_autoRestoreReports},
+             {QStringLiteral("references"), m_savedReportReferences}}))
+        setError(tr("报告订阅配置保存失败"));
+}
+
+void Iec61850ClientController::disableAutoRefreshForReport()
+{
+    if (!m_autoRefresh)
+        return;
+    setAutoRefresh(false);
+    appendEvent(QStringLiteral("report"), tr("报告"),
+                tr("报告订阅已启用，自动刷新已关闭"), QStringLiteral("info"), {},
+                m_activeCorrelationId);
+}
+
+void Iec61850ClientController::setAutoRestoreReports(bool enabled)
+{
+    if (!connected() || m_reportPreferencesGroup.isEmpty() || m_autoRestoreReports == enabled)
+        return;
+    m_autoRestoreReports = enabled;
+    if (enabled) {
+        for (int i = 0; i < m_reports.rowCount(); ++i) {
+            const auto *report = m_reports.row(i);
+            if (!report || !report->enabled)
+                continue;
+            const QString key = report->domain + QLatin1Char('/') + report->reference;
+            if (!m_savedReportReferences.contains(key))
+                m_savedReportReferences.append(key);
+        }
+    }
+    persistReportPreferences();
+    emit reportsChanged();
+}
+
+int Iec61850ClientController::selectedReportCount() const
+{
+    int count = 0;
+    for (int i = 0; i < m_reports.rowCount(); ++i) {
+        const auto *report = m_reports.row(i);
+        if (report && report->selected)
+            ++count;
+    }
+    return count;
+}
+
+int Iec61850ClientController::selectedVisibleReportCount() const
+{
+    int count = 0;
+    for (int row = 0; row < m_reportFilter.rowCount(); ++row) {
+        if (m_reportFilter.index(row, 0).data(Iec61850ClientReportModel::SelectedRole).toBool())
+            ++count;
+    }
+    return count;
+}
+
+void Iec61850ClientController::setReportSelected(int row, bool selected)
+{
+    const QModelIndex proxy = m_reportFilter.index(row, 0);
+    if (!proxy.isValid())
+        return;
+    m_reports.setSelected(m_reportFilter.mapToSource(proxy).row(), selected);
+    emit reportsChanged();
+}
+
+void Iec61850ClientController::selectVisibleReports(bool selected)
+{
+    for (int row = 0; row < m_reportFilter.rowCount(); ++row)
+        m_reports.setSelected(m_reportFilter.mapToSource(m_reportFilter.index(row, 0)).row(), selected);
+    emit reportsChanged();
+}
+
+bool Iec61850ClientController::setSelectedReportsEnabled(bool enabled)
+{
+    QList<QPair<QString, QString>> reports;
+    for (int i = 0; i < m_reports.rowCount(); ++i) {
+        const auto *report = m_reports.row(i);
+        if (report && report->selected)
+            reports.append(qMakePair(report->domain, report->reference));
+    }
+    return startReportOperations(reports, enabled);
+}
+
 bool Iec61850ClientController::setReportEnabled(int row, bool enabled)
 {
-    if (!connected() || busy())
-        return false;
     const auto *report = visibleReport(row);
     if (!report)
+        return false;
+    return startReportOperations({qMakePair(report->domain, report->reference)}, enabled);
+}
+
+bool Iec61850ClientController::startReportOperations(
+    const QList<QPair<QString, QString>> &reports, bool enabled, bool restore)
+{
+    if (!connected() || busy() || reports.isEmpty())
         return false;
     if (!m_onlineDiscoveryComplete || !m_modelMatchesRemote) {
         setError(tr("远端模型与所选 IED 不匹配，已拒绝报告控制"));
         return false;
     }
-    Iec61850Client::ReportControlOptions options;
-    options.reserve = report->reservationSupported;
-    m_activeCorrelationId = nextCorrelationId(QStringLiteral("RCB"));
-    if (!m_client.setReportEnabled(report->domain, report->reference, enabled, options)) {
-        m_activeCorrelationId.clear();
-        setError(tr("无法提交报告订阅请求"));
-        return false;
+    for (const auto &report : reports) {
+        m_reportOperations.enqueue({report.first, report.second, enabled});
     }
+    m_reportOperationsActive = true;
+    m_reportRestoreInitialRead = restore;
+    m_reportOperationsSucceeded = 0;
+    m_reportOperationsFailed = 0;
     m_errorText.clear();
+    emit messageChanged();
     setBusyFlag(BusyCommandPending);
-    setStatus(tr("正在%1 %2…").arg(enabled ? tr("启用") : tr("停用"),
-                                  report->displayReference));
-    appendEvent(QStringLiteral("report"), tr("报告"), m_statusText,
-                QStringLiteral("info"), {}, m_activeCorrelationId);
+    startNextReportOperation();
     emit stateChanged();
-    return true;
+    return m_reportOperationsActive || m_reportOperationsSucceeded > 0;
+}
+
+void Iec61850ClientController::startNextReportOperation()
+{
+    while (!m_reportOperations.isEmpty() && connected()) {
+        m_activeReportOperation = m_reportOperations.dequeue();
+        const auto &operation = m_activeReportOperation;
+        const Iec61850ClientReportRow *report = nullptr;
+        for (int i = 0; i < m_reports.rowCount(); ++i) {
+            const auto *candidate = m_reports.row(i);
+            if (candidate && candidate->domain == operation.domain
+                && candidate->reference == operation.reference) {
+                report = candidate;
+                break;
+            }
+        }
+        if (!report)
+            continue;
+        if (report->enabled == operation.enabled) {
+            ++m_reportOperationsSucceeded;
+            m_reports.setEnabled(operation.domain, operation.reference, operation.enabled);
+            if (operation.enabled)
+                disableAutoRefreshForReport();
+            if (!operation.enabled) {
+                m_savedReportReferences.removeAll(operation.domain + QLatin1Char('/') + operation.reference);
+                persistReportPreferences();
+            }
+            continue;
+        }
+        Iec61850Client::ReportControlOptions options;
+        options.reserve = report->reservationSupported;
+        m_activeCorrelationId = nextCorrelationId(QStringLiteral("RCB"));
+        m_reports.setPending(operation.domain, operation.reference, operation.enabled);
+        setStatus(tr("正在%1 %2…").arg(operation.enabled ? tr("启用") : tr("停用"),
+                                      report->displayReference));
+        if (m_client.setReportEnabled(operation.domain, operation.reference, operation.enabled, options)) {
+            appendEvent(QStringLiteral("report"), tr("报告"), m_statusText,
+                        QStringLiteral("info"), {}, m_activeCorrelationId);
+            emit reportsChanged();
+            return;
+        }
+        const QString reason = tr("无法提交报告订阅请求");
+        ++m_reportOperationsFailed;
+        m_reports.setFailure(operation.domain, operation.reference, reason);
+        setError(reason);
+        m_activeCorrelationId.clear();
+    }
+    m_reportOperations.clear();
+    m_reportOperationsActive = false;
+    clearBusyFlag(BusyCommandPending);
+    setStatus(tr("报告操作完成：成功 %1，失败 %2")
+                  .arg(m_reportOperationsSucceeded).arg(m_reportOperationsFailed));
+    const bool initialRead = std::exchange(m_reportRestoreInitialRead, false);
+    emit reportsChanged();
+    emit stateChanged();
+    if (initialRead && connected())
+        readVisiblePointsInternal(true);
 }
 
 bool Iec61850ClientController::triggerGeneralInterrogation(int row)

@@ -396,13 +396,20 @@ Item {
         }
 
         Rectangle {
+            id: statusBanner
             objectName: "banner_61850_server_status"
-            visible: controller.errorText.length > 0 || controller.statusText.length > 0
+            property bool dismissed: false
+            visible: !dismissed && (controller.errorText.length > 0 || controller.statusText.length > 0)
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? 36 : 0
             radius: Theme.radiusSmall
             color: controller.errorText.length > 0 ? Theme.dangerSoft : Theme.surfaceBlue
             border.color: controller.errorText.length > 0 ? Theme.danger : Theme.border
+
+            Connections {
+                target: controller
+                function onMessageChanged() { statusBanner.dismissed = false }
+            }
 
             RowLayout {
                 anchors.fill: parent
@@ -431,6 +438,17 @@ Item {
                     compact: true
                     subtle: true
                     onClicked: modelDialog.open()
+                }
+                AppToolButton {
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    hoverEnabled: true
+                    Accessible.name: qsTr("关闭")
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 400
+                    ToolTip.text: qsTr("关闭")
+                    contentItem: AppIcon { name: "close"; iconSize: 12; iconColor: Theme.secondaryText }
+                    onClicked: statusBanner.dismissed = true
                 }
             }
         }
@@ -520,11 +538,27 @@ Item {
                                     category: controller.category
                                     onCategorySelected: category => controller.category = category
                                 }
-                                AppButton {
+                                // 详情展开后由面板标题旁的收起按钮负责收起，这里只在收起状态露出展开入口。
+                                AppToolButton {
                                     objectName: "btn_61850_server_pointdetails"
-                                    text: root.pointDetailsVisible ? qsTr("收起详情") : qsTr("对象详情")
-                                    compact: true
-                                    subtle: true
+                                    visible: !root.pointDetailsVisible
+                                    implicitWidth: 32
+                                    implicitHeight: 32
+                                    leftPadding: 0
+                                    rightPadding: 0
+                                    hoverEnabled: true
+                                    Accessible.name: qsTr("展开详情")
+                                    ToolTip.visible: hovered
+                                    ToolTip.delay: 400
+                                    ToolTip.text: qsTr("展开详情")
+                                    contentItem: Item {
+                                        AppIcon {
+                                            anchors.centerIn: parent
+                                            name: "chevron"
+                                            iconSize: 14
+                                            iconColor: Theme.secondaryText
+                                        }
+                                    }
                                     onClicked: root.pointDetailsVisible = !root.pointDetailsVisible
                                 }
                             }
@@ -803,20 +837,12 @@ Item {
                     }
                 }
                 }
-                AppButton {
-                    visible: !root.pointDetailsVisible
-                    Layout.alignment: Qt.AlignTop
-                    text: qsTr("展开详情")
-                    compact: true
-                    subtle: true
-                    onClicked: root.pointDetailsVisible = true
-                }
                 Panel {
                     objectName: "panel_61850_server_pointdetails"
                     visible: root.pointDetailsVisible
-                    Layout.preferredWidth: 265
-                    Layout.minimumWidth: 240
-                    Layout.maximumWidth: 310
+                    Layout.preferredWidth: 278
+                    Layout.minimumWidth: 250
+                    Layout.maximumWidth: 330
                     Layout.fillHeight: true
                     contentPadding: 12
 
@@ -835,53 +861,60 @@ Item {
                             AppToolButton {
                                 implicitWidth: 28
                                 implicitHeight: 28
+                                hoverEnabled: true
                                 Accessible.name: qsTr("收起详情")
                                 ToolTip.visible: hovered
                                 ToolTip.delay: 400
                                 ToolTip.text: qsTr("收起详情")
-                                contentItem: AppIcon { name: "chevron"; iconSize: 13; iconColor: Theme.secondaryText }
+                                contentItem: AppIcon {
+                                    name: "chevron"
+                                    iconSize: 13
+                                    rotation: 180
+                                    iconColor: Theme.secondaryText
+                                }
                                 onClicked: root.pointDetailsVisible = false
                             }
                         }
-                        Label {
-                            objectName: "lbl_61850_server_pointreference"
-                            Layout.fillWidth: true
-                            text: pointList.currentItem ? pointList.currentItem.pointReference : qsTr("请选择点位")
-                            color: pointList.currentItem ? Theme.accentDark : Theme.mutedText
-                            font.pixelSize: Theme.fontSmall
-                            font.family: "Consolas"
-                            wrapMode: Text.WrapAnywhere
-                        }
-                        ScrollView {
+                        Flickable {
+                            id: pointDetailsScroll
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             clip: true
+                            contentWidth: width
+                            contentHeight: pointDetailsContent.implicitHeight
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+
                             ColumnLayout {
-                                width: parent.width
-                                spacing: 0
-                                Repeater {
-                                    model: pointList.currentItem ? [
-                                        [qsTr("描述"), pointList.currentItem.pointName],
-                                        [qsTr("访问点"), pointList.currentItem.accessPoint],
-                                        ["FC", pointList.currentItem.functionalConstraint],
-                                        ["CDC", pointList.currentItem.commonDataClass],
-                                        [qsTr("数据类型"), pointList.currentItem.basicType],
-                                        [qsTr("单位"), pointList.currentItem.unit || "—"],
-                                        [qsTr("当前值"), pointList.currentItem.pointValue],
-                                        [qsTr("预设值"), pointList.currentItem.hasPreset ? pointList.currentItem.presetValue : "—"],
-                                        [qsTr("读取状态"), pointList.currentItem.qualityText],
-                                        [qsTr("本地观测时间"), pointList.currentItem.updatedTime],
-                                        [qsTr("属性"), pointList.currentItem.attributeText]
-                                    ] : []
-                                    RowLayout {
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        Layout.preferredHeight: 28
-                                        Label { Layout.preferredWidth: 86; text: modelData[0]; color: Theme.secondaryText; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight }
-                                        Label { Layout.fillWidth: true; text: modelData[1] || "—"; color: Theme.primaryText; font.pixelSize: Theme.fontSmall; elide: Text.ElideRight }
-                                    }
+                                id: pointDetailsContent
+                                width: pointDetailsScroll.width
+                                spacing: 10
+                                Label {
+                                    objectName: "lbl_61850_server_pointreference"
+                                    Layout.fillWidth: true
+                                    text: pointList.currentItem ? pointList.currentItem.pointReference : qsTr("请选择点位")
+                                    color: pointList.currentItem ? Theme.accentDark : Theme.mutedText
+                                    font.pixelSize: Theme.fontSmall
+                                    font.family: "Consolas"
+                                    wrapMode: Text.WrapAnywhere
                                 }
-                                Item { Layout.fillHeight: true }
+                                Iec61850PropertyTable {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 30 + rows.length * 28
+                                    rows: pointList.currentItem ? [
+                                        [qsTr("描述"), pointList.currentItem.pointName || "—"],
+                                        [qsTr("访问点"), pointList.currentItem.accessPoint || "—"],
+                                        ["FC", pointList.currentItem.functionalConstraint || "—"],
+                                        ["CDC", pointList.currentItem.commonDataClass || "—"],
+                                        [qsTr("数据类型"), pointList.currentItem.basicType || "—"],
+                                        [qsTr("单位"), pointList.currentItem.unit || "—"],
+                                        [qsTr("当前值"), pointList.currentItem.pointValue || "—"],
+                                        [qsTr("预设值"), pointList.currentItem.hasPreset ? (pointList.currentItem.presetValue || "—") : "—"],
+                                        [qsTr("读取状态"), pointList.currentItem.qualityText || "—"],
+                                        [qsTr("本地观测时间"), pointList.currentItem.updatedTime || "—"],
+                                        [qsTr("属性"), pointList.currentItem.attributeText || "—"]
+                                    ] : []
+                                }
                             }
                         }
                     }
@@ -890,8 +923,8 @@ Item {
 
             CommunicationLogPanel {
                 id: serverLog
-                SplitView.preferredHeight: 260
-                SplitView.minimumHeight: 210
+                expandedHeight: 260
+                expandedMinimumHeight: 210
                 logController: controller.logController
                 detailsExpanded: false
             }

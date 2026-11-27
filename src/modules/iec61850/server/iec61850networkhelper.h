@@ -3,6 +3,7 @@
 #include <QNetworkInterface>
 #include <QString>
 #include <QStringList>
+#include <QVector>
 #include <functional>
 
 struct Iec61850NetworkOperation
@@ -24,6 +25,43 @@ struct Iec61850NetworkOperationResult
     QString error;
     QStringList changedAddresses;
 };
+
+/// 本机 IPv4 条目的只读快照，仅用于启动前的地址冲突判定。
+struct Iec61850LocalAddressEntry
+{
+    QString address;
+    QString netmask;
+    QString adapterName;
+    int interfaceIndex = 0;
+};
+
+/// 地址不可用的类型；提示文案按类型汇总，不逐个 IED 重复。
+enum class Iec61850AddressConflictKind {
+    SubnetMismatch,         // 与承载网卡不在同一网段
+    OccupiedByLocalAddress, // 与本机已有地址相同
+    CarrierWithoutSubnet,   // 承载网卡没有可用网段
+};
+
+/// 一个不能作为服务地址使用的请求地址，reason 面向用户说明冲突来源。
+struct Iec61850AddressConflict
+{
+    QString address;
+    QString reason;
+    Iec61850AddressConflictKind kind = Iec61850AddressConflictKind::SubnetMismatch;
+    /// 仅 SubnetMismatch 使用，形如 172.18.87.0/24。
+    QString detail;
+};
+
+/// 判定请求地址能否作为承载网卡上的服务地址：与本机已有地址重复，或与承载网卡
+/// 不在同一网段时返回冲突项。carrierInterfaceIndex 为 0 表示未指定承载网卡，
+/// 此时不做网段结论；承载网卡上遗留的 /32 辅助地址可复用。
+QVector<Iec61850AddressConflict> iec61850FindLocalAddressConflicts(
+    const QVector<Iec61850LocalAddressEntry> &entries, int carrierInterfaceIndex,
+    const QStringList &addresses);
+
+/// 采集本机物理网卡条目后按同一规则判定；只读、不需要提权，供页面在提权前提示。
+QVector<Iec61850AddressConflict> iec61850LocalAddressConflicts(
+    const Iec61850NetworkOperation &operation);
 
 /// 判断网卡是否为虚拟接口（VMware、Docker、蓝牙等）。
 bool isVirtualNetworkInterface(const QNetworkInterface &networkInterface);
@@ -84,3 +122,9 @@ QString iec61850ProbeDuplicateAddress(const QString &program, const QString &int
 /// 最多八个并行探测；全部探测完成且成功后才能开始绑定地址。
 QString iec61850ProbeDuplicateAddresses(const QString &program, const QString &interfaceName,
                                        const QStringList &addresses);
+
+#ifdef Q_OS_WIN
+/// 修改网络前的只读 ARP 探测：承载网卡所在二层链路上已有主机应答该地址时，
+/// 返回“地址（MAC）”条目。只在能确定链路网段时探测，无应答不判定为冲突。
+QStringList iec61850ProbeAddressInUseOnLink(const Iec61850NetworkOperation &operation);
+#endif

@@ -7626,6 +7626,18 @@ Criteria: %3</translation>
         <source>遥调与遥控分开呈现，避免把连续量设点误认为开关量操作；每次写入都保留确认和回读。</source>
         <translation>Setpoints and controls are presented separately so continuous values are not mistaken for switch operations. Every write requires confirmation and read-back verification.</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="254"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="257"/>
+        <source>展开详情</source>
+        <translation>Show details</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="924"/>
+        <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="927"/>
+        <source>收起详情</source>
+        <translation>Hide details</translation>
+    </message>
 </context>
 <context>
     <name>Iec61850ClientReportModel</name>
@@ -7638,6 +7650,425 @@ Criteria: %3</translation>
         <location filename="../../modules/iec61850/client/iec61850clientmodels.cpp" line="23"/>
         <source>未订阅</source>
         <translation>Not subscribed</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850EngineeringGuideDialog</name>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="15"/>
+        <source>IEC61850 文档中心</source>
+        <translation>IEC 61850 documentation center</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="23"/>
+        <source>入门与工作模式</source>
+        <translation>Getting started and modes</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="24"/>
+        <source>选择适合当前任务的工作模式。</source>
+        <translation>Choose the mode that fits your task.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="26"/>
+        <source>客户端调试</source>
+        <translation>Client debugging</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="26"/>
+        <source>加载 SCD、ICD 或 CID 工程后连接远端 IED，查看点位、读取数据、执行控制和订阅报告。没有工程文件时也可以直接连接并浏览在线模型。</source>
+        <translation>Load an SCD, ICD or CID project and connect to a remote IED to inspect points, read values, perform controls and subscribe to reports. Without a project file you can also connect directly and browse the online model.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="27"/>
+        <source>模拟服务端</source>
+        <translation>Simulated server</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="27"/>
+        <source>加载工程模型，在本机模拟模型中的 IED。首次进入时选择模型文件；再次进入会尝试加载上次成功打开的文件，但不会自动启动服务或修改网络配置。</source>
+        <translation>Load an engineering model to simulate the IEDs it contains on this machine. Pick a model file the first time; on later visits the last successfully opened file is loaded, but the service is not started and network settings are not changed automatically.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="28"/>
+        <source>文件查看</source>
+        <translation>File viewer</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="28"/>
+        <source>无需连接设备即可浏览和校验 SCD、ICD、CID 和 SSD 文件。</source>
+        <translation>Browse and validate SCD, ICD, CID and SSD files without connecting to a device.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="32"/>
+        <source>客户端连接与多 IED</source>
+        <translation>Client connections and multiple IEDs</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="33"/>
+        <source>每个 IED 使用独立会话，切换设备不会断开其他连接。</source>
+        <translation>Each IED uses its own session; switching devices does not disconnect the others.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="35"/>
+        <source>连接工程中的 IED</source>
+        <translation>Connecting to an IED from the project</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="35"/>
+        <source>导入工程后，在左侧 IED 列表选择设备，再点击上方“连接 IED”。需要时选择工程中的访问点和 A/B 网地址；端口和本地网卡可在连接设置中调整，默认端口为 102。</source>
+        <translation>After importing a project, select the device in the IED list on the left and click Connect IED above. Choose the access point and network A/B address from the project when needed; the port and local network adapter can be changed in the connection settings, and the default port is 102.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="36"/>
+        <source>切换与连接数量</source>
+        <translation>Switching and connection limits</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="36"/>
+        <source>点击另一个 IED 可切换显示，再通过上方按钮连接该设备。最多同时连接或正在连接 10 个 IED；各会话的点值、报告和日志独立保留。控制或预置未结束时不能切换，更换工程前须断开所有会话。</source>
+        <translation>Click another IED to switch the view, then connect it with the button above. Up to 10 IEDs can be connected or connecting at the same time; point values, reports and logs are kept per session. Switching is blocked while a control or setpoint operation is unfinished, and all sessions must be disconnected before changing the project.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="37"/>
+        <source>在线模型与重连</source>
+        <translation>Online model and reconnection</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="37"/>
+        <source>未加载工程时可直接连接，在线模型缺少的描述和类型不会凭空补全。工程与远端模型不一致或在线核验尚未完成时，写入、控制和报告操作会受限制。断线后需手动重连并重新订阅报告。</source>
+        <translation>Without a project you can connect directly, but descriptions and types missing from the online model are not filled in. Writes, controls and reports are restricted while the project and the remote model differ or online verification is incomplete. After a disconnect, reconnect manually and subscribe to reports again.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="41"/>
+        <source>点位读取与品质时标</source>
+        <translation>Point reading, quality and time tags</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="42"/>
+        <source>区分装置提供的数据与本工具的读取结果。</source>
+        <translation>Separates data reported by the device from this tool's read results.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="44"/>
+        <source>读取和自动刷新</source>
+        <translation>Reading and auto-refresh</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="44"/>
+        <source>选择遥信或遥测点可查看对象详情并立即读取；也可批量读取当前分类的可见点。自动刷新按固定 1 秒周期尝试，忙碌时跳过；单轮最多读取 512 点，较大的点表会分轮继续读取。</source>
+        <translation>Selecting an indication or measurement point shows its details and reads it immediately; you can also read all visible points in the current category. Auto-refresh runs on a fixed 1-second cycle and is skipped while busy; one round reads at most 512 points, and larger point tables continue over several rounds.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="45"/>
+        <source>装置品质与装置时标</source>
+        <translation>Device quality and device time tag</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="45"/>
+        <source>装置品质和装置时标来自装置自身的 q、t；本机读取结果与本地接收时间仅表示本工具是否读取成功以及收到数据的时间。模型未声明 q 或 t 时，对应信息显示“—”，不会推断品质或时标。</source>
+        <translation>Device quality and the device time tag come from the device's own q and t; the local read result and local receive time only show whether this tool read successfully and when the data arrived. When the model does not declare q or t, the value is shown as “—” and no quality or time tag is inferred.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="46"/>
+        <source>读取速度与显示</source>
+        <translation>Read speed and display</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="46"/>
+        <source>工程模型声明 q 或 t 时，读取点值后会追加相应请求，因此大点表的实际刷新周期可能变长。可以通过表头筛选缩小范围；对象详情可收起，需要时双击点表行，或点击遥信、遥测页签右侧的箭头图标恢复。</source>
+        <translation>When the engineering model declares q or t, reading a point also issues the corresponding requests, so the effective refresh cycle of a large point table can be longer. Narrow the range with header filters; the object details panel can be collapsed and restored by double-clicking a point row or clicking the arrow icon to the right of the Indications and Measurements tabs.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="50"/>
+        <source>服务端模型与模拟</source>
+        <translation>Server model and simulation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="51"/>
+        <source>选择工程模型并配置本机网络后启动模拟服务。</source>
+        <translation>Select an engineering model, configure the local network and start the simulated service.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="53"/>
+        <source>启动服务</source>
+        <translation>Starting the service</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="53"/>
+        <source>选择 SCD、ICD 或 CID 文件后，在 IED 列表查看模型。启动时选择承载网卡和工程中的 MMS 服务地址，确认网络配置后启动；没有 Communication 服务地址的模型无法启动。</source>
+        <translation>Select an SCD, ICD or CID file and inspect the model in the IED list. When starting, choose the hosting adapter and the MMS service address from the project, confirm the network settings and start; models without a Communication service address cannot be started.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="54"/>
+        <source>网络地址</source>
+        <translation>Network addresses</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="54"/>
+        <source>程序按所选地址配置辅助 IP，不修改网卡原有主地址、DHCP、网关或 DNS。可在启动配置中设置每个 IED / AccessPoint 的连接上限及停止时是否清理本次添加的辅助地址。</source>
+        <translation>The application configures the selected addresses as auxiliary IPs and leaves the adapter's primary address, DHCP, gateway and DNS untouched. The startup options set the connection limit per IED / AccessPoint and whether the auxiliary addresses added by this run are removed when stopping.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="55"/>
+        <source>点位模拟</source>
+        <translation>Point simulation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="55"/>
+        <source>单击点位查看对象详情，双击可编辑的遥信、遥测点修改模拟值。服务未启动时修改作为预设，启动后再尝试应用；预设值与实际读取值分别显示。服务运行时可在已启动的 IED 间切换查看。</source>
+        <translation>Click a point to see its object details, and double-click an editable indication or measurement point to change the simulated value. Changes made while the service is stopped are kept as presets and applied after starting; presets and actual values are shown separately. While the service runs you can switch between started IEDs.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="59"/>
+        <source>报告订阅与状态</source>
+        <translation>Report subscription and status</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="60"/>
+        <source>客户端订阅报告，服务端展示已观察到的会话状态与事件。</source>
+        <translation>The client subscribes to reports; the server shows the session states and events it has observed.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="62"/>
+        <source>客户端报告</source>
+        <translation>Client reports</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="62"/>
+        <source>在客户端打开报告订阅页面，选择报告控制块后订阅或发起总召。报告条目显示成员、值、原因与接收时间；“已订阅”表示本工具的订阅结果，并非对装置 RptEna 的回读。</source>
+        <translation>On the client, open the report subscription page, select a report control block and subscribe or start a general interrogation. Report entries show members, values, reason and receive time; “subscribed” is this tool's own result, not a read-back of the device's RptEna.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="63"/>
+        <source>服务端报告状态</source>
+        <translation>Server report status</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="63"/>
+        <source>服务端“报告状态”显示当前 IED 的在线会话和已观察到的报告控制块启停状态。尚未观察到相关事件时显示未知；会话断开或服务停止后，对应状态会清除。</source>
+        <translation>The server's Report status view shows online sessions of the current IED and the observed enable state of report control blocks. States stay unknown until the related events are observed, and are cleared when a session disconnects or the service stops.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="64"/>
+        <source>报告事件</source>
+        <translation>Report events</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="64"/>
+        <source>服务端“报告事件”入口可查看所有 IED 的报告记录。发送记录表示服务端提交了发送，不代表对端已经处理；可结合通信日志排查。</source>
+        <translation>The server's Report events view lists report records of all IEDs. A send record means the server submitted the report, not that the peer processed it; use the communication log to investigate.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="68"/>
+        <source>工程文件查看</source>
+        <translation>Engineering file viewer</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="69"/>
+        <source>离线浏览工程结构、通信地址和校验结果。</source>
+        <translation>Browse project structure, communication addresses and validation results offline.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="71"/>
+        <source>浏览模型</source>
+        <translation>Browsing the model</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="71"/>
+        <source>选择“文件查看”并打开 SCD、ICD、CID 或 SSD 文件。通过左侧模型树和搜索定位 IED、逻辑设备、逻辑节点与数据对象；选择 IED 可查看访问点和通信 IP 信息。</source>
+        <translation>Choose File viewer and open an SCD, ICD, CID or SSD file. Use the model tree on the left and search to locate IEDs, logical devices, logical nodes and data objects; selecting an IED shows its access points and communication IPs.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="72"/>
+        <source>校验与定位</source>
+        <translation>Validation and navigation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="72"/>
+        <source>查看文件校验问题，按提示定位到相应模型内容。文件查看仅用于浏览和校验，不会连接装置或启动模拟服务。</source>
+        <translation>Review file validation issues and use the hints to jump to the relevant model content. The file viewer only browses and validates; it never connects to devices or starts the simulated service.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="76"/>
+        <source>协议速查：模型与文件</source>
+        <translation>Protocol reference: model and files</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="77"/>
+        <source>常用模型层级、对象引用和 SCL 文件。</source>
+        <translation>Model hierarchy, object references and SCL files.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="79"/>
+        <source>信息模型</source>
+        <translation>Information model</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="79"/>
+        <source>IED（智能电子设备）→ LD（逻辑设备）→ LN（逻辑节点）→ DO（数据对象）→ DA（数据属性）。对象引用用于定位具体数据；实际名称与结构以工程文件和装置模型为准。</source>
+        <translation>IED (intelligent electronic device) → LD (logical device) → LN (logical node) → DO (data object) → DA (data attribute). Object references locate specific data; actual names and structure follow the project file and the device model.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="80"/>
+        <source>常见逻辑节点</source>
+        <translation>Common logical nodes</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="80"/>
+        <source>LLN0：逻辑设备公共信息；XCBR：断路器；MMXU：测量；PTOC：过电流保护。一个装置可包含多个逻辑设备和逻辑节点。</source>
+        <translation>LLN0: logical device common information; XCBR: circuit breaker; MMXU: measurement; PTOC: overcurrent protection. One device can contain several logical devices and logical nodes.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="81"/>
+        <source>SCL 文件</source>
+        <translation>SCL files</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="81"/>
+        <source>SCD：站级系统配置；ICD：IED 能力描述；CID：配置后的 IED 描述；SSD：系统规格描述。文件中的通信地址与数据模型仍需和现场装置核对。</source>
+        <translation>SCD: station system configuration; ICD: IED capability description; CID: configured IED description; SSD: system specification description. Communication addresses and data models in the file still need checking against the device on site.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="85"/>
+        <source>协议速查：FC 与数据类型</source>
+        <translation>Protocol reference: FC and data types</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="86"/>
+        <source>功能约束、常见数据类及品质时标。</source>
+        <translation>Functional constraints, common data classes, quality and time tags.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="88"/>
+        <source>常见功能约束 FC</source>
+        <translation>Common functional constraints (FC)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="88"/>
+        <source>ST：状态信息；MX：测量值；SP：设定值；CF：配置；CO：控制。FC 用于区分数据属性的用途，不表示该属性一定可写。</source>
+        <translation>ST: status information; MX: measurands; SP: setpoint; CF: configuration; CO: control. FC distinguishes what a data attribute is used for and does not mean it is writable.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="89"/>
+        <source>常见公共数据类 CDC</source>
+        <translation>Common data classes (CDC)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="89"/>
+        <source>SPS：单点状态；DPS：双点状态；MV：测量值；SPC：单点可控状态；DPC：双点可控状态。具体对象包含哪些属性，以模型定义为准。</source>
+        <translation>SPS: single point status; DPS: double point status; MV: measured value; SPC: controllable single point; DPC: controllable double point. Which attributes an object has follows its model definition.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="90"/>
+        <source>品质和时标</source>
+        <translation>Quality and time tags</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="90"/>
+        <source>q 表示装置提供的品质信息，t 表示装置时标；可结合品质、时钟状态与本机接收时间分析数据。缺少 q 或 t 时，不应推断品质良好或使用本机时间代替装置时标。</source>
+        <translation>q carries the quality reported by the device and t its time tag; analyse data together with quality, clock state and the local receive time. Without q or t, do not assume good quality or replace the device time tag with the local time.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="94"/>
+        <source>协议速查：报告与控制</source>
+        <translation>Protocol reference: reports and control</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="95"/>
+        <source>数据集、报告控制块、触发原因和控制模型。</source>
+        <translation>Data sets, report control blocks, trigger reasons and control models.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="97"/>
+        <source>数据集与报告控制块</source>
+        <translation>Data sets and report control blocks</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="97"/>
+        <source>DataSet 是数据成员集合，RCB（报告控制块）决定报告相关配置。URCB 为无缓冲报告；BRCB 可缓冲事件，但仍受装置配置和缓冲容量限制，不能保证断线期间事件不丢失。</source>
+        <translation>A DataSet is a set of data members, and an RCB (report control block) holds the report configuration. URCB is unbuffered; BRCB buffers events but is still limited by device configuration and buffer capacity, so events may still be lost while disconnected.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="98"/>
+        <source>常见报告字段</source>
+        <translation>Common report fields</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="98"/>
+        <source>RptID：报告标识；DatSet：关联数据集；TrgOps：触发选项；BufTm：缓冲时间；IntgPd：完整性周期；ConfRev：配置版本。常见触发包括数据变化 dchg、品质变化 qchg、数据更新 dupd、周期和 GI（总召）。</source>
+        <translation>RptID: report identifier; DatSet: associated data set; TrgOps: trigger options; BufTm: buffer time; IntgPd: integrity period; ConfRev: configuration revision. Common triggers are data change (dchg), quality change (qchg), data update (dupd), integrity and GI (general interrogation).</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="99"/>
+        <source>控制模型</source>
+        <translation>Control model</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="99"/>
+        <source>常见控制方式包括直接执行和先选择后执行（SBO）；是否需要增强安全检查取决于装置模型与配置。命令被受理不等于现场设备已动作，应结合状态点或报告确认。</source>
+        <translation>Common control modes are direct execution and select-before-operate (SBO); whether enhanced security checks apply depends on the device model and configuration. A command being accepted does not mean the device has operated, so confirm with a status point or report.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="103"/>
+        <source>协议速查：通信方式</source>
+        <translation>Protocol reference: communication</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="104"/>
+        <source>区分 MMS、GOOSE 和采样值通信。</source>
+        <translation>Distinguishes MMS, GOOSE and sampled values.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="106"/>
+        <source>MMS</source>
+        <translation>MMS</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="106"/>
+        <source>MMS 常用于客户端与服务端之间的模型浏览、读写、控制和报告，通常使用 TCP 102 端口；现场仍应核对装置端口和网络配置。</source>
+        <translation>MMS is used between client and server for model browsing, read/write, control and reporting, usually on TCP port 102; still verify the device port and network settings on site.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="107"/>
+        <source>GOOSE 与 SV</source>
+        <translation>GOOSE and SV</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="107"/>
+        <source>GOOSE 常用于事件信息发布；SV（采样值）用于发布采样数据。二者是 IEC 61850 中与 MMS 不同的通信方式，本工具当前不提供 GOOSE 或 SV 调试功能。</source>
+        <translation>GOOSE publishes event information; SV (sampled values) publishes sampled data. Both are IEC 61850 communication methods separate from MMS; this tool does not provide GOOSE or SV debugging.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="181"/>
+        <source>文档目录</source>
+        <translation>Contents</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="196"/>
+        <source>搜索标题和正文</source>
+        <translation>Search titles and text</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="197"/>
+        <source>搜索文档</source>
+        <translation>Search documentation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="204"/>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="206"/>
+        <source>清除搜索</source>
+        <translation>Clear search</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="215"/>
+        <source>找到 %1 条结果</source>
+        <translation>%1 results found</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/Iec61850EngineeringGuideDialog.qml" line="216"/>
+        <source>没有找到匹配内容</source>
+        <translation>No matching content</translation>
     </message>
 </context>
 <context>

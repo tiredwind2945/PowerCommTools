@@ -134,6 +134,7 @@ private slots:
     void sessionLifecycleLogsKeepPeerIdentity();
     void submissionLogsKeepRequestedPeerAfterClosure();
     void assignsPointValuesAndSendsTestFlag();
+    void timestampsSpontaneousStatusWhenSoeEnabled();
     void preparesAndSubmitsManualTestPoint();
     void conformanceDataValidationAndCache();
     void conformanceControlAndSetpointCatalog();
@@ -994,6 +995,63 @@ void Iec104ServerControllerTest::assignsPointValuesAndSendsTestFlag()
     c.stop(); QTRY_VERIFY(!c.busy());
 }
 
+void Iec104ServerControllerTest::timestampsSpontaneousStatusWhenSoeEnabled()
+{
+    using PowerComm::Iec104::PointSample;
+    using PowerComm::Iec104::TimestampKind;
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Iec104ServerController controller;
+    QVERIFY(importPoints(controller, writePointTable(dir, QByteArrayLiteral(
+        "ioa,name,type\n1001,status,YX\n6001,command,YK\n"))));
+    QVERIFY(controller.setFeedbackMapping(6001, 1001));
+    QVERIFY(!controller.soeEnabled());
+    const QString address = QStringLiteral("127.0.0.1");
+    QVERIFY(controller.applyAdvancedSettings(address, 1, 2, true).isEmpty());
+    QVERIFY(!controller.applyAdvancedSettings(address, 255, 1, false).isEmpty());
+    QVERIFY(controller.soeEnabled());
+    const QString port = freePort();
+    QVERIFY(!port.isEmpty());
+    QVERIFY(startServer(controller, address, port, "1", "2"));
+    QTRY_VERIFY(controller.running());
+    QVERIFY(!controller.applyAdvancedSettings(address, 1, 2, false).isEmpty());
+    Iec104Client client;
+    QSignalSpy samples(&client, &Iec104Client::pointSampleReceived);
+    client.connectTo(address, port.toInt());
+    QTRY_COMPARE(controller.activeClientCount(), 1);
+
+    QVERIFY(controller.assignStatusValue(1001, true, 0x80, true, true));
+    QTRY_COMPARE(samples.size(), 1);
+    auto sample = samples.takeFirst().at(0).value<PointSample>();
+    QCOMPARE(sample.ioa, quint32(1001));
+    QCOMPARE(sample.typeId, quint8(30));
+    QCOMPARE(sample.causeOfTransmission, quint8(3));
+    QCOMPARE(sample.timestamp.kind, TimestampKind::Cp56Time2a);
+    QVERIFY(sample.timestamp.date.isValid());
+    QVERIFY(sample.timestamp.time.isValid());
+    QCOMPARE(sample.quality, quint8(0x80));
+    QVERIFY(sample.test);
+
+    QVERIFY(client.sendRemoteControl(6001, false));
+    QTRY_COMPARE(samples.size(), 1);
+    sample = samples.takeFirst().at(0).value<PointSample>();
+    QCOMPARE(sample.ioa, quint32(1001));
+    QCOMPARE(sample.typeId, quint8(30));
+    QCOMPARE(sample.causeOfTransmission, quint8(3));
+    QCOMPARE(sample.timestamp.kind, TimestampKind::Cp56Time2a);
+    QVERIFY(!sample.value.toBool());
+
+    client.sendGeneralInterrogation();
+    QTRY_VERIFY(!samples.isEmpty());
+    const auto snapshot = samples.first().at(0).value<PointSample>();
+    QCOMPARE(snapshot.typeId, quint8(1));
+    QCOMPARE(snapshot.causeOfTransmission, quint8(20));
+    QCOMPARE(snapshot.timestamp.kind, TimestampKind::None);
+    client.disconnect();
+    controller.stop();
+    QTRY_VERIFY(!controller.busy());
+}
+
 void Iec104ServerControllerTest::preparesAndSubmitsManualTestPoint()
 {
     Iec104ServerController controller;
@@ -1667,6 +1725,16 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     auto *advancedIp = page->findChild<QObject *>("le_104srv_advanced_address"); QVERIFY(advancedIp);
     auto *advancedCa = page->findChild<QObject *>("le_104srv_advanced_ca"); QVERIFY(advancedCa);
     auto *advancedCaSize = page->findChild<QObject *>("cmb_104srv_advanced_ca_size"); QVERIFY(advancedCaSize);
+    auto *advancedSoe = page->findChild<QObject *>("chk_104srv_advanced_soe"); QVERIFY(advancedSoe);
+    QVERIFY(!advancedSoe->property("checked").toBool());
+    QVERIFY(advancedSoe->setProperty("checked", true));
+    QVERIFY(QMetaObject::invokeMethod(advancedCancel, "clicked"));
+    QTRY_VERIFY(!advancedDialog->property("visible").toBool());
+    QVERIFY(!c->soeEnabled());
+    QVERIFY(QMetaObject::invokeMethod(advancedButton, "clicked"));
+    QTRY_VERIFY(advancedDialog->property("visible").toBool());
+    QVERIFY(!advancedSoe->property("checked").toBool());
+    QVERIFY(advancedSoe->setProperty("checked", true));
     QCOMPARE(advancedCaSize->property("currentIndex").toInt(), 0);
     QVERIFY(advancedCaSize->setProperty("currentIndex", 1));
     advancedIp->setProperty("text", "127.0.0.1");
@@ -1675,7 +1743,8 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QTRY_VERIFY(!advancedDialog->property("visible").toBool());
     QCOMPARE(c->listenAddress(), QStringLiteral("127.0.0.1"));
     QCOMPARE(c->commonAddressSize(), 1);
-    QVERIFY(c->applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1, 2).isEmpty());
+    QVERIFY(c->soeEnabled());
+    QVERIFY(c->applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1, 2, false).isEmpty());
     port->setProperty("text", testPort);
     // 当前生效的监听地址与 CA 常驻展示在启动按钮下方。
     auto *effective = page->findChild<QObject *>("lbl_104srv_effective"); QVERIFY(effective);

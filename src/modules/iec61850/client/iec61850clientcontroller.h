@@ -67,6 +67,9 @@ class Iec61850ClientController : public QObject
     Q_PROPERTY(QAbstractItemModel *reportModel READ reportModel CONSTANT)
     Q_PROPERTY(int reportCount READ reportCount NOTIFY reportsChanged)
     Q_PROPERTY(int visibleReportCount READ visibleReportCount NOTIFY reportsChanged)
+    Q_PROPERTY(int selectedReportCount READ selectedReportCount NOTIFY reportsChanged)
+    Q_PROPERTY(int selectedVisibleReportCount READ selectedVisibleReportCount NOTIFY reportsChanged)
+    Q_PROPERTY(bool autoRestoreReports READ autoRestoreReports WRITE setAutoRestoreReports NOTIFY reportsChanged)
     /// 报告条目（数据集成员的实际上送记录），供现场核对 SOE 顺序与上送原因。
     Q_PROPERTY(QAbstractItemModel *reportEntryModel READ reportEntryModel CONSTANT)
     Q_PROPERTY(int reportEntryCount READ reportEntryCount NOTIFY reportsChanged)
@@ -121,6 +124,10 @@ public:
     QAbstractItemModel *reportModel() { return &m_reportFilter; }
     int reportCount() const { return m_reports.rowCount(); }
     int visibleReportCount() const { return m_reportFilter.rowCount(); }
+    int selectedReportCount() const;
+    int selectedVisibleReportCount() const;
+    bool autoRestoreReports() const { return m_autoRestoreReports; }
+    void setAutoRestoreReports(bool enabled);
     QAbstractItemModel *reportEntryModel() { return &m_reportEntries; }
     int reportEntryCount() const { return m_reportEntries.count(); }
     CommunicationLogController *logController() { return &m_log; }
@@ -156,6 +163,9 @@ public:
     Q_INVOKABLE QVariantMap pointDetails(int visibleRow) const;
     /// row 为报告列表（过滤后）的可见行下标。
     Q_INVOKABLE bool setReportEnabled(int row, bool enabled);
+    Q_INVOKABLE void setReportSelected(int row, bool selected);
+    Q_INVOKABLE void selectVisibleReports(bool selected);
+    Q_INVOKABLE bool setSelectedReportsEnabled(bool enabled);
     Q_INVOKABLE bool triggerGeneralInterrogation(int row);
     Q_INVOKABLE void setReportSearchText(const QString &text);
     /// 清空报告条目（不改变订阅状态）。
@@ -263,6 +273,12 @@ private:
     void finishReadBatch();
     void flushReportWindows();
     void persistConfiguration();
+    void loadReportPreferences();
+    void persistReportPreferences();
+    void disableAutoRefreshForReport();
+    void startNextReportOperation();
+    bool startReportOperations(const QList<QPair<QString, QString>> &reports, bool enabled,
+                               bool restore = false);
     void setError(const QString &message, const QString &correlationId = {});
     void setError(const PowerComm::Error &error, const QString &message = {});
     void setStatus(const QString &message);
@@ -302,6 +318,9 @@ private:
     bool m_wasAssociated = false;
     QString m_filePath;
     PowerComm::Data::SclModel m_document;
+    // 只缓存最近两份未包含运行值的工程点表，避免来回切换时重复展开和排序。
+    QHash<QPair<int, QString>, QVector<Iec61850PointRow>> m_engineeringPointCache;
+    QList<QPair<int, QString>> m_engineeringPointCacheOrder;
     QHash<QString, QString> m_iedAddresses;
     int m_selectedIed = -1;
     int m_category = Iec61850PointRow::TeleSignal;
@@ -311,6 +330,20 @@ private:
     Iec61850PointFilterModel m_pointFilter;
     Iec61850ClientReportModel m_reports;
     Iec61850ClientReportFilterModel m_reportFilter;
+    struct ReportOperation {
+        QString domain;
+        QString reference;
+        bool enabled = false;
+    };
+    QQueue<ReportOperation> m_reportOperations;
+    ReportOperation m_activeReportOperation;
+    bool m_reportOperationsActive = false;
+    bool m_reportRestoreInitialRead = false;
+    int m_reportOperationsSucceeded = 0;
+    int m_reportOperationsFailed = 0;
+    bool m_autoRestoreReports = false;
+    QString m_reportPreferencesGroup;
+    QStringList m_savedReportReferences;
     std::unique_ptr<PowerCommTools::Iec61850::ReportMemberResolver> m_reportResolver;
     QSet<QString> m_unmappedReportMembers;
     PowerComm::Iec61850::Iec61850Client m_client;
