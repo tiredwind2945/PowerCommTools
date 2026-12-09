@@ -459,12 +459,17 @@ Panel {
                             Repeater {
                                 model: modelData
                                 RowLayout {
+                                    id: evidenceRow
                                     required property var modelData
                                     Layout.fillWidth: true
                                     spacing: 10
                                     Label {
                                         text: modelData.label
-                                        Layout.preferredWidth: 62
+                                        objectName: "lbl_communicationlog_event_evidence_key"
+                                        Layout.preferredWidth: Math.min(138, Math.max(0, (evidenceRow.width - evidenceRow.spacing) * 0.40))
+                                        Layout.minimumWidth: 0
+                                        Layout.maximumWidth: Layout.preferredWidth
+                                        wrapMode: Text.Wrap
                                         Layout.alignment: Qt.AlignTop
                                         color: Theme.secondaryText
                                         font.pixelSize: Theme.fontSmall
@@ -472,10 +477,11 @@ Panel {
                                     TextEdit {
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
+                                        objectName: "txt_communicationlog_event_evidence_value"
                                         text: modelData.value
                                         readOnly: true
                                         selectByMouse: true
-                                        wrapMode: TextEdit.WrapAnywhere
+                                        wrapMode: TextEdit.Wrap
                                         color: root.ink
                                         font.pixelSize: Theme.fontSmall
                                     }
@@ -937,12 +943,17 @@ Panel {
         modal: true
         standardButtons: Dialog.Close
         contentItem: Loader {
+            id: archiveLoader
             active: archiveDialog.visible
             source: "CommunicationLogArchiveView.qml"
             onLoaded: {
                 if (archiveDialog.initialFile.toString().length) item.openFile(archiveDialog.initialFile);
-                else item.openFileDialog();
+                else item.openFileDialog(true);
             }
+        }
+        Connections {
+            target: archiveLoader.item
+            function onInitialFileSelectionCanceled() { archiveDialog.close(); }
         }
         onClosed: initialFile = ""
     }

@@ -25,6 +25,7 @@ class Iec104ConnectionsTest : public QObject
 private slots:
     void init() { QSettings().clear(); }
     void settingsAndValidation();
+    void duplicateEndpointAcrossSavePaths();
     void persistenceFailureKeepsList();
     void simultaneousConnectionsAndCommandTarget();
     void exportBlocksRemoval();
@@ -100,6 +101,69 @@ void Iec104ConnectionsTest::settingsAndValidation()
     QCOMPARE(restored.count(), 1);
 }
 
+void Iec104ConnectionsTest::duplicateEndpointAcrossSavePaths()
+{
+    {
+        Iec104ConnectionModel model;
+        QVERIFY(model.configureConnection(0, "first", "2001:db8::17", 24304));
+        // Numeric comparison must also detect an equivalent spelling of the same IPv6 address.
+        QVERIFY(!model.addConnection("duplicate", "2001:0db8:0:0:0:0:0:17", 24304, 1));
+        QVERIFY(model.addConnection("other-ca", "2001:db8::17", 24304, 2));
+        QVERIFY(model.addConnection("other-port", "2001:db8::17", 24305, 1));
+        QVERIFY(!model.configureConnection(2, "other-port", "2001:db8::17", 24304));
+        QVERIFY(model.selectConnection(2));
+        auto *differentPort = model.activeController();
+        QVERIFY(!differentPort->saveConfiguration("2001:db8::17", 24304));
+        QCOMPARE(differentPort->serverPort(), 24305);
+        // Rejected before the missing point table check or any network operation.
+        QVERIFY(!differentPort->connectToServer("2001:db8::17", 24304));
+        QVERIFY(differentPort->errorText().contains(QStringLiteral("相同")));
+        QCOMPARE(differentPort->serverPort(), 24305);
+        QVERIFY(!differentPort->connected() && !differentPort->connecting());
+
+        QVERIFY(model.selectConnection(1));
+        auto *differentCa = model.activeController();
+        QSignalSpy changed(differentCa, &Iec104ClientController::configurationChanged);
+        const auto before = differentCa->connectionSettings();
+        const auto message = differentCa->applyConnectionOptions(1, "2001:db8::1", false, 17000, 1);
+        QVERIFY(message.contains(QStringLiteral("相同")));
+        QCOMPARE(changed.size(), 0);
+        QCOMPARE(differentCa->commonAddress(), before.commonAddress);
+        QCOMPARE(differentCa->commonAddressSize(), before.commonAddressSize);
+        QCOMPARE(differentCa->localAddress(), before.localAddress);
+        QCOMPARE(differentCa->autoReconnect(), before.autoReconnect);
+        QCOMPARE(differentCa->reconnectIntervalMs(), before.reconnectIntervalMs);
+        QVERIFY(differentCa->applyConnectionOptions(3, {}, false, 17000, 1).isEmpty());
+    }
+    Iec104ConnectionModel restored;
+    QCOMPARE(restored.count(), 3);
+    QCOMPARE(restored.activeIndex(), 1);
+    QCOMPARE(restored.activeController()->commonAddress(), 3);
+    QCOMPARE(restored.activeController()->commonAddressSize(), 1);
+    QCOMPARE(restored.activeController()->reconnectIntervalMs(), 17000);
+    QVERIFY(!restored.activeController()->autoReconnect());
+    QVERIFY(!restored.activeController()->connected());
+
+    // A previously saved duplicate remains visible and independently repairable after reopening.
+    QSettings settings;
+    const auto key = QStringLiteral("protocols/iec104/clientConnections/connections");
+    auto saved = settings.value(key).toList();
+    auto legacy = saved.at(1).toMap();
+    legacy["commonAddress"] = 1;
+    saved[1] = legacy;
+    settings.setValue(key, saved);
+    settings.sync();
+    {
+        Iec104ConnectionModel legacyModel;
+        QCOMPARE(legacyModel.count(), 3);
+        QCOMPARE(legacyModel.activeController()->commonAddress(), 1);
+        QVERIFY(legacyModel.activeController()->applyConnectionOptions(2, {}, false, 17000, 1).isEmpty());
+    }
+    Iec104ConnectionModel repaired;
+    QCOMPARE(repaired.count(), 3);
+    QCOMPARE(repaired.activeController()->commonAddress(), 2);
+}
+
 void Iec104ConnectionsTest::persistenceFailureKeepsList()
 {
     Iec104ConnectionModel model;
@@ -115,6 +179,13 @@ void Iec104ConnectionsTest::persistenceFailureKeepsList()
     const auto restore = qScopeGuard([&] {
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, previous.absolutePath());
     });
+    const auto oldOptions = selected->connectionSettings();
+    QVERIFY(!selected->applyConnectionOptions(8, "127.0.0.3", false, 12000, 1).isEmpty());
+    QCOMPARE(selected->commonAddress(), oldOptions.commonAddress);
+    QCOMPARE(selected->commonAddressSize(), oldOptions.commonAddressSize);
+    QCOMPARE(selected->localAddress(), oldOptions.localAddress);
+    QCOMPARE(selected->autoReconnect(), oldOptions.autoReconnect);
+    QCOMPARE(selected->reconnectIntervalMs(), oldOptions.reconnectIntervalMs);
     QVERIFY(!model.addConnection("third", "127.0.0.2", 2404, 1));
     QCOMPARE(model.count(), 2);
     QCOMPARE(model.activeController(), selected);

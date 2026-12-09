@@ -4035,8 +4035,8 @@ Only records still retained are saved; omitted or cleared content cannot be reco
     </message>
     <message>
         <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="84"/>
-        <source>Excel/RCD：每个四遥分组包含点号 0 时按 0 基，否则按 1 基；Excel 表头起始地址优先，未声明时使用四遥固定分段，跳号保留地址空洞。CSV：地址列表头必须为 IOA，并作为绝对地址直接使用；另需包含 name、type（YX/YC/YK/YT），可选 unit。无效行会提示，重复地址采用最后一条；CSV 无效数据仍整批拒绝。文件上限 32 MiB。</source>
-        <translation>Excel/RCD: each YX/YC/YK/YT group is zero-based when it contains point 0; otherwise it is one-based. An Excel header start address takes precedence; when absent, fixed type segments are used and address gaps are preserved. CSV: the address column must be named IOA and is used as an absolute address; include name and type (YX/YC/YK/YT), with optional unit. Invalid rows are reported and the last duplicate address wins; invalid CSV data rejects the entire import. Maximum file size: 32 MiB.</translation>
+        <source>Excel/RCD：每个四遥分组包含点号 0 时按 0 基，否则按 1 基；Excel 表头起始地址优先，未声明时使用四遥固定分段，跳号保留地址空洞。遇到重复映射时保留最后处理的条目。CSV：地址列 IOA 是绝对地址，另需 name、type（YX/YC/YK/YT），unit 可选。同类型重复 IOA 等地址冲突或无效数据会导致整表拒绝，不会按最后一行覆盖。文件上限 32 MiB。</source>
+        <translation>Excel/RCD: each YX/YC/YK/YT group is zero-based if it contains point 0; otherwise it is one-based. An Excel header start address takes precedence; otherwise fixed type segments are used. Gaps are preserved. For duplicate mappings, the last processed entry is kept. CSV: IOA is an absolute address. The name and type (YX/YC/YK/YT) columns are required; unit is optional. Address conflicts, including duplicate IOAs within the same type, or invalid data reject the whole CSV; the last row does not overwrite the earlier one. File limit: 32 MiB.</translation>
     </message>
     <message>
         <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="98"/>
@@ -5933,6 +5933,94 @@ Criteria: %3</translation>
         <source>已配置测试数据源，等待主站召唤。</source>
         <translation>Test data source configured; waiting for master interrogation.</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="12"/>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="35"/>
+        <source>数据模拟已停止</source>
+        <translation>Simulation stopped</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="13"/>
+        <source>正在初始化模拟数据</source>
+        <translation>Initializing simulated data</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="14"/>
+        <source>正在停止数据模拟</source>
+        <translation>Stopping simulation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="16"/>
+        <source>数据模拟运行中</source>
+        <translation>Simulation running</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="16"/>
+        <source>数据模拟运行中 · 等待主站</source>
+        <translation>Simulation running · Waiting for a master</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="19"/>
+        <source>%1 · 已更新 %2 点次 · 本地提交 %3 点次 · 失败 %4 点次</source>
+        <translation>%1 · Updates %2 · Local submissions %3 · Failures %4</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="35"/>
+        <source>数据模拟已停止：本地提交 %1 点次，失败 %2 点次。</source>
+        <translation>Simulation stopped: %1 local submissions, %2 failures.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="97"/>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="112"/>
+        <source>数据模拟正在运行或停止中。</source>
+        <translation>Simulation is running or stopping.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="100"/>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="120"/>
+        <source>请检查模拟范围和周期：上下限须为有限短浮点数且下限不大于上限，遥测周期为 1–60 秒，遥信间隔为 1–3600 秒，变化比例为 1–100% 的整数，遥测波动幅度为量程的 0–100%。</source>
+        <translation>Check the simulation range and intervals. The limits must be finite single-precision values, with the minimum no greater than the maximum. Measurement interval: 1–60 s; indication interval: 1–3600 s; change rates: integers from 1–100%; amplitude: 0–100% of span.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="103"/>
+        <source>模拟参数保存失败，请检查设置存储是否可写。</source>
+        <translation>Could not save simulation settings. Check that settings storage is writable.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="114"/>
+        <source>请先在模拟服务端启动监听，并等待当前操作完成。</source>
+        <translation>Start the simulator listener and wait for the current operation to finish.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="117"/>
+        <source>当前点表没有可模拟的遥信或遥测点。</source>
+        <translation>The point table has no indications or measurements to simulate.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="131"/>
+        <source>模拟参数保存失败，本次模拟继续运行。</source>
+        <translation>Could not save simulation settings. This simulation will continue.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="132"/>
+        <source>开始全点表数据模拟，向所有活动主站上送（COT=3，T=%1）。</source>
+        <translation>Simulating the entire point table and sending updates to all active masters (COT=3, T=%1).</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="162"/>
+        <source>模拟点表发生变化，请重新启动数据模拟。</source>
+        <translation>The simulated point table changed. Restart simulation.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="178"/>
+        <source>模拟点值未被 Core 受理。</source>
+        <translation>The protocol core did not accept the simulated value.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulationcontroller.cpp" line="225"/>
+        <source>数据模拟：%1；已更新的点值保留。</source>
+        <translation>Simulation: %1. Values already updated are retained.</translation>
+    </message>
 </context>
 <context>
     <name>Iec104ServerPage</name>
@@ -6251,6 +6339,181 @@ Criteria: %3</translation>
         <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="550"/>
         <source>全不选</source>
         <translation>Deselect all</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="398"/>
+        <source>配置端点 %1:%2 · CA %3</source>
+        <translation>Configured %1:%2 · CA %3</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="463"/>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="511"/>
+        <source>数据模拟</source>
+        <translation>Data simulation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="478"/>
+        <source>模拟参数</source>
+        <translation>Simulation settings</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="481"/>
+        <source>设置并保存数据模拟参数</source>
+        <translation>Configure and save simulation settings</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="490"/>
+        <source>收起数据模拟</source>
+        <translation>Collapse data simulation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="490"/>
+        <source>展开数据模拟</source>
+        <translation>Expand data simulation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="510"/>
+        <source>正在停止…</source>
+        <translation>Stopping…</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="510"/>
+        <source>启用模拟</source>
+        <translation>Enable simulation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="535"/>
+        <source>关闭后停止新增模拟数据，保留当前点值和监听；已提交的报文可能继续送达。</source>
+        <translation>Stops new simulated updates without changing current values or stopping the listener. Frames already submitted may still arrive.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerPage.qml" line="536"/>
+        <source>使用已保存参数模拟全部遥信、遥测；请先导入点表并启动监听，齿轮入口可提前设置参数。</source>
+        <translation>Uses saved settings to simulate all indications and measurements. Import a point table and start the listener first. You can configure settings in advance.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ServerSimulationDialog</name>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="22"/>
+        <source>网关数据模拟</source>
+        <translation>Gateway data simulation</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="42"/>
+        <source>请输入有效的数值、比例和周期。</source>
+        <translation>Enter valid numbers, percentages, and intervals.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="62"/>
+        <source>保存参数不会启动模拟。启用后依据已导入点表模拟数据，向所有活动主站上送。</source>
+        <translation>Saving does not start simulation. When enabled, simulation uses the imported point table and sends updates to all active masters.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="85"/>
+        <source>遥测设置</source>
+        <translation>Measurements</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="100"/>
+        <source>下限</source>
+        <translation>Minimum</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="109"/>
+        <source>上限</source>
+        <translation>Maximum</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="118"/>
+        <source>更新周期</source>
+        <translation>Update interval</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="124"/>
+        <source>秒（1–60）</source>
+        <translation>s (1–60)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="132"/>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="209"/>
+        <source>变化比例</source>
+        <translation>Change rate</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="138"/>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="215"/>
+        <source>%（1–100）</source>
+        <translation>% (1–100)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="146"/>
+        <source>波动幅度</source>
+        <translation>Amplitude</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="153"/>
+        <source>%量程（0–100）</source>
+        <translation>% of span (0–100)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="160"/>
+        <source>每轮按比例随机选点，其余点保持原值；波动幅度按上限与下限之差计算，各点保留原单位。</source>
+        <translation>Each cycle randomly selects points at the specified rate. Other values stay unchanged. Amplitude is based on the difference between the limits, and points keep their original units.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="179"/>
+        <source>遥信设置</source>
+        <translation>Indications</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="194"/>
+        <source>翻转间隔</source>
+        <translation>Toggle interval</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="201"/>
+        <source>秒（1–3600）</source>
+        <translation>s (1–3600)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="222"/>
+        <source>按比例随机翻转合分状态，数量向上取整，同一轮不重复选点。</source>
+        <translation>Randomly toggles indications at the specified rate. The number is rounded up; no point is selected twice in one cycle.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="233"/>
+        <source>启动时全部遥测在范围内初始化；无主站时继续更新，点数较多时实际周期可能延长。</source>
+        <translation>All measurements start within range. Updates continue with no master connected. Large point tables can extend the actual interval.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="241"/>
+        <source>本次使用测试位 T=1，主站可能不写入实时库。</source>
+        <translation>The test flag is set (T=1). Masters may ignore these updates.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="242"/>
+        <source>本次使用正常数据 T=0、有效品质；遥控和遥调不参与自动变化。</source>
+        <translation>Updates use T=0 and valid quality. Control and setpoint commands are not simulated automatically.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="255"/>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="62"/>
+        <location filename="../../modules/iec104/server/Iec104ServerSimulationDialog.qml" line="261"/>
+        <source>保存参数</source>
+        <translation>Save settings</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ServerSimulation</name>
+    <message>
+        <location filename="../../modules/iec104/server/iec104serversimulation.cpp" line="107"/>
+        <source>模拟数据计算失败，已停止模拟。</source>
+        <translation>Could not calculate simulated data. Simulation stopped.</translation>
     </message>
 </context>
 <context>

@@ -1,4 +1,5 @@
 #include "iec104servercontroller.h"
+#include "languageservice.h"
 
 #include <powercomm/iec104/iec104client.h>
 #include <QGuiApplication>
@@ -129,6 +130,7 @@ private slots:
     void stopsDuringInitializationAndRestartsListener();
     void releasesDuringBackgroundWork();
     void operatesSimulationPage();
+    void englishOfflineSimulationFeedback();
 };
 
 void Iec104ServerSimulationTest::validatesAndPersistsOptions()
@@ -1070,6 +1072,62 @@ void Iec104ServerSimulationTest::operatesSimulationPage()
     QTRY_VERIFY(!controller->simulationActive());
     controller->stop();
     QTRY_VERIFY(!controller->busy());
+    QCOMPARE(warnings.size(), 0);
+}
+
+void Iec104ServerSimulationTest::englishOfflineSimulationFeedback()
+{
+    LanguageService language;
+    QVERIFY(language.setLanguage(QStringLiteral("en")));
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC104/Iec104ServerPage.qml")));
+    std::unique_ptr<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    QQuickWindow window;
+    window.resize(1120, 720);
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    QVERIFY(item);
+    item->setParentItem(window.contentItem());
+    item->setSize(QSizeF(1120, 720));
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto find = [&](const char *name) { return page->findChild<QObject *>(QString::fromLatin1(name)); };
+    auto *controller = page->findChild<Iec104ServerController *>();
+    auto *endpoint = find("lbl_104srv_effective");
+    auto *status = find("lbl_104srv_simulation_status");
+    auto *settings = find("btn_104srv_simulation_settings");
+    auto *dialog = find("dlg_104srv_simulation");
+    auto *save = find("btn_104srv_simulation_save");
+    auto *minimum = find("le_104srv_simulation_minimum");
+    auto *error = find("lbl_104srv_simulation_error");
+    QVERIFY(controller && endpoint && status && settings && dialog && save && minimum && error);
+    const auto text = [](QObject *object) { return object->property("text").toString(); };
+    QVERIFY(!controller->running());
+    QCOMPARE(text(endpoint), QStringLiteral("Configured 0.0.0.0:2404 · CA 1"));
+    QVERIFY(text(status).startsWith(QStringLiteral("Simulation stopped")));
+    QVERIFY(QMetaObject::invokeMethod(settings, "clicked"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QCOMPARE(dialog->property("title").toString(), QStringLiteral("Gateway data simulation"));
+    QCOMPARE(minimum->property("label").toString(), QStringLiteral("Minimum"));
+    QCOMPARE(text(save), QStringLiteral("Save settings"));
+
+    minimum->setProperty("text", QString());
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+    QCOMPARE(text(error), QStringLiteral("Enter valid numbers, percentages, and intervals."));
+    minimum->setProperty("text", QStringLiteral("200"));
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+    QVERIFY(text(error).startsWith(QStringLiteral("Check the simulation range and intervals.")));
+    QVERIFY(dialog->property("visible").toBool());
+    minimum->setProperty("text", QStringLiteral("42"));
+    QVERIFY(QMetaObject::invokeMethod(save, "clicked"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QVERIFY(!controller->running() && !controller->simulationActive());
+    QVERIFY(QMetaObject::invokeMethod(settings, "clicked"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QCOMPARE(text(minimum), QStringLiteral("42"));
+    QVERIFY(text(error).isEmpty());
     QCOMPARE(warnings.size(), 0);
 }
 

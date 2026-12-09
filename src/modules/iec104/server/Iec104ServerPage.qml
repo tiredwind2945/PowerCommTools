@@ -394,7 +394,8 @@ Item {
                                     Label {
                                         objectName: "lbl_104srv_effective"
                                         Layout.fillWidth: true
-                                        text: qsTr("监听 %1:%2 · CA %3")
+                                        text: (controller.running ? qsTr("监听 %1:%2 · CA %3")
+                                                                  : qsTr("配置端点 %1:%2 · CA %3"))
                                             .arg(controller.listenAddress)
                                             .arg(controller.listenPort)
                                             .arg(controller.commonAddress)

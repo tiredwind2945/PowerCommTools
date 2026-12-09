@@ -8,16 +8,31 @@ import PowerComm.Services
 Item {
     id: root
     objectName: "page_communicationlog_archive"
-    function openFileDialog() { fileDialog.open() }
+    signal initialFileSelectionCanceled()
+    function openFileDialog(initialSelection) {
+        fileDialog.initialSelection = initialSelection === true;
+        fileDialog.open();
+    }
     function openFile(url) { archive.openFile(url) }
 
     CommunicationLogArchiveController { id: archive; objectName: "archive_communicationlog" }
     FileDialog {
         id: fileDialog
+        objectName: "dlg_communicationlog_archive_file"
+        property bool initialSelection: false
         title: qsTr("打开离线通信日志")
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("通信日志 (*.json *.jsonl)")]
-        onAccepted: archive.openFile(selectedFile)
+        onAccepted: {
+            initialSelection = false;
+            archive.openFile(selectedFile);
+        }
+        onRejected: {
+            const wasInitial = initialSelection;
+            initialSelection = false;
+            if (wasInitial)
+                root.initialFileSelectionCanceled();
+        }
     }
     FileDialog {
         id: partDialog

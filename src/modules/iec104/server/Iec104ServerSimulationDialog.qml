@@ -11,6 +11,12 @@ AppDialog {
     anchors.centerIn: parent
     implicitWidth: 880
     width: Math.min(implicitWidth, parent ? Math.max(0, parent.width - 32) : implicitWidth)
+    FontMetrics { id: formMetrics; font.pixelSize: Theme.fontSmall }
+    readonly property real labelColumnWidth: Math.ceil(Math.max(64,
+        formMetrics.advanceWidth(minimumField.label), formMetrics.advanceWidth(maximumField.label),
+        formMetrics.advanceWidth(measurementField.label), formMetrics.advanceWidth(measurementPercentField.label),
+        formMetrics.advanceWidth(amplitudeField.label), formMetrics.advanceWidth(statusField.label),
+        formMetrics.advanceWidth(percentField.label)))
     readonly property real unitColumnWidth: Math.max(amplitudeUnit.implicitWidth, statusUnit.implicitWidth)
     modal: true
     title: qsTr("网关数据模拟")
@@ -53,7 +59,7 @@ AppDialog {
         spacing: 12
         Label {
             Layout.fillWidth: true
-            text: qsTr("依据已导入点表模拟数据，向所有活动主站上送。")
+            text: qsTr("保存参数不会启动模拟。启用后依据已导入点表模拟数据，向所有活动主站上送。")
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap
@@ -92,7 +98,7 @@ AppDialog {
                             objectName: "le_104srv_simulation_minimum"
                             Layout.fillWidth: true
                             label: qsTr("下限")
-                            labelWidth: 64
+                            labelWidth: root.labelColumnWidth
                             validator: DoubleValidator { notation: DoubleValidator.ScientificNotation }
                         }
                         Item { Layout.preferredWidth: root.unitColumnWidth }
@@ -101,7 +107,7 @@ AppDialog {
                             objectName: "le_104srv_simulation_maximum"
                             Layout.fillWidth: true
                             label: qsTr("上限")
-                            labelWidth: 64
+                            labelWidth: root.labelColumnWidth
                             validator: DoubleValidator { notation: DoubleValidator.ScientificNotation }
                         }
                         Item { Layout.preferredWidth: root.unitColumnWidth }
@@ -110,7 +116,7 @@ AppDialog {
                             objectName: "le_104srv_simulation_measurement_interval"
                             Layout.fillWidth: true
                             label: qsTr("更新周期")
-                            labelWidth: 64
+                            labelWidth: root.labelColumnWidth
                             validator: IntValidator { bottom: 1; top: 60 }
                         }
                         Label {
@@ -124,7 +130,7 @@ AppDialog {
                             objectName: "le_104srv_simulation_measurement_percent"
                             Layout.fillWidth: true
                             label: qsTr("变化比例")
-                            labelWidth: 64
+                            labelWidth: root.labelColumnWidth
                             validator: IntValidator { bottom: 1; top: 100 }
                         }
                         Label {
@@ -138,7 +144,7 @@ AppDialog {
                             objectName: "le_104srv_simulation_measurement_amplitude"
                             Layout.fillWidth: true
                             label: qsTr("波动幅度")
-                            labelWidth: 64
+                            labelWidth: root.labelColumnWidth
                             validator: DoubleValidator { bottom: 0; top: 100; notation: DoubleValidator.StandardNotation }
                         }
                         Label {
@@ -186,7 +192,7 @@ AppDialog {
                             objectName: "le_104srv_simulation_status_interval"
                             Layout.fillWidth: true
                             label: qsTr("翻转间隔")
-                            labelWidth: 64
+                            labelWidth: root.labelColumnWidth
                             validator: IntValidator { bottom: 1; top: 3600 }
                         }
                         Label {
@@ -201,7 +207,7 @@ AppDialog {
                             objectName: "le_104srv_simulation_status_percent"
                             Layout.fillWidth: true
                             label: qsTr("变化比例")
-                            labelWidth: 64
+                            labelWidth: root.labelColumnWidth
                             validator: IntValidator { bottom: 1; top: 100 }
                         }
                         Label {
@@ -238,7 +244,7 @@ AppDialog {
             font.pixelSize: Theme.fontSmall
             wrapMode: Text.Wrap
         }
-        Iec104ErrorLabel { message: root.applyError }
+        Iec104ErrorLabel { objectName: "lbl_104srv_simulation_error"; message: root.applyError }
     }
     footer: DialogButtonBox {
         padding: 12

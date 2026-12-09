@@ -47,6 +47,8 @@ private:
     void append(const QString &id, const QString &name, Iec104ClientController *controller);
     bool persist();
     bool fail(const QString &error);
+    QString endpointConflict(const QString &address, int port, int ca,
+                             const Iec104ClientController *except = nullptr) const;
     QString validateName(const QString &name, int ignoreRow) const;
     QString validate(const QString &name, const QString &address, int port, int ca,
                      int ignoreRow = -1) const;

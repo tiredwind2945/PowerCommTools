@@ -116,6 +116,8 @@ public:
     Iec104ClientController(const Iec104Shared::ClientConnectionSettings &settings,
                            QObject *parent);
     Iec104Shared::ClientConnectionSettings connectionSettings() const;
+    void setEndpointValidator(std::function<QString(const QString &, int, int)> validate)
+    { m_validateEndpoint = std::move(validate); }
     void setSettingsWriter(std::function<bool()> writer) { m_settingsWriter = std::move(writer); }
     /// 连接列表中的稳定身份：用于日志组标识和诊断包清单区分不同连接。
     /// 未托管的单连接保持旧格式，不影响既有日志与测试契约。
@@ -212,7 +214,7 @@ public:
     Q_INVOKABLE bool saveConfiguration(const QString &serverAddress, int serverPort);
     /// 只更新内存中的目标端点（含取消进行中的重连），不写配置。
     /// 连接列表编辑需要把名称和端点作为一次整组保存，避免半更新。
-    bool applyServerEndpoint(const QString &serverAddress, int serverPort);
+    bool applyServerEndpoint(const QString &serverAddress, int serverPort, bool validateEndpoint = true);
     /// 连接高级选项：公共地址及长度、本端绑定 IP、断线自动重连开关与间隔。
     /// 仅允许空闲时修改，校验成功后立即写入配置，供下次启动复用；
     /// 返回空串表示成功，否则返回可在弹窗内展示的错误。
@@ -268,6 +270,7 @@ private:
                            const Iec104Shared::ClientConnectionSettings *settings);
     bool m_managedSettings = false;
     std::function<bool()> m_settingsWriter;
+    std::function<QString(const QString &, int, int)> m_validateEndpoint;
     Iec104PointImporter m_importer;
     QString m_importMessage;
     QString m_pointTableName;
@@ -406,7 +409,7 @@ private:
     QVariantMap m_publishedTriage;
     QString m_typeFilter;
     bool applyConfiguration(const QString &serverAddress, int serverPort,
-                            QString *error);
+                            QString *error, bool validateEndpoint = true);
     bool m_manualDisconnectRequested = false;
     bool m_retryPending = false;
     quint64 m_bytesSinceLastTick = 0;

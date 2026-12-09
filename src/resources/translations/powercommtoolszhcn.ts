@@ -4035,8 +4035,8 @@
     </message>
     <message>
         <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="84"/>
-        <source>Excel/RCD：每个四遥分组包含点号 0 时按 0 基，否则按 1 基；Excel 表头起始地址优先，未声明时使用四遥固定分段，跳号保留地址空洞。CSV：地址列表头必须为 IOA，并作为绝对地址直接使用；另需包含 name、type（YX/YC/YK/YT），可选 unit。无效行会提示，重复地址采用最后一条；CSV 无效数据仍整批拒绝。文件上限 32 MiB。</source>
-        <translation>Excel/RCD：每个四遥分组包含点号 0 时按 0 基，否则按 1 基；Excel 表头起始地址优先，未声明时使用四遥固定分段，跳号保留地址空洞。CSV：地址列表头必须为 IOA，并作为绝对地址直接使用；另需包含 name、type（YX/YC/YK/YT），可选 unit。无效行会提示，重复地址采用最后一条；CSV 无效数据仍整批拒绝。文件上限 32 MiB。</translation>
+        <source>Excel/RCD：每个四遥分组包含点号 0 时按 0 基，否则按 1 基；Excel 表头起始地址优先，未声明时使用四遥固定分段，跳号保留地址空洞。遇到重复映射时保留最后处理的条目。CSV：地址列 IOA 是绝对地址，另需 name、type（YX/YC/YK/YT），unit 可选。同类型重复 IOA 等地址冲突或无效数据会导致整表拒绝，不会按最后一行覆盖。文件上限 32 MiB。</source>
+        <translation>Excel/RCD：每个四遥分组包含点号 0 时按 0 基，否则按 1 基；Excel 表头起始地址优先，未声明时使用四遥固定分段，跳号保留地址空洞。遇到重复映射时保留最后处理的条目。CSV：地址列 IOA 是绝对地址，另需 name、type（YX/YC/YK/YT），unit 可选。同类型重复 IOA 等地址冲突或无效数据会导致整表拒绝，不会按最后一行覆盖。文件上限 32 MiB。</translation>
     </message>
     <message>
         <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="98"/>

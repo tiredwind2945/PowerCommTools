@@ -1026,7 +1026,8 @@ bool Iec104ClientController::saveConfiguration(const QString &serverAddress,
     return true;
 }
 
-bool Iec104ClientController::applyServerEndpoint(const QString &serverAddress, int serverPort)
+bool Iec104ClientController::applyServerEndpoint(const QString &serverAddress, int serverPort,
+                                                bool validateEndpoint)
 {
     if (connected() || connecting()) {
         setErrorText(tr("连接中不能修改配置。"), false);
@@ -1034,7 +1035,7 @@ bool Iec104ClientController::applyServerEndpoint(const QString &serverAddress, i
     }
 
     QString error;
-    if (!applyConfiguration(serverAddress, serverPort, &error)) {
+    if (!applyConfiguration(serverAddress, serverPort, &error, validateEndpoint)) {
         setErrorText(error, false);
         return false;
     }
@@ -1073,6 +1074,11 @@ QString Iec104ClientController::applyConnectionOptions(int commonAddress,
         || reconnectIntervalMs > Iec104Shared::MaximumReconnectIntervalMs)
         return reject(tr("自动重连间隔必须在 1–300 秒之间。"));
 
+    if (m_validateEndpoint) {
+        const auto conflict = m_validateEndpoint(m_serverAddress, m_serverPort, commonAddress);
+        if (!conflict.isEmpty()) return reject(conflict);
+    }
+    const auto previous = connectionSettings();
     const bool changed = m_commonAddress != commonAddress || m_commonAddressSize != commonAddressSize
         || m_localAddress != local
         || m_autoReconnect != autoReconnect
@@ -1082,15 +1088,14 @@ QString Iec104ClientController::applyConnectionOptions(int commonAddress,
     m_localAddress = local;
     m_autoReconnect = autoReconnect;
     m_reconnectIntervalMs = reconnectIntervalMs;
+    if (!persistClientSettings()) {
+        loadConfiguration(previous);
+        return reject(tr("配置保存失败，请检查当前用户的配置写入权限。"));
+    }
     m_client.setAutoReconnect(m_autoReconnect);
     m_client.setReconnectIntervalMs(m_reconnectIntervalMs);
     if (changed)
         emit configurationChanged();
-    if (!persistClientSettings()) {
-        const QString message = tr("配置保存失败，请检查当前用户的配置写入权限。");
-        setErrorText(message, false);
-        return message;
-    }
     setErrorText({});
     return {};
 }
@@ -1188,7 +1193,7 @@ QString Iec104ClientController::counterQualityFlagText(int quality) const
 }
 
 bool Iec104ClientController::applyConfiguration(
-    const QString &serverAddress, int serverPort, QString *error)
+    const QString &serverAddress, int serverPort, QString *error, bool validateEndpoint)
 {
     const QString remote = serverAddress.trimmed();
     if (!Iec104Shared::parseRemoteAddress(remote, nullptr)) {
@@ -1200,6 +1205,10 @@ bool Iec104ClientController::applyConfiguration(
         return false;
     }
 
+    if (validateEndpoint && m_validateEndpoint) {
+        *error = m_validateEndpoint(remote, serverPort, m_commonAddress);
+        if (!error->isEmpty()) return false;
+    }
     const bool changed = m_serverAddress != remote || m_serverPort != serverPort;
     m_serverAddress = remote;
     m_serverPort = serverPort;

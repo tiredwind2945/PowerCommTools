@@ -112,6 +112,9 @@ void Iec104ConnectionModel::append(const QString &id, const QString &name, Iec10
     m_connections.append({id, name, controller});
     endInsertRows();
     controller->setSettingsWriter([this] { return persist(); });
+    controller->setEndpointValidator([this, controller](const QString &address, int port, int ca) {
+        return endpointConflict(address, port, ca, controller);
+    });
     const auto update = [this, controller] {
         for (int row = 0; row < count(); ++row) {
             if (m_connections.at(row).controller == controller) {
@@ -147,6 +150,19 @@ bool Iec104ConnectionModel::persist()
            {QStringLiteral("activeId"), m_connections.at(m_activeIndex).id}}))
         return fail(tr("连接配置保存失败，请检查配置写入权限。"));
     return fail({});
+}
+
+QString Iec104ConnectionModel::endpointConflict(const QString &address, int port, int ca,
+                                                  const Iec104ClientController *except) const
+{
+    const QHostAddress candidate(address.trimmed());
+    for (const auto &entry : m_connections) {
+        const auto *controller = entry.controller;
+        if (controller != except && QHostAddress(controller->serverAddress()) == candidate
+            && controller->serverPort() == port && controller->commonAddress() == ca)
+            return tr("已存在相同 IP、端口和公共地址的连接。");
+    }
+    return {};
 }
 
 QString Iec104ConnectionModel::validateName(const QString &name, int ignoreRow) const
@@ -190,12 +206,8 @@ bool Iec104ConnectionModel::addConnection(const QString &name, const QString &ad
         return fail(tr("最多保存 %1 条连接。").arg(maximumCount()));
     const QString error = validate(name, address, port, ca);
     if (!error.isEmpty()) return fail(error);
-    for (const auto &entry : m_connections) {
-        const auto *c = entry.controller;
-        if (QHostAddress(c->serverAddress()) == QHostAddress(address.trimmed())
-            && c->serverPort() == port && c->commonAddress() == ca)
-            return fail(tr("已存在相同 IP、端口和公共地址的连接。"));
-    }
+    const QString conflict = endpointConflict(address, port, ca);
+    if (!conflict.isEmpty()) return fail(conflict);
     Iec104Shared::ClientConnectionSettings settings;
     settings.serverAddress = address.trimmed(); settings.serverPort = port; settings.commonAddress = ca;
     append(newId(), name.trimmed(), new Iec104ClientController(settings, this));
@@ -206,6 +218,7 @@ bool Iec104ConnectionModel::addConnection(const QString &name, const QString &ad
     m_connections.removeLast();
     endRemoveRows();
     added->setSettingsWriter({});
+    added->setEndpointValidator({});
     disconnect(added, nullptr, this, nullptr);
     added->deleteLater();
     emit countChanged();
@@ -237,12 +250,8 @@ bool Iec104ConnectionModel::configureConnection(int row, const QString &name, co
     auto *c = m_connections.at(row).controller;
     const auto error = validate(name, address, port, c->commonAddress(), row);
     if (!error.isEmpty()) return fail(error);
-    for (int other = 0; other < count(); ++other) {
-        const auto *target = m_connections.at(other).controller;
-        if (other != row && QHostAddress(target->serverAddress()) == QHostAddress(address.trimmed())
-            && target->serverPort() == port && target->commonAddress() == c->commonAddress())
-            return fail(tr("已存在相同 IP、端口和公共地址的连接。"));
-    }
+    const QString conflict = endpointConflict(address, port, c->commonAddress(), c);
+    if (!conflict.isEmpty()) return fail(conflict);
     // 名称与端点必须整组保存：先只改内存，再由一次 persist() 落盘。
     // 否则地址先写入、改名失败时会留下"地址已改、名称回滚"的半更新状态。
     const QString previousAddress = c->serverAddress();
@@ -255,7 +264,7 @@ bool Iec104ConnectionModel::configureConnection(int row, const QString &name, co
     if (!persist()) {
         m_connections[row].name = previousName;
         if (endpointChanged)
-            c->applyServerEndpoint(previousAddress, previousPort);
+            c->applyServerEndpoint(previousAddress, previousPort, false);
         emit dataChanged(index(row), index(row));
         return false;
     }
@@ -288,6 +297,7 @@ bool Iec104ConnectionModel::removeConnection(int row)
         return false;
     }
     c->setSettingsWriter({});
+    c->setEndpointValidator({});
     disconnect(c, nullptr, this, nullptr);
     emit activeChanged();
     emit countChanged();

@@ -79,6 +79,7 @@ private slots:
     void destroyedWhileReadingDoesNotWaitForGuiCallback();
     void viewOpensAndShowsErrorsWithoutChangingOnlineLog();
     void pagedPartNavigationAndEvidenceSummary();
+    void initialPickerCancelClosesOnlyEmptyArchive();
     void summarizesOriginalEvidenceAfterReexport();
 };
 
@@ -339,6 +340,58 @@ void CommunicationLogArchiveTest::viewOpensAndShowsErrorsWithoutChangingOnlineLo
     QCOMPARE(online.diagnosticSnapshot().events.size(), onlineBefore.events.size());
     QCOMPARE(online.diagnosticSnapshot().events.first().sequence, onlineBefore.events.first().sequence);
     view->setParentItem(nullptr);
+}
+
+void CommunicationLogArchiveTest::initialPickerCancelClosesOnlyEmptyArchive()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Services/CommunicationLogPanel.qml")));
+    QScopedPointer<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *panel = qobject_cast<QQuickItem *>(object.data());
+    QVERIFY(panel);
+    QQuickWindow window;
+    window.resize(1100, 700);
+    panel->setParentItem(window.contentItem());
+    panel->setSize(QSizeF(1100, 700));
+    window.show();
+    auto *action = panel->findChild<QObject *>("btn_communicationlog_openarchive");
+    auto *dialog = panel->findChild<QObject *>("dlg_communicationlog_archive");
+    QVERIFY(action && dialog);
+    auto picker = [&] { return dialog->findChild<QObject *>("dlg_communicationlog_archive_file"); };
+    QSignalSpy closed(dialog, SIGNAL(closed()));
+    QVERIFY(closed.isValid());
+    QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
+    QTRY_VERIFY(dialog->property("visible").toBool() && picker() && picker()->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(picker(), "reject"));
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QTRY_COMPARE(closed.size(), 1);
+    QTRY_VERIFY(!picker());
+
+    QTemporaryDir directory;
+    const auto path = directory.filePath("fixture.json");
+    QVERIFY(save(snapshot(), path));
+    QVERIFY(QMetaObject::invokeMethod(action, "triggered"));
+    QTRY_VERIFY(dialog->property("visible").toBool() && picker());
+    auto *archive = dialog->findChild<CommunicationLogArchiveController *>();
+    QVERIFY(archive);
+    QVERIFY(archive->openFile(QUrl::fromLocalFile(path)));
+    QTRY_VERIFY(!archive->sourcePath().isEmpty());
+    // Finish the first picker as accepted, then test cancellation of a subsequent selection.
+    QVERIFY(picker()->setProperty("initialSelection", false));
+    QVERIFY(QMetaObject::invokeMethod(picker(), "reject"));
+    QTRY_VERIFY(!picker()->property("visible").toBool());
+    auto *open = dialog->findChild<QObject *>("btn_communicationlog_archive_open");
+    QVERIFY(open);
+    QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
+    QTRY_VERIFY(picker()->property("visible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(picker(), "reject"));
+    QTRY_VERIFY(!picker()->property("visible").toBool());
+    QVERIFY(dialog->property("visible").toBool());
+    archive->openFile(QUrl::fromLocalFile(directory.filePath("missing.json")));
+    QTRY_VERIFY(!archive->errorMessage().isEmpty() && !archive->sourcePath().isEmpty());
+    QVERIFY(dialog->property("visible").toBool());
+    panel->setParentItem(nullptr);
 }
 
 int main(int argc, char **argv)
