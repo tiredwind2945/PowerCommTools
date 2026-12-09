@@ -1,488 +1,56 @@
 # PowerCommTools
 
-`PowerCommTools` 是一套面向电力自动化、变电站调试、远动通信、协议开发与工程测试人员的桌面端电力通信工具集。
+**简体中文** · [English](README.en.md)
 
-同一源码树还生成 `PowerComm104`、`PowerComm61850` 和 `PowerCommModbus` 三个独立入口。
-它们直接打开 IEC104 工作区、IEC61850 工作区或 Modbus 工作区，复用各自协议 QML 模块及公共控件、
-语言、日志和窗口基础设施，不链接完整工具集页面，也不复制协议或产品逻辑。
-PowerComm61850 启动时还可选择文件查看，复用文件分析工作区浏览和校验 SCD、ICD、CID 和 SSD 文件。
+两款用于 IEC 104 和 IEC 61850 通信调试的桌面工具。截图均使用离线合成数据。
 
-> `PowerComm104` 是工程调试工具。原 `PowerComm104Test` 规约测试配合入口已迁出本仓库，由独立的 PowerCommTest 项目维护，不随本仓库构建或发布。
+## PowerComm104
 
-IEC104 当前提供客户端与服务端标签页；服务端支持监听、客户端会话、模拟点表、
-主动上送和通信日志，使用入口与范围见 [IEC104 模块说明](docs/iec104.md)。
+用点表核对 IEC 104 点值和报文。
 
-设置页支持跟随系统、简体中文和 English，切换后保留工作区与连接。
-当前中英翻译覆盖应用外壳、IEC104、IEC61850、网络、文件分析、Modbus 和共享通信日志；
-历史记录的语言边界见
-[界面语言与翻译](docs/internationalization.md)。
+- 客户端：导入点表，按信息体地址（IOA）查看总召结果和变位。
+- 模拟服务端：配置模拟点值，查看客户端会话和主动上送记录。
+- 离线日志：打开已保存的通信日志，对照事件和原始帧。
 
-项目采用：
+**客户端**
 
-> 一个统一桌面框架 + 多个彼此独立的协议与数据工具模块 + PowerCommCore 公共核心库
+![PowerComm104 客户端](docs/images/screenshots/104-client.png)
 
-的架构。
+**模拟服务端**
 
-`PowerCommTools` 主要负责：
-
-- 产品界面
-- 工具入口
-- 用户交互
-- 参数配置
-- 数据展示
-- 报文监视
-- 点表管理
-- 批量模拟
-- 数据查看与转换
-- 工程辅助工具
-
-协议实现、工程文件解析等底层公共能力由：
-
-```text
-PowerCommCore
-```
-
-统一提供。
-
-## 独立工具界面
-
-以下为 **PowerComm104** 和 **PowerComm61850** 的原生 Qt/QML 截图。画面为离线示例，不代表实际连接状态或测试结果；点击图片可查看原图。
-
-### PowerComm104
-
-**客户端调试**：按点类型查看点表、信息体地址和点值。未连接时不产生实时测值。
-
-[![PowerComm104 客户端调试（离线示例）](docs/images/screenshots/104-client.png)](docs/images/screenshots/104-client.png)
-
-**模拟服务端**：查看监听配置、模拟点表和客户端会话；下图未启动监听。
-
-[![模拟服务端（离线示例）](docs/images/screenshots/104-server.png)](docs/images/screenshots/104-server.png)
+![PowerComm104 模拟服务端](docs/images/screenshots/104-server.png)
 
 <details>
-<summary>104 工作模式选择</summary>
+<summary>更多界面</summary>
 
-客户端调试和模拟服务端是两个独立入口。
-
-[![104 工作模式选择（离线示例）](docs/images/screenshots/104-mode-selector.png)](docs/images/screenshots/104-mode-selector.png)
+- [工作模式](docs/images/screenshots/104-mode-selector.png)
+- [服务端模拟参数](docs/images/screenshots/104-server-simulation.png)
+- [故障排查](docs/images/screenshots/104-troubleshooting.png)
+- [离线日志](docs/images/screenshots/104-offline-log.png)
 
 </details>
 
-<details>
-<summary>服务端模拟参数</summary>
+## PowerComm61850
 
-在启动前查看和设置模拟参数；示例未开始模拟或上送报文。
+用工程模型核对 IED 的数据对象和报告。
 
-[![服务端模拟参数（离线示例）](docs/images/screenshots/104-server-simulation.png)](docs/images/screenshots/104-server-simulation.png)
+- MMS 客户端：浏览对象、读取点值、订阅报告。
+- 模拟服务端：从模型选择 IED，模拟点值变化和报告上送。
+- SCL 文件查看：离线浏览和校验 SCD、ICD、CID 或 SSD 文件。
 
-</details>
+**客户端**
 
-<details>
-<summary>104 故障排查</summary>
+![PowerComm61850 客户端](docs/images/screenshots/61850-client.png)
 
-按当前状态查看问题线索和建议。未连接时不产生链路诊断结果。
+**模拟服务端**
 
-[![104 故障排查（离线示例）](docs/images/screenshots/104-troubleshooting.png)](docs/images/screenshots/104-troubleshooting.png)
-
-</details>
+![PowerComm61850 模拟服务端](docs/images/screenshots/61850-server.png)
 
 <details>
-<summary>104 离线日志</summary>
+<summary>更多界面</summary>
 
-通过「更多操作 → 打开离线日志」查看事件与原始帧。图中的两条事件和三帧报文来自本地合成日志，不是抓包记录。
-
-[![104 离线日志（合成报文）](docs/images/screenshots/104-offline-log.png)](docs/images/screenshots/104-offline-log.png)
-
-</details>
-
-### PowerComm61850
-
-**客户端调试**：加载本地 SCL 模型后，可在连接 IED 之前核对工程定义与数据对象。
-
-[![PowerComm61850 客户端调试（离线示例）](docs/images/screenshots/61850-client.png)](docs/images/screenshots/61850-client.png)
-
-**模拟服务端**：基于本地模型选择 IED，核对 MMS 服务参数与模型信息。
-
-[![模拟服务端（离线示例）](docs/images/screenshots/61850-server.png)](docs/images/screenshots/61850-server.png)
-
-<details>
-<summary>客户端报告订阅</summary>
-
-查看工程模型中定义的报告控制块。截图未建立 MMS 关联或订阅在线报告。
-
-[![客户端报告订阅（离线示例）](docs/images/screenshots/61850-client-reports.png)](docs/images/screenshots/61850-client-reports.png)
+- [报告订阅](docs/images/screenshots/61850-client-reports.png)
+- [工作模式](docs/images/screenshots/61850-mode-picker.png)
+- [SCL 文件查看](docs/images/screenshots/61850-file-viewer.png)
 
 </details>
-
-<details>
-<summary>工作模式选择</summary>
-
-可进入客户端调试、模拟服务端，或独立使用文件查看。
-
-[![工作模式选择（离线示例）](docs/images/screenshots/61850-mode-picker.png)](docs/images/screenshots/61850-mode-picker.png)
-
-</details>
-
-<details>
-<summary>文件查看</summary>
-
-不连接设备即可浏览 SCL 文件，查看模型与通信配置并运行文件校验。
-
-[![文件查看（离线示例）](docs/images/screenshots/61850-file-viewer.png)](docs/images/screenshots/61850-file-viewer.png)
-
-</details>
-
----
-
-# 一、整体架构
-
-项目关系：
-
-```text
-PowerCommFramework
-├── PowerCommCore         协议与数据能力
-└── PowerCommFoundation   日志等产品无关基础能力
-             │
-             ↓
-      PowerCommTools      电力通信工具集
-```
-
-`PowerCommCore` 负责：
-
-```text
-IEC104
-IEC61850
-IEC103
-SCD / CID
-RCD
-CIM/E
-数据解析
-数据导入
-数据校验
-公共通信能力
-```
-
-`PowerCommFoundation` 提供 `PowerComm::Logging` 等产品无关基础能力。
-
-而：
-
-```text
-PowerCommTools
-```
-
-负责将这些能力组织成真正可供用户使用的桌面工具。
-
----
-
-# 二、项目目标
-
-项目最终目标是形成一套统一的：
-
-> 电力自动化通信与工程数据调试平台
-
-而不是多个相互独立的小 Demo。
-
----
-
-# 三、当前功能与后续方向
-
-| 已交付工具 | 当前能力 |
-| --- | --- |
-| IEC 60870-5-104 | 客户端调试、模拟服务端、点表管理、数据模拟、在线及离线通信日志、故障排查 |
-| IEC 61850 MMS | 客户端读写、模型枚举、报告订阅与控制；服务端用工程模型模拟 IED，支持点值模拟、报告和控制；独立入口也可离线查看 SCL 文件 |
-| Modbus | TCP、RTU 调试 |
-| 工程文件 | 浏览和校验 SCL（SCD、ICD、CID、SSD）、RCD、CIM/E 和点表等文件 |
-| 网络工具 | 查看网卡、IP 和路由信息，执行 Ping 与 TCP 端口检测 |
-
-IEC 60870-5-101、通用点表转换及自动化测试是后续方向，不属于本工具集当前已交付能力。正式规约测试由独立产品维护。
-
----
-
-# 四、项目定位
-
-PowerCommTools 不重新实现 IEC104、IEC61850 等协议核心。
-
-例如：
-
-```text
-IEC104 Client 页面
-        ↓
-PowerCommCore::IEC104
-        ↓
-lib60870 / 自研协议能力
-```
-
-IEC61850：
-
-```text
-IEC61850 页面
-        ↓
-PowerComm::IEC61850Client / PowerComm::IEC61850Server
-        ↓
-第三方 IEC61850 Library
-```
-
-文件模型浏览：
-
-```text
-SCD / RCD / CIM/E / 主站点表浏览页
-    ↓
-多文件标签工作区（每个标签独立会话）
-    ↓
-PowerCommCore::ScdParser / RcdParser / CIMEParser / XlsxParser
-    ↓
-工程模型与点表数据模型 + Core Validator
-    ↓
-浏览表格 / 校验问题筛选 / 模型节点与数据行定位
-```
-
-因此 PowerCommTools 的重点是：
-
-> 将 Core 能力组织成稳定、易用、适合工程调试的产品。
-
-IEC104/IEC61850 Client/Server 页面都是彼此独立的协议调试工具，直接调用 Core，以保留读写、
-控制、原始报文和连接诊断能力。当前产品不提供跨协议业务点映射或统一工程运行。
-
----
-
-# 五、项目结构
-
-系统边界、当前目录职责和依赖方向统一以 [ARCHITECTURE.md](ARCHITECTURE.md) 为准。
-功能专属页面与对应 Controller、Model 放在同一模块目录；`src/qml` 仅保存应用外壳、
-主题和稳定复用的纯视觉组件。尚未实现的规划功能不预建空目录。
-
----
-
-# 六、PowerCommFramework 集成
-
-开发阶段推荐目录：
-
-```text
-workspace/
-├── powercommframework/
-│   ├── core/
-│   ├── app/
-│   └── foundation/
-├── powercommtestdata/
-├── powercommtools/
-└── pointmatchguide/
-```
-
-PowerCommTools 通过 CMake 引用同级 `powercommframework` 仓库中的 Core 和 Foundation
-组件。进程日志链接 `PowerComm::Logging`；各协议调试 Controller 按需直接链接 Core 的独立公共目标。
-
-## 共享工程测试数据
-
-同级仓库 `../powercommtestdata` 是本工具与其他 PowerComm 工程共用的工程测试数据源，可用于文件浏览、解析与校验、点表导入以及大文件人工验证。选择样本时以该仓库 `archive_manifest.csv` 中的稳定 ID 和 `CurrentPath` 为准，并核对 SHA-256；不要把共享工程文件复制进本仓库，也不要在代码、脚本或配置中写死开发机绝对路径。
-
-可重复的单元测试仍应使用本仓库内最小、合成或脱敏的夹具。共享样本适用于已显式准备 `powercommtestdata` 的本地或集成验证；样本的新增、归类、改名和用途记录统一回到该仓库维护，并遵循其 README 与 `SAMPLE_INDEX.md`。
-
-> 当前边界：PowerCommTools 使用 Qt 6，并同时启用 Core 的 Data、SclData、Modbus、IEC104、
-> IEC61850 Client 和基于 libiec61850 的 IEC61850 Server，不支持 Qt 5 或 LEGACY Server 后端。文件浏览使用
-> Core 的 SCL、RCD、CIM/E、XLS/XLSX 等解析与校验能力；产品侧承担异步调度、展示和交互。
-
-例如：
-
-```cmake
-add_subdirectory(
-    ${CMAKE_CURRENT_SOURCE_DIR}/../powercommframework/core
-    ${CMAKE_CURRENT_BINARY_DIR}/powercommcore
-)
-```
-
-协议调试模块按需链接 Core：
-
-例如：
-
-```cmake
-target_link_libraries(iec104_tool PRIVATE PowerComm::IEC104)
-target_link_libraries(iec61850_client_tool PRIVATE PowerComm::IEC61850Client)
-target_link_libraries(iec61850_server_tool PRIVATE PowerComm::IEC61850Server)
-target_link_libraries(data_tool PRIVATE PowerComm::Data)
-```
-
-源码目录不存在时，CMake 分别消费已安装的 `PowerCommCore` 和 `PowerCommFoundation` 包。
-完整变量与命令见 [构建说明](docs/build.md)。
-
----
-
-# 七、依赖原则
-
-整个项目遵循：
-
-```text
-UI
- ↓
-Tool / Module
- ↓
-Service / ViewModel
-    └─ 协议调试与数据工具 ──→ PowerCommCore ─→ 第三方库
-```
-
-禁止：
-
-```text
-PowerCommCore
-    ↓
-PowerCommTools UI
-```
-
-也禁止在 PowerCommTools 中重新实现已经属于 PowerCommCore 的底层协议能力。
-
----
-
-# 八、IEC104 工具
-
-IEC104 已提供客户端调试、模拟服务端、通信日志分析和故障排查。两端共用点表导入、
-地址规则、表格交互和通信日志基础能力，协议状态机与报文编解码由 PowerCommCore 提供。
-
-具体使用范围和地址规则只在 [IEC104 模块说明](docs/iec104.md) 维护；系统分层见
-[项目架构](ARCHITECTURE.md)，构建和测试命令见 [构建说明](docs/build.md)。
-
----
-
-# 九、IEC61850 工具
-
-IEC61850 客户端、模拟服务端和文件查看均已实现。独立 `PowerComm61850` 可在启动时选择入口：
-
-- [客户端调试](docs/iec61850client.md)：加载本地 SCL 或连接远端 IED，查看模型、读取数据、订阅 Report，并在模型核验及设备许可的范围内操作控制。
-- [模拟服务端](docs/iec61850server.md)：从本地 SCL 选择 IED 并启动 MMS 服务，支持点值模拟、报告与客户端控制联调；实际通信请在目标环境核验。
-- 文件查看：离线浏览并校验 SCD、ICD、CID 和 SSD，不需要建立 MMS 连接。
-
-底层 MMS 通信和模型解析由 PowerCommCore 提供，PowerCommTools 负责配置、操作界面和通信诊断。
-
----
-
-# 十、SCD Viewer
-
-SCD Viewer 不自行实现 SCD Parser。
-
-推荐流程：
-
-```text
-用户选择 SCD
-      ↓
-PowerCommCore::ScdParser
-      ↓
-SCD / SCL Model
-      ↓
-PowerCommTools
-      ↓
-树形 / 表格展示
-```
-
-Viewer 只负责：
-
-```text
-展示
-搜索
-过滤
-定位
-查看属性
-导出
-```
-
----
-
-# 十一、公共 UI 组件
-
-多个工具稳定复用的纯视觉组件放入：
-
-```text
-src/qml/components/
-```
-
-必须由 C++ 实现并注册给 QML 的类型，在形成两个以上真实复用点前继续留在所属模块；
-需要稳定跨模块复用时再建立共享目录。功能专属页面和组件始终留在所属模块。
-
-例如：
-
-```text
-可过滤表格
-可排序表格
-日志窗口
-Hex Viewer
-连接状态控件
-属性查看器
-树形模型浏览器
-通用文件选择控件
-```
-
-避免 IEC104、IEC61850、SCD Viewer 分别实现功能几乎相同的表格和日志窗口。
-
----
-
-# 十二、表格设计
-
-协议工具大量使用表格，因此界面统一基于：
-
-```text
-QML TableView + C++ QAbstractItemModel
-```
-
-封装公共表格能力。
-
-可以逐步支持：
-
-- 点击表头排序
-- 多条件过滤
-- 搜索
-- 显示 / 隐藏列
-- 复制
-- 导出
-- 保存列宽
-- 保存列显示状态
-- 大数据量性能优化
-
-核心数据模型不应存储在 QTableWidgetItem 中。
-
----
-
-# 十三、日志
-
-应用已接入 `PowerComm::Logging` 作为进程级日志底座，统一接管 Qt、PowerCommCore 和产品
-分类日志，并采用有界异步队列按日写盘和按大小轮转。默认目录、分类与启用方式见
-[日志系统](docs/logging.md)。
-
-建议级别：
-
-```text
-TRACE
-DEBUG
-INFO
-WARNING
-ERROR
-```
-
-协议事件和报文继续使用产品侧结构化通信日志窗口；进程日志与其职责互补，尚未合并为同一个
-UI 模型。设置页可直接打开全局日志目录或导出不包含用户设置和已打开文档的诊断包。
-
-Core 日志和产品日志已经统一持久化；后续可按需把普通日志通知接入独立的运行日志窗口。
-
-例如：
-
-```text
-[IEC104][INFO] Connected to 192.168.1.10:2404
-[IEC104][RX] Type=1 COT=3 CA=1 IOA=1001 Value=1
-[SCD][ERROR] Parse failed: missing IED name
-```
-
----
-
-# 十四、配置
-
-建议统一管理用户配置：
-
-```text
-窗口状态
-最近打开文件
-最近 IP
-最近端口
-协议参数
-表格列状态
-主题
-工具配置
-```
-
-避免每个页面自行使用不同方式保存配置。
-
----
