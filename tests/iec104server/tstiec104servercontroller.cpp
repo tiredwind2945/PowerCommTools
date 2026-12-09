@@ -155,6 +155,7 @@ private slots:
     void reimportsPointTable();
     void restoresLastPointTable();
     void loadsAndOperatesPage();
+    void compactWorkspaceAndSimulationDialog();
     void loadsAndOperatesConformancePage();
     void triageViewMatchesServerState();
     void triageBusinessEvidenceTracksActiveSessions();
@@ -1653,6 +1654,63 @@ void Iec104ServerControllerTest::restoresLastPointTable()
     QCOMPARE(missing.pointCount(), 0);
     QVERIFY(missing.errorText().isEmpty());
     QCOMPARE(missing.logController()->eventTotalCount(), 0);
+}
+
+void Iec104ServerControllerTest::compactWorkspaceAndSimulationDialog()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerComm/IEC104/Iec104ServerPage.qml"));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    auto *controller = page->findChild<Iec104ServerController *>();
+    QVERIFY(item && controller);
+
+    QQuickWindow window;
+    window.resize(640, 355);
+    item->setParentItem(window.contentItem());
+    item->setSize(window.size());
+    window.show();
+    auto *viewport = page->findChild<QQuickItem *>("scv_104srv_workspace");
+    auto *tabs = page->findChild<QQuickItem *>("tab_104srv_data_type");
+    auto *log = page->findChild<QQuickItem *>("btn_communicationlog_maximize");
+    QVERIFY(viewport && tabs && log);
+    const auto bounds = [](QQuickItem *control) {
+        return control->mapRectToScene(QRectF(QPointF(), control->size()));
+    };
+    const QRectF screen(QPointF(), window.size());
+    QVERIFY(viewport->setProperty("contentX", viewport->property("contentWidth").toReal() - viewport->width()));
+    QTRY_VERIFY(screen.contains(bounds(tabs)));
+    QVERIFY(viewport->setProperty("contentX", 0));
+    QVERIFY(viewport->setProperty("contentY", viewport->property("contentHeight").toReal() - viewport->height()));
+    QTRY_VERIFY(screen.contains(bounds(log)));
+    QVERIFY(viewport->setProperty("contentY", 0));
+
+    auto *dialog = page->findChild<QObject *>("dlg_104srv_simulation");
+    auto *confirm = page->findChild<QQuickItem *>("btn_104srv_simulation_save");
+    auto *cancel = page->findChild<QQuickItem *>("btn_104srv_simulation_cancel");
+    auto *form = page->findChild<QQuickItem *>("scv_104srv_simulation_form");
+    auto *minimum = page->findChild<QObject *>("le_104srv_simulation_minimum");
+    QVERIFY(dialog && confirm && cancel && form && minimum);
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QTRY_VERIFY(form->property("contentHeight").toReal() > form->height());
+    QTRY_VERIFY(screen.contains(bounds(confirm)) && screen.contains(bounds(cancel)));
+    QVERIFY(minimum->setProperty("text", QStringLiteral("200")));
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, bounds(confirm).center().toPoint());
+    QTRY_VERIFY(!dialog->property("applyError").toString().isEmpty());
+    QTRY_VERIFY(screen.contains(bounds(confirm)) && screen.contains(bounds(cancel)));
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, bounds(cancel).center().toPoint());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QVERIFY(minimum->setProperty("text", QStringLiteral("10")));
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, bounds(confirm).center().toPoint());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(controller->simulationOptions().value("minimum").toDouble(), 10.0);
+    QVERIFY(!controller->running() && !controller->simulationActive());
+    item->setParentItem(nullptr);
 }
 
 void Iec104ServerControllerTest::loadsAndOperatesPage()

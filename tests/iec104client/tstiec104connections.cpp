@@ -33,6 +33,7 @@ private slots:
     void sidebarShowsBothErrorSources();
     void languageChangeUsesSharedNotifier();
     void pageSwitchesModelsAndKeepsFilters();
+    void compactWorkspaceAndAdvancedDialog();
     void workspaceDiagnosticsIncludesEveryConnection();
     void importEncodingWarningDialog_data();
     void importEncodingWarningDialog();
@@ -429,6 +430,68 @@ void Iec104ConnectionsTest::languageChangeUsesSharedNotifier()
     QEvent event(QEvent::LanguageChange);
     QCoreApplication::sendEvent(QCoreApplication::instance(), &event);
     QCOMPARE(spy.count(), 1);
+}
+
+void Iec104ConnectionsTest::compactWorkspaceAndAdvancedDialog()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerComm/IEC104/Iec104Page.qml"));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    QVERIFY(item);
+    auto *manager = page->findChild<Iec104ConnectionModel *>();
+    QVERIFY(manager);
+    auto *controller = manager->activeController();
+
+    QQuickWindow window;
+    window.resize(640, 355);
+    item->setParentItem(window.contentItem());
+    item->setSize(window.size());
+    window.show();
+
+    auto *viewport = page->findChild<QQuickItem *>("scv_104_client_workspace");
+    auto *tabs = page->findChild<QQuickItem *>("tab_104_data_type");
+    auto *log = page->findChild<QQuickItem *>("btn_communicationlog_maximize");
+    QVERIFY(viewport && tabs && log);
+    const auto bounds = [](QQuickItem *control) {
+        return control->mapRectToScene(QRectF(QPointF(), control->size()));
+    };
+    const QRectF screen(QPointF(), window.size());
+    QTRY_VERIFY(viewport->property("contentWidth").toReal() > viewport->width());
+    QVERIFY(viewport->setProperty("contentX", viewport->property("contentWidth").toReal() - viewport->width()));
+    QTRY_VERIFY(screen.contains(bounds(tabs)));
+    QVERIFY(tabs->setProperty("currentIndex", 5));
+    QTRY_COMPARE(controller->typeFilter(), QStringLiteral("events"));
+    QVERIFY(viewport->setProperty("contentX", 0));
+    QVERIFY(viewport->setProperty("contentY", viewport->property("contentHeight").toReal() - viewport->height()));
+    QTRY_VERIFY(screen.contains(bounds(log)));
+    QVERIFY(viewport->setProperty("contentY", 0));
+
+    auto *open = page->findChild<QQuickItem *>("btn_104_advanced");
+    auto *dialog = page->findChild<QObject *>("dlg_104_advanced");
+    auto *confirm = page->findChild<QQuickItem *>("btn_104_advanced_apply");
+    auto *cancel = page->findChild<QQuickItem *>("btn_104_advanced_cancel");
+    auto *interval = page->findChild<QObject *>("le_104_reconnect_interval");
+    QVERIFY(open && dialog && confirm && cancel && interval);
+    QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QTRY_VERIFY(screen.contains(bounds(confirm)) && screen.contains(bounds(cancel)));
+    QVERIFY(interval->setProperty("text", QStringLiteral("0")));
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, bounds(confirm).center().toPoint());
+    QTRY_VERIFY(!dialog->property("applyError").toString().isEmpty());
+    QTRY_VERIFY(screen.contains(bounds(confirm)) && screen.contains(bounds(cancel)));
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, bounds(cancel).center().toPoint());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+
+    QVERIFY(QMetaObject::invokeMethod(open, "clicked"));
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QVERIFY(interval->setProperty("text", QStringLiteral("11")));
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, bounds(confirm).center().toPoint());
+    QTRY_VERIFY(!dialog->property("visible").toBool());
+    QCOMPARE(controller->reconnectIntervalMs(), 11000);
+    QVERIFY(!controller->connected() && !controller->connecting());
+    item->setParentItem(nullptr);
 }
 
 void Iec104ConnectionsTest::pageSwitchesModelsAndKeepsFilters()

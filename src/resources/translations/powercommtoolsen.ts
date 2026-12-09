@@ -11942,8 +11942,32 @@ Export: %4 Source IP: %5 Metric: %6</translation>
     </message>
     <message>
         <location filename="../../qml/ProtocolApplicationWindow.qml" line="484"/>
-        <source>版本</source>
-        <translation>Version</translation>
+        <source>版本 %1</source>
+        <translation>Version %1</translation>
+    </message>
+    <message>
+        <source>联系方式</source>
+        <translation>Contact</translation>
+    </message>
+    <message>
+        <source>无法打开邮件应用。</source>
+        <translation>Could not open the mail application.</translation>
+    </message>
+    <message>
+        <source>复制</source>
+        <translation>Copy</translation>
+    </message>
+    <message>
+        <source>复制联系方式</source>
+        <translation>Copy contact details</translation>
+    </message>
+    <message>
+        <source>邮箱已复制</source>
+        <translation>Email address copied</translation>
+    </message>
+    <message>
+        <source>打开</source>
+        <translation>Open</translation>
     </message>
     <message>
         <location filename="../../qml/ProtocolApplicationWindow.qml" line="509"/>

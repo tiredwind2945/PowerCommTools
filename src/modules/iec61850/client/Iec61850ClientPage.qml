@@ -21,6 +21,9 @@ Item {
     property int selectedDataIndex: 0
     property int selectedReportIndex: -1
     property bool pointDetailsVisible: true
+    readonly property bool compactWidth: width < 900
+    readonly property bool compactHeight: height < 565
+    readonly property bool inlinePointDetails: pointDetailsVisible && !compactWidth
     readonly property string currentIedName: controller.currentIedName.length > 0
         ? controller.currentIedName : qsTr("未选择 IED")
     property var selectedPointDetails: controller.pointDetails(selectedDataIndex)
@@ -215,18 +218,21 @@ Item {
 
 
     component WorkspaceNavigation: RowLayout {
+        id: navigation
         property string selectorObjectName
         property string reportButtonObjectName
+        property bool compactCategories: width < 640
         spacing: 6
 
         Label {
-            visible: controller.autoRefresh && controller.autoRefreshSuspended
+            visible: !navigation.compactCategories && controller.autoRefresh && controller.autoRefreshSuspended
             text: qsTr("自动刷新已暂停")
             color: Theme.mutedText
             font.pixelSize: Theme.fontSmall
         }
         AppButton {
-            objectName: parent.reportButtonObjectName
+            objectName: navigation.reportButtonObjectName
+            Layout.maximumWidth: Math.max(96, navigation.width * 0.42)
             text: qsTr("报告订阅  %1").arg(controller.reportCount)
             iconName: "document"
             compact: true
@@ -235,17 +241,31 @@ Item {
             onClicked: root.toggleReports()
         }
         Iec61850CategorySelector {
-            objectName: parent.selectorObjectName
+            objectName: navigation.selectorObjectName
+            visible: !navigation.compactCategories
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             labels: root.categoryLabels
             counts: controller.categoryCounts
             category: controller.category
             categoryActive: !root.reportsVisible
             onCategorySelected: category => root.selectCategory(category)
         }
-        // 详情展开后由面板标题旁的收起按钮负责收起，这里只在收起状态露出展开入口，避免两个同样的箭头同时出现。
+        AppComboBox {
+            objectName: navigation.selectorObjectName + "_compact"
+            visible: navigation.compactCategories
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            model: root.categoryLabels.map((label, index) =>
+                "%1（%2）".arg(label).arg(controller.categoryCounts[index] || 0))
+            currentIndex: root.reportsVisible ? -1 : controller.category
+            displayText: currentIndex >= 0 ? currentText : qsTr("报告订阅  %1").arg(controller.reportCount)
+            onActivated: category => root.selectCategory(category)
+        }
+        // 宽窗口保留详情侧栏；窄窗口从同一个入口打开详情对话框。
         AppToolButton {
             objectName: "btn_61850_client_pointdetails"
-            visible: root.stackedIndex === 0 && !root.pointDetailsVisible
+            visible: root.stackedIndex === 0 && !root.inlinePointDetails
             implicitWidth: 32
             implicitHeight: 32
             leftPadding: 0
@@ -263,7 +283,12 @@ Item {
                     iconColor: Theme.secondaryText
                 }
             }
-            onClicked: root.pointDetailsVisible = !root.pointDetailsVisible
+            onClicked: {
+                if (root.compactWidth)
+                    compactPointDetails.open()
+                else
+                    root.pointDetailsVisible = true
+            }
         }
     }
 
@@ -453,26 +478,232 @@ Item {
         onAccepted: controller.writePoint(root.selectedDataIndex, adjustValueField.text)
     }
 
-    ColumnLayout {
+    AppDialog {
+        id: compactIeds
+        objectName: "dlg_61850_client_compact_ieds"
+        anchors.centerIn: parent
+        width: Math.min(460, root.width - 20)
+        height: Math.min(560, root.height - 14)
+        title: qsTr("IED 列表")
+        standardButtons: Dialog.Close
+        modal: true
+    }
+
+    AppDialog {
+        id: compactPointDetails
+        objectName: "dlg_61850_client_compact_details"
+        anchors.centerIn: parent
+        width: Math.min(480, root.width - 20)
+        height: Math.min(560, root.height - 14)
+        title: qsTr("对象详情")
+        standardButtons: Dialog.Close
+        modal: true
+    }
+
+    Panel {
+        parent: root.compactWidth ? compactIeds.contentItem : iedDock
         anchors.fill: parent
-        anchors.margins: 18
+        contentPadding: 0
+
+        Iec61850IedTree {
+            objectName: "tree_61850_client_ieds"
+            anchors.fill: parent
+            iedModel: controller.iedModel
+            title: qsTr("IED 列表")
+            statusText: qsTr("%1 个 · %2/10")
+                        .arg(controller.iedCount).arg(sessionManager.activeConnectionCount)
+            // 在线浏览时没有工程文件，文件栏必须说明模型来自远端，而不是“尚未加载”。
+            fileName: controller.hasModel ? controller.fileName
+                : controller.iedCount > 0
+                  ? qsTr("在线浏览模型（未加载 SCD / ICD / CID）")
+                  : qsTr("尚未加载 SCD / ICD / CID")
+            currentIedName: root.currentIedName
+            iedCount: controller.iedCount
+            hasModel: controller.hasModel
+            interactionEnabled: !controller.loading
+            viewMode: "client"
+            clientConnected: controller.connected
+            clientConnecting: controller.connecting
+            clientIedStates: sessionManager.iedStates
+            showFullModelAction: true
+            searchObjectName: "le_61850_client_iedsearch"
+            listObjectName: "lsv_61850_client_ieds"
+            searchPlaceholder: qsTr("搜索 IED 名称或描述…")
+            emptyText: qsTr("加载模型后在这里选择要连接的 IED")
+            noMatchText: qsTr("没有匹配的 IED")
+            footerText: controller.currentIedName.length > 0
+                ? qsTr("已选择 %1").arg(controller.currentIedName)
+                : qsTr("未选择 IED")
+            fullModelActionText: qsTr("查看完整模型")
+            fullModelActionObjectName: "btn_61850_client_fullmodel"
+            onSearchTextEdited: text => sessionManager.setIedSearchText(text)
+            onIedActivated: row => root.selectIed(row)
+            onFullModelRequested: fullModelDialog.open()
+        }
+    }
+
+    Panel {
+        objectName: "panel_61850_client_pointdetails"
+        parent: root.compactWidth ? compactPointDetails.contentItem : detailsDock
+        anchors.fill: parent
+        contentPadding: 12
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 10
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("对象详情")
+                    color: Theme.primaryText
+                    font.pixelSize: Theme.fontSection
+                    font.weight: Font.Bold
+                }
+                AppToolButton {
+                    implicitWidth: 28
+                    implicitHeight: 28
+                    hoverEnabled: true
+                    Accessible.name: qsTr("收起详情")
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 400
+                    ToolTip.text: qsTr("收起详情")
+                    contentItem: AppIcon {
+                        name: "chevron"
+                        iconSize: 13
+                        rotation: 180
+                        iconColor: Theme.secondaryText
+                    }
+                    onClicked: {
+                        if (root.compactWidth)
+                            compactPointDetails.close()
+                        else
+                            root.pointDetailsVisible = false
+                    }
+                }
+            }
+            Flickable {
+                id: pointDetailsScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: width
+                contentHeight: pointDetailsContent.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+
+                ColumnLayout {
+                    id: pointDetailsContent
+                    width: pointDetailsScroll.width
+                    spacing: 10
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 6
+                        Label {
+                            Layout.fillWidth: true
+                            text: dataList.currentItem ? dataList.currentItem.pointReference : "—"
+                            color: Theme.accentDark
+                            font.pixelSize: Theme.fontSmall
+                            font.family: "Consolas"
+                            wrapMode: Text.WrapAnywhere
+                        }
+                        AppToolButton {
+                            objectName: "btn_61850_client_copyreference"
+                            implicitWidth: 26
+                            implicitHeight: 26
+                            enabled: dataList.currentItem !== null
+                            onClicked: controller.copyToClipboard(
+                                dataList.currentItem.pointReference)
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 400
+                            ToolTip.text: qsTr("复制对象引用")
+                            contentItem: AppIcon {
+                                name: "copy"
+                                iconSize: Theme.iconSmall
+                                iconColor: Theme.secondaryText
+                            }
+                        }
+                    }
+                    Iec61850PropertyTable {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 30 + rows.length * 28
+                        rows: dataList.currentItem ? [
+                            ["Functional constraint", dataList.currentItem.functionalConstraint],
+                            ["Common data class", dataList.currentItem.commonDataClass],
+                            ["Basic type", dataList.currentItem.basicType],
+                            ["Description", dataList.currentItem.pointName],
+                            [qsTr("单位"), dataList.currentItem.unit || "—"],
+                            [qsTr("装置品质"), dataList.currentItem.deviceQualityText],
+                            [qsTr("装置时标"), dataList.currentItem.deviceTimeText
+                                + (dataList.currentItem.deviceTimeWarning
+                                    ? qsTr("（时钟失步/故障）") : "")],
+                            [qsTr("本机读取结果"), dataList.currentItem.qualityText],
+                            [qsTr("本地接收时间"), dataList.currentItem.updatedTime]
+                        ] : []
+                    }
+                    // 变位信息单独一行，避免为它再加一列挤压表宽。
+                    Label {
+                        Layout.fillWidth: true
+                        text: dataList.currentItem
+                            ? qsTr("变位 %1 次 · 最近 %2 · 上一次 %3")
+                                .arg(dataList.currentItem.changeCount)
+                                .arg(dataList.currentItem.lastChangeTime)
+                                .arg(dataList.currentItem.previousValue)
+                            : ""
+                        color: Theme.secondaryText
+                        font.pixelSize: Theme.fontSmall
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+        }
+    }
+
+    ScrollView {
+        id: workspaceScroll
+        objectName: "scv_61850_client_workspace"
+        anchors.fill: parent
+        anchors.margins: root.compactWidth || root.compactHeight ? 8 : 18
+        clip: true
+        contentWidth: availableWidth
+        contentHeight: Math.max(height, root.compactHeight ? 570 : 0)
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+
+    ColumnLayout {
+        id: workspace
+        width: workspaceScroll.availableWidth
+        height: workspaceScroll.contentHeight
         spacing: 8
 
         Panel {
             Layout.fillWidth: true
-            Layout.preferredHeight: 58
+            Layout.preferredHeight: root.compactWidth ? connectionBar.implicitHeight + 20 : 58
             contentPadding: 10
-            RowLayout {
+            GridLayout {
+                id: connectionBar
                 anchors.fill: parent
-                spacing: 9
+                columns: root.compactWidth ? 6 : 9
+                rowSpacing: 6
+                columnSpacing: 9
 
-                Label { text: qsTr("远端 IED"); color: Theme.mutedText; font.pixelSize: Theme.fontSmall }
+                Label {
+                    Layout.row: 0
+                    Layout.column: 0
+                    text: qsTr("远端 IED")
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSmall
+                }
                 AppTextField {
                     id: addressField
+                    Layout.row: 0
+                    Layout.column: 1
+                    Layout.columnSpan: root.compactWidth ? (accessPointBox.visible ? 2 : 3) : 1
                     objectName: "le_61850_client_address"
                     // 窄窗口下允许压缩，最小窗口（1120）里不能把“连接 IED”挤出可视区。
-                    Layout.preferredWidth: 154
-                    Layout.minimumWidth: 104
+                    Layout.preferredWidth: root.compactWidth ? 120 : 154
+                    Layout.minimumWidth: root.compactWidth ? 75 : 104
+                    Layout.fillWidth: root.compactWidth
                     Layout.maximumWidth: 200
                     text: controller.addressText
                     // 用户输入即写回控制器，切换 IED/访问点时由控制器给出新的 SCL 地址。
@@ -481,9 +712,11 @@ Item {
                 }
                 AppComboBox {
                     id: accessPointBox
+                    Layout.row: 0
+                    Layout.column: root.compactWidth ? 3 : 2
                     objectName: "cmb_61850_client_accesspoint"
-                    Layout.preferredWidth: 168
-                    Layout.minimumWidth: 96
+                    Layout.preferredWidth: root.compactWidth ? 80 : 168
+                    Layout.minimumWidth: root.compactWidth ? 58 : 96
                     Layout.maximumWidth: 220
                     // 单个访问点的工程不需要选择；多个访问点或 A/B 网时才出现。
                     visible: controller.accessPointOptions.length > 1
@@ -494,6 +727,9 @@ Item {
                 }
                 AppButton {
                     objectName: "btn_61850_client_model"
+                    Layout.row: 0
+                    Layout.column: root.compactWidth ? 4 : 3
+                    Layout.columnSpan: root.compactWidth ? (2) : 1
                     // 不在按钮里放完整文件名：长文件名会把右侧连接按钮挤出可视区，
                     // 当前文件名由左侧 IED 列表的文件栏显示。
                     text: controller.hasModel ? qsTr("更换模型…") : qsTr("加载模型…")
@@ -508,7 +744,20 @@ Item {
                     ToolTip.text: controller.fileName
                 }
                 AppButton {
+                    objectName: "btn_61850_client_compact_ieds"
+                    Layout.row: root.compactWidth ? 1 : 0
+                    Layout.column: root.compactWidth ? 0 : 4
+                    Layout.columnSpan: root.compactWidth ? (2) : 1
+                    text: qsTr("IED 列表")
+                    compact: true
+                    subtle: true
+                    visible: root.compactWidth
+                    onClicked: compactIeds.open()
+                }
+                AppButton {
                     objectName: "btn_61850_client_connectionsettings"
+                    Layout.row: root.compactWidth ? 1 : 0
+                    Layout.column: root.compactWidth ? 2 : 5
                     iconName: "settings"
                     modernIcons: true
                     windowControlStyle: true
@@ -521,9 +770,15 @@ Item {
                     ToolTip.text: qsTr("连接设置")
                     onClicked: connectionSettingsDialog.open()
                 }
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.row: root.compactWidth ? 1 : 0
+                    Layout.column: root.compactWidth ? 3 : 6
+                    Layout.fillWidth: true
+                }
                 Rectangle {
-                    implicitWidth: Math.min(connectionStatus.implicitWidth, 190) + 36
+                    Layout.row: root.compactWidth ? 1 : 0
+                    Layout.column: root.compactWidth ? 4 : 7
+                    implicitWidth: Math.min(connectionStatus.implicitWidth, root.compactWidth ? 88 : 190) + 36
                     implicitHeight: 30
                     radius: 15
                     color: root.connected ? Theme.successSoft : Theme.surfaceMuted
@@ -540,7 +795,7 @@ Item {
                         Label {
                             id: connectionStatus
                             // IED 名可能很长：限制宽度并省略，避免把右侧连接按钮挤出可视区。
-                            Layout.maximumWidth: 190
+                            Layout.maximumWidth: root.compactWidth ? 88 : 190
                             text: root.connected ? qsTr("%1 · 已关联").arg(root.currentIedName)
                                                  : controller.stateText
                             color: root.connected ? Theme.success : Theme.secondaryText
@@ -553,6 +808,8 @@ Item {
                 // 模型对象数与 IED 数已在点表底部与 IED 列表标题展示，工具条不再重复占位。
                 AppButton {
                     objectName: "btn_61850_client_connect"
+                    Layout.row: root.compactWidth ? 1 : 0
+                    Layout.column: root.compactWidth ? 5 : 8
                     enabled: !controller.loading
                     text: root.connected ? qsTr("断开连接")
                         : controller.connecting ? qsTr("取消连接") : qsTr("连接 IED")
@@ -624,51 +881,16 @@ Item {
 
             RowLayout {
                 SplitView.fillHeight: true
-                SplitView.minimumHeight: 360
+                SplitView.minimumHeight: root.compactHeight ? 390 : 360
                 spacing: 10
 
-                Panel {
+                Item {
+                    id: iedDock
+                    visible: !root.compactWidth
                     Layout.preferredWidth: 265
                     Layout.minimumWidth: 220
                     Layout.maximumWidth: 340
                     Layout.fillHeight: true
-                    contentPadding: 0
-
-                    Iec61850IedTree {
-                        objectName: "tree_61850_client_ieds"
-                        anchors.fill: parent
-                        iedModel: controller.iedModel
-                        title: qsTr("IED 列表")
-                        statusText: qsTr("%1 个 · %2/10")
-                                    .arg(controller.iedCount).arg(sessionManager.activeConnectionCount)
-                        // 在线浏览时没有工程文件，文件栏必须说明模型来自远端，而不是“尚未加载”。
-                        fileName: controller.hasModel ? controller.fileName
-                            : controller.iedCount > 0
-                              ? qsTr("在线浏览模型（未加载 SCD / ICD / CID）")
-                              : qsTr("尚未加载 SCD / ICD / CID")
-                        currentIedName: root.currentIedName
-                        iedCount: controller.iedCount
-                        hasModel: controller.hasModel
-                        interactionEnabled: !controller.loading
-                        viewMode: "client"
-                        clientConnected: controller.connected
-                        clientConnecting: controller.connecting
-                        clientIedStates: sessionManager.iedStates
-                        showFullModelAction: true
-                        searchObjectName: "le_61850_client_iedsearch"
-                        listObjectName: "lsv_61850_client_ieds"
-                        searchPlaceholder: qsTr("搜索 IED 名称或描述…")
-                        emptyText: qsTr("加载模型后在这里选择要连接的 IED")
-                        noMatchText: qsTr("没有匹配的 IED")
-                        footerText: controller.currentIedName.length > 0
-                            ? qsTr("已选择 %1").arg(controller.currentIedName)
-                            : qsTr("未选择 IED")
-                        fullModelActionText: qsTr("查看完整模型")
-                        fullModelActionObjectName: "btn_61850_client_fullmodel"
-                        onSearchTextEdited: text => sessionManager.setIedSearchText(text)
-                        onIedActivated: row => root.selectIed(row)
-                        onFullModelRequested: fullModelDialog.open()
-                    }
                 }
 
                 ColumnLayout {
@@ -692,12 +914,18 @@ Item {
                                 ColumnLayout {
                                     anchors.fill: parent
                                     spacing: 0
-                                    RowLayout {
+                                    GridLayout {
+                                        id: dataNavigation
                                         Layout.fillWidth: true
-                                        Layout.margins: 11
-                                        Layout.preferredHeight: Theme.controlHeight
+                                        Layout.margins: 8
+                                        columns: width >= 830 ? 2 : 1
+                                        rowSpacing: 4
+                                        columnSpacing: 8
                                         Label {
+                                            objectName: "lbl_61850_client_data_title"
                                             Layout.fillWidth: true
+                                            Layout.minimumWidth: dataNavigation.columns === 2 ? 172 : 0
+                                            elide: Text.ElideRight
                                             text: controller.category === 0
                                                 ? qsTr("%1 · 遥信数据  ·  %2 项").arg(root.currentIedName).arg(controller.visiblePointCount)
                                                 : qsTr("%1 · 遥测数据  ·  %2 项").arg(root.currentIedName).arg(controller.visiblePointCount)
@@ -706,6 +934,7 @@ Item {
                                             font.weight: Font.Bold
                                         }
                                         WorkspaceNavigation {
+                                            Layout.fillWidth: true
                                             selectorObjectName: "cmb_61850_client_category"
                                             reportButtonObjectName: "btn_61850_client_reports"
                                         }
@@ -893,119 +1122,13 @@ Item {
                                 }
                             }
 
-                            Panel {
-                                objectName: "panel_61850_client_pointdetails"
-                                visible: root.pointDetailsVisible
+                            Item {
+                                id: detailsDock
+                                visible: root.inlinePointDetails
                                 Layout.preferredWidth: 278
                                 Layout.minimumWidth: 250
                                 Layout.maximumWidth: 330
                                 Layout.fillHeight: true
-                                contentPadding: 12
-
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    spacing: 10
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: qsTr("对象详情")
-                                            color: Theme.primaryText
-                                            font.pixelSize: Theme.fontSection
-                                            font.weight: Font.Bold
-                                        }
-                                        AppToolButton {
-                                            implicitWidth: 28
-                                            implicitHeight: 28
-                                            hoverEnabled: true
-                                            Accessible.name: qsTr("收起详情")
-                                            ToolTip.visible: hovered
-                                            ToolTip.delay: 400
-                                            ToolTip.text: qsTr("收起详情")
-                                            contentItem: AppIcon {
-                                                name: "chevron"
-                                                iconSize: 13
-                                                rotation: 180
-                                                iconColor: Theme.secondaryText
-                                            }
-                                            onClicked: root.pointDetailsVisible = false
-                                        }
-                                    }
-                                    Flickable {
-                                        id: pointDetailsScroll
-                                        Layout.fillWidth: true
-                                        Layout.fillHeight: true
-                                        clip: true
-                                        contentWidth: width
-                                        contentHeight: pointDetailsContent.implicitHeight
-                                        boundsBehavior: Flickable.StopAtBounds
-                                        ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
-
-                                        ColumnLayout {
-                                            id: pointDetailsContent
-                                            width: pointDetailsScroll.width
-                                            spacing: 10
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 6
-                                                Label {
-                                                    Layout.fillWidth: true
-                                                    text: dataList.currentItem ? dataList.currentItem.pointReference : "—"
-                                                    color: Theme.accentDark
-                                                    font.pixelSize: Theme.fontSmall
-                                                    font.family: "Consolas"
-                                                    wrapMode: Text.WrapAnywhere
-                                                }
-                                                AppToolButton {
-                                                    objectName: "btn_61850_client_copyreference"
-                                                    implicitWidth: 26
-                                                    implicitHeight: 26
-                                                    enabled: dataList.currentItem !== null
-                                                    onClicked: controller.copyToClipboard(
-                                                        dataList.currentItem.pointReference)
-                                                    ToolTip.visible: hovered
-                                                    ToolTip.delay: 400
-                                                    ToolTip.text: qsTr("复制对象引用")
-                                                    contentItem: AppIcon {
-                                                        name: "copy"
-                                                        iconSize: Theme.iconSmall
-                                                        iconColor: Theme.secondaryText
-                                                    }
-                                                }
-                                            }
-                                            Iec61850PropertyTable {
-                                                Layout.fillWidth: true
-                                                Layout.preferredHeight: 30 + rows.length * 28
-                                                rows: dataList.currentItem ? [
-                                                    ["Functional constraint", dataList.currentItem.functionalConstraint],
-                                                    ["Common data class", dataList.currentItem.commonDataClass],
-                                                    ["Basic type", dataList.currentItem.basicType],
-                                                    ["Description", dataList.currentItem.pointName],
-                                                    [qsTr("单位"), dataList.currentItem.unit || "—"],
-                                                    [qsTr("装置品质"), dataList.currentItem.deviceQualityText],
-                                                    [qsTr("装置时标"), dataList.currentItem.deviceTimeText
-                                                        + (dataList.currentItem.deviceTimeWarning
-                                                            ? qsTr("（时钟失步/故障）") : "")],
-                                                    [qsTr("本机读取结果"), dataList.currentItem.qualityText],
-                                                    [qsTr("本地接收时间"), dataList.currentItem.updatedTime]
-                                                ] : []
-                                            }
-                                            // 变位信息单独一行，避免为它再加一列挤压表宽。
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: dataList.currentItem
-                                                    ? qsTr("变位 %1 次 · 最近 %2 · 上一次 %3")
-                                                        .arg(dataList.currentItem.changeCount)
-                                                        .arg(dataList.currentItem.lastChangeTime)
-                                                        .arg(dataList.currentItem.previousValue)
-                                                    : ""
-                                                color: Theme.secondaryText
-                                                font.pixelSize: Theme.fontSmall
-                                                wrapMode: Text.WordWrap
-                                            }
-                                        }
-                                    }
-                                }
                             }
                         }
 
@@ -1013,18 +1136,26 @@ Item {
                             spacing: 8
                             Panel {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 54
+                                Layout.preferredHeight: reportNavigation.implicitHeight + 16
                                 contentPadding: 8
-                                RowLayout {
+                                GridLayout {
+                                    id: reportNavigation
                                     anchors.fill: parent
+                                    columns: width >= 900 ? 2 : 1
+                                    rowSpacing: 4
+                                    columnSpacing: 8
                                     SectionTabs {
+                                        Layout.fillWidth: reportNavigation.columns === 1
                                         id: reportTabs
                                         objectName: "tab_61850_client_reports"
                                         titles: [qsTr("报告控制块"), qsTr("报告条目")]
                                         tabCounts: [controller.reportCount, controller.reportEntryCount]
                                     }
-                                    Item { Layout.fillWidth: true }
-                                    WorkspaceNavigation {}
+                                    WorkspaceNavigation {
+                                        Layout.fillWidth: true
+                                        selectorObjectName: "cmb_61850_client_report_category"
+                                        reportButtonObjectName: "btn_61850_client_exit_reports"
+                                    }
                                 }
                             }
                             StackLayout {
@@ -1473,6 +1604,7 @@ Item {
                                 }
                             }
                             Panel {
+                                visible: !root.compactWidth
                                 Layout.preferredWidth: 320
                                 Layout.fillHeight: true
                                 contentPadding: 14
@@ -1607,6 +1739,7 @@ Item {
                             }
 
                             Panel {
+                                visible: !root.compactWidth
                                 Layout.preferredWidth: 320
                                 Layout.fillHeight: true
                                 contentPadding: 14
@@ -1661,11 +1794,14 @@ Item {
             }
 
             CommunicationLogPanel {
+                id: communicationLog
                 expandedHeight: 260
+                collapsed: root.compactHeight
                 expandedMinimumHeight: 210
                 logController: controller.logController
                 detailsExpanded: false
             }
         }
+    }
     }
 }

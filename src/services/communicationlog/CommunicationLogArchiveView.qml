@@ -42,84 +42,99 @@ Item {
         onAccepted: archive.openPartFile(selectedFile)
     }
 
-    ColumnLayout {
+    ScrollView {
+        id: archiveScroll
+        objectName: "scv_communicationlog_archive"
         anchors.fill: parent
-        spacing: 8
-        RowLayout {
-            Layout.fillWidth: true
-            AppButton {
-                objectName: "btn_communicationlog_archive_open"
-                text: qsTr("打开日志…")
-                iconName: "folder"
-                enabled: !archive.loading && !archive.logController.exporting
-                onClicked: root.openFileDialog()
-            }
-            AppButton {
-                objectName: "btn_communicationlog_archive_openpart"
-                text: qsTr("分段打开分卷…")
-                enabled: !archive.loading && !archive.logController.exporting
-                onClicked: partDialog.open()
-            }
-            BusyIndicator { running: archive.loading; visible: running; Layout.preferredWidth: 28; Layout.preferredHeight: 28 }
-            Label {
+        clip: true
+        contentWidth: availableWidth
+        contentHeight: archiveBody.height
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
+
+        ColumnLayout {
+            id: archiveBody
+            width: archiveScroll.availableWidth
+            height: Math.max(archiveScroll.availableHeight, implicitHeight)
+            spacing: 8
+            RowLayout {
                 Layout.fillWidth: true
-                text: archive.loading ? qsTr("正在后台读取日志…") : archive.summary || qsTr("打开导出的 JSON、JSONL 分卷或录制目录中的 session.json")
-                elide: Text.ElideRight
-                color: Theme.primaryText
-                ToolTip.visible: sourceHover.hovered && archive.sourcePath.length > 0
-                ToolTip.text: archive.sourcePath
-                HoverHandler { id: sourceHover }
+                AppButton {
+                    objectName: "btn_communicationlog_archive_open"
+                    text: qsTr("打开日志…")
+                    iconName: "folder"
+                    enabled: !archive.loading && !archive.logController.exporting
+                    onClicked: root.openFileDialog()
+                }
+                AppButton {
+                    objectName: "btn_communicationlog_archive_openpart"
+                    text: qsTr("分段打开分卷…")
+                    enabled: !archive.loading && !archive.logController.exporting
+                    onClicked: partDialog.open()
+                }
+                BusyIndicator { running: archive.loading; visible: running; Layout.preferredWidth: 28; Layout.preferredHeight: 28 }
+                Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    text: archive.loading ? qsTr("正在后台读取日志…") : archive.summary || qsTr("打开导出的 JSON、JSONL 分卷或录制目录中的 session.json")
+                    elide: Text.ElideRight
+                    color: Theme.primaryText
+                    ToolTip.visible: sourceHover.hovered && archive.sourcePath.length > 0
+                    ToolTip.text: archive.sourcePath
+                    HoverHandler { id: sourceHover }
+                }
+                AppButton {
+                    text: qsTr("来源与范围")
+                    enabled: archive.sourcePath.length > 0
+                    onClicked: contextDialog.open()
+                }
             }
-            AppButton {
-                text: qsTr("来源与范围")
-                enabled: archive.sourcePath.length > 0
-                onClicked: contextDialog.open()
+            Label {
+                objectName: "lbl_communicationlog_archive_error"
+                Layout.fillWidth: true
+                visible: archive.errorMessage.length > 0
+                text: archive.errorMessage
+                color: Theme.danger
+                wrapMode: Text.Wrap
             }
-        }
-        Label {
-            objectName: "lbl_communicationlog_archive_error"
-            Layout.fillWidth: true
-            visible: archive.errorMessage.length > 0
-            text: archive.errorMessage
-            color: Theme.danger
-            wrapMode: Text.Wrap
-        }
-        Label {
-            objectName: "lbl_communicationlog_archive_evidence"
-            Layout.fillWidth: true
-            text: archive.sourcePath.length > 0 ? archive.evidenceSummary
-                : qsTr("离线查看独立于在线通信。")
-            color: Theme.secondaryText
-            wrapMode: Text.Wrap
-        }
-        RowLayout {
-            visible: archive.partPage
-            AppButton {
-                objectName: "btn_communicationlog_archive_previouspage"
-                text: qsTr("上一段")
-                enabled: !archive.loading && archive.hasPreviousPage
-                onClicked: archive.previousPage()
+            Label {
+                objectName: "lbl_communicationlog_archive_evidence"
+                Layout.fillWidth: true
+                text: archive.sourcePath.length > 0 ? archive.evidenceSummary
+                    : qsTr("离线查看独立于在线通信。")
+                color: Theme.secondaryText
+                wrapMode: Text.Wrap
             }
-            Label { text: qsTr("第 %1 段").arg(archive.pageNumber); color: Theme.primaryText }
-            AppButton {
-                objectName: "btn_communicationlog_archive_nextpage"
-                text: qsTr("下一段")
-                enabled: !archive.loading && archive.hasNextPage
-                onClicked: archive.nextPage()
+            RowLayout {
+                visible: archive.partPage
+                AppButton {
+                    objectName: "btn_communicationlog_archive_previouspage"
+                    text: qsTr("上一段")
+                    enabled: !archive.loading && archive.hasPreviousPage
+                    onClicked: archive.previousPage()
+                }
+                Label { text: qsTr("第 %1 段").arg(archive.pageNumber); color: Theme.primaryText }
+                AppButton {
+                    objectName: "btn_communicationlog_archive_nextpage"
+                    text: qsTr("下一段")
+                    enabled: !archive.loading && archive.hasNextPage
+                    onClicked: archive.nextPage()
+                }
             }
-        }
-        CommunicationLogPanel {
-            objectName: "pnl_communicationlog_archive"
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            // 离线查看整页铺满，没有可压缩的宿主高度，不提供整卡折叠。
-            collapsible: false
-            logController: archive.logController
-            allowOfflineOpen: false
-            enabled: !archive.loading
-            detailsExpanded: true
-            active: root.visible
-            emptyFrameHint: archive.sourcePath.length > 0 ? qsTr("此文件未包含报文，或当前筛选没有匹配项。") : qsTr("尚未打开离线日志。")
+            CommunicationLogPanel {
+                objectName: "pnl_communicationlog_archive"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 250
+                // 离线查看整页铺满，没有可压缩的宿主高度，不提供整卡折叠。
+                collapsible: false
+                logController: archive.logController
+                allowOfflineOpen: false
+                enabled: !archive.loading
+                detailsExpanded: true
+                active: root.visible
+                emptyFrameHint: archive.sourcePath.length > 0 ? qsTr("此文件未包含报文，或当前筛选没有匹配项。") : qsTr("尚未打开离线日志。")
+            }
         }
     }
     AppDialog {

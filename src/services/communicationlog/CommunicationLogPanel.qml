@@ -54,6 +54,7 @@ Panel {
     // 因此折叠期间沿用折叠那一刻的判定，展开后恢复按实际高度判定。
     property bool collapsedCompact: false
     readonly property bool compact: collapsed ? collapsedCompact : height < 520
+    readonly property bool narrowToolbar: width < 780
     readonly property int headerHeight: compact ? 32 : 46
     readonly property int collapsedHeight: headerHeight + contentPadding * 2
     readonly property bool sideBySide: width >= 980
@@ -980,6 +981,29 @@ Panel {
             visible: root.connectionSummary.length > 0
             onTriggered: connectionStatusDialog.open()
         }
+        AppMenuItem {
+            text: root.logController.paused ? qsTr("恢复显示") : qsTr("暂停显示")
+            visible: root.narrowToolbar && !root.logController.offline
+            onTriggered: root.logController.paused = !root.logController.paused
+        }
+        AppMenuItem {
+            text: qsTr("自动跟随")
+            visible: root.narrowToolbar
+            checkable: true
+            checked: root.autoScroll
+            onTriggered: { if (root.autoScroll) root.autoScroll = false; else root.resumeLiveFollow(); }
+        }
+        AppMenuItem {
+            text: qsTr("保存通信快照")
+            visible: root.narrowToolbar
+            enabled: snapshotAction.enabled
+            onTriggered: root.beginSnapshot()
+        }
+        AppMenuItem {
+            text: qsTr("导出…")
+            visible: root.narrowToolbar
+            onTriggered: Qt.callLater(() => exportMenu.popup())
+        }
         MenuRule {}
         AppMenuItem { text: qsTr("重置所有筛选"); iconName: "refresh"; onTriggered: root.resetFilters() }
         AppMenuItem { text: qsTr("定位关联事件"); iconName: "link"; enabled: root.logController.selectedFrameCorrelationId.length > 0; onTriggered: root.logController.showRelatedEvents() }
@@ -1140,7 +1164,17 @@ Panel {
                         root.searchExpanded = !root.searchExpanded;
                         if (root.searchExpanded) Qt.callLater(() => globalSearch.forceActiveFocus());
                     }
-                    contentItem: AppIcon { name: "search"; iconSize: 18; iconColor: root.searchExpanded ? Theme.accent : root.ink }
+                    contentItem: Label {
+                        text: root.narrowToolbar ? "⌕" : ""
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        color: root.ink
+                        font.pixelSize: root.bodySize + 4
+                        AppIcon {
+                            anchors.centerIn: parent; name: "search"; iconSize: 18
+                            iconColor: root.ink; visible: !root.narrowToolbar
+                        }
+                    }
                 }
                 AppTextField {
                     id: globalSearch
@@ -1186,13 +1220,15 @@ Panel {
                 Rectangle { width: 1; height: root.compact ? 18 : 22; color: root.ruleColor }
                 Toggle {
                     objectName: "btn_communicationlog_pause"
+                    visible: !root.narrowToolbar
                     text: qsTr("暂停显示"); checked: root.logController.paused
                     onClicked: root.logController.paused = !root.logController.paused
                     ToolTip.visible: hovered; ToolTip.text: qsTr("暂停显示不会停止协议采集")
                 }
-                Toggle { objectName: "chk_communicationlog_autoscroll"; text: qsTr("自动跟随"); checked: root.autoScroll; onClicked: { if (root.autoScroll) root.autoScroll = false; else root.resumeLiveFollow(); } }
+                Toggle { objectName: "chk_communicationlog_autoscroll"; visible: !root.narrowToolbar; text: qsTr("自动跟随"); checked: root.autoScroll; onClicked: { if (root.autoScroll) root.autoScroll = false; else root.resumeLiveFollow(); } }
                 Action {
                     outlined: false
+                    visible: !root.narrowToolbar
                     text: qsTr("导出…")
                     implicitWidth: root.compact ? 72 : 92
                     rightPadding: 26
@@ -1200,7 +1236,9 @@ Panel {
                     ModernIcon { name: "chevron"; rotation: 90; iconSize: 12; iconColor: root.ink; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter }
                 }
                 Action {
+                    id: snapshotAction
                     objectName: "btn_communicationlog_snapshot"
+                    visible: !root.narrowToolbar
                     text: root.sideBySide ? qsTr("通信快照…") : ""
                     implicitWidth: root.sideBySide ? 104 : 32
                     Accessible.name: qsTr("保存通信快照")
@@ -1218,7 +1256,17 @@ Panel {
                     implicitWidth: 30
                     Accessible.name: qsTr("更多操作")
                     onClicked: moreMenu.popup()
-                    contentItem: AppIcon { name: "more"; iconSize: 20; iconColor: root.ink; rotation: 90 }
+                    contentItem: Label {
+                        text: root.narrowToolbar ? "⋮" : ""
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        color: root.ink
+                        font.pixelSize: root.bodySize + 4
+                        AppIcon {
+                            anchors.centerIn: parent; name: "more"; iconSize: 20
+                            iconColor: root.ink; rotation: 90; visible: !root.narrowToolbar
+                        }
+                    }
                 }
                 Rectangle { visible: root.collapsible; width: 1; height: 22; color: root.ruleColor }
                 // 卡片右上角的整卡折叠：只保留标题行，其余内容连同高度一起收起。

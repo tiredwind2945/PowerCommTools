@@ -265,81 +265,102 @@ Item {
         implicitWidth: 420
         parent: Overlay.overlay
         anchors.centerIn: parent
+        width: Math.min(implicitWidth, parent ? Math.max(0, parent.width - 32) : implicitWidth)
+        height: Math.min(implicitHeight, parent ? Math.max(0, parent.height - 24) : implicitHeight)
         modal: true
         title: qsTr("高级设置")
         property string applyError: ""
+        function revealError() {
+            const view = advancedBody.contentItem
+            view.contentY = Math.max(0, advancedForm.implicitHeight - view.height)
+        }
+        onApplyErrorChanged: if (applyError.length > 0) Qt.callLater(revealError)
         property int fieldLabelWidth: Math.max(76, Math.ceil(reconnectLabelMetrics.width))
         TextMetrics {
             id: reconnectLabelMetrics
             font.pixelSize: Theme.fontSmall
             text: advancedReconnectInterval.label
         }
-        contentItem: ColumnLayout {
-            spacing: 8
-            FormField {
-                id: advancedCommonAddress
-                objectName: "le_104_common_address"
-                Layout.fillWidth: true
-                labelWidth: advancedDialog.fieldLabelWidth
-                label: qsTr("公共地址 (CA)")
-                text: String(controller.commonAddress)
-                validator: IntValidator { bottom: 0; top: 65535 }
-            }
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("须与装置侧 ASDU 公共地址一致；连接失败或无数据时优先核对。")
-                color: Theme.mutedText
-                font.pixelSize: Theme.fontSmall
-                wrapMode: Text.Wrap
-            }
-            RowLayout {
-                Layout.fillWidth: true
+        contentItem: ScrollView {
+            id: advancedBody
+            objectName: "scv_104_advanced_form"
+            clip: true
+            implicitHeight: advancedForm.implicitHeight
+            contentWidth: availableWidth
+            contentHeight: advancedForm.implicitHeight
+            onContentHeightChanged: if (advancedDialog.visible && advancedDialog.applyError.length > 0)
+                Qt.callLater(advancedDialog.revealError)
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical: AppScrollBar { x: advancedBody.width - width }
+            ColumnLayout {
+                id: advancedForm
+                width: advancedBody.availableWidth
                 spacing: 8
-                Label {
-                    Layout.preferredWidth: advancedCommonAddress.labelWidth
-                    text: "公共地址长度"
-                    color: Theme.secondaryText
-                    font.pixelSize: Theme.fontSmall
-                }
-                AppComboBox {
-                    id: advancedCaSize
-                    objectName: "cmb_104_advanced_ca_size"
+                FormField {
+                    id: advancedCommonAddress
+                    objectName: "le_104_common_address"
                     Layout.fillWidth: true
-                    model: ["2 字节（默认）", "1 字节"]
+                    labelWidth: advancedDialog.fieldLabelWidth
+                    label: qsTr("公共地址 (CA)")
+                    text: String(controller.commonAddress)
+                    validator: IntValidator { bottom: 0; top: 65535 }
                 }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("须与装置侧 ASDU 公共地址一致；连接失败或无数据时优先核对。")
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.Wrap
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Label {
+                        Layout.preferredWidth: advancedCommonAddress.labelWidth
+                        text: "公共地址长度"
+                        color: Theme.secondaryText
+                        font.pixelSize: Theme.fontSmall
+                    }
+                    AppComboBox {
+                        id: advancedCaSize
+                        objectName: "cmb_104_advanced_ca_size"
+                        Layout.fillWidth: true
+                        model: ["2 字节（默认）", "1 字节"]
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: "选择 1 字节时站地址为 1–254；255 为广播地址。"
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.Wrap
+                }
+                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
+                AppCheckBox {
+                    id: advancedAutoReconnect
+                    objectName: "chk_104_auto_reconnect"
+                    text: qsTr("断线后自动重连")
+                    checked: controller.autoReconnect
+                }
+                FormField {
+                    id: advancedReconnectInterval
+                    objectName: "le_104_reconnect_interval"
+                    Layout.fillWidth: true
+                    labelWidth: advancedDialog.fieldLabelWidth
+                    label: qsTr("自动重连间隔（秒）")
+                    text: String(Math.round(controller.reconnectIntervalMs / 1000))
+                    enabled: advancedAutoReconnect.checked
+                    validator: IntValidator { bottom: 1; top: 300 }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("关闭后断线保持断开，需要手动重新连接；间隔可设 1–300 秒。")
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.Wrap
+                }
+                Iec104ErrorLabel { message: advancedDialog.applyError }
             }
-            Label {
-                Layout.fillWidth: true
-                text: "选择 1 字节时站地址为 1–254；255 为广播地址。"
-                color: Theme.mutedText
-                font.pixelSize: Theme.fontSmall
-                wrapMode: Text.Wrap
-            }
-            Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
-            AppCheckBox {
-                id: advancedAutoReconnect
-                objectName: "chk_104_auto_reconnect"
-                text: qsTr("断线后自动重连")
-                checked: controller.autoReconnect
-            }
-            FormField {
-                id: advancedReconnectInterval
-                objectName: "le_104_reconnect_interval"
-                Layout.fillWidth: true
-                labelWidth: advancedDialog.fieldLabelWidth
-                label: qsTr("自动重连间隔（秒）")
-                text: String(Math.round(controller.reconnectIntervalMs / 1000))
-                enabled: advancedAutoReconnect.checked
-                validator: IntValidator { bottom: 1; top: 300 }
-            }
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("关闭后断线保持断开，需要手动重新连接；间隔可设 1–300 秒。")
-                color: Theme.mutedText
-                font.pixelSize: Theme.fontSmall
-                wrapMode: Text.Wrap
-            }
-            Iec104ErrorLabel { message: advancedDialog.applyError }
         }
         // 取消与确定都用 ActionRole：同角色按钮按声明顺序排列，
         // 得到稳定的“取消在左、确定在右”。按钮直接声明为 footer 按钮盒
@@ -374,6 +395,7 @@ Item {
             }
         }
         onOpened: {
+            advancedBody.contentItem.contentY = 0
             applyError = ""
             advancedCommonAddress.text = String(controller.commonAddress)
             advancedCaSize.currentIndex = controller.commonAddressSize === 1 ? 1 : 0
@@ -409,7 +431,16 @@ Item {
         id: connectionModel
     }
 
+    WorkspaceViewport {
+        id: workspaceViewport
+        objectName: "scv_104_client_workspace"
+        anchors.fill: parent
+        minimumContentWidth: 1220
+        minimumContentHeight: 640
+    }
+
     ColumnLayout {
+        parent: workspaceViewport.contentItem
         anchors.fill: parent
         anchors.margins: 18
         spacing: 8

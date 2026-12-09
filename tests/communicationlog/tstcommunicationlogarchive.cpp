@@ -351,13 +351,17 @@ void CommunicationLogArchiveTest::initialPickerCancelClosesOnlyEmptyArchive()
     auto *panel = qobject_cast<QQuickItem *>(object.data());
     QVERIFY(panel);
     QQuickWindow window;
-    window.resize(1100, 700);
+    window.resize(620, 360);
     panel->setParentItem(window.contentItem());
-    panel->setSize(QSizeF(1100, 700));
+    panel->setSize(QSizeF(620, 360));
     window.show();
     auto *action = panel->findChild<QObject *>("btn_communicationlog_openarchive");
     auto *dialog = panel->findChild<QObject *>("dlg_communicationlog_archive");
     QVERIFY(action && dialog);
+    auto *more = panel->findChild<QQuickItem *>("btn_communicationlog_more");
+    QVERIFY(more);
+    QTRY_VERIFY(more->isVisible() &&
+                more->mapToItem(panel, QPointF()).x() + more->width() <= panel->width());
     auto picker = [&] { return dialog->findChild<QObject *>("dlg_communicationlog_archive_file"); };
     QSignalSpy closed(dialog, SIGNAL(closed()));
     QVERIFY(closed.isValid());
@@ -377,6 +381,9 @@ void CommunicationLogArchiveTest::initialPickerCancelClosesOnlyEmptyArchive()
     QVERIFY(archive);
     QVERIFY(archive->openFile(QUrl::fromLocalFile(path)));
     QTRY_VERIFY(!archive->sourcePath().isEmpty());
+    auto *scroll = dialog->findChild<QQuickItem *>("scv_communicationlog_archive");
+    QVERIFY(scroll);
+    QTRY_VERIFY(scroll->property("contentHeight").toDouble() > scroll->height());
     // Finish the first picker as accepted, then test cancellation of a subsequent selection.
     QVERIFY(picker()->setProperty("initialSelection", false));
     QVERIFY(QMetaObject::invokeMethod(picker(), "reject"));

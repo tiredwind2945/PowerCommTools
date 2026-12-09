@@ -282,16 +282,35 @@ Item {
         elide: Text.ElideRight
     }
 
-    ColumnLayout {
+    // Preserve the usable widths of the IED list, category strip and detail pane.
+    // On small logical screens the viewport scrolls instead of painting panels on top of each other.
+    WorkspaceViewport {
+        id: workspaceViewport
+        objectName: "scv_61850_server_workspace"
         anchors.fill: parent
-        anchors.margins: 18
+        readonly property real pageMargin: 18
+        minimumContentWidth: 2 * pageMargin + Math.max(
+            toolbarRow.implicitWidth + 20,
+            iedPanel.Layout.preferredWidth + serverCategories.implicitWidth + 150
+            + (detailPanel.visible ? detailPanel.Layout.preferredWidth + 10 : 42))
+        minimumContentHeight: 2 * pageMargin + toolbarPanel.Layout.preferredHeight
+            + workspaceRow.SplitView.minimumHeight + serverLog.SplitView.minimumHeight + 16
+            + (statusBanner.visible ? statusBanner.Layout.preferredHeight + 8 : 0)
+    }
+
+    ColumnLayout {
+        parent: workspaceViewport.contentItem
+        anchors.fill: parent
+        anchors.margins: workspaceViewport.pageMargin
         spacing: 8
 
         Panel {
+            id: toolbarPanel
             Layout.fillWidth: true
             Layout.preferredHeight: 58
             contentPadding: 10
             RowLayout {
+                id: toolbarRow
                 anchors.fill: parent
                 spacing: 9
                 AppButton {
@@ -464,11 +483,13 @@ Item {
             }
 
             RowLayout {
+                id: workspaceRow
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: 310
                 spacing: 10
 
                 Panel {
+                    id: iedPanel
                     Layout.preferredWidth: 265
                     Layout.minimumWidth: 220
                     Layout.maximumWidth: 340
@@ -532,6 +553,7 @@ Item {
                                     elide: Text.ElideRight
                                 }
                                 Iec61850CategorySelector {
+                                    id: serverCategories
                                     objectName: "cmb_61850_category"
                                     labels: root.categoryLabels
                                     counts: controller.categoryCounts
@@ -838,6 +860,7 @@ Item {
                 }
                 }
                 Panel {
+                    id: detailPanel
                     objectName: "panel_61850_server_pointdetails"
                     visible: root.pointDetailsVisible
                     Layout.preferredWidth: 278

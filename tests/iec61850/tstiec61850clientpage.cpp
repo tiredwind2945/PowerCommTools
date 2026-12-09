@@ -37,6 +37,8 @@ private slots:
     void keepsSearchAccessibleWhenOptionsShrink();
     void clearsReportSelectionWhenFiltered();
     void keepsBatchReportSelectionAcrossFilterAndTabs();
+    void narrowViewportKeepsReportNavigationReachable_data();
+    void narrowViewportKeepsReportNavigationReachable();
     void exposesDiagnosticsAndExportActions();
     void switchesConcurrentIedSessions();
     void followsReceivedVisiblePoints();
@@ -426,6 +428,75 @@ void Iec61850ClientPageTest::keepsBatchReportSelectionAcrossFilterAndTabs()
     QCOMPARE(selectAll->property("checkState").toInt(), int(Qt::PartiallyChecked));
     QVERIFY(proxy->index(0, 0).data(Iec61850ClientReportModel::SelectedRole).toBool());
     QVERIFY(!proxy->index(1, 0).data(Iec61850ClientReportModel::SelectedRole).toBool());
+    item->setParentItem(nullptr);
+}
+
+void Iec61850ClientPageTest::narrowViewportKeepsReportNavigationReachable_data()
+{
+    QTest::addColumn<QSize>("viewport");
+    QTest::newRow("desktop-minimum") << QSize(1120, 720);
+    QTest::newRow("small-logical-screen") << QSize(640, 354);
+}
+
+void Iec61850ClientPageTest::narrowViewportKeepsReportNavigationReachable()
+{
+    QFETCH(QSize, viewport);
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ClientPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(item);
+    QQuickWindow window;
+    window.resize(viewport);
+    item->setParentItem(window.contentItem());
+    item->setSize(viewport);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto find = [&](const char *name) { return findVisualItem(item, QString::fromLatin1(name)); };
+    const auto bounds = [](QQuickItem *control) {
+        return QRectF(control->mapToScene(QPointF{}), control->size());
+    };
+    const auto inside = [&](QQuickItem *control) {
+        return control && control->isVisible() && bounds(control).width() > 0 &&
+            QRectF(QPointF(), QSizeF(viewport)).contains(bounds(control));
+    };
+    const auto click = [&](QQuickItem *control) {
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, bounds(control).center().toPoint());
+    };
+
+    auto *title = find("lbl_61850_client_data_title");
+    auto *report = find("btn_61850_client_reports");
+    auto *category = find("cmb_61850_client_category_compact");
+    QVERIFY(title && report && category);
+    QTRY_VERIFY(inside(title) && inside(report) && inside(category));
+    QVERIFY(!bounds(title).intersects(bounds(report)));
+    QVERIFY(!bounds(report).intersects(bounds(category)));
+    QTRY_VERIFY(inside(find("btn_61850_client_connect")));
+    click(report);
+    QTRY_VERIFY(page->property("reportsVisible").toBool());
+    auto *tabs = find("tab_61850_client_reports");
+    auto *exit = find("btn_61850_client_exit_reports");
+    QTRY_VERIFY(inside(tabs) && inside(exit)
+                && (inside(find("cmb_61850_client_report_category"))
+                    || inside(find("cmb_61850_client_report_category_compact"))));
+    QVERIFY(!bounds(tabs).intersects(bounds(exit)));
+    click(exit);
+    QTRY_VERIFY(!page->property("reportsVisible").toBool());
+    QTRY_VERIFY(inside(report));
+    if (viewport.width() < 900) {
+        auto *ieds = find("btn_61850_client_compact_ieds");
+        QTRY_VERIFY(inside(ieds));
+        click(ieds);
+        auto *dialog = page->findChild<QObject *>(QStringLiteral("dlg_61850_client_compact_ieds"));
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+    }
+    QCOMPARE(page->property("connected").toBool(), false);
+    QCOMPARE(warnings.size(), 0);
     item->setParentItem(nullptr);
 }
 

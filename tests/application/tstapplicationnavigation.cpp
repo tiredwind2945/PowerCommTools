@@ -51,6 +51,7 @@ private slots:
     void languageSwitchPreservesConnectedWorkspace();
     void titleBarThemeMenuSwitchesModes();
     void titleBarSettingsMenuSwitchesLanguage();
+    void compactTitleBarSettingsMenu();
     void themePalettesExposeMatchingTokens();
 };
 
@@ -1569,6 +1570,49 @@ void ApplicationNavigationTest::modbusRtuLayout()
     QCOMPARE(controller->connected(), false);
 }
 
+void ApplicationNavigationTest::compactTitleBarSettingsMenu()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/AppSupport/ProtocolApplicationWindow.qml")));
+    QScopedPointer<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY(window);
+    window->setMinimumSize(QSize(1, 1));
+    window->resize(640, 400);
+    QTRY_COMPARE(window->size(), QSize(640, 400));
+    auto *settings = window->findChild<QQuickItem *>(QStringLiteral("btn_window_settings"));
+    auto *menu = window->findChild<QObject *>(QStringLiteral("mnu_window_settings"));
+    auto *about = window->findChild<QObject *>(QStringLiteral("dlg_window_about"));
+    QVERIFY(settings && menu && about);
+
+    QVERIFY(QMetaObject::invokeMethod(settings, "clicked"));
+    QTRY_VERIFY(menu->property("opened").toBool());
+    auto *viewport = menu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(viewport);
+    auto *aboutButton = findVisualItem(viewport, QStringLiteral("btn_window_about"));
+    QVERIFY(aboutButton);
+    const auto viewportBottom = [&] {
+        return viewport->mapToScene(QPointF(0, viewport->height())).y();
+    };
+    const auto buttonBottom = [&] {
+        return aboutButton->mapToScene(QPointF(0, aboutButton->height())).y();
+    };
+    QTRY_VERIFY(viewportBottom() < window->height());
+    QVERIFY(viewport->property("contentHeight").toReal() > viewport->height());
+    QVERIFY(buttonBottom() > viewportBottom());
+
+    // Keyboard traversal must reveal the focused item instead of focusing it offscreen.
+    aboutButton->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(aboutButton->hasActiveFocus());
+    QTRY_VERIFY(viewport->property("contentY").toReal() > 0);
+    QTRY_VERIFY(buttonBottom() <= viewportBottom() + 1);
+    QVERIFY(QMetaObject::invokeMethod(aboutButton, "clicked"));
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QTRY_VERIFY(about->property("visible").toBool());
+}
+
 void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
 {
     const QVariantList options = {
@@ -1791,6 +1835,11 @@ void ApplicationNavigationTest::titleBarSettingsMenuSwitchesLanguage()
                  .value(QStringLiteral("language")).toString(),
              QStringLiteral("en"));
 
+    auto *appVersion = window->findChild<QObject *>(QStringLiteral("lbl_window_appversion"));
+    QVERIFY(appVersion);
+    QTRY_COMPARE(appVersion->property("text").toString(),
+                 QStringLiteral("Version %1").arg(QCoreApplication::applicationVersion()));
+
     // 选项值保持稳定，只有显示文字随语言变化。
     languageBox->setProperty("currentIndex", 0);
     QTRY_COMPARE(languageBox->property("displayText").toString(),
@@ -1818,17 +1867,14 @@ void ApplicationNavigationTest::titleBarSettingsMenuSwitchesLanguage()
     QTRY_VERIFY(aboutDialog->property("visible").toBool());
     QTRY_VERIFY(!settingsMenu->property("visible").toBool());
 
-    auto *appVersion = window->findChild<QObject *>(QStringLiteral("lbl_window_appversion"));
-    auto *qtVersion = window->findChild<QObject *>(QStringLiteral("lbl_window_qtversion"));
+    auto *appName = window->findChild<QObject *>(QStringLiteral("lbl_window_appname"));
     auto *logPath = window->findChild<QObject *>(QStringLiteral("lbl_window_logpath"));
-    QVERIFY(appVersion);
-    QVERIFY(qtVersion);
+    QVERIFY(appName);
     QVERIFY(logPath);
-    // 版本行直接取应用名与版本号，测试进程的应用名与生产程序不同，不做硬编码。
+    QCOMPARE(appName->property("text").toString(),
+             window->property("applicationTitle").toString());
     QCOMPARE(appVersion->property("text").toString(),
-             QCoreApplication::applicationName() + QStringLiteral(" ")
-                 + QCoreApplication::applicationVersion());
-    QVERIFY(qtVersion->property("text").toString().startsWith(QStringLiteral("6.")));
+             QStringLiteral("版本 %1").arg(QCoreApplication::applicationVersion()));
     QVERIFY(!logPath->property("text").toString().isEmpty());
     QVERIFY(QMetaObject::invokeMethod(aboutDialog, "close"));
     QTRY_VERIFY(!aboutDialog->property("visible").toBool());

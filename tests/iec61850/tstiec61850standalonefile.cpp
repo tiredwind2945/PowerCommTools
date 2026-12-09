@@ -24,6 +24,7 @@ private slots:
     }
     void init() { QSettings settings; settings.clear(); settings.sync(); }
     void opensFilesFromStartupMode();
+    void serverWorkspaceRevealsOffscreenKeyboardFocus();
     void opensDocumentationFromEveryMode();
     void restoresServerModelAfterEnteringServerMode();
     void selectsServerPointsAndFiltersReportEvents();
@@ -339,6 +340,39 @@ void Iec61850StandaloneFileTest::restoresServerModelAfterEnteringServerMode()
         QVERIFY(QMetaObject::invokeMethod(reselect, "clicked"));
         QTRY_VERIFY(dialog->property("visible").toBool());
     }
+}
+
+void Iec61850StandaloneFileTest::serverWorkspaceRevealsOffscreenKeyboardFocus()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/IEC61850/Iec61850ServerPage.qml")));
+    QScopedPointer<QObject> page(component.createWithInitialProperties({
+        {QStringLiteral("modelStartupHandled"), true}}));
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    QVERIFY(item);
+    QQuickWindow window;
+    window.resize(640, 400);
+    item->setParentItem(window.contentItem());
+    item->setSize(window.size());
+    window.show();
+    window.requestActivate();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto *viewport = item->findChild<QQuickItem *>("scv_61850_server_workspace");
+    auto *port = item->findChild<QQuickItem *>("le_61850_listenport");
+    QVERIFY(viewport && port);
+    QTRY_VERIFY(viewport->property("contentWidth").toReal() > viewport->width());
+    QTRY_VERIFY(port->mapToScene(QPointF(port->width(), 0)).x() > window.width());
+    port->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(viewport->property("contentX").toReal() > 0);
+    QTRY_VERIFY(port->mapToScene(QPointF(port->width(), 0)).x() <= window.width());
+    QVERIFY(!item->property("controller").value<QObject *>()->property("running").toBool());
+    window.resize(1440, 900);
+    item->setSize(window.size());
+    QTRY_COMPARE(viewport->property("contentWidth").toReal(), viewport->width());
+    QTRY_COMPARE(viewport->property("contentHeight").toReal(), viewport->height());
+    item->setParentItem(nullptr);
 }
 
 void Iec61850StandaloneFileTest::opensFilesFromStartupMode()

@@ -225,8 +225,11 @@ ApplicationWindow {
                             objectName: "mnu_window_settings"
                             x: settingsButton.width - width
                             y: settingsButton.height + 6
-                            width: 320
+                            width: Math.min(320, window.width - 16)
+                            height: Math.min(settingsContent.implicitHeight + topPadding + bottomPadding,
+                                             window.height - settingsButton.mapToItem(window.contentItem, 0, y).y - 8)
                             padding: 12
+                            focus: true
                             // 拦截浮层外的点击以收起菜单，但不遮暗工作区。
                             modal: true
                             dim: false
@@ -239,139 +242,174 @@ ApplicationWindow {
                                 border.color: Theme.border
                             }
 
-                            contentItem: ColumnLayout {
-                                spacing: 8
+                            contentItem: Flickable {
+                                id: settingsScroll
+                                objectName: "flick_window_settings"
+                                clip: true
+                                contentWidth: width
+                                contentHeight: settingsContent.implicitHeight
+                                boundsBehavior: Flickable.StopAtBounds
+                                flickableDirection: Flickable.VerticalFlick
+                                ScrollBar.vertical: ScrollBar { id: settingsBar }
 
-                                Label {
-                                    Layout.leftMargin: 2
-                                    Layout.rightMargin: 2
-                                    text: qsTr("主题模式")
-                                    font.pixelSize: Theme.fontSmall
-                                    color: Theme.secondaryText
-                                }
-
-                                ThemeModeList {
-                                    Layout.fillWidth: true
-                                    availableModes: window.themeModes
-                                    // 选中即应用：和菜单一样，选完立刻收起设置弹窗。
-                                    onModeSelected: settingsMenu.close()
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 2
-                                    implicitHeight: 1
-                                    color: Theme.divider
-                                }
-
-                                Label {
-                                    Layout.leftMargin: 2
-                                    Layout.rightMargin: 2
-                                    text: qsTr("界面语言")
-                                    font.pixelSize: Theme.fontSmall
-                                    color: Theme.secondaryText
-                                }
-
-                                AppComboBox {
-                                    id: windowLanguageBox
-                                    objectName: "cmb_window_language"
-                                    Layout.fillWidth: true
-                                    readonly property var languageCodes: ["system", "zh-CN", "en"]
-                                    translationContext: "ProtocolApplicationWindow"
-                                    model: [QT_TR_NOOP("跟随系统"), "简体中文", "English"]
-                                    currentIndex: languageCodes.indexOf(LanguageService.language)
-                                    Accessible.name: qsTr("界面语言")
-                                    onActivated: index => {
-                                        if (!LanguageService.setLanguage(languageCodes[index])) {
-                                            // 加载失败时保留弹窗和原语言，让用户看到原因。
-                                            currentIndex = Qt.binding(
-                                                () => languageCodes.indexOf(LanguageService.language))
-                                            windowLanguageError.visible = true
-                                        } else {
-                                            windowLanguageError.visible = false
-                                            settingsMenu.close()
-                                        }
+                                Connections {
+                                    target: window
+                                    function onActiveFocusItemChanged() {
+                                        const item = window.activeFocusItem
+                                        let ancestor = item
+                                        while (ancestor && ancestor !== settingsContent)
+                                            ancestor = ancestor.parent
+                                        if (!settingsMenu.visible || !ancestor)
+                                            return
+                                        const top = item.mapToItem(settingsContent, 0, 0).y
+                                        const bottom = top + item.height
+                                        if (top < settingsScroll.contentY)
+                                            settingsScroll.contentY = Math.max(0, top)
+                                        else if (bottom > settingsScroll.contentY + settingsScroll.height)
+                                            settingsScroll.contentY = Math.min(
+                                                settingsScroll.contentHeight - settingsScroll.height,
+                                                bottom - settingsScroll.height)
                                     }
                                 }
 
-                                Label {
-                                    id: windowLanguageError
-                                    Layout.fillWidth: true
-                                    visible: false
-                                    text: qsTr("无法加载语言资源，当前语言保持不变。")
-                                    wrapMode: Text.WordWrap
-                                    color: Theme.danger
-                                    font.pixelSize: Theme.fontSmall
-                                }
-
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 2
-                                    implicitHeight: 1
-                                    color: Theme.divider
-                                }
-
-                                Label {
-                                    Layout.leftMargin: 2
-                                    Layout.rightMargin: 2
-                                    text: qsTr("日志与诊断")
-                                    font.pixelSize: Theme.fontSmall
-                                    color: Theme.secondaryText
-                                }
-
-                                RowLayout {
-                                    Layout.fillWidth: true
+                                ColumnLayout {
+                                    id: settingsContent
+                                    width: settingsScroll.width
+                                           - (settingsScroll.contentHeight > settingsScroll.height
+                                              ? settingsBar.width + 4 : 0)
                                     spacing: 8
 
-                                    AppButton {
-                                        objectName: "btn_window_openlogs"
+                                    Label {
+                                        Layout.leftMargin: 2
+                                        Layout.rightMargin: 2
+                                        text: qsTr("主题模式")
+                                        font.pixelSize: Theme.fontSmall
+                                        color: Theme.secondaryText
+                                    }
+
+                                    ThemeModeList {
                                         Layout.fillWidth: true
-                                        text: qsTr("打开日志目录")
-                                        iconName: "folder"
-                                        onClicked: {
-                                            const opened = ApplicationLogService.openLogDirectory()
-                                            window.setLogOperationResult(
-                                                opened ? "opened" : "failed",
-                                                ApplicationLogService.errorString)
+                                        availableModes: window.themeModes
+                                        // 选中即应用：和菜单一样，选完立刻收起设置弹窗。
+                                        onModeSelected: settingsMenu.close()
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 2
+                                        implicitHeight: 1
+                                        color: Theme.divider
+                                    }
+
+                                    Label {
+                                        Layout.leftMargin: 2
+                                        Layout.rightMargin: 2
+                                        text: qsTr("界面语言")
+                                        font.pixelSize: Theme.fontSmall
+                                        color: Theme.secondaryText
+                                    }
+
+                                    AppComboBox {
+                                        id: windowLanguageBox
+                                        objectName: "cmb_window_language"
+                                        Layout.fillWidth: true
+                                        readonly property var languageCodes: ["system", "zh-CN", "en"]
+                                        translationContext: "ProtocolApplicationWindow"
+                                        model: [QT_TR_NOOP("跟随系统"), "简体中文", "English"]
+                                        currentIndex: languageCodes.indexOf(LanguageService.language)
+                                        Accessible.name: qsTr("界面语言")
+                                        onActivated: index => {
+                                            if (!LanguageService.setLanguage(languageCodes[index])) {
+                                                // 加载失败时保留弹窗和原语言，让用户看到原因。
+                                                currentIndex = Qt.binding(
+                                                    () => languageCodes.indexOf(LanguageService.language))
+                                                windowLanguageError.visible = true
+                                            } else {
+                                                windowLanguageError.visible = false
+                                                settingsMenu.close()
+                                            }
                                         }
                                     }
-                                    AppButton {
-                                        objectName: "btn_window_exportdiagnostics"
+
+                                    Label {
+                                        id: windowLanguageError
                                         Layout.fillWidth: true
-                                        text: qsTr("导出诊断包…")
-                                        iconName: "upload"
-                                        enabled: !ApplicationLogService.busy
-                                        onClicked: diagnosticBundleDialog.open()
+                                        visible: false
+                                        text: qsTr("无法加载语言资源，当前语言保持不变。")
+                                        wrapMode: Text.WordWrap
+                                        color: Theme.danger
+                                        font.pixelSize: Theme.fontSmall
                                     }
-                                }
 
-                                Label {
-                                    objectName: "lbl_window_logstatus"
-                                    Layout.fillWidth: true
-                                    visible: window.logOperationState.length > 0
-                                    text: window.logOperationText
-                                    wrapMode: Text.WordWrap
-                                    color: window.logOperationState === "failed"
-                                           ? Theme.danger : Theme.secondaryText
-                                    font.pixelSize: Theme.fontSmall
-                                }
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 2
+                                        implicitHeight: 1
+                                        color: Theme.divider
+                                    }
 
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 2
-                                    implicitHeight: 1
-                                    color: Theme.divider
-                                }
+                                    Label {
+                                        Layout.leftMargin: 2
+                                        Layout.rightMargin: 2
+                                        text: qsTr("日志与诊断")
+                                        font.pixelSize: Theme.fontSmall
+                                        color: Theme.secondaryText
+                                    }
 
-                                AppButton {
-                                    objectName: "btn_window_about"
-                                    Layout.fillWidth: true
-                                    text: qsTr("关于…")
-                                    iconName: "report"
-                                    subtle: true
-                                    onClicked: {
-                                        settingsMenu.close()
-                                        aboutDialog.open()
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        AppButton {
+                                            objectName: "btn_window_openlogs"
+                                            Layout.fillWidth: true
+                                            text: qsTr("打开日志目录")
+                                            iconName: "folder"
+                                            onClicked: {
+                                                const opened = ApplicationLogService.openLogDirectory()
+                                                window.setLogOperationResult(
+                                                    opened ? "opened" : "failed",
+                                                    ApplicationLogService.errorString)
+                                            }
+                                        }
+                                        AppButton {
+                                            objectName: "btn_window_exportdiagnostics"
+                                            Layout.fillWidth: true
+                                            text: qsTr("导出诊断包…")
+                                            iconName: "upload"
+                                            enabled: !ApplicationLogService.busy
+                                            onClicked: diagnosticBundleDialog.open()
+                                        }
+                                    }
+
+                                    Label {
+                                        objectName: "lbl_window_logstatus"
+                                        Layout.fillWidth: true
+                                        visible: window.logOperationState.length > 0
+                                        text: window.logOperationText
+                                        wrapMode: Text.WordWrap
+                                        color: window.logOperationState === "failed"
+                                               ? Theme.danger : Theme.secondaryText
+                                        font.pixelSize: Theme.fontSmall
+                                    }
+
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.topMargin: 2
+                                        implicitHeight: 1
+                                        color: Theme.divider
+                                    }
+
+                                    AppButton {
+                                        objectName: "btn_window_about"
+                                        Layout.fillWidth: true
+                                        text: qsTr("关于…")
+                                        iconName: "report"
+                                        subtle: true
+                                        onClicked: {
+                                            settingsMenu.close()
+                                            aboutDialog.open()
+                                        }
                                     }
                                 }
                             }
@@ -556,6 +594,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     spacing: 3
                     Label {
+                        objectName: "lbl_window_appname"
                         Layout.fillWidth: true
                         text: window.applicationTitle
                         color: Theme.primaryText
