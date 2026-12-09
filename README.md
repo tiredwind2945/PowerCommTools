@@ -54,3 +54,5 @@
 - [SCL 文件查看](docs/images/screenshots/61850-file-viewer.png)
 
 </details>
+
+[问题反馈](mailto:wangjun7665@gmail.com)

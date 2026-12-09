@@ -14,19 +14,19 @@ Compare IEC 104 values and frames against a point list.
 
 **Client**
 
-![PowerComm104 Client](docs/images/screenshots/104-client.png)
+![PowerComm104 Client](docs/images/screenshots/en/104-client.png)
 
 **Simulated server**
 
-![PowerComm104 Simulated server](docs/images/screenshots/104-server.png)
+![PowerComm104 Simulated server](docs/images/screenshots/en/104-server.png)
 
 <details>
 <summary>More screenshots</summary>
 
-- [Mode selector](docs/images/screenshots/104-mode-selector.png)
-- [Server simulation settings](docs/images/screenshots/104-server-simulation.png)
-- [Troubleshooting](docs/images/screenshots/104-troubleshooting.png)
-- [Offline log](docs/images/screenshots/104-offline-log.png)
+- [Mode selector](docs/images/screenshots/en/104-mode-selector.png)
+- [Server simulation settings](docs/images/screenshots/en/104-server-simulation.png)
+- [Troubleshooting](docs/images/screenshots/en/104-troubleshooting.png)
+- [Offline log](docs/images/screenshots/en/104-offline-log.png)
 
 </details>
 
@@ -40,17 +40,19 @@ Compare an IED’s data objects and reports with its engineering model.
 
 **Client**
 
-![PowerComm61850 Client](docs/images/screenshots/61850-client.png)
+![PowerComm61850 Client](docs/images/screenshots/en/61850-client.png)
 
 **Simulated server**
 
-![PowerComm61850 Simulated server](docs/images/screenshots/61850-server.png)
+![PowerComm61850 Simulated server](docs/images/screenshots/en/61850-server.png)
 
 <details>
 <summary>More screenshots</summary>
 
-- [Report subscriptions](docs/images/screenshots/61850-client-reports.png)
-- [Mode selector](docs/images/screenshots/61850-mode-picker.png)
-- [SCL file viewer](docs/images/screenshots/61850-file-viewer.png)
+- [Report subscriptions](docs/images/screenshots/en/61850-client-reports.png)
+- [Mode selector](docs/images/screenshots/en/61850-mode-picker.png)
+- [SCL file viewer](docs/images/screenshots/en/61850-file-viewer.png)
 
 </details>
+
+[Feedback](mailto:wangjun7665@gmail.com)
