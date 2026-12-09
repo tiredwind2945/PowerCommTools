@@ -311,8 +311,8 @@ final result: passed
 
 ## 视觉证据
 
-- 原型：[选定第 3 图](docs/images/communicationlog/reference.png)，1774 × 887。
-- 实现：[展开](docs/images/communicationlog/linked.png)，1440 × 720；[紧凑](docs/images/communicationlog/compact.png)，1100 × 260。
+- 原型：[选定第 3 图](images/communicationlog/reference.png)，1774 × 887。
+- 实现：[展开](images/communicationlog/linked.png)，1440 × 720；[紧凑](images/communicationlog/compact.png)，1100 × 260。
 - 原型按相同纵横比映射到 1440 × 720（缩放约 0.8117），实现截图为 Qt 逻辑像素、密度 1；无 CSS 或浏览器外壳。比较时在同一图片检查输入中打开原型与实现，比较顶部、双栏和详情等对应区域。
 - 状态：八条可见事件、倒数第二条事件选中、三条关联报文、第三条报文选中、摘要页签打开。测试数据数量、时间和协议说明不用于证明真实协议通信。
 

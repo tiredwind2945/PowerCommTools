@@ -167,11 +167,14 @@ cmake --install .build/linux-debug
 - `build_linux`：在带 `qt5-ubuntu20` 标签的 Runner 上执行 Qt 6 Release 构建，
   复用 pointmatchguide 的 `local/qt-builder:6.10.3-pointmatchguide-ubuntu20.04` 镜像。
   编译前检查待打包的 Qt 插件和 QML 模块是否存在缺失的动态依赖；
-  先通过 `GITLAB_DEPENDENCY_USER` / `GITLAB_DEPENDENCY_PASSWORD` 克隆同级
-  PowerCommFramework，再以 Ninja 生成器构建 `powercomm104` 和 `powercomm61850`，安装到 `install/`；
+  [CI 构建脚本](../packaging/gitlablinuxbuild.sh) 在每次作业的临时目录获取 PowerCommFramework，
+  默认检出构建脚本中固定的完整 Framework 提交（不跟随分支最新提交）。
+  用 Ninja 编译 `powercomm104` 和 `powercomm61850`，安装到临时前缀。不会清理仓库中的
+  `install/`、本地构建目录或相邻的 Framework 工作树；
   `packaging/packagerunlinux.sh` 分别收集各程序的 Qt、QML 和共享库依赖，生成
   `PowerComm104_<版本>.run` 和 `PowerComm61850_<版本>.run`，通过 Xvfb 检查实际发布包能显示并关闭主窗口，
-  然后作为 artifacts 保留 7 天。
+  两包与 `build-metadata.json` 一起保存在 `package/<流水线 ID>/`，作业产物保留 7 天。
+  元数据记录产品版本、工具仓库和 Framework 的实际提交，供复核使用；源码版本可追溯不代表二进制逐字节一致。
 - `publish_to_nextcloud`：将两份发布包分别上传到 `NEXTCLOUD_DAV_URL` 下的
   `104测试工具` 和 `61850测试工具` 子目录。这两个 Nextcloud 目录须事先存在。
 

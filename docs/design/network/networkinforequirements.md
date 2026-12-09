@@ -6,7 +6,7 @@
 > 页面所属模块：辅助工具 / 网络排障工具  
 > 页面名称：网卡 / IP / 路由  
 > 文档版本：v1.0
-> UI 参考：[网卡、IP 与路由页面原型](../../images/network/networkinfoprototype.png)
+> UI 参考：[网卡、IP 与路由页面原型](networkinfoprototype.png)
 
 ---
 

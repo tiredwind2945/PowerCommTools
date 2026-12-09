@@ -695,9 +695,9 @@ AppDialog {
                 RuleText {
                     text: qsTr("普通模拟服务端点表中，遥控与同 IOA 的遥信反馈点、遥调与同 IOA 的遥测反馈点共用地址；给控制行赋值时实际更新对应反馈点。")
                 }
-                SectionTitle { text: qsTr("规约测试反馈") }
+                SectionTitle { text: qsTr("独立规约测试工具") }
                 RuleText {
-                    text: qsTr("PowerComm104Test 规约测试的遥控、遥调可分别配置命令 IOA 和关联反馈 IOA；反馈 IOA 必须与命令 IOA 不同。执行成功后按配置的反馈地址上送。")
+                    text: qsTr("原 PowerComm104Test 规约测试入口已迁出。独立命令 IOA 与反馈 IOA、测试用例矩阵和证据包请查阅 PowerCommTest 文档；这些不是 PowerComm104 普通模拟服务端的操作。")
                 }
                 SectionTitle { text: qsTr("执行结果") }
                 RuleText {
