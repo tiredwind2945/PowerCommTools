@@ -44,6 +44,103 @@ PowerCommCore
 
 统一提供。
 
+## 独立工具界面
+
+以下为 **PowerComm104** 和 **PowerComm61850** 的原生 Qt/QML 截图。画面为离线示例，不代表实际连接状态或测试结果；点击图片可查看原图。
+
+### PowerComm104
+
+**客户端调试**：按点类型查看点表、信息体地址和点值。未连接时不产生实时测值。
+
+[![PowerComm104 客户端调试（离线示例）](docs/images/screenshots/104-client.png)](docs/images/screenshots/104-client.png)
+
+<details>
+<summary>模拟服务端</summary>
+
+查看监听配置、模拟点表和客户端会话；下图未启动监听。
+
+[![模拟服务端（离线示例）](docs/images/screenshots/104-server.png)](docs/images/screenshots/104-server.png)
+
+</details>
+
+<details>
+<summary>104 工作模式选择</summary>
+
+客户端调试和模拟服务端是两个独立入口。
+
+[![104 工作模式选择（离线示例）](docs/images/screenshots/104-mode-selector.png)](docs/images/screenshots/104-mode-selector.png)
+
+</details>
+
+<details>
+<summary>服务端模拟参数</summary>
+
+在启动前查看和设置模拟参数；示例未开始模拟或上送报文。
+
+[![服务端模拟参数（离线示例）](docs/images/screenshots/104-server-simulation.png)](docs/images/screenshots/104-server-simulation.png)
+
+</details>
+
+<details>
+<summary>104 故障排查</summary>
+
+按当前状态查看问题线索和建议。未连接时不产生链路诊断结果。
+
+[![104 故障排查（离线示例）](docs/images/screenshots/104-troubleshooting.png)](docs/images/screenshots/104-troubleshooting.png)
+
+</details>
+
+<details>
+<summary>104 离线日志</summary>
+
+通过「更多操作 → 打开离线日志」查看事件与原始帧。图中的两条事件和三帧报文来自本地合成日志，不是抓包记录。
+
+[![104 离线日志（合成报文）](docs/images/screenshots/104-offline-log.png)](docs/images/screenshots/104-offline-log.png)
+
+</details>
+
+### PowerComm61850
+
+**客户端调试**：加载本地 SCL 模型后，可在连接 IED 之前核对工程定义与数据对象。
+
+[![PowerComm61850 客户端调试（离线示例）](docs/images/screenshots/61850-client.png)](docs/images/screenshots/61850-client.png)
+
+<details>
+<summary>客户端报告订阅</summary>
+
+查看工程模型中定义的报告控制块。截图未建立 MMS 关联或订阅在线报告。
+
+[![客户端报告订阅（离线示例）](docs/images/screenshots/61850-client-reports.png)](docs/images/screenshots/61850-client-reports.png)
+
+</details>
+
+<details>
+<summary>工作模式选择</summary>
+
+可进入客户端调试、模拟服务端，或独立使用文件查看。
+
+[![工作模式选择（离线示例）](docs/images/screenshots/61850-mode-picker.png)](docs/images/screenshots/61850-mode-picker.png)
+
+</details>
+
+<details>
+<summary>模拟服务端</summary>
+
+基于本地模型选择 IED，核对 MMS 服务参数与模型信息。
+
+[![模拟服务端（离线示例）](docs/images/screenshots/61850-server.png)](docs/images/screenshots/61850-server.png)
+
+</details>
+
+<details>
+<summary>文件查看</summary>
+
+不连接设备即可浏览 SCL 文件，查看模型与通信配置并运行文件校验。
+
+[![文件查看（离线示例）](docs/images/screenshots/61850-file-viewer.png)](docs/images/screenshots/61850-file-viewer.png)
+
+</details>
+
 ---
 
 # 一、整体架构
