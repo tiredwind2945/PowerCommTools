@@ -2,7 +2,9 @@
 
 [简体中文](README.md) · **English**
 
-Two desktop tools for testing IEC 104 and IEC 61850 communications. All screenshots use synthetic offline data.
+Two desktop tools for testing IEC 104 and IEC 61850 communications.
+
+Download: [Google Drive](https://drive.google.com/drive/folders/1HBaI4j30sVQY9RtrorIPzJyxIm3qhZdO?usp=sharing)
 
 ## PowerComm104
 
@@ -55,4 +57,4 @@ Compare an IED’s data objects and reports with its engineering model.
 
 </details>
 
-[Feedback](mailto:wangjun7665@gmail.com)
+Feedback: `wangjun7665@gmail.com`

@@ -2,7 +2,9 @@
 
 **简体中文** · [English](README.en.md)
 
-两款用于 IEC 104 和 IEC 61850 通信调试的桌面工具。截图均使用离线合成数据。
+两款用于 IEC 104 和 IEC 61850 通信调试的桌面工具。
+
+下载：[夸克网盘](https://pan.quark.cn/s/8d6b90b0339f?pwd=m7XY)（提取码：`m7XY`）
 
 ## PowerComm104
 
@@ -55,4 +57,4 @@
 
 </details>
 
-[问题反馈](mailto:wangjun7665@gmail.com)
+问题反馈：`wangjun7665@gmail.com`
