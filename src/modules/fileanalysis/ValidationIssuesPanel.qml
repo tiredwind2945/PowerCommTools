@@ -51,7 +51,8 @@ Item {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        width: Math.min(640, Math.max(500, root.width * 0.44))
+        width: Math.min(root.width, 640, Math.max(500, root.width * 0.44))
+        clip: true
         color: Theme.surface
         border.color: Theme.border
 
@@ -79,14 +80,19 @@ Item {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     spacing: 1
                     Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
                         text: qsTr("文件校验结果")
                         color: Theme.primaryText
                         font.pixelSize: 20
                         font.weight: Font.Bold
                     }
                     Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.Wrap
                         text: qsTr("筛选问题并定位到对应模型节点或数据记录")
                         color: Theme.secondaryText
                         font.pixelSize: 13
@@ -116,6 +122,7 @@ Item {
                         id: summaryCard
                         required property var modelData
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         Layout.preferredHeight: 64
                         radius: 9
                         color: summaryCard.modelData.severity === "error" ? Theme.dangerSoft
@@ -136,6 +143,8 @@ Item {
                                 Layout.fillWidth: true
                                 spacing: 0
                                 Label {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
                                     text: summaryCard.modelData.label
                                     color: Theme.secondaryText
                                     font.pixelSize: 12
@@ -160,6 +169,7 @@ Item {
                     id: issueSearch
                     objectName: "le_validation_search"
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
                     implicitHeight: 36
                     leftPadding: 32
                     placeholderText: qsTr("搜索规则、对象或问题描述…")
@@ -183,7 +193,7 @@ Item {
                 AppComboBox {
                     id: severityFilter
                     objectName: "cmb_validation_severity"
-                    Layout.preferredWidth: 112
+                    Layout.preferredWidth: 144
                     implicitHeight: 36
                     model: [qsTr("全部级别"), qsTr("错误"), qsTr("警告"), qsTr("提示")]
                     font.pixelSize: 13
@@ -224,7 +234,7 @@ Item {
                     required property string location
                     required property bool locatable
                     width: ListView.view.width
-                    height: 116
+                    height: Math.max(116, issueText.implicitHeight + 20)
                     radius: 9
                     color: issueMouse.containsMouse ? Theme.windowBackground : Theme.surfaceMuted
                     border.color: issueMouse.containsMouse ? Theme.chipBorder : Theme.border
@@ -239,11 +249,13 @@ Item {
                     }
 
                     ColumnLayout {
-                        anchors.fill: parent
+                        id: issueText
+                        anchors.left: parent.left
+                        anchors.right: locateButton.left
+                        anchors.top: parent.top
                         anchors.leftMargin: 14
-                        anchors.rightMargin: 94
+                        anchors.rightMargin: 12
                         anchors.topMargin: 10
-                        anchors.bottomMargin: 10
                         spacing: 4
 
                         RowLayout {
@@ -261,7 +273,8 @@ Item {
                                 color: Theme.primaryText
                                 font.pixelSize: 14
                                 font.weight: Font.DemiBold
-                                elide: Text.ElideRight
+                                Layout.minimumWidth: 0
+                                wrapMode: Text.Wrap
                             }
                             Label {
                                 text: issueDelegate.severityLabel
@@ -274,7 +287,7 @@ Item {
                             text: issueDelegate.description
                             color: Theme.secondaryText
                             font.pixelSize: 13
-                            elide: Text.ElideRight
+                            wrapMode: Text.Wrap
                         }
                         Label {
                             Layout.fillWidth: true
@@ -283,7 +296,7 @@ Item {
                                   : qsTr("对象：当前文件")
                             color: Theme.mutedText
                             font.pixelSize: 12
-                            elide: Text.ElideMiddle
+                            wrapMode: Text.Wrap
                         }
                         Label {
                             Layout.fillWidth: true
@@ -292,11 +305,12 @@ Item {
                                   : qsTr("建议：结合规则说明检查源文件")
                             color: Theme.secondaryText
                             font.pixelSize: 12
-                            elide: Text.ElideRight
+                            wrapMode: Text.Wrap
                         }
                     }
 
                     AppButton {
+                        id: locateButton
                         objectName: "btn_validation_locate_" + issueDelegate.index
                         anchors.right: parent.right
                         anchors.rightMargin: 10
@@ -313,8 +327,8 @@ Item {
                     MouseArea {
                         id: issueMouse
                         anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.rightMargin: 88
+                        anchors.right: locateButton.left
+                        anchors.rightMargin: 6
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         hoverEnabled: true

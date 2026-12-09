@@ -18,6 +18,8 @@ Item {
     readonly property var activeController: session.activeController
     readonly property bool loading: session.loading
     readonly property bool hasDocument: session.hasDocument
+    readonly property bool loadFailed: !loading && !hasDocument
+                                       && sourceFileUrl.toString().length > 0 && session.errorMessage.length > 0
     readonly property bool svgActive: structuredActive && session.structuredController.viewerKind === "svg"
     readonly property bool dwgActive: structuredActive && session.structuredController.viewerKind === "dwg"
     readonly property bool comtradeActive: structuredActive
@@ -315,7 +317,12 @@ Item {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: root.loading ? qsTr("正在解析文件…") : qsTr("还没有打开文件")
+                    objectName: "lbl_fileanalysis_placeholder_title"
+                    text: root.loading ? qsTr("正在解析文件…")
+                          : root.loadFailed ? qsTr("无法解析文件：%1").arg(root.fileName)
+                                            : qsTr("还没有打开文件")
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.primaryText
                     font.pixelSize: 18
@@ -325,12 +332,14 @@ Item {
                     Layout.fillWidth: true
                     text: root.loading
                           ? root.fileName
+                          : root.loadFailed ? session.errorMessage
                           : root.sclOnly ? qsTr("打开 SCD、ICD、CID 或 SSD 文件开始浏览")
                                          : qsTr("打开 SCL/CCD、RCD、CIM/E、点表、CFG/DAT、SVG 或 DWG 开始浏览")
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.secondaryText
                     font.pixelSize: 13
-                    elide: Text.ElideMiddle
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
                 }
                 AppButton {
                     objectName: "btn_fileanalysis_empty_open"

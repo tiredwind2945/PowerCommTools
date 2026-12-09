@@ -1741,6 +1741,10 @@
 <context>
     <name>FileAnalysisPage</name>
     <message>
+        <source>无法解析文件：%1</source>
+        <translation>无法解析文件：%1</translation>
+    </message>
+    <message>
         <location filename="../../modules/fileanalysis/FileAnalysisPage.qml" line="78"/>
         <source>打开工程数据文件</source>
         <translation>打开工程数据文件</translation>

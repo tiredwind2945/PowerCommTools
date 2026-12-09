@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import PowerComm.Controls
 
-Item {
+FocusScope {
     id: root
 
     required property var options
@@ -23,6 +23,39 @@ Item {
 
     objectName: "mode_startup_selector"
 
+    function focusCard(index) {
+        const card = modeCards.itemAt(index)
+        if (!card)
+            return
+        card.forceActiveFocus(Qt.TabFocusReason)
+        revealCard(card)
+    }
+
+    function revealCard(card) {
+        if (!panel.compact || !chooser.contentItem)
+            return
+        const view = chooser.contentItem
+        if (card.y < view.contentY)
+            view.contentY = card.y
+        else if (card.y + card.height > view.contentY + chooser.availableHeight)
+            view.contentY = Math.min(card.y, card.y + card.height - chooser.availableHeight)
+    }
+
+    function moveSelection(index, delta) {
+        if (options.length === 0)
+            return
+        const target = (index + delta + options.length) % options.length
+        selectionRequested(options[target].modeId)
+        focusCard(target)
+    }
+
+    onVisibleChanged: if (visible) Qt.callLater(function() {
+        if (!root.visible)
+            return
+        const selected = root.options.findIndex(option => option.modeId === root.selectedModeId)
+        root.focusCard(Math.max(0, selected))
+    })
+
     Rectangle {
         anchors.fill: parent
         color: Qt.rgba(Theme.windowBackground.r, Theme.windowBackground.g,
@@ -33,172 +66,201 @@ Item {
         id: panel
         objectName: "pnl_mode_startup_selector"
         anchors.centerIn: parent
-        width: Math.min(parent.width - 80, 1024)
-        height: Math.min(parent.height - 64, 670)
+        readonly property bool compact: parent.width < 1024 || parent.height < 600
+        width: Math.min(parent.width - (compact ? 24 : 80), 1024)
+        height: Math.min(parent.height - (compact ? 24 : 64), 670)
         radius: Theme.radiusLarge
         color: Theme.surface
         border.color: Theme.border
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.leftMargin: 52
-            anchors.rightMargin: 52
-            anchors.topMargin: 44
-            anchors.bottomMargin: 34
+            anchors.leftMargin: panel.compact ? 18 : 52
+            anchors.rightMargin: panel.compact ? 18 : 52
+            anchors.topMargin: panel.compact ? 16 : 44
+            anchors.bottomMargin: panel.compact ? 16 : 34
             spacing: 0
 
             Label {
                 text: qsTr("选择工作模式")
                 color: Theme.primaryText
-                font.pixelSize: 30
+                font.pixelSize: panel.compact ? 22 : 30
                 font.weight: Font.Bold
                 Layout.fillWidth: true
             }
             Label {
                 text: root.subtitle
                 color: Theme.secondaryText
-                font.pixelSize: 16
+                font.pixelSize: panel.compact ? 13 : 16
                 Layout.topMargin: 8
                 Layout.fillWidth: true
+                wrapMode: Text.Wrap
             }
 
-            RowLayout {
-                id: optionRow
+            ScrollView {
+                id: chooser
+                objectName: "scv_startup_modes"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.topMargin: 26
-                Layout.bottomMargin: 26
-                spacing: 20
-                uniformCellSizes: true
+                Layout.topMargin: panel.compact ? 12 : 26
+                Layout.bottomMargin: panel.compact ? 12 : 26
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical.policy: panel.compact ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff
 
-                Repeater {
-                    model: root.options
+                GridLayout {
+                    width: chooser.availableWidth
+                    height: Math.max(implicitHeight, chooser.availableHeight)
+                    columns: panel.compact ? 1 : Math.max(1, root.options.length)
+                    columnSpacing: 20
+                    rowSpacing: 8
+                    uniformCellWidths: true
 
-                    delegate: AbstractButton {
-                        id: modeCard
-                        required property var modelData
-                        readonly property bool selected:
-                            root.selectedModeId === modelData["modeId"]
+                    Repeater {
+                        id: modeCards
+                        model: root.options
 
-                        objectName: "btn_mode_" + modelData["modeId"]
-                        text: modelData["title"]
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        leftPadding: 34
-                        rightPadding: 34
-                        topPadding: 26
-                        bottomPadding: 24
-                        hoverEnabled: true
-                        focusPolicy: Qt.StrongFocus
-                        Accessible.name: modelData["title"]
-                        Accessible.description: modelData["description"]
-                        onClicked: root.selectionRequested(modelData["modeId"])
+                        delegate: AbstractButton {
+                            id: modeCard
+                            required property var modelData
+                            required property int index
+                            readonly property bool selected:
+                                root.selectedModeId === modelData["modeId"]
 
-                        background: Rectangle {
-                            radius: Theme.radius
-                            color: modeCard.selected
-                                   ? Theme.windowBackground
-                                   : modeCard.hovered ? Theme.surfaceMuted
-                                                      : Theme.surface
-                            border.width: modeCard.visualFocus ? 3
-                                                               : modeCard.selected ? 2 : 1
-                            border.color: modeCard.visualFocus
-                                          ? Theme.accentDark
-                                          : modeCard.selected ? Theme.accent
-                                                              : Theme.border
-                        }
+                            objectName: "btn_mode_" + modelData["modeId"]
+                            text: modelData["title"]
+                            Layout.fillWidth: true
+                            Layout.fillHeight: !panel.compact
+                            Layout.minimumWidth: 0
+                            leftPadding: panel.compact ? 12 : 34
+                            rightPadding: panel.compact ? 12 : 34
+                            topPadding: panel.compact ? 7 : 26
+                            bottomPadding: panel.compact ? 8 : 24
+                            hoverEnabled: true
+                            focusPolicy: Qt.StrongFocus
+                            Accessible.name: modelData["title"]
+                            Accessible.description: modelData["description"]
+                            onClicked: root.selectionRequested(modelData["modeId"])
+                            onActiveFocusChanged: if (activeFocus) root.revealCard(modeCard)
+                            Keys.priority: Keys.BeforeItem
+                            Keys.onLeftPressed: root.moveSelection(index, -1)
+                            Keys.onUpPressed: root.moveSelection(index, -1)
+                            Keys.onRightPressed: root.moveSelection(index, 1)
+                            Keys.onDownPressed: root.moveSelection(index, 1)
+                            Keys.onReturnPressed: root.enterRequested(modelData["modeId"])
+                            Keys.onEnterPressed: root.enterRequested(modelData["modeId"])
 
-                        contentItem: ColumnLayout {
-                            spacing: 0
+                            background: Rectangle {
+                                radius: Theme.radius
+                                color: modeCard.selected
+                                       ? Theme.windowBackground
+                                       : modeCard.hovered ? Theme.surfaceMuted
+                                                          : Theme.surface
+                                border.width: modeCard.visualFocus ? 3
+                                                                   : modeCard.selected ? 2 : 1
+                                border.color: modeCard.visualFocus
+                                              ? Theme.accentDark
+                                              : modeCard.selected ? Theme.accent
+                                                                  : Theme.border
+                            }
 
-                            RowLayout {
-                                Layout.fillWidth: true
+                            contentItem: ColumnLayout {
+                                spacing: 0
 
-                                ModernIcon {
-                                    name: modeCard.modelData.iconName
-                                    iconSize: 52
-                                    iconColor: modeCard.selected
-                                               ? Theme.accent : Theme.accentDark
-                                }
-                                Item { Layout.fillWidth: true }
-                                Rectangle {
-                                    width: 28
-                                    height: 28
-                                    radius: 14
-                                    color: modeCard.selected ? Theme.accent : "transparent"
-                                    border.color: modeCard.selected ? Theme.accent : Theme.controlBorder
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    visible: !panel.compact
 
                                     ModernIcon {
-                                        anchors.centerIn: parent
-                                        visible: modeCard.selected
-                                        name: "check"
-                                        iconSize: 16
-                                        iconColor: Theme.surface
+                                        name: modeCard.modelData.iconName
+                                        visible: !panel.compact
+                                        iconSize: 52
+                                        iconColor: modeCard.selected
+                                                   ? Theme.accent : Theme.accentDark
                                     }
-                                }
-                            }
-
-                            Label {
-                                text: modeCard.modelData.title
-                                color: Theme.primaryText
-                                font.pixelSize: 22
-                                font.weight: Font.Bold
-                                Layout.fillWidth: true
-                                Layout.topMargin: 20
-                            }
-                            Label {
-                                text: modeCard.modelData.description
-                                color: Theme.secondaryText
-                                font.pixelSize: 14
-                                lineHeight: 1.35
-                                wrapMode: Text.WordWrap
-                                Layout.fillWidth: true
-                                Layout.topMargin: 8
-                            }
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 1
-                                Layout.topMargin: 22
-                                Layout.bottomMargin: 16
-                                color: Theme.divider
-                            }
-
-                            Repeater {
-                                model: modeCard.modelData.bullets || []
-
-                                delegate: RowLayout {
-                                    required property string modelData
-                                    Layout.fillWidth: true
-                                    Layout.topMargin: 6
-                                    spacing: 10
-
+                                    Item { Layout.fillWidth: true }
                                     Rectangle {
-                                        width: 22
-                                        height: 22
-                                        radius: 11
-                                        color: modeCard.selected
-                                               ? Theme.accent : Theme.surfaceBlue
-                                        border.color: modeCard.selected
-                                                      ? Theme.accent : Theme.controlBorderHover
+                                        width: 28
+                                        height: 28
+                                        radius: 14
+                                        color: modeCard.selected ? Theme.accent : "transparent"
+                                        border.color: modeCard.selected ? Theme.accent : Theme.controlBorder
 
                                         ModernIcon {
                                             anchors.centerIn: parent
+                                            visible: modeCard.selected
                                             name: "check"
-                                            iconSize: 13
-                                            iconColor: modeCard.selected
-                                                       ? Theme.surface : Theme.secondaryText
+                                            iconSize: 16
+                                            iconColor: Theme.surface
                                         }
                                     }
-                                    Label {
-                                        text: modelData
-                                        color: Theme.secondaryText
-                                        font.pixelSize: 13
-                                        wrapMode: Text.WordWrap
+                                }
+
+                                Label {
+                                    text: modeCard.modelData.title
+                                    color: Theme.primaryText
+                                    font.pixelSize: panel.compact ? 16 : 22
+                                    font.weight: Font.Bold
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: panel.compact ? 0 : 20
+                                    wrapMode: Text.Wrap
+                                }
+                                Label {
+                                    text: modeCard.modelData.description
+                                    color: Theme.secondaryText
+                                    font.pixelSize: 14
+                                    lineHeight: 1.35
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: panel.compact ? 2 : 8
+                                }
+                                Rectangle {
+                                    visible: !panel.compact
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 1
+                                    Layout.topMargin: 22
+                                    Layout.bottomMargin: 16
+                                    color: Theme.divider
+                                }
+
+                                Repeater {
+                                    model: !panel.compact ? (modeCard.modelData.bullets || []) : []
+
+                                    delegate: RowLayout {
+                                        required property string modelData
                                         Layout.fillWidth: true
+                                        Layout.topMargin: 6
+                                        spacing: 10
+
+                                        Rectangle {
+                                            width: 22
+                                            height: 22
+                                            radius: 11
+                                            color: modeCard.selected
+                                                   ? Theme.accent : Theme.surfaceBlue
+                                            border.color: modeCard.selected
+                                                          ? Theme.accent : Theme.controlBorderHover
+
+                                            ModernIcon {
+                                                anchors.centerIn: parent
+                                                name: "check"
+                                                iconSize: 13
+                                                iconColor: modeCard.selected
+                                                           ? Theme.surface : Theme.secondaryText
+                                            }
+                                        }
+                                        Label {
+                                            text: modelData
+                                            color: Theme.secondaryText
+                                            font.pixelSize: 13
+                                            wrapMode: Text.WordWrap
+                                            Layout.fillWidth: true
+                                        }
                                     }
                                 }
+                                Item { visible: !panel.compact; Layout.fillHeight: true }
                             }
-                            Item { Layout.fillHeight: true }
                         }
                     }
                 }
@@ -212,7 +274,7 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
-                Layout.topMargin: 22
+                Layout.topMargin: panel.compact ? 10 : 22
                 spacing: 14
 
                 Item { Layout.fillWidth: true }

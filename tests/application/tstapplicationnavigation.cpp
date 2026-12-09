@@ -23,6 +23,7 @@
 #include "modbusrtucontroller.h"
 #include "settingsservice.h"
 #include <QSettings>
+#include <QScreen>
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QUrl>
@@ -36,6 +37,7 @@ class ApplicationNavigationTest : public QObject
 private slots:
     void assemblesPagesAndRoutesHomeLinks();
     void protocolStartupModeSelector();
+    void compactProtocolStartupModeSelector();
     void iec104EngineeringGuide();
     void iec104DiagnosticEvidenceSources();
     void modbusNavigationRoutesSubPages();
@@ -45,6 +47,7 @@ private slots:
     void iec61850ClientPageLayout();
     void iec61850WorkspaceLayout();
     void expandedModulesRetranslateInPlace();
+    void iec61850ServerRetranslatesWithModelLoaded();
     void languageSwitchPreservesConnectedWorkspace();
     void titleBarThemeMenuSwitchesModes();
     void titleBarSettingsMenuSwitchesLanguage();
@@ -191,7 +194,12 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
     auto *window = qobject_cast<QQuickWindow *>(object.get());
     QVERIFY(window);
     QTRY_VERIFY(window->property("modeSelectorVisible").toBool());
-    QCOMPARE(window->size(), QSize(1440, 900));
+    QVERIFY(window->width() <= window->screen()->geometry().width());
+    QVERIFY(window->height() <= window->screen()->geometry().height());
+    // This case preserves the ordinary two-card desktop layout independently of
+    // the size of the headless platform's default virtual screen.
+    window->resize(1440, 900);
+    QTRY_COMPARE(window->size(), QSize(1440, 900));
 
     auto *selector = window->findChild<QQuickItem *>(
         QStringLiteral("mode_startup_selector"));
@@ -235,8 +243,9 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
     QSignalSpy documentationRequested(object.get(), SIGNAL(documentationRequested()));
     QVERIFY(QMetaObject::invokeMethod(documentationButton, "clicked"));
     QCOMPARE(documentationRequested.count(), 1);
-    QVERIFY(panel->width() >= 1000);
-    QVERIFY(panel->height() >= 640);
+    QTRY_VERIFY(!panel->property("compact").toBool());
+    QTRY_VERIFY(panel->width() >= 1000);
+    QTRY_VERIFY(panel->height() >= 640);
     QCOMPARE(window->property("selectedModeId").toString(),
              QStringLiteral("iec104-client"));
     QCOMPARE(enterButton->property("text").toString(),
@@ -295,6 +304,65 @@ void ApplicationNavigationTest::protocolStartupModeSelector()
         QTest::qWait(200);
         QVERIFY(window->grabWindow().save(activeModeScreenshot));
     }
+}
+
+void ApplicationNavigationTest::compactProtocolStartupModeSelector()
+{
+    QVariantList options;
+    for (const QString &mode : {QStringLiteral("client"), QStringLiteral("server"), QStringLiteral("files")}) {
+        options.append(QVariantMap{
+            {QStringLiteral("modeId"), mode},
+            {QStringLiteral("title"), mode},
+            {QStringLiteral("description"), QStringLiteral("Description for the %1 mode").arg(mode)},
+            {QStringLiteral("iconName"), QStringLiteral("computer")},
+            {QStringLiteral("actionText"), QStringLiteral("Open %1").arg(mode)},
+            {QStringLiteral("bullets"), QStringList{QStringLiteral("Additional details")}}
+        });
+    }
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/AppSupport/ProtocolApplicationWindow.qml")));
+    QScopedPointer<QObject> object(component.createWithInitialProperties({
+        {QStringLiteral("modeOptions"), options},
+        {QStringLiteral("selectedModeId"), QStringLiteral("client")},
+        {QStringLiteral("documentationButtonVisible"), true}
+    }));
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY(window);
+    QTRY_VERIFY(window->property("modeSelectorVisible").toBool());
+    QCOMPARE(window->width(), qMin(1440, window->property("usableWidth").toInt()));
+    QCOMPARE(window->height(), qMin(900, window->property("usableHeight").toInt()));
+    window->setMinimumSize(QSize(320, 300));
+    window->resize(540, 360);
+    QVERIFY(QTest::qWaitForWindowExposed(window));
+    window->requestActivate();
+
+    auto *selector = findVisualItem(window->contentItem(), QStringLiteral("mode_startup_selector"));
+    auto *panel = findVisualItem(selector, QStringLiteral("pnl_mode_startup_selector"));
+    auto *enter = findVisualItem(selector, QStringLiteral("btn_mode_enter"));
+    auto *client = findVisualItem(selector, QStringLiteral("btn_mode_client"));
+    auto *server = findVisualItem(selector, QStringLiteral("btn_mode_server"));
+    auto *files = findVisualItem(selector, QStringLiteral("btn_mode_files"));
+    QVERIFY(selector && panel && enter && client && server && files);
+    QTRY_VERIFY(panel->property("compact").toBool());
+    QTRY_COMPARE(window->activeFocusItem(), client);
+    QVERIFY(client->y() < server->y());
+    QVERIFY(server->y() < files->y());
+    QVERIFY(enter->mapToScene(QPointF(enter->width(), enter->height())).y() <= window->height());
+
+    QTest::keyClick(window, Qt::Key_Down);
+    QTRY_COMPARE(window->activeFocusItem(), server);
+    QCOMPARE(window->property("selectedModeId").toString(), QStringLiteral("server"));
+    QTest::keyClick(window, Qt::Key_Right);
+    QTRY_COMPARE(window->activeFocusItem(), files);
+    QCOMPARE(enter->property("text").toString(), QStringLiteral("Open files"));
+    QVERIFY(window->property("activeModeId").toString().isEmpty());
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_COMPARE(window->property("activeModeId").toString(), QStringLiteral("files"));
+    QTRY_VERIFY(!selector->isVisible());
+    QCOMPARE(warnings.size(), 0);
 }
 
 void ApplicationNavigationTest::iec104EngineeringGuide()
@@ -1139,6 +1207,78 @@ void ApplicationNavigationTest::expandedModulesRetranslateInPlace()
     QTRY_COMPARE(client->stateText(), QStringLiteral("未连接"));
     QCOMPARE(networkPage->property("currentTool").toInt(), 1);
     QCOMPARE(filePage->property("tabCount").toInt(), tabCount);
+}
+
+void ApplicationNavigationTest::iec61850ServerRetranslatesWithModelLoaded()
+{
+    QTemporaryDir fixture;
+    QVERIFY(fixture.isValid());
+    QFile model(fixture.filePath("server-language.scd"));
+    QVERIFY(model.open(QIODevice::WriteOnly));
+    QVERIFY(model.write(iec61850WorkspaceScd()) > 0);
+    model.close();
+
+    QQmlEngine engine;
+    auto *language = engine.singletonInstance<LanguageService *>("PowerComm.Services", "LanguageService");
+    QVERIFY(language);
+    QVERIFY(language->setLanguage("zh-CN"));
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/IEC61850/Iec61850ServerPage.qml")));
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *item = qobject_cast<QQuickItem *>(page.get());
+    auto *controller = page->findChild<Iec61850ServerController *>();
+    QVERIFY(item);
+    QVERIFY(controller);
+    QQuickWindow window;
+    window.resize(1440, 900);
+    item->setParentItem(window.contentItem());
+    item->setSize(window.size());
+    window.show();
+
+    controller->openModel(QUrl::fromLocalFile(model.fileName()));
+    QTRY_VERIFY(!controller->loading());
+    QVERIFY2(controller->hasModel(), qPrintable(controller->errorText()));
+    const auto ied = controller->currentIedName();
+    QVERIFY(!ied.isEmpty());
+    const int points = controller->pointCount();
+    QVERIFY(points > 0);
+    QVERIFY(!controller->running() && !controller->busy());
+    QCOMPARE(controller->clientCount(), 0);
+
+    const auto hasVisibleText = [](auto &&self, QQuickItem *root, const QString &text) -> bool {
+        if (!root->isVisible()) return false;
+        if (root->property("text").toString() == text) return true;
+        for (auto *child : root->childItems())
+            if (self(self, child, text)) return true;
+        return false;
+    };
+    const auto hasText = [&](const QString &text) {
+        return hasVisibleText(hasVisibleText, item, text);
+    };
+    QTRY_VERIFY(hasText(QStringLiteral("对象详情")));
+    QTRY_VERIFY(hasText(QStringLiteral("报告状态")));
+    QTRY_VERIFY(hasText(QStringLiteral("开关位置 1")));
+
+    QVERIFY(language->setLanguage("en"));
+    QTRY_VERIFY(hasText(QStringLiteral("Object details")));
+    QTRY_VERIFY(hasText(QStringLiteral("Select a point")));
+    QTRY_VERIFY(hasText(QStringLiteral("Report status")));
+    QTRY_VERIFY(hasText(QStringLiteral("Report events")));
+    QTRY_VERIFY(hasText(QStringLiteral("Not configured (select from SCD at startup)")));
+    QVERIFY(!hasText(QStringLiteral("对象详情")));
+    QVERIFY(hasText(QStringLiteral("开关位置 1"))); // SCL description is not user-interface text.
+    QCOMPARE(controller->currentIedName(), ied);
+    QCOMPARE(controller->pointCount(), points);
+    QCOMPARE(controller->clientCount(), 0);
+    QVERIFY(!controller->running() && !controller->busy());
+
+    QVERIFY(language->setLanguage("zh-CN"));
+    QTRY_VERIFY(hasText(QStringLiteral("对象详情")));
+    QTRY_VERIFY(hasText(QStringLiteral("报告状态")));
+    QCOMPARE(controller->currentIedName(), ied);
+    QCOMPARE(controller->pointCount(), points);
+    item->setParentItem(nullptr);
 }
 
 void ApplicationNavigationTest::languageSwitchPreservesConnectedWorkspace()

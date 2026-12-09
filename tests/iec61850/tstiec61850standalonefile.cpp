@@ -392,6 +392,10 @@ void Iec61850StandaloneFileTest::opensFilesFromStartupMode()
     QVERIFY(controller);
     QTRY_VERIFY_WITH_TIMEOUT(!controller->property("errorMessage").toString().isEmpty(), 5000);
     QVERIFY(!document->property("hasDocument").toBool());
+    QVERIFY(document->property("loadFailed").toBool());
+    auto *title = document->findChild<QObject *>("lbl_fileanalysis_placeholder_title");
+    QVERIFY(title);
+    QVERIFY(title->property("text").toString().contains(QStringLiteral("broken.cid")));
     QVERIFY(QMetaObject::invokeMethod(window.get(), "activateMode",
                                       Q_ARG(QVariant, QStringLiteral("iec61850-client"))));
     QTRY_VERIFY(!workspace->isVisible());
@@ -399,6 +403,11 @@ void Iec61850StandaloneFileTest::opensFilesFromStartupMode()
                                       Q_ARG(QVariant, QStringLiteral("iec61850-files"))));
     QTRY_VERIFY(workspace->isVisible());
     QCOMPARE(workspace->property("tabCount").toInt(), 3);
+    QVERIFY(QMetaObject::invokeMethod(workspace, "closeTab", Q_ARG(QVariant, 2)));
+    QCOMPARE(workspace->property("tabCount").toInt(), 2);
+    auto *previous = workspace->property("activeDocument").value<QObject *>();
+    QVERIFY(previous && previous->property("hasDocument").toBool());
+    QCOMPARE(previous->property("fileName").toString(), QStringLiteral("station.cid"));
 }
 
 QTEST_MAIN(Iec61850StandaloneFileTest)

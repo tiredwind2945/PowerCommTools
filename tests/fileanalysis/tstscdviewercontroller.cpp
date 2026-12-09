@@ -1307,14 +1307,26 @@ void ScdViewerControllerTest::opensValidationPanelAndLocatesIssue()
     QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, validatePosition);
     QTRY_VERIFY_WITH_TIMEOUT(validationSurface->isVisible(), 1000);
 
+    window.resize(1120, 720);
+    page->setSize(QSizeF(1120, 720));
+    auto *closeButton = page->findChild<QQuickItem *>(QStringLiteral("btn_validation_close"));
+    QVERIFY(closeButton);
+    const auto panelContains = [validationSurface](const QQuickItem *item) {
+        const auto left = item->mapToItem(validationSurface, QPointF());
+        return left.x() >= 0 && left.x() + item->width() <= validationSurface->width();
+    };
+    QTRY_VERIFY(panelContains(closeButton));
+
     auto *severityCombo = page->findChild<QQuickItem *>(
         QStringLiteral("cmb_validation_severity"));
     QVERIFY(severityCombo);
+    QTRY_VERIFY(panelContains(severityCombo));
     severityCombo->setProperty("currentIndex", 1);
     controller->setValidationSeverityFilter(QStringLiteral("error"));
     QQuickItem *locateButton = nullptr;
     QTRY_VERIFY_WITH_TIMEOUT(
         (locateButton = findVisualItem(page, QStringLiteral("btn_validation_locate_0"))), 1000);
+    QTRY_VERIFY(panelContains(locateButton));
     QVERIFY(locateButton->isEnabled());
 
     const QString outputDirectory = visualQaOutputDirectory();

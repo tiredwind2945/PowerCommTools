@@ -1741,6 +1741,10 @@ Only records still retained are saved; omitted or cleared content cannot be reco
 <context>
     <name>FileAnalysisPage</name>
     <message>
+        <source>无法解析文件：%1</source>
+        <translation>Could not parse file: %1</translation>
+    </message>
+    <message>
         <location filename="../../modules/fileanalysis/FileAnalysisPage.qml" line="78"/>
         <source>打开工程数据文件</source>
         <translation>Open Project Data File</translation>
@@ -8531,6 +8535,11 @@ Criteria: %3</translation>
         <source>设置网络并启动服务</source>
         <translation>Configure Network and Start Service</translation>
     </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850NetworkConfigDialog.qml" line="445"/>
+        <source>无法启动服务</source>
+        <translation>Unable to start the service</translation>
+    </message>
 </context>
 <context>
     <name>Iec61850PointModel</name>
@@ -9271,6 +9280,175 @@ Criteria: %3</translation>
         <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="250"/>
         <source>IED 列表</source>
         <translation>IED List</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="85"/>
+        <source>辅助 IP 清理失败</source>
+        <translation>Secondary IP cleanup failed</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="100"/>
+        <source>可以保留本次添加的辅助 IP 直接退出，地址与恢复记录会留给下次启动或手动清理；重试会再次请求管理员权限。</source>
+        <translation>You can exit and keep the secondary IP addresses added in this session. The addresses and recovery record will remain for cleanup on the next launch or manually. Retrying will ask for administrator permission again.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="110"/>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="117"/>
+        <source>重试清理</source>
+        <translation>Retry cleanup</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="126"/>
+        <source>保留地址并退出</source>
+        <translation>Keep addresses and exit</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="144"/>
+        <source>%1 · 报告状态</source>
+        <translation>%1 · Report status</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="151"/>
+        <source>仅显示当前 IED 在线会话中观察到的报告启停状态；未观察到的控制块状态未知。</source>
+        <translation>Shows only the report states observed in active sessions for the current IED. Unobserved control block states are unknown.</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="182"/>
+        <source>尚未观察到报告状态</source>
+        <translation>No report status observed yet</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="189"/>
+        <source>客户端 %1 · 会话 %2 · 访问点 %3 · %4%5</source>
+        <translation>Client %1 · Session %2 · Access point %3 · %4%5</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="193"/>
+        <source>未知</source>
+        <translation>Unknown</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="194"/>
+        <source>已启用</source>
+        <translation>Enabled</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="194"/>
+        <source>已停用</source>
+        <translation>Disabled</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="206"/>
+        <source>当前 IED 没有在线客户端</source>
+        <translation>No clients are connected to the current IED</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="354"/>
+        <source>：</source>
+        <translation>: </translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="356"/>
+        <source>未配置（启动时按 SCD 选择）</source>
+        <translation>Not configured (select from SCD at startup)</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="437"/>
+        <source>重新选择模型</source>
+        <translation>Choose model again</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="446"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="449"/>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="550"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="553"/>
+        <source>展开详情</source>
+        <translation>Expand details</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="570"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="905"/>
+        <source>描述</source>
+        <translation>Description</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="570"/>
+        <source>对象引用</source>
+        <translation>Object reference</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="632"/>
+        <source>预设值 %1，待应用</source>
+        <translation>Preset %1, pending application</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="750"/>
+        <source>SCD 未定义 EnumType，按序号填写</source>
+        <translation>No EnumType in the SCD; enter the numeric enumeration value</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="758"/>
+        <source>预设待应用</source>
+        <translation>Preset pending</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="807"/>
+        <source>双击修改模拟值，未启动时为预设</source>
+        <translation>Double-click to edit a simulated value. Before startup, edits are presets</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="815"/>
+        <source>报告状态</source>
+        <translation>Report status</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="823"/>
+        <source>报告事件</source>
+        <translation>Report events</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="828"/>
+        <source>显示所有 IED 的报告事件，并重置事件和来源筛选</source>
+        <translation>Show report events for all IEDs and reset the event and source filters</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="856"/>
+        <source>对象详情</source>
+        <translation>Object details</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="865"/>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="868"/>
+        <source>收起详情</source>
+        <translation>Collapse details</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="895"/>
+        <source>请选择点位</source>
+        <translation>Select a point</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="910"/>
+        <source>单位</source>
+        <translation>Unit</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="912"/>
+        <source>预设值</source>
+        <translation>Preset value</translation>
+    </message>
+    <message>
+        <location filename="../../modules/iec61850/server/Iec61850ServerPage.qml" line="914"/>
+        <source>本地观测时间</source>
+        <translation>Local observation time</translation>
     </message>
 </context>
 <context>

@@ -43,10 +43,16 @@ ApplicationWindow {
         : logOperationState === "failed" ? qsTr("操作失败：%1").arg(logOperationDetail)
         : ""
 
-    width: 1440
-    height: 900
-    minimumWidth: 1120
-    minimumHeight: 720
+    // Screen sizes are logical pixels; screen.width/height keep an expanded virtual
+    // desktop from being mistaken for the size of this monitor.
+    readonly property int usableWidth: screen && screen.width > 0
+        ? Math.min(screen.width, screen.desktopAvailableWidth || screen.width) : 1440
+    readonly property int usableHeight: screen && screen.height > 0
+        ? Math.min(screen.height, screen.desktopAvailableHeight || screen.height) : 900
+    width: Math.min(1440, usableWidth)
+    height: Math.min(900, usableHeight)
+    minimumWidth: Math.min(1120, usableWidth)
+    minimumHeight: Math.min(720, usableHeight)
     visible: true
     title: titleBarText
     color: windowChrome.nativeChromeAvailable ? "transparent" : Theme.windowBackground
