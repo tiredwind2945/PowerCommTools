@@ -54,14 +54,9 @@ PowerCommCore
 
 [![PowerComm104 客户端调试（离线示例）](docs/images/screenshots/104-client.png)](docs/images/screenshots/104-client.png)
 
-<details>
-<summary>模拟服务端</summary>
-
-查看监听配置、模拟点表和客户端会话；下图未启动监听。
+**模拟服务端**：查看监听配置、模拟点表和客户端会话；下图未启动监听。
 
 [![模拟服务端（离线示例）](docs/images/screenshots/104-server.png)](docs/images/screenshots/104-server.png)
-
-</details>
 
 <details>
 <summary>104 工作模式选择</summary>
@@ -105,6 +100,10 @@ PowerCommCore
 
 [![PowerComm61850 客户端调试（离线示例）](docs/images/screenshots/61850-client.png)](docs/images/screenshots/61850-client.png)
 
+**模拟服务端**：基于本地模型选择 IED，核对 MMS 服务参数与模型信息。
+
+[![模拟服务端（离线示例）](docs/images/screenshots/61850-server.png)](docs/images/screenshots/61850-server.png)
+
 <details>
 <summary>客户端报告订阅</summary>
 
@@ -120,15 +119,6 @@ PowerCommCore
 可进入客户端调试、模拟服务端，或独立使用文件查看。
 
 [![工作模式选择（离线示例）](docs/images/screenshots/61850-mode-picker.png)](docs/images/screenshots/61850-mode-picker.png)
-
-</details>
-
-<details>
-<summary>模拟服务端</summary>
-
-基于本地模型选择 IED，核对 MMS 服务参数与模型信息。
-
-[![模拟服务端（离线示例）](docs/images/screenshots/61850-server.png)](docs/images/screenshots/61850-server.png)
 
 </details>
 
