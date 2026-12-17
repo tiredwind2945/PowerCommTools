@@ -1,60 +1,67 @@
 # PowerCommTools
 
-**简体中文** · [English](README.en.md)
+**English** · [简体中文](README.zh-CN.md)
 
-两款用于 IEC 104 和 IEC 61850 通信调试的桌面工具。
+Desktop tools for substation commissioning and troubleshooting. Test **IEC 60870-5-104** and **IEC 61850 MMS** side by side, inspect engineering files, and check network connectivity without leaving the workbench.
 
-下载：[夸克网盘](https://pan.quark.cn/s/8d6b90b0339f?pwd=m7XY)（提取码：`m7XY`）
+[Quick start](#quick-start) · [Four tool demos](#four-tool-demos) · [Documentation](#documentation)
 
-## PowerComm104
+![PowerCommTools workbench showing the four available tools](docs/images/demos/workbench.png)
 
-用点表核对 IEC 104 点值和报文。
+| Tool | What you can do |
+| --- | --- |
+| **PowerComm104** | Connect as an IEC 104 client, compare live values against a point list, or run a simulated server. Inspect raw frames alongside session events. |
+| **PowerComm61850** | Load an SCL model, browse IED data objects, read MMS values, and inspect report subscriptions. Use the server simulator to test against a local model. |
+| **File Browser** | Browse an SCL model, inspect SVG and DWG drawings, or examine COMTRADE waveforms. Keep multiple files open in separate tabs. |
+| **Network Diagnostics** | Run Ping and TCP checks from a selected local source address. Inspect adapters, IPv4 routes, and the local ARP cache. |
 
-- 客户端：导入点表，按信息体地址（IOA）查看总召结果和变位。
-- 模拟服务端：配置模拟点值，查看客户端会话和主动上送记录。
-- 离线日志：打开已保存的通信日志，对照事件和原始帧。
+## Quick start
 
-**客户端**
+1. Start **PowerCommTools** from the suite installation. Double-click an available tool to open it. Double-click it again to return to the same window.
+2. Keep IEC 104 and IEC 61850 open at the same time. Each tool runs in its own process and window.
+3. For protocol tools, select **Client diagnostics** or **Server simulator** at startup. Use the sample files below to explore without a field device.
 
-![PowerComm104 客户端](docs/images/screenshots/104-client.png)
+- **Standalone protocol downloads:** [Google Drive](https://drive.google.com/drive/folders/1HBaI4j30sVQY9RtrorIPzJyxIm3qhZdO?usp=sharing). Standalone downloads are separate from the full workbench.
+- **Build the full suite:** [Windows and Linux build guide](docs/build.md). The project uses Qt 6.10, Qt Quick/QML, C++17 and CMake, with shared protocol and parsing components from PowerCommFramework.
 
-**模拟服务端**
+Modbus and IEC 103 are not launchable from the workbench shown here. The source tree also includes a separate PowerCommModbus build target.
 
-![PowerComm104 模拟服务端](docs/images/screenshots/104-server.png)
+## Four tool demos
 
-<details>
-<summary>更多界面</summary>
+These are recordings of the running Linux applications, not mockups. They use synthetic project files, local simulators and an isolated test network. No field device was connected or controlled. The GIFs play inline.
 
-- [工作模式](docs/images/screenshots/104-mode-selector.png)
-- [服务端模拟参数](docs/images/screenshots/104-server-simulation.png)
-- [故障排查](docs/images/screenshots/104-troubleshooting.png)
-- [离线日志](docs/images/screenshots/104-offline-log.png)
+### PowerComm104
 
-</details>
+Connect to a local simulated station, receive a general interrogation response, then switch from indications to measurements and inspect the communication log.
 
-## PowerComm61850
+![IEC 104 client connects to a simulator, receives an interrogation response, and shows measurements and logged frames](docs/images/demos/iec104.gif)
 
-用工程模型核对 IED 的数据对象和报告。
+[Sample point list](docs/examples/iec104points.csv) · [IEC 104 guide](docs/iec104.md) · [Field checklist](docs/iec104-field-checklist.md)
 
-- MMS 客户端：浏览对象、读取点值、订阅报告。
-- 模拟服务端：从模型选择 IED，模拟点值变化和报告上送。
-- SCL 文件查看：离线浏览和校验 SCD、ICD、CID 或 SSD 文件。
+### PowerComm61850
 
-**客户端**
+Load a synthetic SCL model, connect to the simulated IED, read the breaker indication and bus frequency via MMS, and inspect their object details.
 
-![PowerComm61850 客户端](docs/images/screenshots/61850-client.png)
+![IEC 61850 client connects to a simulated IED, reads object values, and shows the object details](docs/images/demos/iec61850.gif)
 
-**模拟服务端**
+[Sample SCL model](docs/examples/demostation.scd) · [MMS client guide](docs/iec61850client.md) · [Server simulator guide](docs/iec61850server.md) · [Field checklist](docs/iec61850-field-checklist.md)
 
-![PowerComm61850 模拟服务端](docs/images/screenshots/61850-server.png)
+### File Browser
 
-<details>
-<summary>更多界面</summary>
+Inspect a logical node and its dataset/report links in the SCL model. Switch to an open SVG drawing and zoom without closing either file.
 
-- [报告订阅](docs/images/screenshots/61850-client-reports.png)
-- [工作模式](docs/images/screenshots/61850-mode-picker.png)
-- [SCL 文件查看](docs/images/screenshots/61850-file-viewer.png)
+![File Browser switches between an SCL model and an SVG single-line drawing](docs/images/demos/files.gif)
 
-</details>
+[Sample SCL model](docs/examples/demostation.scd) · [Sample drawing](docs/examples/demobay.svg)
 
-问题反馈：`wangjun7665@gmail.com`
+### Network Diagnostics
+
+Check Ping and TCP separately against a local endpoint, then look up the predicted interface and next hop for a test address. TCP success means the port accepted a connection; it does not verify an IEC protocol handshake.
+
+![Network Diagnostics runs local Ping and TCP checks, then shows the IPv4 route lookup](docs/images/demos/network.gif)
+
+## Documentation
+
+- [Architecture](ARCHITECTURE.md) · [Build and package](docs/build.md) · [Documentation index](docs/README.md)
+- [IEC 104 screenshots](docs/images/screenshots/en/104-server.png) · [IEC 61850 screenshots](docs/images/screenshots/en/61850-server.png) · [Saving communication logs](docs/logging.md)
+- Feedback: `wangjun7665@gmail.com`
