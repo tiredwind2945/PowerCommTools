@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -7,95 +8,190 @@ import PowerComm.Controls
 Panel {
     id: root
     required property var controller
-    contentPadding: 12
+    signal routeProbeRequested(var route)
+    property bool compact: false
+    contentPadding: compact ? 10 : 12
+    implicitHeight: routeLayout.implicitHeight + contentPadding * 2
     readonly property var summary: controller.summary
     readonly property var result: controller.routeQueryResult
+    readonly property bool currentResult: result.targetIp === targetIp.text.trim()
+    readonly property bool matched: currentResult && result.success === true
 
     ColumnLayout {
+        id: routeLayout
         anchors.fill: parent
-        spacing: 6
+        spacing: root.compact ? 6 : 9
+
         RowLayout {
             Layout.fillWidth: true
-            AppIcon { name: "pulse"; iconColor: Theme.accent; iconSize: 24 }
-            Label { text: qsTr("网络概览与路由查询"); color: Theme.primaryText; font.pixelSize: 17; font.bold: true }
-        }
-        GridLayout {
-            Layout.fillWidth: true
-            columns: 2
-            columnSpacing: 8
-            rowSpacing: 3
-            Label { text: qsTr("默认出口"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
-            Label { text: root.summary.defaultInterface || "-"; color: Theme.primaryText; font.pixelSize: Theme.fontBody; elide: Text.ElideRight; Layout.fillWidth: true }
-            Label { text: qsTr("当前源 IP"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
-            RowLayout {
-                Layout.fillWidth: true
-                Label { text: root.summary.sourceIp || "-"; color: Theme.primaryText; font.pixelSize: Theme.fontBody; Layout.fillWidth: true }
-                AppButton { text: qsTr("复制"); subtle: true; implicitHeight: 26; enabled: root.summary.sourceIp !== undefined && root.summary.sourceIp !== "-"; onClicked: root.controller.copyText(root.summary.sourceIp) }
-            }
-            Label { text: qsTr("默认网关"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
-            Label { text: root.summary.gateway || "-"; color: Theme.primaryText; font.pixelSize: Theme.fontBody }
-            Label { text: qsTr("默认路由"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
-            Label { text: root.summary.defaultRoute || "-"; color: Theme.primaryText; font.pixelSize: Theme.fontBody; elide: Text.ElideRight; Layout.fillWidth: true }
-            Label { text: qsTr("活动网卡"); color: Theme.secondaryText; font.pixelSize: Theme.fontSmall }
-            Label { text: "%1 / %2".arg(root.summary.activeCount || 0).arg(root.summary.adapterCount || 0); color: Theme.success; font.pixelSize: Theme.fontBody; font.bold: true }
-        }
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: healthLabel.implicitHeight + 14
-            radius: Theme.radiusSmall
-            color: root.summary.warning ? Theme.warningSoft : Theme.successSoft
-            border.color: root.summary.warning ? Theme.warning : Theme.success
+            ModernIcon { name: "network"; iconSize: 18; iconColor: Theme.accent }
             Label {
-                id: healthLabel
-                anchors.fill: parent
-                anchors.margins: 7
-                text: root.summary.health || qsTr("正在读取网络状态…")
-                color: root.summary.warning ? Theme.warningText : Theme.successText
+                text: qsTr("目标 IP 路由查询")
+                color: Theme.primaryText
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+            }
+            Item { Layout.fillWidth: true }
+            Label {
+                text: root.summary.defaultInterface && root.summary.defaultInterface !== "-"
+                      ? qsTr("默认出口：%1").arg(root.summary.defaultInterface)
+                      : qsTr("无默认路由，仍可查询直连目标")
+                color: Theme.secondaryText
                 font.pixelSize: Theme.fontSmall
-                wrapMode: Text.Wrap
             }
         }
-        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: Theme.divider }
-        Label { text: qsTr("目标 IP 路由查询"); color: Theme.primaryText; font.pixelSize: Theme.fontBody; font.bold: true }
+
         RowLayout {
             Layout.fillWidth: true
             AppTextField {
                 id: targetIp
                 objectName: "le_network_route_target"
-                Layout.fillWidth: true
-                placeholderText: qsTr("例如 192.168.1.200")
+                Layout.preferredWidth: 265
+                Layout.fillWidth: root.width < 700
+                placeholderText: qsTr("输入目标 IPv4 地址")
+                Accessible.name: qsTr("目标 IP 路由查询")
                 selectByMouse: true
-                onAccepted: root.controller.queryRoute(text)
+                onAccepted: if (text.trim().length && !root.controller.refreshing)
+                                root.controller.queryRoute(text)
             }
             AppButton {
                 objectName: "btn_network_route_query"
                 text: qsTr("查询")
                 primary: true
                 iconName: "search"
+                enabled: targetIp.text.trim().length > 0 && !root.controller.refreshing
                 onClicked: root.controller.queryRoute(targetIp.text)
             }
+            AppButton {
+                objectName: "btn_network_route_probe"
+                text: qsTr("用此网卡检测")
+                iconName: "network"
+                enabled: root.result.success === true
+                         && root.result.targetIp === targetIp.text.trim() && !root.controller.refreshing
+                onClicked: root.routeProbeRequested(root.result)
+            }
+            Item { Layout.fillWidth: true; visible: root.width >= 700 }
         }
         Rectangle {
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.minimumHeight: 68
+            Layout.preferredHeight: resultRow.implicitHeight + (root.compact ? 12 : 18)
+            radius: Theme.radiusSmall
+            color: root.currentResult && root.result.success === false ? Theme.dangerSoft : Theme.surfaceMuted
+            border.color: Theme.divider
+            GridLayout {
+                id: resultRow
+                anchors.fill: parent
+                anchors.margins: root.compact ? 6 : 9
+                columns: root.matched ? (root.width >= 740 ? 4 : 2) : 1
+                columnSpacing: 14
+                rowSpacing: 6
+                uniformCellWidths: root.matched
+
+                Repeater {
+                    model: root.matched ? [
+                        { label: qsTr("出口网卡"), value: root.result.interfaceName },
+                        { label: qsTr("源 IP"), value: root.result.sourceIp },
+                        { label: qsTr("下一跳"), value: root.result.gateway },
+                        { label: qsTr("匹配路由"), value: root.result.matchedNetwork }
+                    ] : []
+                    ColumnLayout {
+                        id: routeDetail
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 3
+                        Label {
+                            text: routeDetail.modelData.label
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: routeDetail.modelData.value || "—"
+                            textFormat: Text.PlainText
+                            color: Theme.primaryText
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+
+                Label {
+                    visible: !root.matched
+                    Layout.fillWidth: true
+                    text: root.currentResult && root.result.success === false
+                          ? root.result.error : qsTr("根据本机 IPv4 路由表匹配出口，不会向目标发包。")
+                    textFormat: Text.PlainText
+                    color: root.currentResult && root.result.success === false ? Theme.danger : Theme.secondaryText
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.fontBody
+                }
+            }
+        }
+        Rectangle {
+            visible: root.matched
+            Layout.fillWidth: true
+            Layout.preferredHeight: arpContent.implicitHeight + (root.compact ? 12 : 16)
             radius: Theme.radiusSmall
             color: Theme.surfaceMuted
-            border.color: root.result.success === false ? Theme.danger : Theme.divider
-            Label {
+            border.color: Theme.divider
+
+            ColumnLayout {
+                id: arpContent
                 anchors.fill: parent
-                anchors.margins: 8
-                text: root.result.success === true
-                    ? qsTr("目标：%1\n匹配：%2 · 下一跳：%3\n出口：%4 · 源 IP：%5 · Metric：%6")
-                        .arg(root.result.targetIp).arg(root.result.matchedNetwork)
-                        .arg(root.result.gateway).arg(root.result.interfaceName)
-                        .arg(root.result.sourceIp).arg(root.result.metric)
-                    : root.result.error || qsTr("输入目标 IPv4 地址，查看系统实际出口。")
-                color: root.result.success === false ? Theme.danger : Theme.secondaryText
-                font.pixelSize: Theme.fontSmall
-                wrapMode: Text.Wrap
-                verticalAlignment: Text.AlignVCenter
+                anchors.margins: root.compact ? 6 : 8
+                spacing: root.compact ? 3 : 5
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("ARP 邻居缓存 · %1").arg(root.result.arpIp || "—")
+                        textFormat: Text.PlainText
+                        color: Theme.primaryText
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        visible: !!root.result.arpReadAt
+                        text: qsTr("快照 %1").arg(root.result.arpReadAt || "")
+                        color: Theme.secondaryText
+                        font.pixelSize: Theme.fontSmall
+                    }
+                    AppButton {
+                        objectName: "btn_network_refresh_route_cache"
+                        text: root.controller.refreshing ? qsTr("正在读取…") : qsTr("刷新快照")
+                        compact: true
+                        subtle: true
+                        enabled: !root.controller.refreshing
+                        onClicked: root.controller.refreshRoute(targetIp.text)
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: root.result.arpMac
+                          ? qsTr("MAC：%1 · 缓存记录不等于设备在线").arg(root.result.arpMac)
+                          : (root.result.arpState || "")
+                    textFormat: Text.PlainText
+                    color: Theme.secondaryText
+                    wrapMode: Text.Wrap
+                }
+                Label {
+                    visible: !!root.result.arpPreviousMac
+                    Layout.fillWidth: true
+                    text: qsTr("MAC 与上次查询不同（原为 %1），请核对设备或地址冲突。")
+                          .arg(root.result.arpPreviousMac || "")
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: Theme.warningText
+                }
             }
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: root.summary.warning === true
+            text: root.summary.health || ""
+            color: Theme.warningText
+            wrapMode: Text.Wrap
+            font.pixelSize: Theme.fontSmall
         }
     }
 }

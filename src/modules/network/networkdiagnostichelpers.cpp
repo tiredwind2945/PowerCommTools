@@ -6,6 +6,42 @@
 
 namespace NetworkDiagnostic {
 
+QVector<ArpCacheEntry> parseLinuxArpCache(const QByteArray &snapshot)
+{
+    QVector<ArpCacheEntry> entries;
+    for (const auto &line : snapshot.split('\n')) {
+        const auto fields = line.simplified().split(' ');
+        if (fields.size() != 6 || fields[5].isEmpty())
+            continue;
+        const QHostAddress ip(QString::fromLatin1(fields[0]));
+        bool ok = false;
+        const auto flags = fields[2].toUInt(&ok, 0);
+        if (!ok || ip.protocol() != QAbstractSocket::IPv4Protocol)
+            continue;
+        QString mac;
+        if ((flags & 0x2) && fields[3] != "00:00:00:00:00:00")
+            mac = QString::fromLatin1(fields[3]).toUpper();
+        entries.append({ip.toString(), QString::fromLocal8Bit(fields[5]), mac});
+    }
+    return entries;
+}
+
+const ArpCacheEntry *findArpNeighbor(const QVector<ArpCacheEntry> &entries,
+                                   const QString &interfaceId, const QString &ip)
+{
+    if (interfaceId.isEmpty())
+        return nullptr;
+    const auto found = std::find_if(entries.cbegin(), entries.cend(), [&](const auto &entry) {
+        return entry.interfaceId == interfaceId && entry.ip == ip;
+    });
+    return found == entries.cend() ? nullptr : &*found;
+}
+
+QString arpNeighborIp(const QString &target, const QString &gateway)
+{
+    return gateway.isEmpty() || gateway == QStringLiteral("0.0.0.0") ? target : gateway;
+}
+
 bool isValidPingTarget(const QString &target)
 {
     const QString value = target.trimmed();

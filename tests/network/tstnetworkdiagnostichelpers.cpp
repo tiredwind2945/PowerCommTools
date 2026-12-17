@@ -26,10 +26,12 @@ private slots:
     void convertsIpv4Values();
     void matchesBestIpv4Route();
     void filtersRouteRows();
+    void matchesArpCacheOnTheSelectedInterface();
     void loadsNetworkToolsPage();
     void loadsNetworkInfoPage();
     void selectsCommonTcpPort();
     void unifiedDiagnostics();
+    void rejectsInvalidSourcesWithoutStarting();
     void resultsBoundedAndClearSafe();
     void translatedResultRowsRefreshWithoutReset();
 };
@@ -136,6 +138,30 @@ void NetworkDiagnosticHelpersTest::filtersRouteRows()
     QCOMPARE(model.rowCount(), 0);
 }
 
+void NetworkDiagnosticHelpersTest::matchesArpCacheOnTheSelectedInterface()
+{
+    const auto entries = NetworkDiagnostic::parseLinuxArpCache(
+        "IP address       HW type     Flags       HW address            Mask     Device\n"
+        "192.0.2.20       0x1         0x2         02:12:34:56:78:90     *        port-a\n"
+        "192.0.2.20       0x1         0x2         02:ab:cd:ef:34:56     *        port-b\n"
+        "192.0.2.1        0x1         0x0         00:00:00:00:00:00     *        port-a\n"
+        "malformed row\n");
+    QCOMPARE(entries.size(), 3);
+    const auto direct = NetworkDiagnostic::arpNeighborIp("192.0.2.20", {});
+    const auto nextHop = NetworkDiagnostic::arpNeighborIp("198.51.100.12", "192.0.2.1");
+    QCOMPARE(direct, QStringLiteral("192.0.2.20"));
+    QCOMPARE(nextHop, QStringLiteral("192.0.2.1"));
+    const auto *portA = NetworkDiagnostic::findArpNeighbor(entries, "port-a", direct);
+    const auto *portB = NetworkDiagnostic::findArpNeighbor(entries, "port-b", direct);
+    QVERIFY(portA && portB);
+    QCOMPARE(portA->mac, QStringLiteral("02:12:34:56:78:90"));
+    QCOMPARE(portB->mac, QStringLiteral("02:AB:CD:EF:34:56"));
+    QVERIFY(!NetworkDiagnostic::findArpNeighbor(entries, "port-c", direct));
+    const auto *pending = NetworkDiagnostic::findArpNeighbor(entries, "port-a", nextHop);
+    QVERIFY(pending);
+    QVERIFY(pending->mac.isEmpty());
+}
+
 void NetworkDiagnosticHelpersTest::loadsNetworkToolsPage()
 {
     QQmlEngine engine;
@@ -149,6 +175,9 @@ void NetworkDiagnosticHelpersTest::loadsNetworkToolsPage()
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_network_start")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_network_stop")));
     QVERIFY(page->findChild<QObject *>(QStringLiteral("btn_network_result_clear")));
+    auto *targetField = page->findChild<QObject *>(QStringLiteral("le_network_target"));
+    QVERIFY(targetField);
+    QVERIFY(targetField->property("text").toString().isEmpty());
     auto *ping = page->findChild<QObject *>("chk_network_ping");
     auto *tcp = page->findChild<QObject *>("chk_network_tcp");
     QVERIFY(ping);
@@ -187,7 +216,7 @@ void NetworkDiagnosticHelpersTest::loadsNetworkToolsPage()
     auto *combinedTab = findTab(findTab, item, QStringLiteral("btn_network_tool_0"));
     QVERIFY(combinedTab);
     QCOMPARE(combinedTab->property("text").toString(), QStringLiteral("网络检测"));
-    QVERIFY(findTab(findTab, item, QStringLiteral("btn_network_tool_2")));
+    QVERIFY(!findTab(findTab, item, QStringLiteral("btn_network_tool_2")));
     QVERIFY(!findTab(findTab, item, QStringLiteral("btn_network_tool_3")));
     auto *portControl = page->findChild<QObject *>("spb_network_port");
     QVERIFY(portControl);
@@ -208,6 +237,22 @@ void NetworkDiagnosticHelpersTest::loadsNetworkToolsPage()
     QTRY_COMPARE_WITH_TIMEOUT(diagnostics->state(), QStringLiteral("Idle"), 5000);
     QCOMPARE(diagnostics->results()->rowCount(), 1);
     QTest::qWait(300);
+    auto *logHeader = page->findChild<QQuickItem *>(QStringLiteral("btn_network_toggle_logs"));
+    auto *logActions = page->findChild<QQuickItem *>(QStringLiteral("bar_network_log_actions"));
+    QVERIFY(logHeader && logActions);
+    QVERIFY(!logActions->isVisible());
+    QVERIFY(logHeader->width() > window.width() * 0.85);
+    auto clickLogChevron = [&] {
+        const auto point = logHeader->mapToScene(
+            QPointF(logHeader->width() - 17, logHeader->height() / 2)).toPoint();
+        QVERIFY(window.contentItem()->contains(point));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
+    };
+    clickLogChevron();
+    QTRY_VERIFY(logActions->isVisible());
+    QTest::qWait(100);
+    clickLogChevron();
+    QTRY_VERIFY(!logActions->isVisible());
     const auto capture = qEnvironmentVariable("NETWORK_QA_CAPTURE");
     if (!capture.isEmpty()) QVERIFY(window.grabWindow().save(capture));
     const auto infoCapture = qEnvironmentVariable("NETWORK_TOOLS_INFO_QA_CAPTURE");
@@ -249,7 +294,7 @@ void NetworkDiagnosticHelpersTest::loadsNetworkInfoPage()
     controller->refresh();
     QVERIFY(controller->refreshing());
     QTRY_VERIFY_WITH_TIMEOUT(!controller->refreshing(), 5000);
-    QVERIFY(refreshSpy.count() >= 2);
+    QTRY_VERIFY_WITH_TIMEOUT(refreshSpy.count() >= 2, 5000);
     QQuickWindow window;
     window.resize(1400, 850);
     auto *item = qobject_cast<QQuickItem *>(page.data());
@@ -266,9 +311,23 @@ void NetworkDiagnosticHelpersTest::loadsNetworkInfoPage()
         QTest::qWait(100);
         QVERIFY(window.grabWindow().save(capture + ".small.png"));
     }
+    auto *eventHeader = page->findChild<QQuickItem *>(QStringLiteral("btn_network_toggle_events"));
+    auto *eventActions = page->findChild<QQuickItem *>(QStringLiteral("bar_network_event_actions"));
+    QVERIFY(eventHeader && eventActions);
+    auto clickEventChevron = [&] {
+        const auto point = eventHeader->mapToScene(
+            QPointF(eventHeader->width() - 17, eventHeader->height() / 2)).toPoint();
+        QVERIFY(window.contentItem()->contains(point));
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, point);
+    };
+    QVERIFY(!eventActions->isVisible());
+    clickEventChevron();
+    QTRY_VERIFY(eventActions->isVisible());
     QVERIFY(QMetaObject::invokeMethod(clearEventsButton, "clicked"));
     QCOMPARE(controller->events()->rowCount(), 0);
     QVERIFY(!clearEventsButton->property("enabled").toBool());
+    clickEventChevron();
+    QTRY_VERIFY(!eventActions->isVisible());
     item->setParentItem(nullptr);
 }
 
@@ -285,7 +344,7 @@ void NetworkDiagnosticHelpersTest::selectsCommonTcpPort()
     QObject *portButton =
         page->findChild<QObject *>(QStringLiteral("btn_network_port_102"));
     QVERIFY(portButton);
-    QVERIFY(QMetaObject::invokeMethod(portButton, "clicked"));
+    QVERIFY(QMetaObject::invokeMethod(portButton, "triggered"));
     QCOMPARE(page->findChild<QObject *>("spb_network_port")->property("value").toInt(), 102);
     auto *diagnostics = page->findChild<NetworkDiagnosticsController *>();
     QVERIFY(diagnostics);
@@ -300,12 +359,20 @@ void NetworkDiagnosticHelpersTest::unifiedDiagnostics()
     NetworkDiagnosticsController controller;
     QVariantMap options{{"target", "127.0.0.1"}, {"source", "127.0.0.1"}, {"ping", true},
         {"tcp", true}, {"port", server.serverPort()}, {"count", 2}, {"timeout", 1000},
-        {"continuous", false}, {"ipv6", false}};
+        {"continuous", false}, {"ipv6", false},
+        {"routePrediction", QVariantMap{{"targetIp", "127.0.0.1"}, {"sourceIp", "127.0.0.1"},
+                                       {"interfaceName", "test route"}}}};
     controller.start(options);
     controller.start(options);
     QCOMPARE(controller.state(), QStringLiteral("Running"));
     QTRY_COMPARE_WITH_TIMEOUT(controller.state(), QStringLiteral("Idle"), 10000);
     QCOMPARE(controller.results()->rowCount(), 3);
+    QCOMPARE(controller.runSummary().value("pingReplies").toInt(), 2);
+    QCOMPARE(controller.runSummary().value("pingFailures").toInt(), 0);
+    QCOMPARE(controller.runSummary().value("tcpStatus").toString(), QStringLiteral("Success"));
+    QCOMPARE(controller.runSummary().value("tcpObservedSource").toString(), QStringLiteral("127.0.0.1"));
+    QCOMPARE(controller.runSummary().value("predictedInterface").toString(), QStringLiteral("test route"));
+    QCOMPARE(controller.results()->data(controller.results()->index(0, 0), Qt::UserRole + 3).toString(), QStringLiteral("1"));
     for (int i = 0; i < 3; ++i)
         QVERIFY2(controller.results()->data(controller.results()->index(i, 0), Qt::UserRole + 2).toString() == "Success", qPrintable(controller.logs()));
     QTemporaryDir temporaryDirectory;
@@ -317,9 +384,24 @@ void NetworkDiagnosticHelpersTest::unifiedDiagnostics()
     QVERIFY(!resultFile.readAll().isEmpty());
     controller.clearLogs();
     QVERIFY(controller.logs().isEmpty());
+    QTcpServer closedEndpoint;
+    QVERIFY(closedEndpoint.listen(QHostAddress::LocalHost));
+    options["port"] = closedEndpoint.serverPort();
+    closedEndpoint.close();
+    options["count"] = 1;
+    controller.start(options);
+    QTRY_COMPARE_WITH_TIMEOUT(controller.state(), QStringLiteral("Idle"), 5000);
+    QCOMPARE(controller.runSummary().value("pingReplies").toInt(), 1);
+    QCOMPARE(controller.runSummary().value("tcpStatus").toString(), QStringLiteral("Failed"));
+    QVERIFY(controller.runSummary().value("tcpObservedSource").toString().isEmpty());
+    QVERIFY(!controller.runSummary().value("tcpReason").toString().isEmpty());
+    QCOMPARE(controller.results()->rowCount(), 5);
+    QCOMPARE(controller.currentResults()->rowCount(), 2);
+    QCOMPARE(controller.results()->data(controller.results()->index(3, 0), Qt::UserRole + 3).toString(), QStringLiteral("2"));
+    options["port"] = server.serverPort();
     options["continuous"] = true;
     controller.start(options);
-    QTRY_VERIFY_WITH_TIMEOUT(controller.results()->rowCount() >= 5, 3000);
+    QTRY_VERIFY_WITH_TIMEOUT(controller.results()->rowCount() >= 7, 3000);
     controller.stop();
     controller.stop();
     QTRY_COMPARE_WITH_TIMEOUT(controller.state(), QStringLiteral("Idle"), 5000);
@@ -327,7 +409,40 @@ void NetworkDiagnosticHelpersTest::unifiedDiagnostics()
     controller.start(options);
     QCOMPARE(controller.state(), QStringLiteral("Idle"));
     QVERIFY(!controller.error().isEmpty());
+    QVERIFY(controller.runSummary().value("stopped").toBool());
+    controller.clearResults();
+    QVERIFY(controller.runSummary().isEmpty());
+    QCOMPARE(controller.results()->rowCount(), 0);
+    QCOMPARE(controller.currentResults()->rowCount(), 0);
 }
+void NetworkDiagnosticHelpersTest::rejectsInvalidSourcesWithoutStarting()
+{
+    NetworkDiagnosticsController controller;
+    auto options = QVariantMap{{"target", "127.0.0.1"}, {"source", "192.0.2.254"}, {"ping", true},
+        {"tcp", false}, {"count", 1}, {"timeout", 1000}, {"ipv6", false}};
+    controller.start(options);
+    QCOMPARE(controller.state(), QStringLiteral("Idle"));
+    QVERIFY(!controller.error().isEmpty());
+    QVERIFY(controller.runSummary().isEmpty());
+    QCOMPARE(controller.results()->rowCount(), 0);
+
+    options["source"] = QString();
+    options["target"] = "::1";
+    controller.start(options);
+    QCOMPARE(controller.state(), QStringLiteral("Idle"));
+    QVERIFY(!controller.error().isEmpty());
+    QVERIFY(controller.runSummary().isEmpty());
+
+    if (qEnvironmentVariableIsSet("POWERCOMM_TEST_DUPLICATE_SOURCE")) {
+        options["target"] = "127.0.0.1";
+        options["source"] = QStringLiteral("192.0.2.88");
+        controller.start(options);
+        QCOMPARE(controller.state(), QStringLiteral("Idle"));
+        QVERIFY(controller.error().contains(QStringLiteral("同一个源 IP")));
+        QCOMPARE(controller.results()->rowCount(), 0);
+    }
+}
+
 void NetworkDiagnosticHelpersTest::resultsBoundedAndClearSafe()
 {
     DetectionResultModel model;

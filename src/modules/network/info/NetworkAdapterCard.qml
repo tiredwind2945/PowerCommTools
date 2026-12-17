@@ -7,12 +7,18 @@ import PowerComm.Controls
 Panel {
     id: root
     required property var controller
+    property bool compact: false
+    readonly property int rowHeight: compact ? 27 : 36
+    readonly property int headerHeight: compact ? 28 : 34
+    readonly property int visibleRows: adapterList.count
     signal exportRequested()
-    contentPadding: 12
+    contentPadding: compact ? 9 : 12
 
     component TableCell: Label {
         required property real cellWidth
+        Layout.minimumWidth: 0
         Layout.preferredWidth: cellWidth
+        Layout.maximumWidth: cellWidth
         Layout.fillHeight: true
         leftPadding: 8
         rightPadding: 8
@@ -48,12 +54,14 @@ Panel {
                 objectName: "btn_network_adapter_refresh"
                 text: qsTr("刷新")
                 iconName: "refresh"
+                compact: root.compact
                 enabled: !root.controller.refreshing
                 onClicked: root.controller.refresh()
             }
             AppButton {
                 text: qsTr("导出")
                 iconName: "upload"
+                compact: root.compact
                 onClicked: root.exportRequested()
             }
         }
@@ -62,11 +70,11 @@ Panel {
             id: tableViewport
             Layout.fillWidth: true
             Layout.fillHeight: true
-            contentWidth: 1050
+            contentWidth: width
             contentHeight: height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.horizontal: AppScrollBar {}
+            interactive: false
 
             Column {
                 width: tableViewport.contentWidth
@@ -74,20 +82,16 @@ Panel {
 
                 Rectangle {
                     width: parent.width
-                    height: 34
+                    height: root.headerHeight
                     color: Theme.surfaceBlue
                     RowLayout {
                         anchors.fill: parent
                         spacing: 0
-                        TableCell { text: qsTr("序号"); cellWidth: 50; font.bold: true }
-                        TableCell { text: qsTr("网卡名称"); cellWidth: 190; font.bold: true }
-                        TableCell { text: qsTr("状态"); cellWidth: 120; font.bold: true }
-                        TableCell { text: qsTr("IPv4 地址"); cellWidth: 125; font.bold: true }
-                        TableCell { text: qsTr("子网掩码"); cellWidth: 125; font.bold: true }
-                        TableCell { text: qsTr("网关"); cellWidth: 125; font.bold: true }
-                        TableCell { text: qsTr("MAC 地址"); cellWidth: 150; font.bold: true }
-                        TableCell { text: qsTr("DNS"); cellWidth: 110; font.bold: true }
-                        TableCell { text: qsTr("速率"); cellWidth: 55; font.bold: true }
+                        TableCell { text: qsTr("网卡名称"); cellWidth: tableViewport.width * 0.25; font.bold: true }
+                        TableCell { text: qsTr("状态"); cellWidth: tableViewport.width * 0.15; font.bold: true }
+                        TableCell { text: qsTr("IPv4 地址"); cellWidth: tableViewport.width * 0.20; font.bold: true }
+                        TableCell { text: qsTr("子网掩码"); cellWidth: tableViewport.width * 0.20; font.bold: true }
+                        TableCell { text: qsTr("网关"); cellWidth: tableViewport.width * 0.20; font.bold: true }
                     }
                 }
 
@@ -95,7 +99,7 @@ Panel {
                     id: adapterList
                     objectName: "tbv_network_adapters"
                     width: parent.width
-                    height: parent.height - 34
+                    height: parent.height - root.headerHeight
                     clip: true
                     model: root.controller.adapters
                     ScrollBar.vertical: AppScrollBar {}
@@ -110,11 +114,8 @@ Panel {
                         required property string ipv4Address
                         required property string subnetMask
                         required property string gateway
-                        required property string macAddress
-                        required property string primaryDns
-                        required property string linkSpeed
                         width: adapterList.width
-                        height: 36
+                        height: root.rowHeight
                         color: root.controller.selectedAdapterId === adapterId
                                ? Theme.accentSoft
                                : index % 2 ? Theme.surfaceMuted : Theme.surface
@@ -123,10 +124,9 @@ Panel {
                         RowLayout {
                             anchors.fill: parent
                             spacing: 0
-                            TableCell { text: adapterRow.index + 1; cellWidth: 50; horizontalAlignment: Text.AlignHCenter }
-                            TableCell { text: adapterRow.name; cellWidth: 190 }
+                            TableCell { text: adapterRow.name; cellWidth: tableViewport.width * 0.25 }
                             Item {
-                                Layout.preferredWidth: 120
+                                Layout.preferredWidth: tableViewport.width * 0.15
                                 Layout.fillHeight: true
                                 Rectangle {
                                     width: 8; height: 8; radius: 4
@@ -142,12 +142,9 @@ Panel {
                                     color: Theme.primaryText; font.pixelSize: Theme.fontSmall
                                 }
                             }
-                            TableCell { text: adapterRow.ipv4Address; cellWidth: 125 }
-                            TableCell { text: adapterRow.subnetMask; cellWidth: 125 }
-                            TableCell { text: adapterRow.gateway; cellWidth: 125 }
-                            TableCell { text: adapterRow.macAddress; cellWidth: 150 }
-                            TableCell { text: adapterRow.primaryDns; cellWidth: 110 }
-                            TableCell { text: adapterRow.linkSpeed; cellWidth: 55 }
+                            TableCell { text: adapterRow.ipv4Address; cellWidth: tableViewport.width * 0.20 }
+                            TableCell { text: adapterRow.subnetMask; cellWidth: tableViewport.width * 0.20 }
+                            TableCell { text: adapterRow.gateway; cellWidth: tableViewport.width * 0.20 }
                         }
                         TapHandler { onTapped: root.controller.selectedAdapterId = adapterRow.adapterId }
                     }

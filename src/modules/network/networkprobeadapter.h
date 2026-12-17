@@ -16,6 +16,7 @@ public:
     void start(bool tcp, const QString &target, int port, int timeout, const QString &source, bool ipv6);
     void cancel();
 signals:
+    void connectedSource(const QHostAddress &address);
     void finished(const QString &status, double latency, const QString &reason);
     void log(const QString &message);
 private:

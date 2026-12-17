@@ -7,8 +7,12 @@ import PowerComm.Controls
 Panel {
     id: root
     required property var controller
+    property bool compact: false
+    readonly property int rowHeight: compact ? 30 : 34
+    readonly property int headerHeight: compact ? 28 : 34
+    readonly property int visibleRows: routeList.count
     signal exportRequested()
-    contentPadding: 12
+    contentPadding: compact ? 9 : 12
 
     function applyFilter() {
         controller.setRouteFilter(adapterFilter.currentValue || "", routeSearch.text)
@@ -55,8 +59,8 @@ Panel {
                 selectByMouse: true
                 onTextChanged: root.applyFilter()
             }
-            AppButton { text: qsTr("刷新"); iconName: "refresh"; enabled: !root.controller.refreshing; onClicked: root.controller.refresh() }
-            AppButton { text: qsTr("导出"); iconName: "upload"; onClicked: root.exportRequested() }
+            AppButton { text: qsTr("刷新"); iconName: "refresh"; compact: root.compact; enabled: !root.controller.refreshing; onClicked: root.controller.refresh() }
+            AppButton { text: qsTr("导出"); iconName: "upload"; compact: root.compact; onClicked: root.exportRequested() }
         }
 
         Flickable {
@@ -71,7 +75,7 @@ Panel {
                 width: routeViewport.contentWidth
                 height: routeViewport.height
                 Rectangle {
-                    width: parent.width; height: 34; color: Theme.surfaceBlue
+                    width: parent.width; height: root.headerHeight; color: Theme.surfaceBlue
                     RowLayout {
                         anchors.fill: parent; spacing: 0
                         TableCell { text: qsTr("目标网络"); cellWidth: 145; font.bold: true }
@@ -86,7 +90,7 @@ Panel {
                 ListView {
                     id: routeList
                     objectName: "tbv_network_routes"
-                    width: parent.width; height: parent.height - 34
+                    width: parent.width; height: parent.height - root.headerHeight
                     clip: true
                     model: root.controller.routes
                     ScrollBar.vertical: AppScrollBar {}
@@ -100,7 +104,7 @@ Panel {
                         required property string sourceAddress
                         required property int metric
                         required property string routeType
-                        width: routeList.width; height: 34
+                        width: routeList.width; height: root.rowHeight
                         color: index % 2 ? Theme.surfaceMuted : Theme.surface
                         RowLayout {
                             anchors.fill: parent; spacing: 0

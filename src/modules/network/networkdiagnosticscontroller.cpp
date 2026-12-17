@@ -9,6 +9,7 @@
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QRegularExpression>
+#include <QSet>
 
 namespace {
 constexpr auto settingsGroup = "tools/network/diagnostics";
@@ -20,6 +21,9 @@ NetworkDiagnosticsController::NetworkDiagnosticsController(QObject *parent)
     : QObject(parent), m_results(this), m_ping(this), m_tcp(this)
 {
     QCoreApplication::instance()->installEventFilter(this);
+    m_currentResults.setSourceModel(&m_results);
+    m_currentResults.setFilterRole(Qt::UserRole + 3);
+    m_currentResults.setFilterKeyColumn(0);
     m_configuration = SettingsService::readVersionedGroup(
         QString::fromLatin1(settingsGroup), settingsSchemaVersion,
         {QString::fromLatin1(legacySettingsGroup)});
@@ -37,6 +41,27 @@ NetworkDiagnosticsController::NetworkDiagnosticsController(QObject *parent)
     connect(&m_interval, &QTimer::timeout, this, &NetworkDiagnosticsController::nextPing);
     connect(&m_ping, &NetworkProbeAdapter::finished, this, [this](const QString &s, double l, const QString &r) { complete(false, s, l, r); });
     connect(&m_tcp, &NetworkProbeAdapter::finished, this, [this](const QString &s, double l, const QString &r) { complete(true, s, l, r); });
+    connect(&m_tcp, &NetworkProbeAdapter::connectedSource, this, [this](const QHostAddress &address) {
+        if (m_state != "Running" || !m_tcpPending || address.isNull())
+            return;
+        const auto ip = address.toString();
+        QStringList interfaces;
+        for (const auto &iface : QNetworkInterface::allInterfaces()) {
+            for (const auto &entry : iface.addressEntries()) {
+                if (entry.ip().isEqual(address, QHostAddress::ConvertV4MappedToIPv4)) {
+                    const auto name = iface.humanReadableName();
+                    interfaces.append(name.isEmpty() ? iface.name() : name);
+                    break;
+                }
+            }
+        }
+        m_runSummary["tcpObservedSource"] = ip;
+        // Owning an observed address is not proof of the physical egress path.
+        if (interfaces.size() == 1)
+            m_runSummary["tcpSourceOwner"] = interfaces.constFirst();
+        log(tr("[TCP] 已观测本地端点：%1").arg(ip));
+        emit runSummaryChanged();
+    });
     connect(&m_ping, &NetworkProbeAdapter::log, this, [this](const QString &s) { log("[Ping] " + s); });
     connect(&m_tcp, &NetworkProbeAdapter::log, this, [this](const QString &s) { log("[TCP] " + s); });
 }
@@ -81,22 +106,52 @@ void NetworkDiagnosticsController::start(const QVariantMap &options)
         || (tcp && (port < 1 || port > 65535))) {
         setError(tr("请选择检测类型并检查次数、超时和端口范围")); return;
     }
+    const bool ipv6 = options.value("ipv6").toBool();
+    const auto protocol = ipv6 ? QAbstractSocket::IPv6Protocol : QAbstractSocket::IPv4Protocol;
+    const QHostAddress literal(target);
+    if (!literal.isNull() && literal.protocol() != protocol) {
+        setError(tr("目标与所选 IPv4 / IPv6 地址族不匹配"));
+        return;
+    }
     const QString source = options.value("source").toString();
     refreshInterfaces();
     if (!source.isEmpty()) {
-        bool exists = false;
-        for (const auto &entry : m_interfaces) if (entry.toMap().value("address").toString() == source) exists = true;
+        QSet<int> matchingInterfaces;
+        for (const auto &item : m_interfaces) {
+            const auto entry = item.toMap();
+            if (entry.value("address").toString() == source)
+                matchingInterfaces.insert(entry.value("interfaceIndex").toInt());
+        }
         const QHostAddress address(source);
-        if (!exists || address.protocol() != (options.value("ipv6").toBool() ? QAbstractSocket::IPv6Protocol : QAbstractSocket::IPv4Protocol)) {
-            setError(tr("源地址已不可用，或与检测地址族不匹配")); return;
+        if (matchingInterfaces.isEmpty() || address.protocol() != protocol) {
+            setError(tr("源地址已不可用，或与检测地址族不匹配"));
+            return;
+        }
+        // Source-address binding cannot disambiguate two NICs with the same IP.
+        if (matchingInterfaces.size() > 1) {
+            setError(tr("多张网卡使用同一个源 IP，无法唯一指定网卡。请检查本机地址配置。"));
+            return;
         }
     }
     m_options = options; m_options["target"] = target;
     m_remaining = count; m_pingPending = ping; m_tcpPending = tcp;
-    m_state = "Running"; emit stateChanged();
+    ++m_runNumber;
+    m_currentResults.setFilterRegularExpression(QStringLiteral("^%1$").arg(m_runNumber));
+    m_runSummary = {{"number", QString::number(m_runNumber)}, {"target", target},
+                    {"source", source}, {"port", port}, {"ping", ping}, {"tcp", tcp},
+                    {"pingReplies", 0}, {"pingFailures", 0}, {"pingReason", QString()},
+                    {"tcpStatus", tcp ? QStringLiteral("Running") : QString()},
+                    {"tcpReason", QString()}, {"stopped", false}};
+    const QVariantMap prediction = options.value("routePrediction").toMap();
+    if (prediction.value("targetIp").toString() == target
+        && prediction.value("sourceIp").toString() == source && !source.isEmpty()) {
+        m_runSummary["predictedSource"] = source;
+        m_runSummary["predictedInterface"] = prediction.value("interfaceName").toString();
+    }
+    m_state = "Running"; emit stateChanged(); emit runSummaryChanged();
     log(tr("=== 开始检测 %1；源地址：%2；超时：%3 ms ===").arg(target, source.isEmpty() ? tr("自动路由") : source).arg(timeout));
     if (tcp) {
-        m_tcpRow = m_results.append("TCP", target, port);
+        m_tcpRow = m_results.append("TCP", target, port, m_runNumber);
         m_tcp.start(true, target, port, timeout, source, options.value("ipv6").toBool());
     }
     if (ping) nextPing();
@@ -105,7 +160,7 @@ void NetworkDiagnosticsController::nextPing()
 {
     if (m_state != "Running") return;
     m_pingPending = true;
-    m_pingRow = m_results.append("Ping", m_options.value("target").toString(), 0);
+    m_pingRow = m_results.append("Ping", m_options.value("target").toString(), 0, m_runNumber);
     --m_remaining;
     m_ping.start(false, m_options.value("target").toString(), 0, m_options.value("timeout").toInt(),
                  m_options.value("source").toString(), m_options.value("ipv6").toBool());
@@ -115,12 +170,24 @@ void NetworkDiagnosticsController::complete(bool tcp, const QString &status, dou
     m_results.complete(tcp ? m_tcpRow : m_pingRow, status, latency, reason);
     log(QString("[%1] %2 %3 %4").arg(tcp ? "TCP" : "Ping", status,
         latency >= 0 ? QString::number(latency) + " ms" : "", reason));
-    if (tcp) m_tcpPending = false;
-    else {
+    if (tcp) {
+        m_runSummary["tcpStatus"] = status;
+        m_runSummary["tcpReason"] = reason;
+        m_tcpPending = false;
+    } else {
+        // Failed probes may include DNS/permission failures, so do not label
+        // the failure ratio as on-wire packet loss.
+        if (status == "Success") {
+            m_runSummary["pingReplies"] = m_runSummary.value("pingReplies").toInt() + 1;
+        } else if (status == "Failed") {
+            m_runSummary["pingFailures"] = m_runSummary.value("pingFailures").toInt() + 1;
+            m_runSummary["pingReason"] = reason;
+        }
         m_pingPending = false;
         if (m_state == "Running" && (m_remaining > 0 || m_options.value("continuous").toBool()))
             m_interval.start(1000);
     }
+    emit runSummaryChanged();
     settle();
 }
 void NetworkDiagnosticsController::settle()
@@ -131,7 +198,8 @@ void NetworkDiagnosticsController::settle()
 void NetworkDiagnosticsController::stop()
 {
     if (m_state != "Running") return;
-    m_state = "Stopping"; emit stateChanged();
+    m_runSummary["stopped"] = true;
+    m_state = "Stopping"; emit stateChanged(); emit runSummaryChanged();
     m_interval.stop(); m_ping.cancel(); m_tcp.cancel(); settle();
 }
 void NetworkDiagnosticsController::refreshInterfaces()
@@ -144,7 +212,10 @@ void NetworkDiagnosticsController::refreshInterfaces()
         for (const auto &entry : iface.addressEntries()) {
             if (entry.ip().isNull()) continue;
             const QString address = entry.ip().toString();
-            interfaces.append(QVariantMap{{"label", iface.humanReadableName() + " · " + address}, {"address", address}});
+            const QString name = iface.humanReadableName();
+            interfaces.append(QVariantMap{
+                {"label", (name.isEmpty() ? iface.name() : name) + " · " + address},
+                {"address", address}, {"interfaceIndex", iface.index()}});
         }
     }
     if (interfaces != m_interfaces) { m_interfaces = interfaces; emit interfacesChanged(); }
@@ -156,6 +227,14 @@ void NetworkDiagnosticsController::log(const QString &message)
     }
     while (m_logs.size() > 5000) m_logs.removeFirst();
     emit logsChanged();
+}
+void NetworkDiagnosticsController::clearResults()
+{
+    if (m_state != "Idle")
+        return;
+    m_results.clear();
+    m_runSummary.clear();
+    emit runSummaryChanged();
 }
 void NetworkDiagnosticsController::clearLogs() { m_logs.clear(); emit logsChanged(); }
 void NetworkDiagnosticsController::copyLogs() { QGuiApplication::clipboard()->setText(logs()); }

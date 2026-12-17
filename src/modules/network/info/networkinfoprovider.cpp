@@ -17,6 +17,7 @@
 #  include <winsock2.h>
 #  include <windows.h>
 #  include <iphlpapi.h>
+#  include <netioapi.h>
 #endif
 
 namespace {
@@ -179,6 +180,8 @@ void readWindowsRoutes(NetworkSnapshot &snapshot)
 
     for (DWORD index = 0; index < table->dwNumEntries; ++index) {
         const MIB_IPFORWARDROW &entry = table->table[index];
+        if (entry.dwForwardType == MIB_IPROUTE_TYPE_INVALID)
+            continue;
         NetworkRouteInfo route;
         route.destination = ipv4FromDword(entry.dwForwardDest);
         route.subnetMask = ipv4FromDword(entry.dwForwardMask);
@@ -246,6 +249,10 @@ void readLinuxRoutes(NetworkSnapshot &snapshot)
         const QList<QByteArray> fields = file.readLine().simplified().split(' ');
         if (fields.size() < 8)
             continue;
+        bool flagsValid = false;
+        const auto flags = fields.at(3).toUInt(&flagsValid, 16);
+        if (!flagsValid || !(flags & 0x1) || (flags & 0x200))
+            continue; // Linux RTF_UP / RTF_REJECT: do not offer a disabled or rejected route.
         const QNetworkInterface networkInterface =
             QNetworkInterface::interfaceFromName(QString::fromLocal8Bit(fields.at(0)));
         NetworkRouteInfo route;
@@ -268,6 +275,57 @@ void readLinuxRoutes(NetworkSnapshot &snapshot)
 }
 #endif
 
+void readArpCache(NetworkSnapshot &snapshot)
+{
+#ifdef Q_OS_WIN
+    PMIB_IPNET_TABLE2 table = nullptr;
+    if (GetIpNetTable2(AF_INET, &table) != NO_ERROR || !table)
+        return;
+    // Read the OS cache only. Never call ResolveIpNetEntry2 or SendARP.
+    if (table->NumEntries <= 16384) {
+        snapshot.arpReadable = true;
+        for (ULONG i = 0; i < table->NumEntries; ++i) {
+            const auto &row = table->Table[i];
+            if (row.Address.si_family != AF_INET)
+                continue;
+            QString mac;
+            const auto n = row.PhysicalAddressLength;
+            if (n > 0 && n <= sizeof(row.PhysicalAddress)
+                && row.State != NlnsIncomplete && row.State != NlnsUnreachable
+                && std::any_of(row.PhysicalAddress, row.PhysicalAddress + n,
+                               [](unsigned char value) { return value != 0; })) {
+                mac = QString::fromLatin1(QByteArray(
+                    reinterpret_cast<const char *>(row.PhysicalAddress), n).toHex(':')).toUpper();
+            }
+            snapshot.arpEntries.append({
+                ipv4FromSockaddr(reinterpret_cast<const SOCKADDR *>(&row.Address.Ipv4)),
+                QString::number(row.InterfaceIndex), mac});
+        }
+    }
+    FreeMibTable(table);
+#elif defined(Q_OS_LINUX)
+    QFile file(QStringLiteral("/proc/net/arp"));
+    constexpr qint64 limit = 512 * 1024;
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+        return;
+    const auto raw = file.read(limit + 1);
+    if (file.error() != QFileDevice::NoError || raw.size() > limit)
+        return;
+    const auto entries = NetworkDiagnostic::parseLinuxArpCache(raw);
+    QHash<QString, QString> indices;
+    for (const auto &adapter : std::as_const(snapshot.adapters))
+        indices.insert(adapter.systemName, adapter.id);
+    for (auto entry : entries) {
+        entry.interfaceId = indices.value(entry.interfaceId);
+        if (!entry.interfaceId.isEmpty())
+            snapshot.arpEntries.append(std::move(entry));
+    }
+    snapshot.arpReadable = true;
+#endif
+    if (snapshot.arpReadable)
+        snapshot.arpReadAt = QDateTime::currentDateTime();
+}
+
 } // namespace
 
 NetworkSnapshot NetworkInfoProvider::read() const
@@ -288,6 +346,7 @@ NetworkSnapshot NetworkInfoProvider::read() const
     snapshot.errorMessage = QObject::tr("当前平台暂不支持读取 IPv4 路由表。");
 #endif
 
+    readArpCache(snapshot);
     std::sort(snapshot.routes.begin(), snapshot.routes.end(),
               [](const NetworkRouteInfo &left, const NetworkRouteInfo &right) {
                   if (left.prefixLength != right.prefixLength)

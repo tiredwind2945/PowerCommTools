@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QByteArray>
 #include <QString>
+#include <QVector>
 #include <QStringList>
 
 namespace NetworkDiagnostic {
@@ -21,6 +23,18 @@ struct Ipv4RouteCandidate
     int prefixLength = 0;
     int metric = 0;
 };
+
+struct ArpCacheEntry
+{
+    QString ip;
+    QString interfaceId;
+    QString mac;
+};
+
+QVector<ArpCacheEntry> parseLinuxArpCache(const QByteArray &snapshot);
+const ArpCacheEntry *findArpNeighbor(const QVector<ArpCacheEntry> &entries,
+                                   const QString &interfaceId, const QString &ip);
+QString arpNeighborIp(const QString &target, const QString &gateway);
 
 bool isValidPingTarget(const QString &target);
 QStringList pingArguments(const PingOptions &options, bool windowsPlatform);

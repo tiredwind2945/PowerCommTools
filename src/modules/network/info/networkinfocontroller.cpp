@@ -1,5 +1,7 @@
 #include "networkinfocontroller.h"
 
+#include <utility>
+
 #include "networkdiagnostichelpers.h"
 
 #include <QClipboard>
@@ -84,7 +86,11 @@ NetworkInfoController::NetworkInfoController(QObject *parent)
     QCoreApplication::instance()->installEventFilter(this);
     connect(&m_refreshWatcher, &QFutureWatcher<NetworkSnapshot>::finished,
             this, [this] {
+                const QString requeryTarget = std::exchange(m_pendingRouteTarget, {});
                 applySnapshot(m_refreshWatcher.result());
+                m_refreshing = false;
+                if (!requeryTarget.isEmpty())
+                    queryRoute(requeryTarget);
                 emit refreshingChanged();
             });
     QMetaObject::invokeMethod(this, &NetworkInfoController::refresh, Qt::QueuedConnection);
@@ -103,7 +109,7 @@ bool NetworkInfoController::eventFilter(QObject *watched, QEvent *event)
 
 bool NetworkInfoController::refreshing() const
 {
-    return m_refreshWatcher.isRunning();
+    return m_refreshing;
 }
 
 QString NetworkInfoController::selectedAdapterId() const
@@ -161,8 +167,9 @@ QAbstractItemModel *NetworkInfoController::events()
 
 void NetworkInfoController::refresh()
 {
-    if (m_refreshWatcher.isRunning())
+    if (m_refreshing)
         return;
+    m_refreshing = true;
     m_statusMessage.clear();
     emit statusMessageChanged();
     m_refreshWatcher.setFuture(QtConcurrent::run([] {
@@ -177,8 +184,18 @@ void NetworkInfoController::setRouteFilter(const QString &interfaceId,
     m_routes.setFilter(interfaceId, searchText);
 }
 
+void NetworkInfoController::refreshRoute(const QString &targetIp)
+{
+    if (m_refreshing || QHostAddress(targetIp.trimmed()).protocol() != QAbstractSocket::IPv4Protocol)
+        return;
+    m_pendingRouteTarget = targetIp.trimmed();
+    refresh();
+}
+
 void NetworkInfoController::queryRoute(const QString &targetIp)
 {
+    if (m_refreshing)
+        return;
     const QString normalizedTarget = targetIp.trimmed();
     QList<NetworkDiagnostic::Ipv4RouteCandidate> candidates;
     candidates.reserve(m_routes.allRows().size());
@@ -188,16 +205,16 @@ void NetworkInfoController::queryRoute(const QString &targetIp)
                                                                  candidates);
     const QHostAddress address(normalizedTarget);
     if (address.protocol() != QAbstractSocket::IPv4Protocol) {
-        m_routeQueryResult = {{QStringLiteral("success"), false},
+        m_routeQueryResult = {{QStringLiteral("success"), false}, {QStringLiteral("targetIp"), normalizedTarget},
                               {QStringLiteral("error"), tr("请输入有效的 IPv4 地址。")}};
         emit routeQueryResultChanged();
         return;
     }
     if (bestIndex < 0) {
-        m_routeQueryResult = {{QStringLiteral("success"), false},
+        m_routeQueryResult = {{QStringLiteral("success"), false}, {QStringLiteral("targetIp"), normalizedTarget},
                               {QStringLiteral("error"), tr("未找到可用路由。")}};
     } else if (m_routes.allRows().at(bestIndex).sourceAddress.isEmpty()) {
-        m_routeQueryResult = {{QStringLiteral("success"), false},
+        m_routeQueryResult = {{QStringLiteral("success"), false}, {QStringLiteral("targetIp"), normalizedTarget},
                               {QStringLiteral("error"), tr("匹配到路由，但出口接口没有可用 IPv4 地址。")}};
     } else {
         const NetworkRouteInfo &best = m_routes.allRows().at(bestIndex);
@@ -211,8 +228,42 @@ void NetworkInfoController::queryRoute(const QString &targetIp)
             {QStringLiteral("interfaceName"), present(best.interfaceName)},
             {QStringLiteral("sourceIp"), best.sourceAddress},
             {QStringLiteral("metric"), best.metric}};
+        appendArpResult(best, normalizedTarget);
     }
     emit routeQueryResultChanged();
+}
+
+void NetworkInfoController::appendArpResult(const NetworkRouteInfo &route, const QString &target)
+{
+    const QString ip = NetworkDiagnostic::arpNeighborIp(target, route.gateway);
+    m_routeQueryResult["arpIp"] = ip;
+    m_routeQueryResult["arpReadAt"] = m_arpReadAt.toString(QStringLiteral("HH:mm:ss"));
+    if (ip == route.sourceAddress || QHostAddress(ip).isLoopback()) {
+        m_routeQueryResult["arpState"] = tr("本机地址，无需 ARP");
+        return;
+    }
+    if (!m_arpReadable || route.interfaceIndex <= 0) {
+        m_routeQueryResult["arpState"] = tr("未能读取该出口的 ARP 缓存");
+        return;
+    }
+    const auto *entry = NetworkDiagnostic::findArpNeighbor(m_arpEntries, route.interfaceId, ip);
+    if (!entry) {
+        m_routeQueryResult["arpState"] = tr("暂无缓存记录，不代表设备离线");
+        return;
+    }
+    if (entry->mac.isEmpty()) {
+        m_routeQueryResult["arpState"] = tr("有缓存记录，尚无可用 MAC");
+        return;
+    }
+    const QString key = route.interfaceId + QLatin1Char('|') + ip;
+    const QString oldMac = m_previousArpMac.value(key);
+    if (!oldMac.isEmpty() && oldMac != entry->mac)
+        m_routeQueryResult["arpPreviousMac"] = oldMac;
+    if (!m_previousArpMac.contains(key) && m_previousArpMac.size() >= 256)
+        m_previousArpMac.clear();
+    m_previousArpMac.insert(key, entry->mac);
+    m_routeQueryResult["arpState"] = tr("已找到缓存记录");
+    m_routeQueryResult["arpMac"] = entry->mac;
 }
 
 bool NetworkInfoController::exportNetworkInfo(const QUrl &fileUrl)
@@ -288,11 +339,18 @@ void NetworkInfoController::requestProbe(const QString &probeType)
 
 void NetworkInfoController::applySnapshot(NetworkSnapshot snapshot)
 {
+    if (!m_routeQueryResult.isEmpty()) {
+        m_routeQueryResult.clear();
+        emit routeQueryResultChanged();
+    }
     const QVector<NetworkAdapterInfo> previousAdapters = m_adapters.rows();
     const QVariantMap previousSummary = m_summary;
     const QString previousSelection = m_selectedAdapterId;
     m_adapters.setRows(std::move(snapshot.adapters));
     m_routes.setRows(std::move(snapshot.routes));
+    m_arpReadable = snapshot.arpReadable;
+    m_arpReadAt = snapshot.arpReadAt;
+    m_arpEntries = std::move(snapshot.arpEntries);
     m_statusMessage = snapshot.errorMessage;
 
     m_adapterChoices.clear();
@@ -354,6 +412,7 @@ void NetworkInfoController::updateSummary()
     QString health;
     bool warning = true;
     if (!route) {
+        warning = false;
         health = tr("当前系统未配置默认路由。");
     } else if (!m_adapters.find(route->interfaceId)
                || route->sourceAddress.isEmpty()) {

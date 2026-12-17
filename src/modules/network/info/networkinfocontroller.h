@@ -4,6 +4,7 @@
 #include "networkinfoprovider.h"
 
 #include <QFutureWatcher>
+#include <QHash>
 
 class NetworkInfoController : public QObject
 {
@@ -39,6 +40,7 @@ public:
     Q_INVOKABLE void setRouteFilter(const QString &interfaceId,
                                     const QString &searchText);
     Q_INVOKABLE void queryRoute(const QString &targetIp);
+    Q_INVOKABLE void refreshRoute(const QString &targetIp);
     Q_INVOKABLE bool exportNetworkInfo(const QUrl &fileUrl);
     Q_INVOKABLE void copyText(const QString &text);
     Q_INVOKABLE void requestProbe(const QString &probeType);
@@ -59,12 +61,19 @@ signals:
 private:
     void applySnapshot(NetworkSnapshot snapshot);
     void updateSummary();
+    void appendArpResult(const NetworkRouteInfo &route, const QString &target);
     void appendRefreshEvents(const QVector<NetworkAdapterInfo> &previousAdapters,
                              const QVariantMap &previousSummary);
     const NetworkRouteInfo *defaultRoute() const;
     QVariantMap adapterMap(const NetworkAdapterInfo *adapter) const;
 
     QFutureWatcher<NetworkSnapshot> m_refreshWatcher;
+    bool m_refreshing = false;
+    QString m_pendingRouteTarget;
+    bool m_arpReadable = false;
+    QDateTime m_arpReadAt;
+    QVector<NetworkDiagnostic::ArpCacheEntry> m_arpEntries;
+    QHash<QString, QString> m_previousArpMac;
     NetworkAdapterModel m_adapters;
     RouteTableModel m_routes;
     NetworkEventModel m_events;

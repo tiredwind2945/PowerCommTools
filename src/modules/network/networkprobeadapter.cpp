@@ -16,7 +16,11 @@ NetworkProbeAdapter::NetworkProbeAdapter(QObject *parent) : QObject(parent)
     connect(&m_deadline, &QTimer::timeout, this, [this] {
         finish("Failed", -1, m_tcp ? tr("连接超时") : tr("请求超时"));
     });
-    connect(&m_socket, &QTcpSocket::connected, this, [this] { finish("Success", m_elapsed.elapsed(), {}); });
+    connect(&m_socket, &QTcpSocket::connected, this, [this] {
+        if (m_active)
+            emit connectedSource(m_socket.localAddress());
+        finish("Success", m_elapsed.elapsed(), {});
+    });
     connect(&m_socket, &QTcpSocket::errorOccurred, this, [this](QAbstractSocket::SocketError error) {
         finish("Failed", -1, error == QAbstractSocket::ConnectionRefusedError ? tr("连接被拒绝") : m_socket.errorString());
     });

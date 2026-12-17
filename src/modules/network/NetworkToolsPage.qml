@@ -12,6 +12,8 @@ Item {
     property int currentTool: 0
 
     function selectTool(index) {
+        if (index !== 0 && index !== 1)
+            return;
         if (currentTool === 0 && index !== 0)
             diagnosticsPage.diagnostics.stop();
         currentTool = index;
@@ -25,21 +27,24 @@ Item {
     Rectangle {
         id: toolTabs
         anchors.left: parent.left
-        anchors.right: parent.right
         anchors.top: parent.top
         anchors.margins: 12
-        height: 48
-        color: "transparent"
+        width: tabsRow.implicitWidth + 8
+        height: 42
+        radius: Theme.radius
+        color: Theme.surfaceMuted
+        border.color: Theme.border
 
         RowLayout {
+            id: tabsRow
             anchors.fill: parent
-            spacing: 6
+            anchors.margins: 4
+            spacing: 4
 
             Repeater {
                 model: [
                     { label: qsTr("网络检测"), icon: "network" },
-                    { label: qsTr("网卡 / IP / 路由"), icon: "computer" },
-                    { label: qsTr("ARP"), icon: "layers" }
+                    { label: qsTr("网卡 / IP / 路由"), icon: "computer" }
                 ]
 
                 delegate: Button {
@@ -48,26 +53,39 @@ Item {
                     required property var modelData
 
                     objectName: "btn_network_tool_" + index
-                    Layout.fillWidth: true
+                    Layout.preferredWidth: Math.max(122, implicitWidth)
                     Layout.fillHeight: true
                     text: modelData.label
-                    leftPadding: 42
+                    leftPadding: 10
+                    rightPadding: 12
+                    hoverEnabled: true
+                    readonly property bool selected: root.currentTool === index
                     font.pixelSize: Theme.fontBody
-                    font.weight: root.currentTool === index ? Font.DemiBold : Font.Medium
-                    palette.buttonText: root.currentTool === index ? "white" : Theme.primaryText
+                    font.weight: selected ? Font.DemiBold : Font.Medium
                     background: Rectangle {
                         radius: Theme.radiusSmall
-                        color: root.currentTool === toolTab.index ? Theme.accent : Theme.surfaceBlue
-                        border.color: root.currentTool === toolTab.index ? Theme.accent : Theme.border
+                        color: toolTab.selected ? Theme.surface
+                                                : toolTab.hovered ? Theme.surfaceBlue : "transparent"
+                        border.color: toolTab.visualFocus ? Theme.accent
+                                      : toolTab.selected ? Theme.chipBorder : "transparent"
                     }
-                    ModernIcon {
-                        name: toolTab.modelData.icon
-                        iconSize: 19
-                        iconColor: root.currentTool === toolTab.index ? "white" : Theme.accent
-                        anchors.left: parent.left
-                        anchors.leftMargin: Math.max(14, (parent.width - toolTab.contentItem.implicitWidth) / 2 - 16)
-                        anchors.verticalCenter: parent.verticalCenter
+                    contentItem: RowLayout {
+                        spacing: 7
+                        ModernIcon {
+                            name: toolTab.modelData.icon
+                            iconSize: 17
+                            iconColor: toolTab.selected ? Theme.accent : Theme.secondaryText
+                        }
+                        Label {
+                            text: toolTab.text
+                            font: toolTab.font
+                            color: toolTab.selected ? Theme.accentDark : Theme.secondaryText
+                            verticalAlignment: Text.AlignVCenter
+                            Layout.fillHeight: true
+                        }
                     }
+                    ToolTip.visible: hovered && index === 1 && diagnosticsPage.diagnostics.state === "Running"
+                    ToolTip.text: qsTr("切换页面会停止当前检测")
                     onClicked: root.selectTool(index)
                 }
             }
@@ -92,39 +110,10 @@ Item {
         anchors.topMargin: 6
         visible: root.currentTool === 1
         onProbeRequested: (probeType, interfaceId, sourceIp) => root.openProbe(probeType, interfaceId, sourceIp)
-    }
-
-    Panel {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: toolTabs.bottom
-        anchors.bottom: parent.bottom
-        anchors.margins: 12
-        visible: root.currentTool === 2
-
-        ColumnLayout {
-            anchors.centerIn: parent
-            spacing: 10
-
-            ModernIcon {
-                Layout.alignment: Qt.AlignHCenter
-                name: "layers"
-                iconColor: Theme.accent
-                iconSize: 42
-            }
-            Label {
-                Layout.alignment: Qt.AlignHCenter
-                text: qsTr("ARP 工具")
-                color: Theme.primaryText
-                font.pixelSize: Theme.fontHeading
-                font.bold: true
-            }
-            Label {
-                Layout.alignment: Qt.AlignHCenter
-                text: qsTr("ARP 查询与诊断将在后续版本提供")
-                color: Theme.secondaryText
-                font.pixelSize: Theme.fontBody
-            }
+        onRouteProbeRequested: route => {
+            root.selectTool(0);
+            diagnosticsPage.useRouteTarget(route);
         }
     }
+
 }

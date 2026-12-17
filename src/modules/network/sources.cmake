@@ -1,6 +1,7 @@
 set(powercommtools_network_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/NetworkToolsPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/NetworkDiagnosticsPage.qml
+    ${CMAKE_CURRENT_LIST_DIR}/NetworkFoldHeader.qml
     ${CMAKE_CURRENT_LIST_DIR}/info/NetworkAdapterCard.qml
     ${CMAKE_CURRENT_LIST_DIR}/info/NetworkAdapterDetailCard.qml
     ${CMAKE_CURRENT_LIST_DIR}/info/NetworkEventLogCard.qml
@@ -16,6 +17,10 @@ set_source_files_properties(
 set_source_files_properties(
     ${CMAKE_CURRENT_LIST_DIR}/NetworkDiagnosticsPage.qml
     PROPERTIES QT_RESOURCE_ALIAS qml/pages/NetworkDiagnosticsPage.qml
+)
+set_source_files_properties(
+    ${CMAKE_CURRENT_LIST_DIR}/NetworkFoldHeader.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/pages/NetworkFoldHeader.qml
 )
 foreach(_network_page NetworkAdapterCard NetworkAdapterDetailCard NetworkEventLogCard NetworkInfoPage NetworkOverviewCard RouteTableCard)
     set_source_files_properties(

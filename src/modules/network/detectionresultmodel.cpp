@@ -8,10 +8,12 @@ QVariant DetectionResultModel::data(const QModelIndex &index, int role) const
     const auto &row = m_rows.at(index.row());
     if (role == Qt::UserRole + 1) return row.cells;
     if (role == Qt::UserRole + 2) return row.status;
+    if (role == Qt::UserRole + 3) return QString::number(row.run);
     return {};
 }
-QHash<int, QByteArray> DetectionResultModel::roleNames() const { return {{Qt::UserRole + 1, "cells"}, {Qt::UserRole + 2, "probeStatus"}}; }
-quint64 DetectionResultModel::append(const QString &type, const QString &target, int port)
+QHash<int, QByteArray> DetectionResultModel::roleNames() const { return {{Qt::UserRole + 1, "cells"}, {Qt::UserRole + 2, "probeStatus"},
+    {Qt::UserRole + 3, "runNumber"}}; }
+quint64 DetectionResultModel::append(const QString &type, const QString &target, int port, quint64 run)
 {
     if (m_rows.size() >= 1000) {
         beginRemoveRows({}, 0, 0); m_rows.removeFirst(); endRemoveRows();
@@ -20,7 +22,7 @@ quint64 DetectionResultModel::append(const QString &type, const QString &target,
     beginInsertRows({}, m_rows.size(), m_rows.size());
     m_rows.append({id, {QString::number(id), type, target, port ? QString::number(port) : QStringLiteral("-"),
         tr("检测中"), QStringLiteral("-"), QStringLiteral("-"),
-        QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")}, "Running"});
+        QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss")}, "Running", run});
     endInsertRows();
     return id;
 }
