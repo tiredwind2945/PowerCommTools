@@ -12,6 +12,17 @@ SplitView {
     property alias dataObjectTableView: objectTable
     property var dataObjectColumnWidths: ({})
     property bool scdDetailsVisible: true
+    property bool compactWorkspace: false
+    readonly property bool narrowWorkspace: compactWorkspace && width < 1240
+
+    onNarrowWorkspaceChanged: {
+        if (!narrowWorkspace)
+            inspectorPopup.close()
+    }
+    onVisibleChanged: {
+        if (!visible)
+            inspectorPopup.close()
+    }
 
     Connections {
         target: root.controller
@@ -23,7 +34,12 @@ SplitView {
         if (explicitWidth >= 0)
             return explicitWidth
         const override = root.dataObjectColumnWidths[column]
-        return override !== undefined ? override : root.tableColumns[column].width
+        if (override !== undefined)
+            return override
+        const baseWidth = root.tableColumns[column].width
+        return root.compactWorkspace && column === 0
+               ? baseWidth + Math.max(0, objectTable.width - root.dataObjectBaseWidth)
+               : baseWidth
     }
 
     function resizeDataObjectColumn(column, width) {
@@ -49,6 +65,8 @@ SplitView {
         { "title": qsTr("映射状态"), "role": "mappingStatus", "width": 78 }
     ]
 
+    readonly property int dataObjectBaseWidth: tableColumns.reduce((sum, column) => sum + column.width, 0)
+
     objectName: "sp_scd_columns"
     orientation: Qt.Horizontal
 
@@ -68,8 +86,8 @@ SplitView {
 
     Panel {
         objectName: "pnl_scd_tree"
-        SplitView.minimumWidth: 240
-        SplitView.preferredWidth: SplitView.minimumWidth
+        SplitView.minimumWidth: root.compactWorkspace ? 210 : 240
+        SplitView.preferredWidth: root.compactWorkspace ? 228 : SplitView.minimumWidth
         contentPadding: 11
 
         ColumnLayout {
@@ -259,8 +277,10 @@ SplitView {
 
         Panel {
             objectName: "pnl_scd_model_details"
-            SplitView.minimumHeight: 220
-            SplitView.preferredHeight: Math.min(340, Math.max(250, parent.height * 0.49))
+            SplitView.minimumHeight: root.compactWorkspace ? 205 : 220
+            SplitView.preferredHeight: root.compactWorkspace
+                                       ? Math.min(292, Math.max(220, parent.height * 0.43))
+                                       : Math.min(340, Math.max(250, parent.height * 0.49))
             contentPadding: 0
 
             ColumnLayout {
@@ -269,7 +289,7 @@ SplitView {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.margins: 12
+                    Layout.margins: root.compactWorkspace ? 8 : 12
                     Label {
                         Layout.fillWidth: true
                         text: qsTr("模型详情")
@@ -287,11 +307,20 @@ SplitView {
                     }
                     AppButton {
                         objectName: "btn_scd_toggle_details"
-                        text: root.scdDetailsVisible ? qsTr("隐藏右栏")
-                                                     : qsTr("显示右栏")
+                        text: (root.narrowWorkspace ? inspectorPopup.opened : root.scdDetailsVisible)
+                              ? qsTr("隐藏右栏") : qsTr("显示右栏")
                         implicitHeight: 32
                         subtle: true
-                        onClicked: root.scdDetailsVisible = !root.scdDetailsVisible
+                        onClicked: {
+                            if (root.narrowWorkspace) {
+                                if (inspectorPopup.opened)
+                                    inspectorPopup.close()
+                                else
+                                    inspectorPopup.open()
+                            } else {
+                                root.scdDetailsVisible = !root.scdDetailsVisible
+                            }
+                        }
                     }
                     AppToolButton {
                         id: copyButton
@@ -322,7 +351,7 @@ SplitView {
                     text: root.controller.currentLocation.length > 0
                           ? qsTr("当前位置：%1").arg(root.controller.currentLocation)
                           : qsTr("请选择模型节点")
-                    color: Theme.mutedText
+                    color: root.compactWorkspace ? Theme.secondaryText : Theme.mutedText
                     font.pixelSize: 13
                     elide: Text.ElideMiddle
                 }
@@ -332,19 +361,19 @@ SplitView {
                     Layout.fillWidth: true
                     Layout.leftMargin: 12
                     Layout.rightMargin: 12
-                    Layout.bottomMargin: 9
-                    Layout.preferredHeight: 66
+                    Layout.bottomMargin: root.compactWorkspace ? 6 : 9
+                    Layout.preferredHeight: root.compactWorkspace ? 47 : 66
                     radius: 8
                     color: Theme.surfaceBlue
                     border.color: Theme.border
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.margins: 10
+                        anchors.margins: root.compactWorkspace ? 6 : 10
                         spacing: 10
                         Rectangle {
-                            Layout.preferredWidth: 42
-                            Layout.preferredHeight: 42
+                            Layout.preferredWidth: root.compactWorkspace ? 32 : 42
+                            Layout.preferredHeight: root.compactWorkspace ? 32 : 42
                             radius: 8
                             color: Theme.accent
                             Label {
@@ -374,6 +403,7 @@ SplitView {
                             }
                         }
                         Label {
+                            visible: !root.compactWorkspace
                             text: root.controller.selectionKind
                             color: Theme.accentDark
                             font.pixelSize: 13
@@ -651,6 +681,10 @@ SplitView {
                     model: root.controller.dataObjectModel
                     resizableColumns: true
                     columnWidthProvider: column => root.dataObjectColumnWidth(column)
+                    onWidthChanged: {
+                        if (root.compactWorkspace)
+                            forceLayout()
+                    }
                     rowHeightProvider: () => 36
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
@@ -678,219 +712,285 @@ SplitView {
         }
     }
 
-    ColumnLayout {
-        objectName: "col_scd_related"
-        visible: root.scdDetailsVisible
-        SplitView.preferredWidth: visible
-                                  ? Math.max(360, Math.min(500, root.width * 0.32)) : 0
-        SplitView.minimumWidth: visible ? 350 : 0
-        spacing: 9
+    Item {
+        id: inspectorColumn
+        visible: !root.narrowWorkspace && root.scdDetailsVisible
+        SplitView.preferredWidth: root.compactWorkspace ? 308
+                                 : Math.max(360, Math.min(500, root.width * 0.32))
+        SplitView.minimumWidth: root.compactWorkspace ? 276 : 350
+        ScrollView {
+            id: inspectorScroll
+            parent: root.narrowWorkspace ? inspectorPopup.contentItem : inspectorColumn
+            anchors.fill: parent
+            clip: true
+            contentWidth: availableWidth
+            contentHeight: inspectorContent.implicitHeight
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical: AppScrollBar {}
 
-        Panel {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 230
-            contentPadding: 11
             ColumnLayout {
-                anchors.fill: parent
-                spacing: 8
-                Label {
-                    text: qsTr("关联信息")
-                    color: Theme.primaryText
-                    font.pixelSize: 17
-                    font.weight: Font.Bold
-                }
-                GridLayout {
+                id: inspectorContent
+                objectName: "col_scd_related"
+                width: inspectorScroll.availableWidth
+                height: implicitHeight
+                spacing: 7
+
+                Panel {
                     Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    columns: 2
-                    columnSpacing: 8
-                    rowSpacing: 8
-                    Repeater {
-                        model: [
-                            { "icon": "database", "label": "DataSet",
-                              "value": root.controller.dataSetSummary.name || "-",
-                              "note": qsTr("%1 个关联，%2 个成员")
-                                      .arg(root.controller.dataSetSummary.count || 0)
-                                      .arg(root.controller.dataSetSummary.memberCount || 0) },
-                            { "icon": "report", "label": "Report",
-                              "value": root.controller.reportSummary.name || "-",
-                              "note": root.controller.reportSummary.type || "-" },
-                            { "icon": "settings", "label": "TrgOps",
-                              "value": root.controller.reportSummary.triggerOptions || "-",
-                              "note": qsTr("报告触发条件") },
-                            { "icon": "network", "label": qsTr("通信地址"),
-                              "value": root.controller.communicationSummary.count > 1
-                                       ? qsTr("%1 条记录").arg(root.controller.communicationSummary.count)
-                                       : root.controller.communicationSummary.ip
-                                         && root.controller.communicationSummary.ip !== "-"
-                                         ? root.controller.communicationSummary.ip : qsTr("未配置"),
-                              "note": root.controller.communicationSummary.count > 1
-                                      ? qsTr("文件配置")
-                                      : root.controller.communicationSummary.subNetwork || "-" }
-                        ]
-                        Rectangle {
-                            id: associationCard
-                            required property var modelData
+                    Layout.preferredHeight: root.compactWorkspace ? 202 : 230
+                    contentPadding: 11
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 8
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("关联信息")
+                                color: Theme.primaryText
+                                font.pixelSize: 17
+                                font.weight: Font.Bold
+                            }
+                            AppToolButton {
+                                id: closeInspector
+                                objectName: "btn_scd_close_inspector"
+                                visible: root.narrowWorkspace
+                                Layout.preferredWidth: 24
+                                Layout.preferredHeight: 24
+                                Accessible.name: qsTr("隐藏右栏")
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("隐藏右栏")
+                                contentItem: ModernIcon {
+                                    name: "close"
+                                    iconSize: 13
+                                    iconColor: Theme.secondaryText
+                                }
+                                onClicked: inspectorPopup.close()
+                            }
+                        }
+                        GridLayout {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            radius: 7
-                            color: Theme.surfaceMuted
-                            border.color: Theme.border
-                            RowLayout {
-                                anchors.fill: parent
-                                anchors.margins: 8
-                                spacing: 7
+                            columns: 2
+                            columnSpacing: 8
+                            rowSpacing: 8
+                            Repeater {
+                                model: [
+                                    { "icon": "database", "label": "DataSet",
+                                      "value": root.controller.dataSetSummary.name || "-",
+                                      "note": qsTr("%1 个关联，%2 个成员")
+                                              .arg(root.controller.dataSetSummary.count || 0)
+                                              .arg(root.controller.dataSetSummary.memberCount || 0) },
+                                    { "icon": "report", "label": "Report",
+                                      "value": root.controller.reportSummary.name || "-",
+                                      "note": root.controller.reportSummary.type || "-" },
+                                    { "icon": "settings", "label": "TrgOps",
+                                      "value": root.controller.reportSummary.triggerOptions || "-",
+                                      "note": qsTr("报告触发条件") },
+                                    { "icon": "network", "label": qsTr("通信地址"),
+                                      "value": root.controller.communicationSummary.count > 1
+                                               ? qsTr("%1 条记录").arg(root.controller.communicationSummary.count)
+                                               : root.controller.communicationSummary.ip
+                                                 && root.controller.communicationSummary.ip !== "-"
+                                                 ? root.controller.communicationSummary.ip : qsTr("未配置"),
+                                      "note": root.controller.communicationSummary.count > 1
+                                              ? qsTr("文件配置")
+                                              : root.controller.communicationSummary.subNetwork || "-" }
+                                ]
+                                Rectangle {
+                                    id: associationCard
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    radius: 7
+                                    color: Theme.surfaceMuted
+                                    border.color: Theme.border
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: root.compactWorkspace ? 6 : 8
+                                        spacing: 7
+                                        ModernIcon {
+                                            name: associationCard.modelData.icon
+                                            iconSize: 19
+                                            iconColor: Theme.accent
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 1
+                                            Label {
+                                                text: associationCard.modelData.label
+                                                color: Theme.secondaryText
+                                                font.pixelSize: 13
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                objectName: associationCard.modelData.icon === "network"
+                                                            ? "lbl_scd_communication_summary" : ""
+                                                text: associationCard.modelData.value
+                                                color: Theme.accentDark
+                                                font.pixelSize: 14
+                                                font.weight: Font.DemiBold
+                                                elide: Text.ElideRight
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: associationCard.modelData.note
+                                                color: Theme.mutedText
+                                                font.pixelSize: root.compactWorkspace ? 11 : 12
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Panel {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: root.compactWorkspace ? 218 : 278
+                    contentPadding: 11
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 8
+                        Label {
+                            text: qsTr("文件信息")
+                            color: Theme.primaryText
+                            font.pixelSize: 17
+                            font.weight: Font.Bold
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 9
+                            visible: !root.compactWorkspace
+                            Rectangle {
+                                Layout.preferredWidth: 44
+                                Layout.preferredHeight: 50
+                                radius: 8
+                                color: Theme.surfaceBlue
                                 ModernIcon {
-                                    name: associationCard.modelData.icon
-                                    iconSize: 19
+                                    anchors.centerIn: parent
+                                    name: "document"
+                                    iconSize: 25
                                     iconColor: Theme.accent
                                 }
-                                ColumnLayout {
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 3
+                                Label {
                                     Layout.fillWidth: true
-                                    spacing: 1
+                                    text: root.controller.fileName || qsTr("未打开文件")
+                                    color: Theme.primaryText
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideMiddle
+                                }
+                                Label {
+                                    text: root.controller.fileType || "IEC 61850 SCL"
+                                    color: Theme.secondaryText
+                                    font.pixelSize: 13
+                                }
+                                Label {
+                                    text: qsTr("Edition %1 · %2").arg(root.controller.sclEdition || "-")
+                                          .arg(root.controller.fileSize || "-")
+                                    color: Theme.mutedText
+                                    font.pixelSize: 12
+                                }
+                            }
+                        }
+                        Label {
+                            visible: root.compactWorkspace
+                            Layout.fillWidth: true
+                            text: (root.controller.fileType || "IEC 61850 SCL") + " · "
+                                  + qsTr("Edition %1 · %2").arg(root.controller.sclEdition || "-")
+                                       .arg(root.controller.fileSize || "-")
+                            color: Theme.secondaryText
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                        Rectangle {
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 1
+                            color: Theme.divider
+                        }
+                        GridLayout {
+                            Layout.fillWidth: true
+                            columns: 2
+                            columnSpacing: 14
+                            rowSpacing: 7
+                            Repeater {
+                                model: [
+                                    { "label": qsTr("IED 数量"), "value": root.controller.documentSummary.iedCount || 0 },
+                                    { "label": qsTr("LD 数量"), "value": root.controller.documentSummary.logicalDeviceCount || 0 },
+                                    { "label": qsTr("LN 数量"), "value": root.controller.documentSummary.logicalNodeCount || 0 },
+                                    { "label": qsTr("DO 数量"), "value": root.controller.documentSummary.dataObjectCount || 0 },
+                                    { "label": "DataSet", "value": root.controller.documentSummary.dataSetCount || 0 },
+                                    { "label": "Report", "value": root.controller.documentSummary.reportCount || 0 }
+                                ]
+                                RowLayout {
+                                    id: fileStatistic
+                                    required property var modelData
+                                    Layout.fillWidth: true
                                     Label {
-                                        text: associationCard.modelData.label
+                                        Layout.fillWidth: true
+                                        text: fileStatistic.modelData.label
                                         color: Theme.secondaryText
                                         font.pixelSize: 13
                                     }
                                     Label {
-                                        Layout.fillWidth: true
-                                        objectName: associationCard.modelData.icon === "network"
-                                                    ? "lbl_scd_communication_summary" : ""
-                                        text: associationCard.modelData.value
-                                        color: Theme.accentDark
+                                        text: fileStatistic.modelData.value
+                                        color: Theme.primaryText
                                         font.pixelSize: 14
-                                        font.weight: Font.DemiBold
-                                        elide: Text.ElideRight
-                                    }
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: associationCard.modelData.note
-                                        color: Theme.mutedText
-                                        font.pixelSize: 12
-                                        elide: Text.ElideRight
+                                        font.weight: Font.Bold
                                     }
                                 }
                             }
                         }
+                        Label {
+                            Layout.fillWidth: true
+                            Layout.topMargin: 2
+                            text: root.controller.modifiedTime.length > 0
+                                  ? qsTr("修改时间：%1").arg(root.controller.modifiedTime)
+                                  : ""
+                            color: root.compactWorkspace ? Theme.secondaryText : Theme.mutedText
+                            font.pixelSize: 12
+                            elide: Text.ElideRight
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            text: root.controller.filePath.length > 0
+                                  ? qsTr("路径：%1").arg(root.controller.filePath) : ""
+                            color: root.compactWorkspace ? Theme.secondaryText : Theme.mutedText
+                            font.pixelSize: 12
+                            elide: Text.ElideMiddle
+                            ToolTip.visible: scdPathHover.hovered
+                            ToolTip.text: root.controller.filePath
+                            HoverHandler { id: scdPathHover }
+                        }
+                        Item { Layout.fillHeight: true }
                     }
                 }
             }
         }
+    }
 
-        Panel {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            contentPadding: 11
-            ColumnLayout {
-                anchors.fill: parent
-                spacing: 8
-                Label {
-                    text: qsTr("文件信息")
-                    color: Theme.primaryText
-                    font.pixelSize: 17
-                    font.weight: Font.Bold
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 9
-                    Rectangle {
-                        Layout.preferredWidth: 44
-                        Layout.preferredHeight: 50
-                        radius: 8
-                        color: Theme.surfaceBlue
-                        ModernIcon {
-                            anchors.centerIn: parent
-                            name: "document"
-                            iconSize: 25
-                            iconColor: Theme.accent
-                        }
-                    }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 3
-                        Label {
-                            Layout.fillWidth: true
-                            text: root.controller.fileName || qsTr("未打开文件")
-                            color: Theme.primaryText
-                            font.pixelSize: 15
-                            font.weight: Font.DemiBold
-                            elide: Text.ElideMiddle
-                        }
-                        Label {
-                            text: root.controller.fileType || "IEC 61850 SCL"
-                            color: Theme.secondaryText
-                            font.pixelSize: 13
-                        }
-                        Label {
-                            text: qsTr("Edition %1 · %2").arg(root.controller.sclEdition || "-")
-                                  .arg(root.controller.fileSize || "-")
-                            color: Theme.mutedText
-                            font.pixelSize: 12
-                        }
-                    }
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 1
-                    color: Theme.divider
-                }
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: 2
-                    columnSpacing: 14
-                    rowSpacing: 7
-                    Repeater {
-                        model: [
-                            { "label": qsTr("IED 数量"), "value": root.controller.documentSummary.iedCount || 0 },
-                            { "label": qsTr("LD 数量"), "value": root.controller.documentSummary.logicalDeviceCount || 0 },
-                            { "label": qsTr("LN 数量"), "value": root.controller.documentSummary.logicalNodeCount || 0 },
-                            { "label": qsTr("DO 数量"), "value": root.controller.documentSummary.dataObjectCount || 0 },
-                            { "label": "DataSet", "value": root.controller.documentSummary.dataSetCount || 0 },
-                            { "label": "Report", "value": root.controller.documentSummary.reportCount || 0 }
-                        ]
-                        RowLayout {
-                            id: fileStatistic
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: fileStatistic.modelData.label
-                                color: Theme.secondaryText
-                                font.pixelSize: 13
-                            }
-                            Label {
-                                text: fileStatistic.modelData.value
-                                color: Theme.primaryText
-                                font.pixelSize: 14
-                                font.weight: Font.Bold
-                            }
-                        }
-                    }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 2
-                    text: root.controller.modifiedTime.length > 0
-                          ? qsTr("修改时间：%1").arg(root.controller.modifiedTime)
-                          : ""
-                    color: Theme.mutedText
-                    font.pixelSize: 12
-                    elide: Text.ElideRight
-                }
-                Label {
-                    Layout.fillWidth: true
-                    text: root.controller.filePath.length > 0
-                          ? qsTr("路径：%1").arg(root.controller.filePath) : ""
-                    color: Theme.mutedText
-                    font.pixelSize: 12
-                    elide: Text.ElideMiddle
-                    ToolTip.visible: scdPathHover.hovered
-                    ToolTip.text: root.controller.filePath
-                    HoverHandler { id: scdPathHover }
-                }
-                Item { Layout.fillHeight: true }
-            }
+    Popup {
+        id: inspectorPopup
+        parent: root
+        x: root.width - width
+        y: 0
+        width: Math.min(320, root.width)
+        height: root.height
+        padding: 6
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle {
+            radius: Theme.radiusSmall
+            color: Theme.windowBackground
+            border.color: Theme.controlBorder
         }
     }
 }

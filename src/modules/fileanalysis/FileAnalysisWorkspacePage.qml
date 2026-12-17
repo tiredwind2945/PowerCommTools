@@ -12,6 +12,10 @@ Item {
     objectName: "page_fileanalysis_workspace"
 
     property bool sclOnly: false
+    // Other hosts still use the regular workspace header.
+    property bool desktopLayout: false
+    readonly property bool hasDocumentTabs: documentModel.count > 1
+                                            || documentModel.get(0).fileUrl.length > 0
     property int currentTabIndex: 0
     readonly property int tabCount: documentModel.count
     readonly property var activeDocument:
@@ -172,10 +176,11 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 8
+        anchors.margins: root.desktopLayout ? 12 : 16
+        spacing: root.desktopLayout ? 6 : 8
 
         PageHeader {
+            visible: !root.desktopLayout
             Layout.fillWidth: true
             title: qsTr("文件解析")
             subtitle: root.sclOnly ? qsTr("多文件模型浏览与校验工作区")
@@ -223,7 +228,8 @@ Item {
             id: documentBar
             objectName: "bar_fileanalysis_documents"
             Layout.fillWidth: true
-            Layout.preferredHeight: 42
+            visible: !root.desktopLayout || root.hasDocumentTabs
+            Layout.preferredHeight: root.desktopLayout ? 40 : 42
             radius: Theme.radiusSmall
             color: Theme.surface
             border.color: Theme.border
@@ -238,7 +244,8 @@ Item {
                 Flickable {
                     id: tabFlickable
                     width: Math.min(tabRow.width,
-                                    Math.max(0, documentBar.width - addTabButton.width - 17))
+                                    Math.max(0, documentBar.width - addTabButton.width - 17
+                                              - (documentActions.visible ? documentActions.width + 8 : 0)))
                     height: parent.height
                     contentWidth: tabRow.width
                     contentHeight: height
@@ -263,7 +270,13 @@ Item {
                                     documentRepeater.count > index
                                     ? documentRepeater.itemAt(index) : null
                                 readonly property bool active: root.currentTabIndex === index
-                                width: 220
+                                width: root.desktopLayout
+                                       ? Math.max(124, Math.min(230, tabName.implicitWidth + 72
+                                                           + (tabDelegate.documentItem
+                                                              && (tabDelegate.documentItem.validationErrorCount > 0
+                                                                  || tabDelegate.documentItem.validationWarningCount > 0)
+                                                              ? 52 : 0)))
+                                       : 220
                                 height: tabRow.height - 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 radius: 7
@@ -298,6 +311,7 @@ Item {
                                                                       : Theme.mutedText
                                     }
                                     Label {
+                                        id: tabName
                                         Layout.fillWidth: true
                                         text: tabDelegate.documentItem
                                               ? tabDelegate.documentItem.fileName
@@ -385,6 +399,34 @@ Item {
                     onClicked: root.chooseFile()
                 }
             }
+
+            RowLayout {
+                id: documentActions
+                visible: root.desktopLayout
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 6
+
+                AppButton {
+                    objectName: "btn_fileanalysis_desktop_validate"
+                    text: qsTr("文件校验")
+                    iconName: "check"
+                    compact: true
+                    enabled: root.activeDocument && root.activeDocument.hasDocument
+                             && !root.activeDocument.loading
+                    onClicked: root.activeDocument.validateDocument()
+                }
+                AppButton {
+                    objectName: "btn_fileanalysis_desktop_reload"
+                    text: qsTr("重新加载")
+                    iconName: "refresh"
+                    compact: true
+                    enabled: root.activeDocument && root.activeDocument.hasDocument
+                             && !root.activeDocument.loading
+                    onClicked: root.activeDocument.reloadDocument()
+                }
+            }
         }
 
         StackLayout {
@@ -401,6 +443,7 @@ Item {
                     required property int index
                     required property string fileUrl
                     embedded: true
+                    desktopLayout: root.desktopLayout
                     sclOnly: root.sclOnly
                     sessionActive: root.currentTabIndex === index
                     onRequestOpen: root.chooseFile()

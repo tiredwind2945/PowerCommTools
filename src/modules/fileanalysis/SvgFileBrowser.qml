@@ -9,6 +9,7 @@ import PowerComm.Controls
 Item {
     id: root
     required property url source
+    property Component leadingControls: null
     property real zoom: 1
     property bool hasFrame: false
     readonly property bool ready: dimensions.status === Image.Ready
@@ -49,10 +50,17 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 8
+        spacing: root.leadingControls ? 5 : 8
         RowLayout {
             Layout.fillWidth: true
+            Loader {
+                active: root.visible && !!root.leadingControls
+                visible: active
+                sourceComponent: root.leadingControls
+            }
+            Item { visible: !!root.leadingControls; Layout.fillWidth: true }
             Label {
+                visible: !root.leadingControls
                 Layout.fillWidth: true
                 text: qsTr("SVG 原图 · 滚轮缩放，按住拖动")
                 color: Theme.secondaryText
@@ -60,6 +68,7 @@ Item {
             AppButton {
                 objectName: "btn_svg_zoom_out"
                 text: qsTr("缩小")
+                compact: !!root.leadingControls
                 enabled: root.ready && root.zoom > 0.1
                 onClicked: root.zoomBy(1 / 1.25)
             }
@@ -70,12 +79,14 @@ Item {
             AppButton {
                 objectName: "btn_svg_zoom_in"
                 text: qsTr("放大")
+                compact: !!root.leadingControls
                 enabled: root.ready && root.zoom < 16
                 onClicked: root.zoomBy(1.25)
             }
             AppButton {
                 objectName: "btn_svg_fit"
                 text: qsTr("适应窗口")
+                compact: !!root.leadingControls
                 enabled: root.ready
                 onClicked: root.fitToWindow()
             }

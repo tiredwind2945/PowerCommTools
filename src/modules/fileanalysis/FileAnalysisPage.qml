@@ -11,6 +11,7 @@ Item {
     id: root
 
     property bool embedded: false
+    property bool desktopLayout: false
     property bool sclOnly: false
     property bool sessionActive: true
     readonly property url sourceFileUrl: session.sourceFileUrl
@@ -140,8 +141,10 @@ Item {
         }
 
         Rectangle {
-            visible: root.activeController.loading || session.errorMessage.length > 0
-                     || session.statusMessage.length > 0
+            visible: root.desktopLayout
+                     ? root.hasDocument && session.errorMessage.length > 0
+                     : root.activeController.loading || session.errorMessage.length > 0
+                       || session.statusMessage.length > 0
             Layout.fillWidth: true
             Layout.preferredHeight: 34
             radius: Theme.radiusSmall
@@ -200,27 +203,43 @@ Item {
             }
         }
 
+        Component {
+            id: svgModeControls
+            RowLayout {
+                spacing: 5
+                AppButton {
+                    objectName: "btn_svg_original"
+                    text: qsTr("原图")
+                    compact: root.desktopLayout
+                    primary: !root.svgStructureVisible
+                    onClicked: root.svgStructureVisible = false
+                }
+                AppButton {
+                    objectName: "btn_svg_structure"
+                    text: qsTr("节点与属性")
+                    compact: root.desktopLayout
+                    primary: root.svgStructureVisible
+                    onClicked: root.svgStructureVisible = true
+                }
+            }
+        }
+
         RowLayout {
             visible: root.hasDocument && root.svgActive
+                     && (!root.desktopLayout || root.svgStructureVisible)
             Layout.fillWidth: true
             Label {
+                visible: !root.desktopLayout
                 Layout.fillWidth: true
                 text: root.fileName
                 color: Theme.primaryText
                 elide: Text.ElideMiddle
             }
-            AppButton {
-                objectName: "btn_svg_original"
-                text: qsTr("原图")
-                primary: !root.svgStructureVisible
-                onClicked: root.svgStructureVisible = false
+            Loader {
+                active: parent.visible
+                sourceComponent: svgModeControls
             }
-            AppButton {
-                objectName: "btn_svg_structure"
-                text: qsTr("节点与属性")
-                primary: root.svgStructureVisible
-                onClicked: root.svgStructureVisible = true
-            }
+            Item { visible: root.desktopLayout; Layout.fillWidth: true }
         }
 
         SvgFileBrowser {
@@ -229,6 +248,7 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             source: root.hasDocument && root.svgActive ? root.sourceFileUrl : ""
+            leadingControls: root.desktopLayout ? svgModeControls : null
         }
 
         DwgFileBrowser {
@@ -237,12 +257,14 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             source: root.hasDocument && root.dwgActive ? root.sourceFileUrl : ""
+            compactLayout: root.desktopLayout
         }
 
         RowLayout {
             visible: root.hasDocument && root.comtradeActive
             Layout.fillWidth: true
             Label {
+                visible: !root.desktopLayout
                 Layout.fillWidth: true
                 text: root.fileName
                 color: Theme.primaryText
@@ -260,6 +282,7 @@ Item {
                 primary: root.comtradeTableVisible
                 onClicked: root.comtradeTableVisible = true
             }
+            Item { visible: root.desktopLayout; Layout.fillWidth: true }
         }
 
         ComtradeWaveformBrowser {
@@ -359,6 +382,49 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             controller: session.scdController
+            compactWorkspace: root.desktopLayout
+        }
+
+        Rectangle {
+            objectName: "bar_fileanalysis_status_footer"
+            visible: root.desktopLayout && root.hasDocument && session.statusMessage.length > 0
+                     && !root.loading && session.errorMessage.length === 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: 26
+            radius: Theme.radiusSmall
+            color: Theme.surfaceMuted
+            border.color: Theme.divider
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 5
+                spacing: 6
+                ModernIcon { name: "check"; iconSize: 14; iconColor: Theme.successText }
+                Label {
+                    Layout.fillWidth: true
+                    text: session.statusMessage
+                    textFormat: Text.PlainText
+                    color: Theme.secondaryText
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                }
+                AppToolButton {
+                    id: dismissFooter
+                    objectName: "btn_fileanalysis_footer_close"
+                    Layout.preferredWidth: 22
+                    Layout.preferredHeight: 22
+                    Accessible.name: qsTr("收起此消息")
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("收起此消息")
+                    contentItem: ModernIcon {
+                        name: "close"
+                        iconSize: 12
+                        iconColor: Theme.secondaryText
+                    }
+                    onClicked: session.dismissStatusMessage()
+                }
+            }
         }
     }
 

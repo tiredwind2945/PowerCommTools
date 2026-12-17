@@ -10,6 +10,7 @@ Item {
     id: root
 
     required property url source
+    property bool compactLayout: false
     readonly property bool ready: canvas.ready
 
     ColumnLayout {
@@ -21,6 +22,7 @@ Item {
             spacing: 8
 
             Label {
+                visible: !root.compactLayout
                 Layout.fillWidth: true
                 text: qsTr("DWG 图纸 · 滚轮缩放，按住左键拖动")
                 color: Theme.secondaryText
@@ -29,7 +31,7 @@ Item {
             AppTextField {
                 id: searchField
                 objectName: "le_dwg_point_search"
-                Layout.preferredWidth: 250
+                Layout.preferredWidth: root.compactLayout ? Math.min(240, root.width * 0.24) : 250
                 placeholderText: qsTr("输入点位名称")
                 enabled: canvas.ready
                 onTextChanged: canvas.setSearchText(text)
@@ -66,6 +68,7 @@ Item {
                       : qsTr("— / %1").arg(canvas.matchCount)
                 color: Theme.primaryText
             }
+            Item { visible: root.compactLayout; Layout.fillWidth: true }
             AppButton {
                 objectName: "btn_dwg_zoom_out"
                 text: qsTr("缩小")
