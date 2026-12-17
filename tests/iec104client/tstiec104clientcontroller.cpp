@@ -45,6 +45,7 @@ private slots:
     void connectsAndReceivesGeneralInterrogationData();
     void oneByteCommonAddressInterrogation();
     void notifiesGeneralInterrogationCompletion();
+    void separatesStationInterrogationFromSpontaneousAndCommands();
     void generalInterrogationResultsKeepRequestSession_data();
     void generalInterrogationResultsKeepRequestSession();
     void triageUsesStructuredStages_data();
@@ -503,7 +504,9 @@ void Iec104ClientControllerTest::notifiesGeneralInterrogationCompletion()
     QTRY_VERIFY_WITH_TIMEOUT(server.isRunning(), 5000);
 
     Iec104ClientController controller;
-    primeClientPointTable(controller, {{1001, QStringLiteral("YX")}});
+    primeClientPointTable(controller, {{1001, QStringLiteral("YX")},
+                                       {24577, QStringLiteral("YK")},
+                                       {25089, QStringLiteral("YT")}});
     QVERIFY(controller.applyAdvancedSettings(1, QStringLiteral("127.0.0.1")).isEmpty());
     QSignalSpy completed(&controller, &Iec104ClientController::generalInterrogationCompleted);
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
@@ -513,6 +516,10 @@ void Iec104ClientControllerTest::notifiesGeneralInterrogationCompletion()
     // 界面靠该信号给出可见提示，不能只更新左侧状态行。
     QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 1, 5000);
     QCOMPARE(completed.first().at(0).toInt(), 1);
+    QCOMPARE(controller.triageDetails().value(QStringLiteral("definedCount")).toInt(), 1);
+    QCOMPARE(controller.triageDetails().value(QStringLiteral("matchedCount")).toInt(), 1);
+    QCOMPARE(controller.triageDetails().value(QStringLiteral("missingCount")).toInt(), 0);
+    QVERIFY(!controller.copyTriageMissingList());
 
     QVERIFY(controller.requestGeneralInterrogation());
     QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 2, 5000);
@@ -522,6 +529,78 @@ void Iec104ClientControllerTest::notifiesGeneralInterrogationCompletion()
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.isRunning(), 3000);
+}
+
+void Iec104ClientControllerTest::separatesStationInterrogationFromSpontaneousAndCommands()
+{
+    using namespace PowerComm::Iec104;
+    QTcpServer listener;
+    QVERIFY(listener.listen(QHostAddress::LocalHost));
+    Iec104ClientController controller;
+    // YX and YC may share an IOA but are separate point definitions.
+    primeClientPointTable(controller, {{1001, QStringLiteral("YX")},
+                                       {1001, QStringLiteral("YC")},
+                                       {1002, QStringLiteral("YX")},
+                                       {1003, QStringLiteral("YC")},
+                                       {24577, QStringLiteral("YK")},
+                                       {25089, QStringLiteral("YT")}});
+    QVERIFY(controller.applyConnectionOptions(1, {}, false, 3000, 2).isEmpty());
+    auto *core = controller.findChild<Iec104Client *>();
+    QVERIFY(core);
+    QSignalSpy frames(core, &Iec104Client::frameObservedDetailed);
+    QSignalSpy completed(&controller, &Iec104ClientController::generalInterrogationCompleted);
+    QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), listener.serverPort()));
+    QTRY_VERIFY_WITH_TIMEOUT(listener.hasPendingConnections(), 5000);
+    QTcpSocket *peer = listener.nextPendingConnection();
+    QVERIFY(peer);
+    const QByteArray start = QByteArray::fromHex("68040b000000");
+    QCOMPARE(peer->write(start), qint64(start.size()));
+    const auto sentStationRequest = [&frames] {
+        for (const auto &args : frames) {
+            const auto frame = args.at(0).value<FrameObservation>();
+            if (frame.sent && frame.requestId != 0
+                && frame.exchangeKind == ExchangeKind::GeneralInterrogation)
+                return true;
+        }
+        return false;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(sentStationRequest(), 5000);
+
+    // A compliant, benign peer returns one YX and one YC at the same IOA.
+    // Spontaneous, test and different-station samples cannot fill gaps.
+    quint8 send = 0;
+    const auto sendAsdu = [&](const char *hex) {
+        const QByteArray asdu = QByteArray::fromHex(hex);
+        QByteArray apdu = QByteArray::fromHex("680000000200");
+        apdu[1] = char(asdu.size() + 4);
+        apdu[2] = char(send++ * 2);
+        apdu += asdu;
+        QCOMPARE(peer->write(apdu), qint64(apdu.size()));
+    };
+    sendAsdu("64010700010000000014");         // activation confirmation
+    sendAsdu("010114000100e9030001");         // YX 1001, station interrogation
+    sendAsdu("0d0114000100e903000000484100"); // YC 1001, station interrogation
+    sendAsdu("010114000100e9030001");         // duplicate YX, still one point
+    sendAsdu("010103000100ea030001");         // YX 1002, spontaneous
+    sendAsdu("010194000100ea030001");         // YX 1002, test
+    sendAsdu("010114000200ea030001");         // YX 1002, other station
+    sendAsdu("010114000100eb030001");         // YX 1003, not the expected YC
+    sendAsdu("64010a00010000000014");         // activation termination
+
+    QTRY_COMPARE_WITH_TIMEOUT(completed.size(), 1, 5000);
+    QCOMPARE(completed.first().at(0).toInt(), 3);
+    const QVariantMap details = controller.triageDetails();
+    QVERIFY(details.value(QStringLiteral("interrogationCompleted")).toBool());
+    QCOMPARE(details.value(QStringLiteral("definedCount")).toInt(), 4);
+    QCOMPARE(details.value(QStringLiteral("receivedCount")).toInt(), 3);
+    QCOMPARE(details.value(QStringLiteral("matchedCount")).toInt(), 2);
+    QCOMPARE(details.value(QStringLiteral("missingCount")).toInt(), 2);
+    QCOMPARE(details.value(QStringLiteral("windowSpontaneousCount")).toInt(), 1);
+    QCOMPARE(details.value(QStringLiteral("qualityValid")).toInt(), 4);
+    QCOMPARE(controller.triageSceneKey(), QStringLiteral("gi-partial"));
+
+    controller.disconnectFromServer();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
 }
 
 void Iec104ClientControllerTest::triageUsesStructuredStages_data()
@@ -1377,14 +1456,16 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QTest::qWait(1700);
     QVERIFY(commandDrawer->property("shown").toBool());
 
-    // 表格右键菜单必须出现在鼠标处。列表自动滚动到底部后，内容层坐标与视口
-    // 坐标相差一个 contentY，这条断言能拦住整体偏移回归。
+    // 表格右键菜单必须出现在鼠标处。上面切换了历史与遥信页签，现有行为会恢复原滚动位置，
+    // 所以先主动滚动，确保本用例验证的是非零偏移下的菜单坐标，而非自动滚动时机。
     auto *tableMenu = page->findChild<QObject *>(QStringLiteral("menu_104_client_table"));
     QVERIFY(tableMenu);
     auto *menuPopup = tableMenu->property("menu").value<QObject *>();
     QVERIFY(menuPopup);
     auto *dataView = page->findChild<QQuickItem *>(QStringLiteral("lsv_104_realtime_data"));
     QVERIFY(dataView);
+    QTRY_VERIFY_WITH_TIMEOUT(dataView->property("contentHeight").toDouble() > dataView->height(), 5000);
+    QVERIFY(QMetaObject::invokeMethod(dataView, "positionViewAtEnd"));
     QTRY_VERIFY_WITH_TIMEOUT(dataView->property("contentY").toDouble() > 0, 5000);
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     const QPoint clickInList(140, 20);

@@ -100,6 +100,12 @@ ScdViewerController::ScdViewerController(QObject *parent)
     , m_dataObjectModel(this)
     , m_validationIssueModel(this)
 {
+    connect(&m_comparisonWatcher, &QFutureWatcherBase::finished, this, [this] {
+        m_comparisonModel.setRows(m_comparisonWatcher.result());
+        m_comparisonBusy = false;
+        emit comparisonChanged();
+    });
+
     connect(&m_loadWatcher, &QFutureWatcher<LoadResult>::finished, this, [this] {
         applyLoadResult(m_loadWatcher.result());
         m_loading = false;
@@ -325,6 +331,46 @@ bool ScdViewerController::locateValidationIssue(int row)
     m_statusMessage = tr("已定位校验问题：%1。").arg(issue->title);
     emit statusMessageChanged();
     return true;
+}
+
+bool ScdViewerController::compareWith(QObject *newDocument)
+{
+    const auto *other = qobject_cast<const ScdViewerController *>(newDocument);
+    if (m_comparisonBusy || !other || other == this || loading() || other->loading()
+        || !hasDocument() || !other->hasDocument())
+        return false;
+
+    // The worker owns implicitly shared snapshots, not GUI objects or transient tab pointers.
+    m_comparisonBusy = true;
+    m_comparisonModel.setRows({});
+    emit comparisonChanged();
+    m_comparisonWatcher.setFuture(QtConcurrent::run(
+        [oldModel = m_document, oldAddresses = m_communicationByIed,
+         newModel = other->m_document, newAddresses = other->m_communicationByIed] {
+        return SclComparisonModel::compare(oldModel, oldAddresses, newModel, newAddresses);
+    }));
+    return true;
+}
+
+QModelIndex ScdViewerController::locateComparisonObject(const QString &category, const QString &path)
+{
+    if (!hasDocument() || loading() || path.isEmpty())
+        return {};
+    using Kind = ScdTreeModel::NodeKind;
+    const auto kind = category == QLatin1String("point") ? Kind::DataObject
+                    : category == QLatin1String("dataset") ? Kind::DataSet
+                    : category == QLatin1String("report") ? Kind::Report
+                    : category == QLatin1String("ied") || !path.contains(QLatin1Char('/')) ? Kind::Ied
+                    : Kind::AccessPoint;
+    auto target = m_treeModel.exactIndexForPath(kind, path);
+    if (!target.isValid()) {
+        m_treeModel.setSearchText({});
+        target = m_treeModel.exactIndexForPath(kind, path);
+    }
+    if (!target.isValid())
+        return {};
+    selectNode(target);
+    return target;
 }
 
 void ScdViewerController::copyText(const QString &text)

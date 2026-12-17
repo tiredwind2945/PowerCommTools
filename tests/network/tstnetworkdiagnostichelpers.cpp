@@ -6,6 +6,10 @@
 #include <QtTest>
 
 #include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QTemporaryDir>
@@ -31,6 +35,8 @@ private slots:
     void loadsNetworkInfoPage();
     void selectsCommonTcpPort();
     void unifiedDiagnostics();
+    void evidenceWindowsAndRetention();
+    void repeatTcpAndExportRun();
     void rejectsInvalidSourcesWithoutStarting();
     void resultsBoundedAndClearSafe();
     void translatedResultRowsRefreshWithoutReset();
@@ -266,6 +272,40 @@ void NetworkDiagnosticHelpersTest::loadsNetworkToolsPage()
     window.resize(900, 680);
     QTest::qWait(100);
     if (!capture.isEmpty()) QVERIFY(window.grabWindow().save(capture + ".small.png"));
+    auto *repeatToggle = page->findChild<QQuickItem *>("chk_network_tcp_repeat");
+    auto *advancedToggle = page->findChild<QQuickItem *>("btn_network_advanced");
+    auto *startButton = page->findChild<QQuickItem *>("btn_network_start");
+    auto *stopButton = page->findChild<QQuickItem *>("btn_network_stop");
+    auto *exportButton = page->findChild<QQuickItem *>("btn_network_export_evidence");
+    QVERIFY(repeatToggle && advancedToggle && startButton && stopButton && exportButton);
+    QVERIFY(!repeatToggle->property("checked").toBool());
+    QVERIFY(!repeatToggle->isVisible());
+    QVERIFY(QMetaObject::invokeMethod(advancedToggle, "clicked"));
+    QTRY_VERIFY(repeatToggle->isVisible());
+    QTcpServer tcpServer;
+    QVERIFY(tcpServer.listen(QHostAddress::LocalHost));
+    targetField->setProperty("text", "127.0.0.1");
+    portControl->setProperty("value", tcpServer.serverPort());
+    ping->setProperty("checked", false);
+    tcp->setProperty("checked", true);
+    repeatToggle->setProperty("checked", true);
+    QTRY_VERIFY(startButton->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(startButton, "clicked"));
+    QTRY_COMPARE_WITH_TIMEOUT(diagnostics->runSummary().value("tcpSucceeded").toInt(), 1, 3000);
+    QVERIFY(!exportButton->isEnabled());
+    QVERIFY(QMetaObject::invokeMethod(stopButton, "clicked"));
+    QCOMPARE(diagnostics->state(), QStringLiteral("Idle"));
+    QVERIFY(exportButton->isEnabled());
+    auto trendCapture = qEnvironmentVariable("NETWORK_TREND_QA_CAPTURE");
+    if (!trendCapture.isEmpty()) {
+        QTest::qWait(180);
+        QVERIFY(window.grabWindow().save(trendCapture));
+    }
+    QVERIFY(QMetaObject::invokeMethod(page.data(), "selectTool", Q_ARG(QVariant, 1)));
+    QVERIFY(QMetaObject::invokeMethod(page.data(), "openProbe", Q_ARG(QVariant, QStringLiteral("tcp")),
+        Q_ARG(QVariant, QString()), Q_ARG(QVariant, QStringLiteral("127.0.0.1"))));
+    QVERIFY(!repeatToggle->property("checked").toBool());
+    QCOMPARE(diagnostics->state(), QStringLiteral("Idle"));
     item->setParentItem(nullptr);
 }
 
@@ -415,6 +455,119 @@ void NetworkDiagnosticHelpersTest::unifiedDiagnostics()
     QCOMPARE(controller.results()->rowCount(), 0);
     QCOMPARE(controller.currentResults()->rowCount(), 0);
 }
+void NetworkDiagnosticHelpersTest::evidenceWindowsAndRetention()
+{
+    NetworkRunEvidence evidence;
+    const auto append = [&evidence](qint64 elapsed, const QString &method,
+                                     const QString &status, const QVariant &latency = {}) {
+        evidence.appendSample({{"method", method}, {"status", status},
+                               {"elapsedMs", elapsed}, {"latencyMs", latency},
+                               {"observedAtUtc", QString::number(elapsed)}, {"reason", "fixture"},
+                               {"failureCategory", status == "Failed" ? "timeout" : ""}});
+    };
+    evidence.appendSample({{"method", "Ping"}, {"status", "Failed"}, {"elapsedMs", 10},
+                           {"observedAtUtc", "10"}, {"reason", "permission"}, {"failureCategory", "localEnvironment"}});
+    QVERIFY(evidence.lastInterruption("Ping").isEmpty());
+    append(1000, "TCP", "Success", 6);
+    append(2000, "TCP", "Failed");
+    append(3000, "TCP", "Cancelled");
+    append(300000, "TCP", "Success", 10);
+    append(300010, "Ping", "Success", 20);
+    append(300020, "TCP", "Failed");
+    const auto rolling5 = evidence.trend(302000, 5, "TCP");
+    const auto rolling15 = evidence.trend(302000, 15, "TCP");
+    QCOMPARE(rolling5.value("succeeded").toInt(), 1);
+    QCOMPARE(rolling5.value("failed").toInt(), 2);
+    QCOMPARE(rolling5.value("meanLatencyMs").toDouble(), 10.0);
+    QCOMPARE(rolling15.value("successPercent").toDouble(), 50.0);
+    QCOMPARE(rolling15.value("meanLatencyMs").toDouble(), 8.0);
+    QCOMPARE(rolling15.value("maxLatencyMs").toDouble(), 10.0);
+    QCOMPARE(evidence.trend(302000, 5, "Ping").value("successPercent").toDouble(), 100.0);
+    QVERIFY(evidence.lastInterruption("TCP").value("firstSuccessUtc").toString().isEmpty());
+    QCOMPARE(evidence.lastInterruption("TCP").value("firstFailureUtc").toString(), QStringLiteral("300020"));
+    append(300030, "TCP", "Success", 1);
+    QCOMPARE(evidence.lastInterruption("TCP").value("firstSuccessUtc").toString(), QStringLiteral("300030"));
+    for (int i = 0; i < NetworkRunEvidence::SampleLimit + 10; ++i) {
+        append(300100 + i, "TCP", i % 2 ? QStringLiteral("Success") : QStringLiteral("Failed"), 1);
+        evidence.appendLog(QString(1024, QChar(0x4e2d)));
+    }
+    const auto snapshot = evidence.snapshot();
+    QCOMPARE(snapshot.value("samples").toList().size(), NetworkRunEvidence::SampleLimit);
+    QVERIFY(snapshot.value("droppedSamples").toULongLong() > 0);
+    QVERIFY(snapshot.value("droppedRawLogLines").toULongLong() > 0);
+    QVERIFY(snapshot.value("rawLogs").toStringList().join(QLatin1Char('\n')).toUtf8().size()
+            <= NetworkRunEvidence::RawLogByteLimit);
+    QVERIFY(evidence.trend(310000, 5, "TCP").value("retentionClipped").toBool());
+    const auto tcp = snapshot.value("interruptionSeries").toMap().value("TCP").toMap();
+    QCOMPARE(tcp.value("recovered").toList().size(), NetworkRunEvidence::InterruptionLimit);
+    QVERIFY(tcp.value("droppedRecovered").toULongLong() > 0);
+}
+
+void NetworkDiagnosticHelpersTest::repeatTcpAndExportRun()
+{
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost));
+    const auto port = server.serverPort();
+    NetworkDiagnosticsController controller;
+    QVariantMap options{{"target", "localhost"}, {"tcp", true}, {"tcpRepeat", true},
+        {"port", port}, {"timeout", 500}, {"source", "127.0.0.1"},
+        {"routePrediction", QVariantMap{{"targetIp", "127.0.0.1"}, {"sourceIp", "127.0.0.1"},
+                                       {"interfaceName", "loopback fixture"}, {"matchedNetwork", "127.0.0.0/8"}}}};
+    controller.start(options);
+    QCOMPARE(controller.state(), QStringLiteral("Idle"));
+    QVERIFY(controller.runSummary().isEmpty());
+    QVERIFY(!controller.error().isEmpty());
+
+    options["target"] = "127.0.0.1";
+    controller.start(options);
+    QTRY_COMPARE_WITH_TIMEOUT(controller.runSummary().value("tcpSucceeded").toInt(), 1, 2000);
+    QCOMPARE(controller.state(), QStringLiteral("Running"));
+    server.close();
+    QTRY_COMPARE_WITH_TIMEOUT(controller.runSummary().value("tcpFailed").toInt(), 1, 7000);
+    QVERIFY(server.listen(QHostAddress::LocalHost, port));
+    QTRY_COMPARE_WITH_TIMEOUT(controller.runSummary().value("tcpSucceeded").toInt(), 2, 7000);
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    const auto path = temporary.filePath("evidence.json");
+    controller.saveEvidence(QUrl::fromLocalFile(path));
+    QVERIFY(!QFile::exists(path)); // No half-run export while probes are still active.
+    controller.stop();
+    QCOMPARE(controller.state(), QStringLiteral("Idle"));
+    QCOMPARE(controller.currentResults()->rowCount(), 3);
+    controller.clearLogs();
+    QSignalSpy exported(&controller, &NetworkDiagnosticsController::exportingChanged);
+    controller.saveEvidence(QUrl::fromLocalFile(path));
+    QTRY_COMPARE_WITH_TIMEOUT(exported.count(), 2, 3000);
+    QFile file(path);
+    QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(controller.error()));
+    const auto payload = QJsonDocument::fromJson(file.readAll()).object();
+    QCOMPARE(payload.value("schema").toString(), QStringLiteral("powercommtools.network-evidence.v1"));
+    const auto run = payload.value("run").toObject();
+    QCOMPARE(run.value("routePrediction").toObject().value("matchedNetwork").toString(),
+             QStringLiteral("127.0.0.0/8"));
+    QCOMPARE(run.value("source").toString(), QStringLiteral("127.0.0.1"));
+    QCOMPARE(run.value("tcpObservedSource").toString(), QStringLiteral("127.0.0.1"));
+    QCOMPARE(run.value("tcpRepeatDelayMs").toInt(), 5000);
+    QVERIFY(run.value("stopped").toBool());
+    QVERIFY(!run.value("endedAtUtc").toString().isEmpty());
+    const auto samples = payload.value("samples").toArray();
+    QCOMPARE(samples.size(), 3);
+    QCOMPARE(samples.at(0).toObject().value("observedSourceIp").toString(), QStringLiteral("127.0.0.1"));
+    QVERIFY(!samples.at(1).toObject().value("reason").toString().isEmpty());
+    QCOMPARE(samples.at(1).toObject().value("failureCategory").toString(), QStringLiteral("tcpRefused"));
+    QVERIFY(!samples.at(1).toObject().contains("observedSourceIp"));
+    QVERIFY(samples.at(1).toObject().value("elapsedMs").toInt()
+            - samples.at(0).toObject().value("elapsedMs").toInt() >= 4999);
+    const auto gap = payload.value("interruptionSeries").toObject().value("TCP").toObject()
+                         .value("recovered").toArray().at(0).toObject();
+    QCOMPARE(gap.value("firstFailureUtc"), samples.at(1).toObject().value("observedAtUtc"));
+    QCOMPARE(gap.value("firstSuccessUtc"), samples.at(2).toObject().value("observedAtUtc"));
+    QVERIFY(!payload.value("rawLogs").toArray().isEmpty());
+
+    QTest::qWait(5200);
+    QCOMPARE(controller.currentResults()->rowCount(), 3); // Stop must cancel the scheduled repeat.
+}
+
 void NetworkDiagnosticHelpersTest::rejectsInvalidSourcesWithoutStarting()
 {
     NetworkDiagnosticsController controller;

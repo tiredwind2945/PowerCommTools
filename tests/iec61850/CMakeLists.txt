@@ -24,9 +24,11 @@ endif()
 qt_add_executable(iec61850serverreportintegrationtest
     tstiec61850serverreportintegration.cpp)
 target_include_directories(iec61850serverreportintegrationtest PRIVATE
-    ../../src/modules/iec61850/server)
+    ../../src/modules/iec61850/server
+    ../../src/modules/iec61850/client)
 target_link_libraries(iec61850serverreportintegrationtest PRIVATE
     powercommtools_iec61850server
+    powercommtools_iec61850client
     PowerComm::IEC61850Client
     PowerComm::IEC61850Server
     Qt6::Core Qt6::Network Qt6::Test)

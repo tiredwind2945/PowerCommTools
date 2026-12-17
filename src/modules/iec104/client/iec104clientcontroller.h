@@ -389,7 +389,11 @@ private:
     /// 最近一次总召请求的关联号：排查结论据此定位"请求及应答"那组报文。
     QString m_lastInterrogationCorrelationId;
     // --- 总召窗口统计（完整性 / 质量位）---
-    QSet<quint32> m_giIoas;
+    QVector<Iec104PointDefinition> m_giExpectedDefinitions;
+    QSet<quint64> m_giPoints;
+    QSet<quint64> m_giSpontaneousPoints;
+    quint16 m_giCommonAddress = 0;
+    bool m_giBroadcast = false;
     int m_giValidQuality = 0;
     int m_giInvalidQuality = 0;
     int m_giDefinedPoints = 0;
@@ -407,6 +411,7 @@ private:
     /// 无条件重发会让界面每秒销毁重建全部结论委托。
     void refreshTriage();
     QVariantMap m_publishedTriage;
+    QVariantMap m_publishedTriageDetails;
     QString m_typeFilter;
     bool applyConfiguration(const QString &serverAddress, int serverPort,
                             QString *error, bool validateEndpoint = true);

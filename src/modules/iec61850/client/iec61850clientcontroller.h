@@ -67,6 +67,8 @@ class Iec61850ClientController : public QObject
     Q_PROPERTY(QAbstractItemModel *reportModel READ reportModel CONSTANT)
     Q_PROPERTY(int reportCount READ reportCount NOTIFY reportsChanged)
     Q_PROPERTY(int visibleReportCount READ visibleReportCount NOTIFY reportsChanged)
+    Q_PROPERTY(int controllableVisibleReportCount READ controllableVisibleReportCount NOTIFY reportsChanged)
+    Q_PROPERTY(bool reportOperationsAllowed READ reportOperationsAllowed NOTIFY stateChanged)
     Q_PROPERTY(int selectedReportCount READ selectedReportCount NOTIFY reportsChanged)
     Q_PROPERTY(int selectedVisibleReportCount READ selectedVisibleReportCount NOTIFY reportsChanged)
     Q_PROPERTY(bool autoRestoreReports READ autoRestoreReports WRITE setAutoRestoreReports NOTIFY reportsChanged)
@@ -125,6 +127,8 @@ public:
     int reportCount() const { return m_reports.rowCount(); }
     int visibleReportCount() const { return m_reportFilter.rowCount(); }
     int selectedReportCount() const;
+    int controllableVisibleReportCount() const;
+    bool reportOperationsAllowed() const { return m_onlineDiscoveryComplete && m_modelMatchesRemote; }
     int selectedVisibleReportCount() const;
     bool autoRestoreReports() const { return m_autoRestoreReports; }
     void setAutoRestoreReports(bool enabled);

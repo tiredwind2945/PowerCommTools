@@ -237,6 +237,8 @@ void NetworkInfoController::appendArpResult(const NetworkRouteInfo &route, const
 {
     const QString ip = NetworkDiagnostic::arpNeighborIp(target, route.gateway);
     m_routeQueryResult["arpIp"] = ip;
+    m_routeQueryResult["routeQueriedAtUtc"] = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+    m_routeQueryResult["arpReadAtUtc"] = m_arpReadAt.toUTC().toString(Qt::ISODateWithMs);
     m_routeQueryResult["arpReadAt"] = m_arpReadAt.toString(QStringLiteral("HH:mm:ss"));
     if (ip == route.sourceAddress || QHostAddress(ip).isLoopback()) {
         m_routeQueryResult["arpState"] = tr("本机地址，无需 ARP");

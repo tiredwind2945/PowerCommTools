@@ -112,6 +112,11 @@ Item {
         ? Number(details.definedCount) : 0
     readonly property int receivedCount: details && details.receivedCount !== undefined
         ? Number(details.receivedCount) : 0
+    readonly property bool interrogationCompleted: details && details.interrogationCompleted === true
+    readonly property int matchedCount: details && details.matchedCount !== undefined
+        ? Number(details.matchedCount) : 0
+    readonly property int windowSpontaneousCount: details && details.windowSpontaneousCount !== undefined
+        ? Number(details.windowSpontaneousCount) : 0
     readonly property int missingCount: details && details.missingCount !== undefined
         ? Number(details.missingCount) : 0
     readonly property int qualityValid: details && details.qualityValid !== undefined
@@ -452,9 +457,10 @@ Item {
                 // ---- 总召点数与质量位：把"缺哪几个点"从一句话里拿出来 ----
                 Rectangle {
                     Layout.fillWidth: true
-                    visible: root.conclusionApplies
-                             && (root.currentKey === "gi-partial"
-                                 || root.currentKey === "all-invalid")
+                    visible: root.conclusionApplies && (root.currentKey === "gi-running"
+                             || (root.interrogationCompleted && (root.currentKey === "healthy"
+                                 || root.currentKey === "heartbeat" || root.currentKey === "gi-partial"
+                                 || root.currentKey === "all-invalid")))
                     implicitHeight: detailColumn.implicitHeight + 20
                     radius: Theme.radiusSmall
                     color: Theme.surface
@@ -472,14 +478,13 @@ Item {
                             Label {
                                 objectName: "lbl_104_triage_detail_count"
                                 Layout.fillWidth: true
-                                text: root.currentKey === "gi-partial"
-                                    ? qsTr("点表 %1 点 · 收到 %2 点 · 缺 %3 点")
-                                          .arg(root.definedCount)
-                                          .arg(root.receivedCount)
-                                          .arg(root.missingCount)
-                                    : qsTr("质量位为零 %1 条 · 非零 %2 条")
-                                          .arg(root.qualityValid)
-                                          .arg(root.qualityInvalid)
+                                text: !root.interrogationCompleted
+                                    ? qsTr("总召进行中 · 收到 %1 个应答点").arg(root.receivedCount)
+                                    : root.definedCount > 0
+                                      ? qsTr("总召已结束 · 应收 %1 · 匹配 %2 · 缺 %3")
+                                            .arg(root.definedCount).arg(root.matchedCount).arg(root.missingCount)
+                                      : qsTr("总召已结束 · 无可比较点表")
+                                wrapMode: Text.Wrap
                                 color: Theme.primaryText
                                 font.pixelSize: Theme.fontSmall
                                 font.weight: Font.DemiBold
@@ -506,8 +511,26 @@ Item {
                             }
                         }
 
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            text: qsTr("收到总召应答 %1 点 · 同期自发 %2 点（不计入应答）")
+                                .arg(root.receivedCount).arg(root.windowSpontaneousCount)
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            visible: root.currentKey === "all-invalid"
+                            text: qsTr("质量位为零 %1 条 · 非零 %2 条")
+                                .arg(root.qualityValid).arg(root.qualityInvalid)
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
+                        }
+
                         Repeater {
-                            model: root.missingList.slice(0, 8)
+                            model: root.interrogationCompleted ? root.missingList.slice(0, 8) : []
                             delegate: Label {
                                 required property string modelData
                                 Layout.fillWidth: true

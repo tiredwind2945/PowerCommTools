@@ -125,6 +125,39 @@ Item {
         root.currentTabIndex = Math.max(0, nextIndex)
     }
 
+    function showSclComparison() {
+        const opened = []
+        let baselineIndex = -1
+        for (let index = 0; index < documentRepeater.count; ++index) {
+            const tab = documentRepeater.itemAt(index)
+            if (!tab || !tab.hasDocument || tab.loading || tab.structuredActive)
+                continue
+            if (tab === root.activeDocument)
+                baselineIndex = opened.length
+            opened.push({ "controller": tab.activeController, "url": tab.sourceFileUrl.toString(),
+                          "label": tab.filePath })
+        }
+        compareDialog.showSources(opened, baselineIndex)
+    }
+
+    SclCompareDialog {
+        id: compareDialog
+        onRequestLocate: function(url, category, path) {
+            const index = root.findDocument(url)
+            const tab = index >= 0 ? documentRepeater.itemAt(index) : null
+            if (!tab) {
+                compareDialog.reportLocationResult(false)
+                return
+            }
+            const previous = root.currentTabIndex
+            root.currentTabIndex = index
+            const found = tab.locateSclComparisonObject(category, path)
+            if (!found)
+                root.currentTabIndex = previous
+            compareDialog.reportLocationResult(found)
+        }
+    }
+
     function selectNextTab(offset) {
         if (documentModel.count < 2)
             return
@@ -408,6 +441,15 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 6
 
+                AppButton {
+                    objectName: "btn_fileanalysis_desktop_compare"
+                    text: qsTr("版本对比")
+                    compact: true
+                    visible: root.activeDocument && root.activeDocument.hasDocument
+                             && !root.activeDocument.structuredActive
+                    enabled: root.activeDocument && !root.activeDocument.loading
+                    onClicked: root.showSclComparison()
+                }
                 AppButton {
                     objectName: "btn_fileanalysis_desktop_validate"
                     text: qsTr("文件校验")

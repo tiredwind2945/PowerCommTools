@@ -148,8 +148,8 @@ Verdict giNone(const Input &input)
         verdict.steps = makeSteps(3, tr("失败"), 3,
                                   {tr("已建立"), tr("已确认"), tr("已发出")});
     } else {
-        verdict.headline = tr("总召仍在进行，观察窗口内尚未收到数据");
-        verdict.reason = tr("总召已等待 %1，当前总召观察窗口尚未收到业务数据。")
+        verdict.headline = tr("总召仍在进行，尚未收到总召应答数据");
+        verdict.reason = tr("总召已等待 %1，当前尚未收到总召应答数据。")
                              .arg(durationText(input.interrogationElapsedMs));
         verdict.steps = pendingSteps(3, tr("等待中"),
                                      {tr("已建立"), tr("已确认"), tr("已发出")});
@@ -170,7 +170,7 @@ Verdict giAborted(const Input &input)
     verdict.severity = Severity::Warning;
     verdict.where = tr("总召 · 请求超时");
     verdict.headline = tr("总召请求超时，未观察到完成结果");
-    verdict.reason = tr("总召观察窗口收到 %1 个不同点，随后请求超时。")
+    verdict.reason = tr("本次收到 %1 个总召应答点，随后请求超时。")
                          .arg(input.giReceivedPoints);
     if (!input.lastError.isEmpty())
         verdict.reason += tr(" 错误信息：%1").arg(input.lastError);
@@ -231,9 +231,9 @@ Verdict giPartial(const Input &input)
     Verdict verdict;
     verdict.sceneKey = QStringLiteral("gi-partial");
     verdict.severity = Severity::Warning;
-    verdict.where = tr("总召观察窗口 · 与本地点表比较");
-    verdict.headline = tr("本地点表中有 %1 个点未在观察窗口收到").arg(input.giMissingPoints);
-    verdict.reason = tr("总召已完成，观察窗口收到 %1 个不同点；本地点表中有 %2 个可比较点。")
+    verdict.where = tr("总召应答 · 与本地点表比较");
+    verdict.headline = tr("本地点表中有 %1 个应收点未在本次总召应答中收到").arg(input.giMissingPoints);
+    verdict.reason = tr("总召已结束，收到 %1 个应答点；本地点表应收 %2 个数据点。")
                          .arg(input.giReceivedPoints).arg(input.giDefinedPoints);
     if (!input.giMissingExamples.isEmpty())
         verdict.reason += tr(" 缺失示例（最多 3 个）：%1。")
@@ -245,7 +245,7 @@ Verdict giPartial(const Input &input)
     verdict.steps = makeSteps(-1, {}, 4,
                               {tr("已建立"), tr("已确认"), tr("已发出"),
                                tr("已完成"), tr("部分点未观察到")});
-    verdict.boundary = tr("窗口也包含同期自发数据；本地点表可能与装置配置不同，不能据此判断丢帧或定责。");
+    verdict.boundary = tr("同期自发数据单独统计，不抵扣缺项。点表可能与装置配置不同，不能据此判断丢帧或定责。");
     return verdict;
 }
 
@@ -254,9 +254,9 @@ Verdict allInvalid(const Input &input)
     Verdict verdict;
     verdict.sceneKey = QStringLiteral("all-invalid");
     verdict.severity = Severity::Warning;
-    verdict.where = tr("总召观察窗口 · 质量码");
-    verdict.headline = tr("观察窗口中的样本质量码均非零");
-    verdict.reason = tr("观察窗口收到 %1 个不同点；%2 条样本质量码非零，零质量码样本为 0。")
+    verdict.where = tr("总召应答 · 质量码");
+    verdict.headline = tr("本次总召应答中有质量码的样本均非零");
+    verdict.reason = tr("本次收到 %1 个应答点；%2 条样本质量码非零，零质量码样本为 0。")
                          .arg(input.giReceivedPoints).arg(input.giInvalidQuality);
     verdict.actions = {tr("在数据表查看各点具体质量位，并与装置侧状态核对。"),
                        tr("必要时重新总召并对照装置日志。")};
@@ -377,8 +377,8 @@ Verdict giRunning(const Input &input)
     verdict.sceneKey = QStringLiteral("gi-running");
     verdict.severity = Severity::Ok;
     verdict.where = tr("总召进行中");
-    verdict.headline = tr("总召进行中，观察窗口收到 %1 个不同点").arg(input.giReceivedPoints);
-    verdict.reason = tr("等待总召完成结果；观察窗口也包含同期自发数据。");
+    verdict.headline = tr("总召进行中，收到 %1 个应答点").arg(input.giReceivedPoints);
+    verdict.reason = tr("等待总召结束；同期自发数据不计入应答。");
     if (input.interrogationConfirmation == InterrogationConfirmation::Positive)
         verdict.reason += tr(" 已观察到本次请求的激活肯定确认。");
     verdict.steps = pendingSteps(3, tr("进行中"), {tr("已建立"), tr("已确认"), tr("已提交")});
@@ -681,8 +681,6 @@ Verdict evaluate(const Input &input)
             }
             return giRunning(input);
         }
-        if (input.receivedDataCount == 0)
-            return heartbeat(input);
         // 数据到了之后按"严重程度 → 完整性 → 新鲜度 → 自发上送"的顺序判定，
         // 一次只给一条结论，避免界面同时抛多个问题。
         if (input.interrogationCompleted && input.giReceivedPoints > 0
@@ -690,6 +688,8 @@ Verdict evaluate(const Input &input)
             return allInvalid(input);
         if (input.interrogationCompleted && input.giDefinedPoints > 0 && input.giMissingPoints > 0)
             return giPartial(input);
+        if (input.receivedDataCount == 0)
+            return heartbeat(input);
         if (staleDataApplies(input)) {
             return staleTimestamp(input);
         }

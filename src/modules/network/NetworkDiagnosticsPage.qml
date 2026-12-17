@@ -15,7 +15,12 @@ Item {
     readonly property var summary: controller.runSummary
     readonly property bool summaryMatchesForm: summary.target === target.text.trim()
         && (summary.source || "") === requestedSource && summary.ping === ping.checked
-        && summary.tcp === tcp.checked && (!summary.tcp || summary.port === port.value)
+        && summary.tcp === tcp.checked && (!summary.tcp || (summary.port === port.value
+           && summary.tcpRepeat === tcpRepeat.checked))
+        && (!summary.ping || (summary.pingContinuous === continuous.checked
+           && (continuous.checked || summary.configuredPingCount === count.value)))
+        && summary.timeoutMs === timeout.value
+        && summary.addressFamily === (ipv6.checked ? "IPv6" : "IPv4")
     property bool advancedOpen: false
     property bool logsOpen: false
     property bool showHistory: false
@@ -43,6 +48,7 @@ Item {
     }
     function useRouteTarget(route) {
         routePrediction = route;
+        tcpRepeat.checked = false;
         target.text = route.targetIp;
         ipv6.checked = false;
         applySource(route.sourceIp);
@@ -54,6 +60,34 @@ Item {
         if (summary.tcpStatus === "Cancelled") return qsTr("已取消");
         if (summary.tcpStatus === "Failed") return summary.tcpReason || qsTr("失败");
         return qsTr("检测中");
+    }
+    function latencyText(value) {
+        return Number(value) === 0 ? qsTr("<1 ms")
+            : qsTr("%1 ms").arg(Number(value).toFixed(3).replace(/\.?0+$/, ""));
+    }
+    function rollingText(method, minutes) {
+        const entry = (summary.trends || ({}))[method];
+        const data = entry ? entry[String(minutes)] : undefined;
+        if (!data || data.succeeded + data.failed === 0)
+            return qsTr("%1 分钟：暂无样本").arg(minutes);
+        const mean = data.latencySamples ? latencyText(data.meanLatencyMs) : "—";
+        const peak = data.latencySamples ? latencyText(data.maxLatencyMs) : "—";
+        const coverage = data.retentionClipped ? qsTr(" · 仅剩保留样本") : "";
+        return qsTr("%1 分钟：成功 %2/%3（%4%） · 平均/最高延时 %5 / %6%7")
+            .arg(minutes).arg(data.succeeded).arg(data.succeeded + data.failed)
+            .arg(Number(data.successPercent).toFixed(1)).arg(mean).arg(peak).arg(coverage);
+    }
+    function interruptionText(method) {
+        const entry = (summary.trends || ({}))[method];
+        const gap = entry ? entry.lastInterruption : undefined;
+        if (!gap || !gap.firstFailureUtc)
+            return "";
+        const started = Qt.formatDateTime(new Date(gap.firstFailureUtc), "yyyy-MM-dd HH:mm:ss");
+        const recovered = gap.firstSuccessUtc
+            ? Qt.formatDateTime(new Date(gap.firstSuccessUtc), "yyyy-MM-dd HH:mm:ss")
+            : qsTr("未观测到恢复");
+        return qsTr("%1 最近探测失败：首次失败 %2 → %3（%4 次失败）")
+            .arg(method).arg(started).arg(recovered).arg(gap.failedSamples);
     }
     function options() {
         return {
@@ -73,6 +107,7 @@ Item {
     function start() {
         if (canStart) {
             const runOptions = options();
+            runOptions.tcpRepeat = tcp.checked && tcpRepeat.checked;
             runOptions.routePrediction = ipv6.checked ? ({}) : routePrediction;
             controller.start(runOptions);
         }
@@ -83,6 +118,7 @@ Item {
     }
     function openProbe(probeType, interfaceId, sourceIp) {
         routePrediction = ({});
+        tcpRepeat.checked = false;
         ping.checked = probeType !== "tcp";
         tcp.checked = probeType === "tcp";
         if (sourceIp)
@@ -288,6 +324,14 @@ Item {
         fileMode: FileDialog.SaveFile
         nameFilters: [qsTr("日志 (*.log)"), qsTr("文本 (*.txt)")]
         onAccepted: controller.saveLogs(selectedFile)
+    }
+    FileDialog {
+        id: evidenceDialog
+        title: qsTr("导出最近一次检测证据")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "json"
+        nameFilters: [qsTr("检测证据 (*.json)")]
+        onAccepted: controller.saveEvidence(selectedFile)
     }
     AppDialog {
         id: presetDialog
@@ -499,7 +543,7 @@ Item {
                             NetworkAction {
                                 id: startButton
                                 objectName: "btn_network_start"
-                                text: qsTr("开始检测")
+                                text: tcp.checked && tcpRepeat.checked ? qsTr("开始复测") : qsTr("开始检测")
                                 primary: true
                                 implicitHeight: 38
                                 visible: root.idle
@@ -531,28 +575,42 @@ Item {
                     GridLayout {
                         visible: root.advancedOpen
                         Layout.fillWidth: true
-                        columns: root.width >= 920 ? 7 : 3
+                        columns: root.width >= 1160 ? 6 : root.width >= 710 ? 3 : 2
                         enabled: root.idle
-                        columnSpacing: 9
+                        columnSpacing: 10
                         rowSpacing: 7
-                        Caption { text: qsTr("发送次数") }
-                        NumberField {
-                            id: count
-                            objectName: "spb_network_count"
-                            from: 1; to: 100; value: 4
-                            enabled: ping.checked && !continuous.checked
-                            Accessible.name: qsTr("发送次数")
+                        RowLayout {
+                            spacing: 8
+                            Caption { text: qsTr("发送次数") }
+                            NumberField {
+                                id: count
+                                objectName: "spb_network_count"
+                                from: 1; to: 100; value: 4
+                                enabled: ping.checked && !continuous.checked
+                                Accessible.name: qsTr("发送次数")
+                            }
                         }
-                        Caption { text: qsTr("超时（ms）") }
-                        NumberField {
-                            id: timeout
-                            from: 100; to: 30000; value: 1000; stepSize: 100
-                            Accessible.name: qsTr("超时（ms）")
+                        RowLayout {
+                            spacing: 8
+                            Caption { text: qsTr("超时（ms）") }
+                            NumberField {
+                                id: timeout
+                                from: 100; to: 30000; value: 1000; stepSize: 100
+                                Accessible.name: qsTr("超时（ms）")
+                            }
                         }
                         Check {
                             id: continuous
                             text: qsTr("连续 Ping（不停止）")
                             enabled: ping.checked
+                        }
+                        Check {
+                            id: tcpRepeat
+                            objectName: "chk_network_tcp_repeat"
+                            text: qsTr("TCP 复测（间隔 5 秒）")
+                            enabled: tcp.checked
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("只检测一个固定 IP 和端口；每次完成后等 5 秒，手动停止。此选项不保存。")
                         }
                         Check { id: ipv6; text: qsTr("IPv6 检测") }
                         NetworkAction {
@@ -586,6 +644,14 @@ Item {
                             color: Theme.primaryText
                         }
                         Item { Layout.fillWidth: true }
+                        NetworkAction {
+                            objectName: "btn_network_export_evidence"
+                            visible: !!root.summary.number
+                            text: controller.exporting ? qsTr("导出中…") : qsTr("导出证据")
+                            compact: true
+                            enabled: root.idle && !controller.exporting
+                            onClicked: evidenceDialog.open()
+                        }
                         Rectangle {
                             visible: !!root.summary.number
                             Layout.preferredWidth: runBadge.implicitWidth + 16
@@ -631,9 +697,9 @@ Item {
                         Layout.fillWidth: true
                         text: root.summary.tcpObservedSource
                               ? (root.summary.tcpSourceOwner
-                                 ? qsTr("TCP 实测源 IP：%1 · 该地址所属网卡：%2")
+                                 ? qsTr("最近成功的 TCP 源 IP：%1 · 该地址所属网卡：%2")
                                    .arg(root.summary.tcpObservedSource).arg(root.summary.tcpSourceOwner)
-                                 : qsTr("TCP 实测源 IP：%1 · 未能唯一匹配网卡")
+                                 : qsTr("最近成功的 TCP 源 IP：%1 · 未能唯一匹配网卡")
                                    .arg(root.summary.tcpObservedSource))
                               : !root.summary.tcp ? qsTr("本次未测 TCP；Ping 不提供实际源地址。")
                               : !root.idle ? qsTr("等待 TCP 建立连接，尚未观测源地址。")
@@ -661,11 +727,31 @@ Item {
                         MetricTile {
                             title: root.summary.tcp ? "TCP · " + root.summary.port : "TCP"
                             glyph: "link"
-                            detail: root.tcpSummary()
+                            detail: root.summary.tcpRepeat
+                                  ? qsTr("%1 · 累计 %2 次成功 / %3 次失败")
+                                    .arg(root.tcpSummary()).arg(root.summary.tcpSucceeded).arg(root.summary.tcpFailed)
+                                  : root.tcpSummary()
                             accent: root.summary.tcpStatus === "Success" ? Theme.successText
                                   : root.summary.tcpStatus === "Failed" ? Theme.danger : Theme.secondaryText
                             tint: root.summary.tcpStatus === "Success" ? Theme.successSoft
                                 : root.summary.tcpStatus === "Failed" ? Theme.dangerSoft : Theme.surfaceMuted
+                        }
+                    }
+                    Repeater {
+                        model: ["Ping", "TCP"]
+                        delegate: Label {
+                            required property string modelData
+                            visible: modelData === "TCP" ? !!root.summary.tcpRepeat
+                                                         : !!root.summary.pingContinuous
+                            Layout.fillWidth: true
+                            text: modelData + " · " + root.rollingText(modelData, 5) + "\n"
+                                  + root.rollingText(modelData, 15)
+                                  + (root.interruptionText(modelData).length
+                                     ? "\n" + root.interruptionText(modelData) : "")
+                            wrapMode: Text.Wrap
+                            textFormat: Text.PlainText
+                            color: Theme.secondaryText
+                            font.pixelSize: Theme.fontSmall
                         }
                     }
                     Label {

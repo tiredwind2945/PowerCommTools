@@ -1,6 +1,7 @@
 #pragma once
 
 #include "scdviewmodels.h"
+#include "sclcomparisonmodel.h"
 #include "validationissuemodel.h"
 
 #include <QFutureWatcher>
@@ -35,6 +36,8 @@ class ScdViewerController : public QObject
     Q_PROPERTY(QAbstractItemModel *treeModel READ treeModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *dataObjectModel READ dataObjectModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *validationModel READ validationModel CONSTANT)
+    Q_PROPERTY(QAbstractItemModel *comparisonModel READ comparisonModel CONSTANT)
+    Q_PROPERTY(bool comparisonBusy READ comparisonBusy NOTIFY comparisonChanged)
     Q_PROPERTY(QVariantMap validationSummary READ validationSummary NOTIFY validationChanged)
 
 public:
@@ -64,6 +67,10 @@ public:
     QAbstractItemModel *dataObjectModel();
     QAbstractItemModel *validationModel();
     QVariantMap validationSummary() const;
+    QAbstractItemModel *comparisonModel() { return &m_comparisonModel; }
+    bool comparisonBusy() const { return m_comparisonBusy; }
+    Q_INVOKABLE bool compareWith(QObject *newDocument);
+    Q_INVOKABLE QModelIndex locateComparisonObject(const QString &category, const QString &path);
 
     Q_INVOKABLE void openFile(const QUrl &fileUrl);
     Q_INVOKABLE void reload();
@@ -84,6 +91,7 @@ signals:
     void statusMessageChanged();
     void selectionChanged();
     void validationChanged();
+    void comparisonChanged();
 
 private:
     struct LoadResult {
@@ -114,6 +122,9 @@ private:
     void updateAssociationSummaries(const ScdTreeModel::Node &node);
 
     QFutureWatcher<LoadResult> m_loadWatcher;
+    SclComparisonModel m_comparisonModel;
+    QFutureWatcher<QVector<SclComparisonModel::Row>> m_comparisonWatcher;
+    bool m_comparisonBusy = false;
     bool m_loading = false;
     ScdTreeModel m_treeModel;
     ScdDataObjectModel m_dataObjectModel;

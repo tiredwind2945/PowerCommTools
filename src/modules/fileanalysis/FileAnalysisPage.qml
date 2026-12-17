@@ -57,6 +57,10 @@ Item {
             validationPanel.close()
     }
 
+    function locateSclComparisonObject(category, path) {
+        return scdBrowser.locateComparisonObject(category, path)
+    }
+
     function validateDocument() {
         if (session.validateCurrentFile())
             validationPanel.open()

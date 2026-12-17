@@ -68,7 +68,7 @@ public:
     Q_INVOKABLE void clear();
     void setPointDefinitions(const QVector<Iec104PointDefinition> &points);
     int pointDefinitionCount() const { return m_definitions.size(); }
-    /// 点表定义（含四遥类型与名称），供"总召完整性"比对缺失点使用。
+    /// 点表定义；总召完整性只使用其中的遥信、遥测。
     const QVector<Iec104PointDefinition> &definitions() const { return m_definitions; }
     int receivedDataCount() const { return m_receivedCount; }
     /// 单一四遥类别的已接收点数：数据区标题按当前页签显示。

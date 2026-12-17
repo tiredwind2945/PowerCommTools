@@ -34,7 +34,6 @@ using PowerComm::Iec61850::Iec61850Client;
 using PowerCommTools::Iec61850::categoryOf;
 using PowerCommTools::Iec61850::isPrimaryPointAttribute;
 using PowerCommTools::Iec61850::logicalDeviceDomain;
-using PowerCommTools::Iec61850::logicalDeviceDomainForInst;
 using PowerCommTools::Iec61850::logicalNodeName;
 using PowerCommTools::Iec61850::mapReportMember;
 using PowerCommTools::Iec61850::pathWithSeparator;
@@ -1346,77 +1345,124 @@ void Iec61850ClientController::applyReportMember(
 
 void Iec61850ClientController::rebuildReports()
 {
-    QVector<Iec61850ClientReportRow> rows;
-    if (!hasModel()) {
-        // 在线浏览：没有 SCL 时用 `$RptEna` 变量还原 RCB 列表，BR/RP 变量组本身就是
-        // 缓冲/非缓冲的判据。数据集、触发选项和 RptID 无法从名称列表得到，保持为空，
-        // 不按经验推断。
-        if (m_onlineDiscoveryComplete) {
-            QStringList domains = m_onlineVariables.keys();
-            std::sort(domains.begin(), domains.end());
-            for (const QString &domain : std::as_const(domains)) {
-                const QStringList variables = m_onlineVariables.value(domain);
-                QSet<QString> seen;
-                for (const QString &variable : variables) {
-                    const QStringList parts = variable.split(QLatin1Char('$'));
-                    if (parts.size() != 4 || parts.at(3) != QLatin1String("RptEna"))
-                        continue;
-                    const QString group = parts.at(1);
-                    if (group != QLatin1String("BR") && group != QLatin1String("RP"))
-                        continue;
-                    const QString reference = parts.at(0) + QLatin1Char('$') + group
-                        + QLatin1Char('$') + parts.at(2);
-                    if (seen.contains(reference))
-                        continue;
-                    seen.insert(reference);
-                    const bool buffered = group == QLatin1String("BR");
-                    Iec61850ClientReportRow row;
-                    row.domain = domain;
-                    row.reference = reference;
-                    row.displayReference = domain + QLatin1Char('/') + parts.at(0)
-                        + QLatin1Char('.') + group + QLatin1Char('.') + parts.at(2);
-                    row.kind = buffered ? QStringLiteral("BRCB") : QStringLiteral("URCB");
-                    row.reservationSupported = variables.contains(
-                        reference + (buffered ? QStringLiteral("$ResvTms")
-                                              : QStringLiteral("$Resv")));
-                    row.dataset = QStringLiteral("—");
-                    row.triggerOptions = QStringLiteral("—");
-                    rows.append(std::move(row));
-                }
-            }
-            std::sort(rows.begin(), rows.end(), [](const auto &left, const auto &right) {
-                return left.displayReference < right.displayReference;
-            });
-        }
-    } else if (m_selectedIed >= 0 && m_selectedIed < m_document.ieds.size()) {
-        const SclIedModel &ied = m_document.ieds.at(m_selectedIed);
+    using Row = Iec61850ClientReportRow;
+    using Source = Row::Source;
+    using PowerComm::Data::SclReportIndexing;
+    struct Definition {
+        Row row;
+        quint32 count = 1;
+        bool acceptsIndices = false;
+        bool matched = false;
+    };
+    QVector<Definition> definitions;
+    QMultiHash<QString, int> declarations;
+    if (hasModel() && m_selectedIed >= 0 && m_selectedIed < m_document.ieds.size()) {
+        const auto &ied = m_document.ieds.at(m_selectedIed);
         for (const auto &report : m_document.reportControls) {
-            if (report.iedName != ied.name)
+            if (report.iedName != ied.name || report.name.isEmpty()
+                || (!m_accessPointFilter.isEmpty() && !report.accessPoint.isEmpty()
+                    && report.accessPoint != m_accessPointFilter)) {
                 continue;
-            // 与点表使用同一域名规则：RCB 的在线变量同样按 LD 域名登记。
-            const QString domain = logicalDeviceDomainForInst(ied, report.ldInst);
-            const QString group = report.buffered ? QStringLiteral("BR")
-                                                  : QStringLiteral("RP");
-            Iec61850ClientReportRow row;
-            row.domain = domain;
+            }
+            Definition definition;
+            auto &row = definition.row;
+            row.domain = report.ldName.isEmpty() ? ied.name + report.ldInst : report.ldName;
+            const auto group = report.buffered ? QStringLiteral("BR") : QStringLiteral("RP");
             row.reference = report.logicalNode + QLatin1Char('$') + group
                 + QLatin1Char('$') + report.name;
-            row.displayReference = domain + QLatin1Char('/') + report.logicalNode
+            row.displayReference = row.domain + QLatin1Char('/') + report.logicalNode
                 + QLatin1Char('.') + group + QLatin1Char('.') + report.name;
             row.kind = report.buffered ? QStringLiteral("BRCB") : QStringLiteral("URCB");
             row.dataset = report.dataSet;
             row.triggerOptions = report.triggerOptions;
             row.reportId = report.reportId;
-            if (m_onlineDiscoveryComplete) {
-                const QStringList variables = m_onlineVariables.value(domain);
-                if (!variables.contains(row.reference + QStringLiteral("$RptEna")))
-                    continue;
-                row.reservationSupported = variables.contains(
-                    row.reference + (report.buffered ? QStringLiteral("$ResvTms")
-                                                     : QStringLiteral("$Resv")));
-            }
-            rows.append(std::move(row));
+            row.source = Source::Engineering;
+            row.controllable = false;
+            definition.count = report.reportInstanceCount;
+            definition.acceptsIndices = report.indexing == SclReportIndexing::Enabled
+                || (report.indexing == SclReportIndexing::Unspecified && definition.count > 1);
+            declarations.insert(row.domain + QLatin1Char('/') + row.reference, definitions.size());
+            definitions.append(std::move(definition));
         }
+    }
+
+    QVector<Row> rows;
+    if (m_onlineDiscoveryComplete) {
+        for (auto domain = m_onlineVariables.cbegin(); domain != m_onlineVariables.cend(); ++domain) {
+            const QSet<QString> variables(domain->cbegin(), domain->cend());
+            for (const auto &variable : variables) {
+                const QStringList parts = variable.split(QLatin1Char('$'));
+                if (parts.size() != 4 || parts.at(0).isEmpty() || parts.at(2).isEmpty()
+                    || parts.at(3) != QLatin1String("RptEna")) {
+                    continue;
+                }
+                const QString &group = parts.at(1);
+                if (group != QLatin1String("BR") && group != QLatin1String("RP"))
+                    continue;
+                const QString reference = variable.chopped(7); // "$RptEna"
+                const QString key = domain.key() + QLatin1Char('/') + reference;
+                const auto exact = declarations.values(key);
+                int owner = exact.size() == 1 ? exact.constFirst() : -1;
+                if (exact.isEmpty()) {
+                    const QString &name = parts.at(2);
+                    // A suffix is evidence only within the same domain, LN, BR/RP and
+                    // declared instance range. Exact declarations win; ambiguous aliases
+                    // never inherit project metadata or become commandable.
+                    for (int width = 2; width <= qMin(10, int(name.size()) - 1); ++width) {
+                        const QString suffix = name.right(width);
+                        bool ok = false;
+                        const quint32 instance = suffix.toUInt(&ok);
+                        if (!ok || instance == 0
+                            || QString::number(instance).rightJustified(2, QLatin1Char('0')) != suffix) {
+                            continue;
+                        }
+                        const auto candidates = declarations.values(key.chopped(width));
+                        for (int candidate : candidates) {
+                            const auto &definition = definitions.at(candidate);
+                            if (!definition.acceptsIndices || instance > definition.count)
+                                continue;
+                            owner = owner == -1 ? candidate : -2;
+                        }
+                    }
+                }
+                Row row;
+                if (owner >= 0) {
+                    auto &definition = definitions[owner];
+                    definition.matched = true;
+                    row = definition.row;
+                    row.source = Source::Matched;
+                    row.controllable = true;
+                } else {
+                    row.source = Source::OnlineOnly;
+                    // In online browse mode the operator chose an observed model; if
+                    // an engineering model is loaded, unmatched rows are evidence only.
+                    row.controllable = !hasModel();
+                    row.dataset = QStringLiteral("—");
+                    row.triggerOptions = QStringLiteral("—");
+                }
+                row.domain = domain.key();
+                row.reference = reference;
+                row.displayReference = domain.key() + QLatin1Char('/') + parts.at(0)
+                    + QLatin1Char('.') + group + QLatin1Char('.') + parts.at(2);
+                const bool buffered = group == QLatin1String("BR");
+                row.kind = buffered ? QStringLiteral("BRCB") : QStringLiteral("URCB");
+                row.reservationSupported = variables.contains(
+                    reference + (buffered ? QStringLiteral("$ResvTms") : QStringLiteral("$Resv")));
+                rows.append(std::move(row));
+            }
+        }
+    }
+    for (auto &definition : definitions) {
+        if (!definition.matched) {
+            if (m_onlineDiscoveryComplete)
+                definition.row.source = Source::Missing;
+            rows.append(std::move(definition.row));
+        }
+    }
+    if (m_onlineDiscoveryComplete) {
+        std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
+            return a.displayReference < b.displayReference;
+        });
     }
     m_reports.setRows(std::move(rows));
     emit reportsChanged();
@@ -1566,7 +1612,8 @@ void Iec61850ClientController::finishOnlineDiscovery()
         if (m_autoRestoreReports) {
             for (int i = 0; i < m_reports.rowCount(); ++i) {
                 const auto *report = m_reports.row(i);
-                if (report && m_savedReportReferences.contains(report->domain + QLatin1Char('/') + report->reference))
+                if (report && report->controllable
+                    && m_savedReportReferences.contains(report->domain + QLatin1Char('/') + report->reference))
                     reports.append(qMakePair(report->domain, report->reference));
             }
             for (const auto &saved : std::as_const(m_savedReportReferences)) {
@@ -1657,16 +1704,15 @@ void Iec61850ClientController::reconcileOnlineModel()
     m_treeRowsDirty = true;
     // 核验后点表可能是“匹配行 + 诊断行”，解析器必须按新表重建，否则仍指向旧行号。
     rebuildReportResolver();
+    rebuildReports();
     bool reportMatched = false;
     for (int index = 0; index < m_reports.rowCount(); ++index) {
         const auto *report = m_reports.row(index);
-        if (report && m_onlineVariables.value(report->domain).contains(
-                          report->reference + QStringLiteral("$RptEna"))) {
+        if (report && report->source == Iec61850ClientReportRow::Source::Matched) {
             reportMatched = true;
             break;
         }
     }
-    rebuildReports();
     m_modelMatchesRemote = domainMatched
         && (engineeringPoints.isEmpty()
                 ? reportMatched
@@ -2513,6 +2559,16 @@ int Iec61850ClientController::selectedReportCount() const
     return count;
 }
 
+int Iec61850ClientController::controllableVisibleReportCount() const
+{
+    int count = 0;
+    for (int row = 0; row < m_reportFilter.rowCount(); ++row) {
+        if (m_reportFilter.index(row, 0).data(Iec61850ClientReportModel::ControllableRole).toBool())
+            ++count;
+    }
+    return count;
+}
+
 int Iec61850ClientController::selectedVisibleReportCount() const
 {
     int count = 0;
@@ -2553,7 +2609,7 @@ bool Iec61850ClientController::setSelectedReportsEnabled(bool enabled)
 bool Iec61850ClientController::setReportEnabled(int row, bool enabled)
 {
     const auto *report = visibleReport(row);
-    if (!report)
+    if (!report || !report->controllable)
         return false;
     return startReportOperations({qMakePair(report->domain, report->reference)}, enabled);
 }
@@ -2567,9 +2623,19 @@ bool Iec61850ClientController::startReportOperations(
         setError(tr("远端模型与所选 IED 不匹配，已拒绝报告控制"));
         return false;
     }
-    for (const auto &report : reports) {
-        m_reportOperations.enqueue({report.first, report.second, enabled});
+    QSet<QPair<QString, QString>> available;
+    for (int i = 0; i < m_reports.rowCount(); ++i) {
+        const auto *row = m_reports.row(i);
+        if (row && row->controllable)
+            available.insert(qMakePair(row->domain, row->reference));
     }
+    if (std::any_of(reports.cbegin(), reports.cend(),
+                    [&available](const auto &report) { return !available.contains(report); })) {
+        setError(tr("所选报告控制块未通过当前会话核验，已拒绝操作"));
+        return false;
+    }
+    for (const auto &report : reports)
+        m_reportOperations.enqueue({report.first, report.second, enabled});
     m_reportOperationsActive = true;
     m_reportRestoreInitialRead = restore;
     m_reportOperationsSucceeded = 0;
@@ -2596,7 +2662,7 @@ void Iec61850ClientController::startNextReportOperation()
                 break;
             }
         }
-        if (!report)
+        if (!report || !report->controllable)
             continue;
         if (report->enabled == operation.enabled) {
             ++m_reportOperationsSucceeded;
@@ -2646,7 +2712,7 @@ bool Iec61850ClientController::triggerGeneralInterrogation(int row)
     const auto *report = visibleReport(row);
     if (!report)
         return false;
-    if (!report->enabled) {
+    if (!report->controllable || !report->enabled) {
         setError(tr("请先启用所选报告控制块再触发 GI"));
         return false;
     }

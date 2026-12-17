@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "iec61850servercontroller.h"
+#include "iec61850clientcontroller.h"
 
 #include <powercomm/iec61850/iec61850client.h>
 
@@ -18,6 +19,7 @@ class Iec61850ServerReportIntegrationTest : public QObject
     Q_OBJECT
 private slots:
     void observesReportSubscriptionsAndDisconnect();
+    void indexedEngineeringReportsReceiveOnTheirOwnInstance();
 };
 
 namespace {
@@ -140,6 +142,109 @@ void Iec61850ServerReportIntegrationTest::observesReportSubscriptionsAndDisconne
 
     second.disconnect();
     QTRY_COMPARE_WITH_TIMEOUT(model->rowCount(), 0, 5000);
+    server.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!server.running() && !server.busy(), 5000);
+}
+
+void Iec61850ServerReportIntegrationTest::indexedEngineeringReportsReceiveOnTheirOwnInstance()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QCoreApplication::setOrganizationName(QStringLiteral("PowerCommToolsTests"));
+    QCoreApplication::setApplicationName(QStringLiteral("Iec61850IndexedReports"));
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+    const auto writeModel = [&directory](const QString &name, const QByteArray &xml) {
+        QFile file(directory.filePath(name));
+        if (!file.open(QIODevice::WriteOnly) || file.write(xml) != xml.size())
+            return QUrl{};
+        return QUrl::fromLocalFile(file.fileName());
+    };
+    QByteArray model = reportScd;
+    model.replace("name=\"urcb\"", "name=\"urcb\" rptID=\"shared-rptid\" indexed=\"true\"");
+    model.replace("max=\"1\"", "max=\"2\"");
+    QByteArray engineering = model;
+    engineering.replace("</LN0>",
+        "<ReportControl name=\"missing\" datSet=\"ds\" indexed=\"false\"/></LN0>");
+    const QUrl local = writeModel(QStringLiteral("engineering.scd"), engineering);
+    QVERIFY(local.isValid());
+    QByteArray online = model;
+    online.replace("</LN0>",
+        "<ReportControl name=\"extra\" datSet=\"ds\"/><ReportControl name=\"urcb03\" datSet=\"ds\"/></LN0>");
+    const QUrl serverModel = writeModel(QStringLiteral("online.scd"), online);
+    QVERIFY(serverModel.isValid());
+
+    Iec61850ServerController server;
+    server.openModel(serverModel);
+    QTRY_VERIFY_WITH_TIMEOUT(!server.loading(), 5000);
+    QVERIFY2(server.hasModel(), qPrintable(server.errorText()));
+    QTcpServer portProbe;
+    QVERIFY(portProbe.listen(QHostAddress::LocalHost, 0));
+    const QString port = QString::number(portProbe.serverPort());
+    portProbe.close();
+    const QString loopback = QStringLiteral("127.0.0.1");
+    QVERIFY2(server.start(loopback, port), qPrintable(server.errorText()));
+    QTRY_VERIFY_WITH_TIMEOUT(server.running(), 5000);
+
+    Iec61850ClientController client;
+    client.setAutoRefresh(false);
+    client.openModel(local);
+    QTRY_VERIFY_WITH_TIMEOUT(!client.loading(), 5000);
+    QVERIFY2(client.hasModel(), qPrintable(client.errorText()));
+    QCOMPARE(client.reportCount(), 2);
+    QVERIFY(client.connectToIed(loopback, port));
+    QTRY_VERIFY_WITH_TIMEOUT(client.connected() && !client.busy(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(client.reportCount(), 5, 5000);
+    auto *reports = client.reportModel();
+    const auto roles = reports->roleNames();
+    const auto lookup = [reports, roles](const QString &name) {
+        for (int i = 0; i < reports->rowCount(); ++i) {
+            if (reports->index(i, 0).data(roles.key("rcb")).toString()
+                    == QStringLiteral("FUNCTIONAL_LD/LLN0.RP.") + name)
+                return i;
+        }
+        return -1;
+    };
+    const int first = lookup(QStringLiteral("urcb01"));
+    const int second = lookup(QStringLiteral("urcb02"));
+    const int third = lookup(QStringLiteral("urcb03"));
+    const int extra = lookup(QStringLiteral("extra"));
+    const int missing = lookup(QStringLiteral("missing"));
+    QVERIFY(first >= 0 && second >= 0 && third >= 0 && extra >= 0 && missing >= 0);
+    QCOMPARE(client.controllableVisibleReportCount(), 2);
+    client.selectVisibleReports(true);
+    QCOMPARE(client.selectedReportCount(), 2);
+    client.selectVisibleReports(false);
+    QVERIFY(!client.setReportEnabled(third, true));
+    QVERIFY(!client.setReportEnabled(extra, true));
+    QVERIFY(!client.setReportEnabled(missing, true));
+    QCOMPARE(reports->index(first, 0).data(roles.key("dataset")).toString(), QStringLiteral("ds"));
+    QVERIFY(client.setReportEnabled(second, true));
+    QTRY_VERIFY_WITH_TIMEOUT(!client.busy(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(reports->index(second, 0).data(roles.key("subscribed")).toBool(), 5000);
+    QVERIFY(!reports->index(first, 0).data(roles.key("subscribed")).toBool());
+    QVERIFY(client.triggerGeneralInterrogation(second));
+    QTRY_VERIFY_WITH_TIMEOUT(client.reportEntryCount() > 0, 5000);
+    const auto *entries = client.reportEntryModel();
+    const auto entryRoles = entries->roleNames();
+    const auto entry = entries->index(0, 0);
+    QVERIFY(entry.data(entryRoles.key("entryReference")).toString()
+                .contains(QStringLiteral("LLN0")));
+    QCOMPARE(reports->index(first, 0).data(roles.key("updated")).toString(), QStringLiteral("—"));
+    QVERIFY(reports->index(second, 0).data(roles.key("updated")).toString() != QStringLiteral("—"));
+
+    client.setAutoRestoreReports(true);
+    client.disconnectFromIed();
+    QTRY_VERIFY_WITH_TIMEOUT(!client.connected(), 5000);
+    QVERIFY(client.connectToIed(loopback, port));
+    QTRY_VERIFY_WITH_TIMEOUT(client.connected() && !client.busy(), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(reports->index(lookup(QStringLiteral("urcb02")), 0)
+                                 .data(roles.key("subscribed")).toBool(), 5000);
+    QVERIFY(!reports->index(lookup(QStringLiteral("urcb01")), 0).data(roles.key("subscribed")).toBool());
+    // Let the simulator observe and retire the association before stopping its listener.
+    client.disconnectFromIed();
+    QTRY_VERIFY_WITH_TIMEOUT(!client.connected(), 5000);
+    QTRY_COMPARE_WITH_TIMEOUT(server.reportStateModel()->rowCount(), 0, 5000);
     server.stop();
     QTRY_VERIFY_WITH_TIMEOUT(!server.running() && !server.busy(), 5000);
 }

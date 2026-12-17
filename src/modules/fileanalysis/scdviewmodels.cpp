@@ -163,6 +163,25 @@ QModelIndex ScdTreeModel::defaultIndex() const
     return rowCount() > 0 ? index(0, 0) : QModelIndex();
 }
 
+QModelIndex ScdTreeModel::exactIndexForPath(NodeKind kind, const QString &path) const
+{
+    QModelIndex match;
+    int matches = 0;
+    std::function<void(const QModelIndex &)> visit = [&](const QModelIndex &parentIndex) {
+        for (int row = 0; row < rowCount(parentIndex) && matches < 2; ++row) {
+            const auto child = index(row, 0, parentIndex);
+            const auto *node = nodeForIndex(child);
+            if (node && node->kind == kind && node->path == path) {
+                match = child;
+                ++matches;
+            }
+            visit(child);
+        }
+    };
+    visit({});
+    return matches == 1 ? match : QModelIndex();
+}
+
 QModelIndex ScdTreeModel::indexForIdentity(const QString &identity) const
 {
     const QString needle = identity.trimmed();

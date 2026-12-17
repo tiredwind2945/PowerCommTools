@@ -25,10 +25,19 @@ QVariant Iec61850ClientReportModel::data(const QModelIndex &index, int role) con
             return item->pendingEnable ? tr("订阅中") : tr("取消中");
         if (!item->failure.isEmpty())
             return tr("失败：%1").arg(item->failure);
-        return item->enabled ? tr("已订阅") : tr("未订阅");
+        if (item->enabled)
+            return tr("已订阅");
+        switch (item->source) {
+        case Iec61850ClientReportRow::Source::Engineering: return tr("待在线核验");
+        case Iec61850ClientReportRow::Source::Matched: return tr("已匹配 · 未订阅");
+        case Iec61850ClientReportRow::Source::Missing: return tr("在线未找到");
+        case Iec61850ClientReportRow::Source::OnlineOnly: return tr("仅在线发现");
+        }
+        return tr("未订阅");
     case EnabledRole: return item->enabled;
     case SelectedRole: return item->selected;
     case FailureRole: return item->failure;
+    case ControllableRole: return item->controllable;
     case UpdatedRole:
         return item->updatedAt.isValid()
             ? item->updatedAt.toLocalTime().toString(QStringLiteral("HH:mm:ss"))
@@ -43,7 +52,7 @@ QHash<int, QByteArray> Iec61850ClientReportModel::roleNames() const
             {DatasetRole, "dataset"}, {TriggerRole, "trigger"},
             {StateRole, "state"}, {EnabledRole, "subscribed"},
             {UpdatedRole, "updated"}, {SelectedRole, "selected"},
-            {FailureRole, "failure"}};
+            {FailureRole, "failure"}, {ControllableRole, "controllable"}};
 }
 
 void Iec61850ClientReportModel::setRows(QVector<Iec61850ClientReportRow> rows)
@@ -76,7 +85,8 @@ void Iec61850ClientReportModel::setEnabled(const QString &domain,
 
 void Iec61850ClientReportModel::setSelected(int row, bool selected)
 {
-    if (row < 0 || row >= m_rows.size() || m_rows[row].selected == selected)
+    if (row < 0 || row >= m_rows.size() || (selected && !m_rows[row].controllable)
+        || m_rows[row].selected == selected)
         return;
     m_rows[row].selected = selected;
     emit dataChanged(index(row), index(row), {SelectedRole});
@@ -167,12 +177,27 @@ void Iec61850ClientReportModel::markUpdated(const QString &reportId,
 {
     if (reportId.isEmpty())
         return;
+    int exact = -1;
+    int configured = -1;
+    int subscribed = -1;
+    const auto remember = [](int &match, int index) { match = match == -1 ? index : -2; };
     for (int index = 0; index < m_rows.size(); ++index) {
-        auto &row = m_rows[index];
-        const QString objectReference = row.domain + QLatin1Char('/') + row.reference;
-        if (row.reportId != reportId && objectReference != reportId)
+        const auto &row = m_rows.at(index);
+        if (row.source == Iec61850ClientReportRow::Source::Missing)
             continue;
-        row.updatedAt = updatedAt;
+        if (row.domain + QLatin1Char('/') + row.reference == reportId)
+            remember(exact, index);
+        if (row.reportId == reportId) {
+            remember(configured, index);
+            if (row.enabled)
+                remember(subscribed, index);
+        }
+    }
+    // Several indexed instances can advertise the same RptID. Never show
+    // a received time on all instances when the origin is ambiguous.
+    const int index = exact == -1 ? (configured == -2 ? subscribed : configured) : exact;
+    if (index >= 0) {
+        m_rows[index].updatedAt = updatedAt;
         emit dataChanged(this->index(index), this->index(index), {UpdatedRole});
     }
 }

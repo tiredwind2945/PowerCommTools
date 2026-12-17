@@ -7,6 +7,7 @@
 
 struct Iec61850ClientReportRow
 {
+    enum class Source { Engineering, Matched, Missing, OnlineOnly };
     QString domain;
     QString reference;
     QString displayReference;
@@ -14,6 +15,8 @@ struct Iec61850ClientReportRow
     QString dataset;
     QString triggerOptions;
     QString reportId;
+    Source source = Source::Engineering;
+    bool controllable = false;
     bool reservationSupported = false;
     bool enabled = false;
     bool selected = false;
@@ -36,7 +39,8 @@ public:
         EnabledRole,
         UpdatedRole,
         SelectedRole,
-        FailureRole
+        FailureRole,
+        ControllableRole
     };
 
     explicit Iec61850ClientReportModel(QObject *parent = nullptr);

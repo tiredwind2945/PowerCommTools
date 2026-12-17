@@ -388,9 +388,11 @@ void Iec61850ClientPageTest::keepsBatchReportSelectionAcrossFilterAndTabs()
     QVERIFY(reports);
     Iec61850ClientReportRow first;
     first.domain = QStringLiteral("D");
+    first.controllable = true;
     first.reference = first.displayReference = QStringLiteral("first");
     Iec61850ClientReportRow second;
     second.domain = QStringLiteral("D");
+    second.controllable = true;
     second.reference = second.displayReference = QStringLiteral("second");
     reports->setRows({first, second});
     QVERIFY(QMetaObject::invokeMethod(controller, "reportsChanged"));

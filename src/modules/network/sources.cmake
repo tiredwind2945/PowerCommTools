@@ -32,6 +32,8 @@ endforeach()
 set(powercommtools_network_sources
     ${CMAKE_CURRENT_LIST_DIR}/networkdiagnosticscontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/networkdiagnosticscontroller.h
+    ${CMAKE_CURRENT_LIST_DIR}/networkrunevidence.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/networkrunevidence.h
     ${CMAKE_CURRENT_LIST_DIR}/networkprobeadapter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/networkprobeadapter.h
     ${CMAKE_CURRENT_LIST_DIR}/detectionresultmodel.cpp

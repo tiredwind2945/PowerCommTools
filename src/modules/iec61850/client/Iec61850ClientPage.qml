@@ -1202,15 +1202,15 @@ Item {
                                                 text: qsTr("全选当前结果")
                                                 tristate: true
                                                 checkState: controller.selectedVisibleReportCount === 0 ? Qt.Unchecked
-                                                    : controller.selectedVisibleReportCount === controller.visibleReportCount
+                                                    : controller.selectedVisibleReportCount === controller.controllableVisibleReportCount
                                                         ? Qt.Checked : Qt.PartiallyChecked
                                                 nextCheckState: function() {
-                                                    return controller.selectedVisibleReportCount === controller.visibleReportCount
+                                                    return controller.selectedVisibleReportCount === controller.controllableVisibleReportCount
                                                         ? Qt.Unchecked : Qt.Checked
                                                 }
-                                                enabled: controller.visibleReportCount > 0 && !controller.busy
+                                                enabled: controller.controllableVisibleReportCount > 0 && !controller.busy
                                                 onClicked: controller.selectVisibleReports(
-                                                    controller.selectedVisibleReportCount < controller.visibleReportCount)
+                                                    controller.selectedVisibleReportCount < controller.controllableVisibleReportCount)
                                             }
                                             Label {
                                                 text: qsTr("已选 %1 项").arg(controller.selectedReportCount)
@@ -1222,7 +1222,7 @@ Item {
                                                 text: qsTr("启用所选")
                                                 compact: true
                                                 primary: true
-                                                enabled: root.connected && controller.selectedReportCount > 0 && !controller.busy
+                                                enabled: root.connected && controller.reportOperationsAllowed && controller.selectedReportCount > 0 && !controller.busy
                                                 onClicked: controller.setSelectedReportsEnabled(true)
                                             }
                                             AppButton {
@@ -1230,7 +1230,7 @@ Item {
                                                 text: qsTr("取消所选订阅")
                                                 compact: true
                                                 subtle: true
-                                                enabled: root.connected && controller.selectedReportCount > 0 && !controller.busy
+                                                enabled: root.connected && controller.reportOperationsAllowed && controller.selectedReportCount > 0 && !controller.busy
                                                 onClicked: controller.setSelectedReportsEnabled(false)
                                             }
                                             Item { Layout.fillWidth: true }
@@ -1271,6 +1271,7 @@ Item {
                                                 required property string state
                                                 required property bool subscribed
                                                 required property bool selected
+                                                required property bool controllable
                                                 required property string failure
                                                 required property string updated
                                                 readonly property var cells: [rcb, kind, dataset, trigger, state, updated]
@@ -1297,7 +1298,7 @@ Item {
                                                                 : Theme.secondaryText
                                                             font.pixelSize: Theme.fontSmall
                                                             verticalAlignment: Text.AlignVCenter
-                                                            elide: Text.ElideRight
+                                                            elide: index === 0 ? Text.ElideMiddle : Text.ElideRight
                                                         }
                                                     }
                                                 }
@@ -1313,13 +1314,13 @@ Item {
                                                     width: 28
                                                     z: 1
                                                     checked: reportRow.selected
-                                                    enabled: !controller.busy
+                                                    enabled: reportRow.controllable && !controller.busy
                                                     onClicked: controller.setReportSelected(reportRow.index, checked)
                                                 }
                                                 HoverHandler { id: reportHover }
-                                                ToolTip.visible: reportHover.hovered && reportRow.failure.length > 0
+                                                ToolTip.visible: reportHover.hovered
                                                 ToolTip.delay: 400
-                                                ToolTip.text: reportRow.failure
+                                                ToolTip.text: reportRow.rcb + "\n" + reportRow.state
                                             }
                                         }
                                         RowLayout {
@@ -1329,8 +1330,10 @@ Item {
                                                 Layout.fillWidth: true
                                                 text: reportList.currentItem
                                                     ? qsTr("选中 %1 · %2").arg(reportList.currentItem.rcb).arg(reportList.currentItem.state)
-                                                    : controller.reportCount > 0
-                                                      ? qsTr("没有匹配的报告控制块") : qsTr("当前 IED 没有报告控制块")
+                                                    : controller.visibleReportCount > 0
+                                                      ? qsTr("请选择报告控制块")
+                                                      : controller.reportCount > 0
+                                                        ? qsTr("没有匹配的报告控制块") : qsTr("当前 IED 没有报告控制块")
                                                 color: Theme.secondaryText
                                                 font.pixelSize: Theme.fontSmall
                                                 elide: Text.ElideRight
@@ -1346,7 +1349,8 @@ Item {
                                                     ? qsTr("取消订阅") : qsTr("启用订阅")
                                                 compact: true
                                                 primary: !(reportList.currentItem && reportList.currentItem.subscribed)
-                                                enabled: root.connected && reportList.currentItem && !controller.busy
+                                                enabled: root.connected && controller.reportOperationsAllowed
+                                                    && reportList.currentItem && reportList.currentItem.controllable && !controller.busy
                                                 onClicked: controller.setReportEnabled(root.selectedReportIndex,
                                                     !(reportList.currentItem && reportList.currentItem.subscribed))
                                             }
@@ -1354,7 +1358,7 @@ Item {
                                                 text: qsTr("完整性扫描 GI")
                                                 iconName: "refresh"
                                                 compact: true
-                                                enabled: root.connected && reportList.currentItem
+                                                enabled: root.connected && controller.reportOperationsAllowed && reportList.currentItem
                                                     && reportList.currentItem.subscribed && !controller.busy
                                                 onClicked: controller.triggerGeneralInterrogation(root.selectedReportIndex)
                                             }

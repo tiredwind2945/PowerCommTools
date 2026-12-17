@@ -3,6 +3,7 @@ set(powercommtools_fileanalysis_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/DwgFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/SvgFileBrowser.qml
     ${CMAKE_CURRENT_LIST_DIR}/ScdFileBrowser.qml
+    ${CMAKE_CURRENT_LIST_DIR}/SclCompareDialog.qml
     ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/FileAnalysisWorkspacePage.qml
     ${CMAKE_CURRENT_LIST_DIR}/StructuredFileBrowser.qml
@@ -50,12 +51,17 @@ set(powercommtools_fileanalysis_sources
     ${CMAKE_CURRENT_LIST_DIR}/filebrowsercontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/filebrowsercontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/scdviewercontroller.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sclcomparisonmodel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sclcomparisonmodel.h
     ${CMAKE_CURRENT_LIST_DIR}/scdviewercontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/scdviewmodels.cpp
     ${CMAKE_CURRENT_LIST_DIR}/scdviewmodels.h
     ${CMAKE_CURRENT_LIST_DIR}/validationissuemodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/validationissuemodel.h
 )
+
+set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/SclCompareDialog.qml
+    PROPERTIES QT_RESOURCE_ALIAS qml/components/SclCompareDialog.qml)
 
 set_source_files_properties(${CMAKE_CURRENT_LIST_DIR}/ScdFileBrowser.qml
     PROPERTIES QT_RESOURCE_ALIAS qml/components/ScdFileBrowser.qml)

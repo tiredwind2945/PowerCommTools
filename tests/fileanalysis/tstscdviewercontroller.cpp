@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <algorithm>
 
 #include "scdviewercontroller.h"
 #include "filebrowsercontroller.h"
@@ -53,6 +54,8 @@ private slots:
     void sessionRejectsChangesDuringLoad();
     void sessionReportsParseFailures();
     void opensMultipleDocumentTabs();
+    void comparesSclIdentities();
+    void opensSclComparisonAndLocatesSource();
     void opensValidationPanelAndLocatesIssue();
     void resizesFileAnalysisColumns();
     void capturesStructuredBrowserPages();
@@ -1149,6 +1152,165 @@ void ScdViewerControllerTest::createsFileAnalysisPage()
                             QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/pages/FileAnalysisPage.qml")));
     QScopedPointer<QObject> page(component.create());
     QVERIFY2(page, qPrintable(component.errorString()));
+}
+
+void ScdViewerControllerTest::comparesSclIdentities()
+{
+    using namespace PowerComm::Data;
+    const QString endpoint = QStringLiteral("endpoint");
+    const QString point = QStringLiteral("point");
+    const QString dataset = QStringLiteral("dataset");
+    const QString report = QStringLiteral("report");
+    const QString ied = QStringLiteral("IED1");
+    SclIedModel oldIed;
+    oldIed.name = ied;
+    SclDataObjectInfo object;
+    object.name = QStringLiteral("Pos");
+    object.attributes = {{QStringLiteral("stVal"), QStringLiteral("stVal"), QStringLiteral("ST")}};
+    oldIed.accessPoints = {{QStringLiteral("AP1"), {{QStringLiteral("LD0"), {}, {}, {
+        {{}, QStringLiteral("XCBR"), QStringLiteral("1"), {}, {}, {object}}}}}}};
+    SclDataSetInfo oldSet;
+    oldSet.iedName = ied;
+    oldSet.ldInst = QStringLiteral("LD0");
+    oldSet.logicalNode = QStringLiteral("LLN0");
+    oldSet.name = QStringLiteral("SetA");
+    SclFcdaInfo m1, m2;
+    m1.doName = QStringLiteral("Pos1");
+    m2.doName = QStringLiteral("Pos2");
+    oldSet.members = {m1, m2};
+    SclReportControlInfo oldReport;
+    oldReport.iedName = ied;
+    oldReport.ldInst = oldSet.ldInst;
+    oldReport.logicalNode = oldSet.logicalNode;
+    oldReport.name = QStringLiteral("ReportA");
+    oldReport.dataSet = oldSet.name;
+    const SclModel oldModel{{oldIed}, {oldSet}, {oldReport}};
+    SclModel newModel = oldModel;
+    const QVariantMap connectA{{QStringLiteral("accessPoint"), QStringLiteral("AP1")},
+        {QStringLiteral("subNetwork"), QStringLiteral("LAN-A")},
+        {QStringLiteral("ip"), QStringLiteral("192.0.2.10")}};
+    const SclComparisonModel::Communications oldAddresses{{ied, {connectA}}};
+    QVERIFY(SclComparisonModel::compare(oldModel, oldAddresses, newModel, oldAddresses).isEmpty());
+    std::reverse(newModel.dataSets.first().members.begin(), newModel.dataSets.first().members.end());
+    const auto reorder = SclComparisonModel::compare(oldModel, oldAddresses, newModel, oldAddresses);
+    QCOMPARE(reorder.size(), 1);
+    QCOMPARE(reorder.first().category, dataset);
+    QVERIFY(reorder.first().oldValue.contains(QStringLiteral("1. //")));
+    QVERIFY(reorder.first().oldValue != reorder.first().newValue);
+    std::reverse(newModel.dataSets.first().members.begin(), newModel.dataSets.first().members.end());
+
+    auto newAddresses = oldAddresses;
+    auto changedAddress = connectA;
+    changedAddress[QStringLiteral("ip")] = QStringLiteral("192.0.2.11");
+    newAddresses[ied] = {changedAddress};
+    newModel.dataSets.first().members.push_back(SclFcdaInfo{ied});
+    newModel.reportControls.first().buffered = true;
+    newModel.reportControls.first().reportInstanceCount = 2;
+    auto &newObject = newModel.ieds.first().accessPoints.first().logicalDevices.first()
+                          .logicalNodes.first().dataObjects.first();
+    newObject.attributes.first().fc = QStringLiteral("MX");
+    newObject.attributes.append({QStringLiteral("q"), QStringLiteral("q"), QStringLiteral("ST")});
+    const auto rows = SclComparisonModel::compare(oldModel, oldAddresses, newModel, newAddresses);
+    QCOMPARE(rows.size(), 5);
+    QVERIFY(std::any_of(rows.cbegin(), rows.cend(), [&](const auto &row) {
+        return row.category == report
+            && row.oldValue.contains(QStringLiteral("RptEnabled.max: 1"))
+            && row.newValue.contains(QStringLiteral("RptEnabled.max: 2"));
+    }));
+    const auto includes = [](const auto &entries, const QString &category, const QString &change,
+                             const QString &identity) {
+        return std::any_of(entries.cbegin(), entries.cend(), [&](const auto &row) {
+            return row.category == category && row.status == change && row.identity == identity;
+        });
+    };
+    const QString changed = QStringLiteral("changed");
+    QVERIFY(includes(rows, endpoint, changed, QStringLiteral("IED1/AP1/LAN-A")));
+    QVERIFY(includes(rows, dataset, changed, QStringLiteral("IED1/LD0/LLN0.SetA")));
+    QVERIFY(includes(rows, report, changed, QStringLiteral("IED1/LD0/LLN0.ReportA")));
+    QVERIFY(includes(rows, point, changed, QStringLiteral("IED1/AP1/LD0/XCBR1.Pos.stVal")));
+    QVERIFY(includes(rows, point, QStringLiteral("added"), QStringLiteral("IED1/AP1/LD0/XCBR1.Pos.q")));
+    QVERIFY(includes(SclComparisonModel::compare(newModel, newAddresses, oldModel, oldAddresses),
+        point, QStringLiteral("removed"), QStringLiteral("IED1/AP1/LD0/XCBR1.Pos.q")));
+    newModel.reportControls.append(newModel.reportControls.first());
+    newModel.dataSets.append(newModel.dataSets.first());
+    const auto ambiguous = SclComparisonModel::compare(oldModel, oldAddresses, newModel, newAddresses);
+    QVERIFY(includes(ambiguous, report, QStringLiteral("ambiguous"), QStringLiteral("IED1/LD0/LLN0.ReportA")));
+    QVERIFY(includes(ambiguous, dataset, QStringLiteral("ambiguous"), QStringLiteral("IED1/LD0/LLN0.SetA")));
+}
+
+void ScdViewerControllerTest::opensSclComparisonAndLocatesSource()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto oldPath = writeScd(directory, QStringLiteral("old.scd"), validScd());
+    auto newFile = validScd();
+    newFile.replace("192.168.1.20", "192.168.1.21");
+    newFile.replace("confRev=\"1\"", "confRev=\"2\"");
+    const auto newPath = writeScd(directory, QStringLiteral("new.scd"), newFile);
+    QVERIFY(!oldPath.isEmpty());
+    QVERIFY(!newPath.isEmpty());
+
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/FileAnalysis/qml/pages/FileAnalysisWorkspacePage.qml")));
+    QScopedPointer<QObject> workspaceObject(component.createWithInitialProperties(
+        {{QStringLiteral("desktopLayout"), true}}));
+    QVERIFY2(workspaceObject, qPrintable(component.errorString()));
+    auto *workspace = qobject_cast<QQuickItem *>(workspaceObject.get());
+    QVERIFY(workspace);
+    QQuickWindow window;
+    window.resize(1320, 850);
+    workspace->setParentItem(window.contentItem());
+    workspace->setSize(QSizeF(1320, 850));
+    window.show();
+    QTest::qWait(100);
+
+    auto openFile = [workspace](const QString &path) {
+        return QMetaObject::invokeMethod(workspace, "openFileInTab",
+                                         Q_ARG(QVariant, QUrl::fromLocalFile(path)));
+    };
+    const auto activeDocument = [workspace] {
+        return workspace->property("activeDocument").value<QObject *>();
+    };
+    QVERIFY(openFile(oldPath));
+    auto *oldDocument = activeDocument();
+    QVERIFY(oldDocument);
+    QTRY_VERIFY_WITH_TIMEOUT(oldDocument->property("hasDocument").toBool(), 5000);
+    QVERIFY(openFile(newPath));
+    auto *newDocument = activeDocument();
+    QVERIFY(newDocument && oldDocument != newDocument);
+    QTRY_VERIFY_WITH_TIMEOUT(newDocument->property("hasDocument").toBool(), 5000);
+    // Explicitly start from the baseline tab; the other ready tab defaults as the new version.
+    QVERIFY(openFile(oldPath));
+    QCOMPARE(activeDocument(), oldDocument);
+    auto *openButton = workspace->findChild<QQuickItem *>(QStringLiteral("btn_fileanalysis_desktop_compare"));
+    QVERIFY(openButton && openButton->isEnabled());
+    const auto click = [&window](QQuickItem *item) {
+        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+                          item->mapToScene(QPointF(item->width()/2, item->height()/2)).toPoint());
+    };
+    click(openButton);
+    auto *dialog = workspace->findChild<QObject *>(QStringLiteral("dlg_scl_compare"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("opened").toBool());
+    auto *compareButton = dialog->findChild<QQuickItem *>(QStringLiteral("btn_scl_compare_run"));
+    QVERIFY(compareButton && compareButton->isEnabled());
+    click(compareButton);
+    auto *results = dialog->findChild<QQuickItem *>(QStringLiteral("lsv_scl_compare_results"));
+    QVERIFY(results);
+    QTRY_COMPARE_WITH_TIMEOUT(results->property("count").toInt(), 2, 5000);
+    const auto screenshot = window.grabWindow();
+    QVERIFY(!screenshot.isNull());
+    QVERIFY(QDir().mkpath(visualQaOutputDirectory()));
+    QVERIFY(screenshot.save(QDir(visualQaOutputDirectory()).filePath(QStringLiteral("scl-compare.png"))));
+    QVERIFY(QMetaObject::invokeMethod(dialog, "requestLocate",
+        Q_ARG(QString, QUrl::fromLocalFile(newPath).toString()), Q_ARG(QString, QStringLiteral("report")),
+        Q_ARG(QString, QStringLiteral("P_MU01/LD0/LLN0.RP_MMXU1"))));
+    QCOMPARE(activeDocument(), newDocument);
+    QTRY_VERIFY(!dialog->property("opened").toBool());
+    auto *newController = newDocument->property("activeController").value<QObject *>();
+    QVERIFY(newController);
+    QCOMPARE(newController->property("currentLocation").toString(), QStringLiteral("P_MU01/LD0/LLN0.RP_MMXU1"));
 }
 
 void ScdViewerControllerTest::opensMultipleDocumentTabs()

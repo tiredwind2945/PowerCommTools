@@ -19,6 +19,34 @@
 
 #include <cmath>
 #include <limits>
+#include <utility>
+
+namespace {
+
+using PointKind = Iec104DataModel::PointKind;
+
+// Only point-table telemetry categories with a supported process ASDU participate.
+// Integrated totals have a separate interrogation; step/bit string do not have
+// a corresponding point-table category in this workspace.
+PointKind stationInterrogationKind(quint8 typeId)
+{
+    if (Iec104Shared::isStatusTypeId(typeId))
+        return PointKind::Yx;
+    switch (typeId) {
+    case 9: case 10: case 11: case 12: case 13: case 14:
+    case 21: case 34: case 35: case 36:
+        return PointKind::Yc;
+    default:
+        return PointKind{};
+    }
+}
+
+quint64 interrogationPointKey(quint16 commonAddress, PointKind kind, quint32 ioa)
+{
+    return (quint64(commonAddress) << 32) | (quint64(kind) << 24) | ioa;
+}
+
+} // namespace
 
 Iec104ClientController::Iec104ClientController(QObject *parent)
     : Iec104ClientController(parent, nullptr)
@@ -133,6 +161,9 @@ Iec104ClientController::Iec104ClientController(
             m_interrogationPending = false;
             m_interrogationCompleted = false;
             m_interrogationFailed = false;
+            m_interrogationTimedOut = false;
+            m_interrogationStartedAtUtc = {};
+            resetInterrogationWindow();
             m_connectionError.clear();
             // 排查用事实：一次连接尝试从这里开始计时、重新计帧。
             m_attemptTimer.start();
@@ -209,7 +240,8 @@ Iec104ClientController::Iec104ClientController(
         m_interrogationLogContexts.erase(context);
         // Core 先通知断线再完成旧请求；同步状态回调可能已发起新连接。
         // 旧结果仍归入原会话日志，但不能覆盖新连接的界面状态。
-        const bool currentSession = record.sessionId == QString::number(m_logSession);
+        const bool currentSession = record.sessionId == QString::number(m_logSession)
+            && requestId == m_triageInterrogationRequest;
         if (currentSession) {
             m_interrogationPending = false;
             m_interrogationFailed = error.isError();
@@ -217,6 +249,7 @@ Iec104ClientController::Iec104ClientController(
             m_interrogationTimedOut = error.isError()
                 && error.code == PowerComm::ErrorCode::Timeout;
             if (error.isError()) {
+                m_giExpectedDefinitions.clear();
                 if (!m_manualDisconnectRequested)
                     m_connectionError = tr("总召失败：%1").arg(error.message);
             } else {
@@ -245,11 +278,18 @@ Iec104ClientController::Iec104ClientController(
         record.categoryLabel = tr("总召");
         record.summary = tr("总召完成");
         record.metadata.insert(QStringLiteral("requestState"), tr("完成"));
+        if (currentSession) {
+            record.metadata.insert(QStringLiteral("giReceivedPoints"), int(m_giPoints.size()));
+            record.metadata.insert(QStringLiteral("giSpontaneousPoints"), int(m_giSpontaneousPoints.size()));
+            record.metadata.insert(QStringLiteral("giCoverageCompared"), m_giDefinedPoints > 0);
+            record.metadata.insert(QStringLiteral("giExpectedPoints"), m_giDefinedPoints);
+            record.metadata.insert(QStringLiteral("giMatchedPoints"), m_giDefinedPoints - m_giMissingPoints);
+        }
         m_log.enqueueEvent(std::move(record));
         if (!currentSession)
             return;
         setErrorText({});
-        emit generalInterrogationCompleted(receivedDataCount());
+        emit generalInterrogationCompleted(int(m_giPoints.size()));
     });
     connect(&m_client, &PowerComm::Iec104::Iec104Client::diagnosticOccurred,
             this, [this](const PowerComm::Iec104::ProtocolDiagnostic &diagnostic) {
@@ -312,18 +352,30 @@ Iec104ClientController::Iec104ClientController(
         m_dataModel.updateSample(sample);
 
         // --- 排查用的会话事实：只记录，不判断（判断在 Iec104Triage）---
-        // 总召窗口：按"窗口内收到哪些点"统计，包含同期自发帧。
-        // 口径偏保守（宁可少报缺失），避免把"用 COT 3 应答总召"的装置误判成整表缺失。
-        if (m_interrogationPending) {
-            m_giIoas.insert(sample.ioa);
-            if (sample.quality == 0)
-                ++m_giValidQuality;
-            else
-                ++m_giInvalidQuality;
-        }
-        if (m_giCompletedAtUtc.isValid()
-            && sample.causeOfTransmission == 3 /* 自发 */) {
-            ++m_spontaneousSinceGi;
+        using PowerComm::Iec104::CauseOfTransmission;
+        using PowerComm::Iec104::toValue;
+        const bool spontaneous = sample.causeOfTransmission == toValue(CauseOfTransmission::Spontaneous);
+        const bool forStation = m_giBroadcast || sample.commonAddress == m_giCommonAddress;
+        if (!sample.test && !sample.negative && forStation) {
+            if (m_interrogationPending) {
+                const PointKind kind = stationInterrogationKind(sample.typeId);
+                if (kind != PointKind{}) {
+                    const quint64 key = interrogationPointKey(sample.commonAddress, kind, sample.ioa);
+                    if (sample.causeOfTransmission == toValue(CauseOfTransmission::InterrogatedByStation)) {
+                        m_giPoints.insert(key);
+                        if (sample.qualityPresent) {
+                            if (sample.quality == 0)
+                                ++m_giValidQuality;
+                            else
+                                ++m_giInvalidQuality;
+                        }
+                    } else if (spontaneous) {
+                        m_giSpontaneousPoints.insert(key);
+                    }
+                }
+            } else if (m_giCompletedAtUtc.isValid() && spontaneous) {
+                ++m_spontaneousSinceGi;
+            }
         }
         // CP24 缺少日期和小时，无法与当前时间比较；无效时标也不能沿用上一条。
         m_lastDeviceTimestamp = sample.timestamp.kind == PowerComm::Iec104::TimestampKind::Cp56Time2a
@@ -1149,12 +1201,17 @@ quint64 Iec104ClientController::submitGeneralInterrogation()
         m_log.enqueueEvent(std::move(submitted));
         m_interrogationLogContexts.insert(requestId, std::move(record));
         m_interrogationPending = true;
+        m_interrogationCompleted = false;
         m_triageInterrogationRequest = requestId;
         m_interrogationConfirmation = Iec104Triage::InterrogationConfirmation::Unknown;
         m_interrogationFailed = false;
         m_interrogationTimedOut = false;
         m_interrogationStartedAtUtc = QDateTime::currentDateTimeUtc();
         resetInterrogationWindow();
+        m_giCommonAddress = quint16(m_commonAddress);
+        m_giBroadcast = m_commonAddress == (m_commonAddressSize == 1 ? 255 : 65535);
+        if (!m_giBroadcast)
+            m_giExpectedDefinitions = m_dataModel.definitions();
         emit connectionSummaryChanged();
         refreshTriage();
     }
@@ -1308,7 +1365,11 @@ void Iec104ClientController::restoreLastPointTable()
 
 void Iec104ClientController::resetInterrogationWindow()
 {
-    m_giIoas.clear();
+    m_giExpectedDefinitions.clear();
+    m_giPoints.clear();
+    m_giSpontaneousPoints.clear();
+    m_giCommonAddress = 0;
+    m_giBroadcast = false;
     m_giValidQuality = 0;
     m_giInvalidQuality = 0;
     m_giDefinedPoints = 0;
@@ -1323,24 +1384,31 @@ void Iec104ClientController::finishInterrogationWindow()
     m_giCompletedAtUtc = QDateTime::currentDateTimeUtc();
     m_spontaneousSinceGi = 0;
 
+    // The point list belongs to one station and has no per-row common address.
+    // A broadcast may receive multiple stations; it is not a coverage baseline.
+    if (m_giBroadcast)
+        return;
+
     int defined = 0;
     int missing = 0;
     QStringList examples;
-    for (const Iec104PointDefinition &point : m_dataModel.definitions()) {
-        // 只有四遥点在总召范围内；其余类型（步位置、比特串、累计量）不参与完整性比对。
-        if (point.type < 1 || point.type > 4)
+    for (const Iec104PointDefinition &point : std::as_const(m_giExpectedDefinitions)) {
+        const auto kind = static_cast<PointKind>(point.type);
+        if (kind != PointKind::Yx && kind != PointKind::Yc)
             continue;
         ++defined;
-        if (m_giIoas.contains(quint32(point.ioa)))
+        if (m_giPoints.contains(interrogationPointKey(m_giCommonAddress, kind, quint32(point.ioa))))
             continue;
         ++missing;
         // 结论正文只引用前 3 个，其余留给界面清单，避免把整表塞进一句话。
         if (examples.size() < 50) {
             const QString name = point.name.isEmpty() ? tr("未命名点") : point.name;
-            examples.append(QStringLiteral("%1 %2")
-                                .arg(Iec104Shared::formatIoa(quint32(point.ioa)), name));
+            examples.append(QStringLiteral("%1 · %2 %3")
+                                .arg(kind == PointKind::Yx ? tr("遥信") : tr("遥测"),
+                                     Iec104Shared::formatIoa(quint32(point.ioa)), name));
         }
     }
+    m_giExpectedDefinitions.clear();
     m_giDefinedPoints = defined;
     m_giMissingPoints = missing;
     m_giMissingExamples = examples;
@@ -1382,7 +1450,7 @@ Iec104Triage::Input Iec104ClientController::triageInput() const
     input.lastError = m_connectionError;
     input.lastCommandFailed = m_lastCommandFailed;
     input.lastCommandFailure = m_lastCommandFailure;
-    input.giReceivedPoints = int(m_giIoas.size());
+    input.giReceivedPoints = int(m_giPoints.size());
     input.giDefinedPoints = m_giDefinedPoints;
     input.giMissingPoints = m_giMissingPoints;
     input.giMissingExamples = m_giMissingExamples;
@@ -1475,9 +1543,11 @@ QVariantMap Iec104ClientController::triage() const
 void Iec104ClientController::refreshTriage()
 {
     const QVariantMap current = triage();
-    if (current == m_publishedTriage)
+    const QVariantMap details = triageDetails();
+    if (current == m_publishedTriage && details == m_publishedTriageDetails)
         return;
     m_publishedTriage = current;
+    m_publishedTriageDetails = details;
     emit triageChanged();
 }
 
@@ -1494,8 +1564,11 @@ QVariantMap Iec104ClientController::triageDetails() const
         missing.append(example);
 
     QVariantMap details;
+    details.insert(QStringLiteral("interrogationCompleted"), m_interrogationCompleted);
     details.insert(QStringLiteral("definedCount"), m_giDefinedPoints);
-    details.insert(QStringLiteral("receivedCount"), int(m_giIoas.size()));
+    details.insert(QStringLiteral("matchedCount"), m_giDefinedPoints - m_giMissingPoints);
+    details.insert(QStringLiteral("windowSpontaneousCount"), int(m_giSpontaneousPoints.size()));
+    details.insert(QStringLiteral("receivedCount"), int(m_giPoints.size()));
     details.insert(QStringLiteral("missingCount"), m_giMissingPoints);
     details.insert(QStringLiteral("missingExamples"), missing);
     details.insert(QStringLiteral("qualityValid"), m_giValidQuality);
@@ -1571,9 +1644,9 @@ bool Iec104ClientController::copyTriageMissingList()
         return false;
     QStringList lines;
     lines.reserve(m_giMissingExamples.size() + 1);
-    lines.append(tr("点表 %1 点，本次总召收到 %2 点，缺 %3 点（前 %4 个）：")
+    lines.append(tr("本次总召应收 %1 点，匹配 %2 点，缺 %3 点（前 %4 个）：")
                      .arg(m_giDefinedPoints)
-                     .arg(m_giIoas.size())
+                     .arg(m_giDefinedPoints - m_giMissingPoints)
                      .arg(m_giMissingPoints)
                      .arg(m_giMissingExamples.size()));
     lines.append(m_giMissingExamples);

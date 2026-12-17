@@ -48,6 +48,16 @@ SplitView {
         root.dataObjectTableView.setColumnWidth(column, resizedWidth)
     }
 
+    function locateComparisonObject(category, path) {
+        searchField.clear()
+        const target = root.controller.locateComparisonObject(category, path)
+        if (!target.valid)
+            return false
+        treeView.expandToIndex(target)
+        treeView.positionViewAtIndex(target, TableView.Contain)
+        return true
+    }
+
     function expandPrimaryTree() {
         Qt.callLater(function() {
             if (treeView.rows > 0)

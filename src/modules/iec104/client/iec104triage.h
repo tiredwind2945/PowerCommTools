@@ -58,15 +58,15 @@ struct Input
     QString lastCommandFailure;
 
     // --- 总召完整性（只在总召窗口内统计）---
-    /// 本次总召收到的不同 IOA 数。
+    /// 本次总召应答（COT 20）的不同业务点数。
     int giReceivedPoints = 0;
-    /// 点表里可参与总召的点数；0 表示未导入点表，无法判断完整性。
+    /// 点表里可参与总召的点数；0 表示没有可比较数据点，无法判断完整性。
     int giDefinedPoints = 0;
     int giMissingPoints = 0;
     /// 缺失点的示例标识（如 "0x004003 主变油温"），供界面直接展示。
     QStringList giMissingExamples;
 
-    // --- 质量码（总召观察窗口内按样本次数统计，同一 IOA 可重复）---
+    // --- 质量码（总召应答内按有质量码的样本计数）---
     int giValidQuality = 0;
     int giInvalidQuality = 0;
 

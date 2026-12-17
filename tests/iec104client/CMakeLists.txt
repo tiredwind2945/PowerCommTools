@@ -76,7 +76,8 @@ add_test(NAME iec104connectionworkflow COMMAND iec104clienttest
     reconnectsAutomaticallyAfterServerRestart connectsAndReceivesGeneralInterrogationData
     oneByteCommonAddressInterrogation
     triageUsesOnlyCurrentCompleteTimestamp
-    notifiesGeneralInterrogationCompletion generalInterrogationResultsKeepRequestSession
+    notifiesGeneralInterrogationCompletion separatesStationInterrogationFromSpontaneousAndCommands
+    generalInterrogationResultsKeepRequestSession
     triageUsesStructuredStages
     loadsIec104Page triageViewMatchesSession failedImportKeepsAutoConnectDialogOpen
     successfulImportClosesDialog
