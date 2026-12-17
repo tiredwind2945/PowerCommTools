@@ -256,7 +256,8 @@ ctest --test-dir .build/controlsqt610 -C Debug -R "^styledcontrols$" --output-on
 ### 套件启动台
 
 从同一套安装目录启动 `PowerCommTools`。工作台从安装目录打开 104、61850、文件浏览和网络调试，
-因此整套打包应把四个子程序放在同一可执行目录。单协议发布包仍直接打开其独立程序。
+因此整套打包应把四个子程序放在同一可执行目录。Modbus 和 103 卡片仅显示「后续接入」，不会启动子程序。
+单协议发布包仍直接打开其独立程序。
 如需旧式左导航页面，可使用 `PowerCommTools --classic`。工作台不会关闭从其他入口独立打开的工具。
 
 在已设置 `POWERCOMMTOOLS_BUILD_TESTS=ON` 的构建目录中，可在隔离的 X11 会话里复核工作台

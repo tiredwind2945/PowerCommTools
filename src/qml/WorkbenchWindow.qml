@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
+import PowerComm.AppSupport
 import PowerComm.Controls
 import PowerComm.Services
 
@@ -8,28 +10,36 @@ ApplicationWindow {
     id: window
     objectName: "powercomm_workbench"
     title: qsTr("PowerCommTools 工作台")
-    width: Math.min(620, Screen.desktopAvailableWidth || 620)
-    height: Math.min(420, Screen.desktopAvailableHeight || 420)
+    width: Math.min(832, Screen.desktopAvailableWidth || 832)
+    height: Math.min(426, Screen.desktopAvailableHeight || 426)
     minimumWidth: Math.min(360, Screen.desktopAvailableWidth || 360)
     minimumHeight: Math.min(285, Screen.desktopAvailableHeight || 285)
     visible: true
-    color: Theme.darkPalette ? Theme.windowBackground : "#f3f6fb"
+    color: "transparent"
+    flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint
+           | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
+    readonly property real frameRadius: visibility === Window.Maximized ? 0 : 10
+    readonly property color bodyTint: Theme.darkPalette ? Theme.windowBackground : "#f5f8fd"
+    readonly property color frameBorder: Theme.darkPalette ? Theme.windowBorder : "#bccee8"
+    readonly property color sectionDivider: Theme.darkPalette ? Theme.border : "#d7e4f5"
 
     // Keep the review palette local to the launcher; other tools use their own theme.
-    readonly property color workbenchTitle: Theme.darkPalette ? Theme.titleText : "#142d4e"
+    readonly property color workbenchTitle: Theme.darkPalette ? Theme.titleText : "#152f51"
     readonly property color workbenchSection: Theme.darkPalette ? Theme.primaryText : "#385374"
-    readonly property color workbenchSecondary: Theme.darkPalette ? Theme.secondaryText : "#4e668a"
-    readonly property color workbenchBorder: Theme.darkPalette ? Theme.border : "#d2e0f4"
-    readonly property color workbenchSelected: Theme.darkPalette ? Theme.surfaceBlue : "#eff5ff"
-    readonly property color workbenchSelectedBorder: Theme.darkPalette ? Theme.accent : "#95bdf6"
-    readonly property color workbenchIdleBadge: Theme.darkPalette ? Theme.surfaceBlue : "#edf2f8"
+    readonly property color workbenchSecondary: Theme.darkPalette ? Theme.secondaryText : "#536987"
+    readonly property color workbenchBorder: Theme.darkPalette ? Theme.border : "#cfe0f5"
+    readonly property color workbenchSelected: Theme.darkPalette ? Theme.surfaceBlue : "#f0f6ff"
+    readonly property color workbenchSelectedBorder: Theme.darkPalette ? Theme.accent : "#a0c3f2"
+    readonly property color workbenchIdleBadge: Theme.darkPalette ? Theme.surfaceBlue : "#f0f4f9"
 
     property bool closeApproved: false
     property int selectedTool: -1
-    readonly property int columns: width < 550 ? 1 : 2
+    readonly property int columns: width < 620 ? 1 : 2
     readonly property var protocolTools: [
         { id: 0, name: "PowerComm104", detail: qsTr("IEC 104 通信调试"), protocolCode: "104" },
-        { id: 1, name: "PowerComm61850", detail: qsTr("IEC 61850 MMS 通信调试"), protocolCode: "61850" }
+        { id: 1, name: "PowerComm61850", detail: qsTr("IEC 61850 MMS 通信调试"), protocolCode: "61850" },
+        { id: -1, name: "PowerCommModbus", detail: "Modbus TCP / RTU", protocolCode: "MOD", planned: true },
+        { id: -2, name: "PowerComm103", detail: "IEC 60870-5-103", protocolCode: "103", planned: true }
     ]
     readonly property var utilityTools: [
         { id: 2, name: qsTr("文件浏览"), detail: qsTr("打开并查看本地工程文件"), icon: "file-browser.svg" },
@@ -62,6 +72,7 @@ ApplicationWindow {
 
     function statusText(status) {
         switch (status) {
+        case "planned": return qsTr("后续接入")
         case "running": return qsTr("运行中")
         case "starting": return qsTr("启动中")
         case "closing": return qsTr("退出中")
@@ -75,20 +86,23 @@ ApplicationWindow {
     component ToolEntry: ItemDelegate {
         id: entry
         required property var tool
+        readonly property bool planned: tool.planned === true
         readonly property string status: {
+            if (planned)
+                return "planned"
             // The revision changes whenever a tool transitions, without rebuilding
             // the delegate and losing keyboard focus.
             const revision = workbench.revision
             return workbench.state(tool.id)
         }
-        readonly property bool cardHighlighted: window.selectedTool === tool.id || hovered
+        readonly property bool cardHighlighted: !planned && (window.selectedTool === tool.id || hovered)
         readonly property bool running: status === "running"
         readonly property bool warning: status === "failed" || status === "unresponsive"
         objectName: "workbench_tool_" + tool.id
-        enabled: !workbench.closing && status !== "missing"
+        enabled: !planned && !workbench.closing && status !== "missing"
         focusPolicy: Qt.StrongFocus
         hoverEnabled: true
-        padding: 9
+        padding: 10
         implicitHeight: 60
         text: tool.name
         Accessible.name: tool.name + " · " + window.statusText(status)
@@ -108,27 +122,44 @@ ApplicationWindow {
 
         background: Rectangle {
             radius: 7
-            color: entry.cardHighlighted ? window.workbenchSelected : Theme.surface
+            antialiasing: true
+            color: entry.planned ? (Theme.darkPalette ? Theme.surfaceMuted : "#f8fafd")
+                                : entry.cardHighlighted ? window.workbenchSelected : Theme.surface
             border.color: entry.visualFocus ? Theme.accent
                          : entry.cardHighlighted ? window.workbenchSelectedBorder : window.workbenchBorder
-            border.width: entry.visualFocus ? 2 : 1
+            border.width: entry.planned ? 0 : entry.visualFocus ? 2 : 1
+            Shape {
+                anchors.fill: parent
+                visible: entry.planned
+                preferredRendererType: Shape.CurveRenderer
+                ShapePath {
+                    fillColor: "transparent"
+                    strokeColor: window.workbenchBorder
+                    strokeWidth: 1
+                    strokeStyle: ShapePath.DashLine
+                    dashPattern: [3, 2]
+                    PathRectangle { x: 0.5; y: 0.5; width: entry.width - 1; height: entry.height - 1; radius: 7 }
+                }
+            }
         }
         contentItem: RowLayout {
-            spacing: 8
+            spacing: 7
             Item {
                 Layout.preferredWidth: 36
                 Layout.preferredHeight: 36
                 Layout.alignment: Qt.AlignVCenter
                 Loader {
                     anchors.fill: parent
-                    sourceComponent: entry.tool.protocolCode ? protocolBadge : utilityIcon
+                    sourceComponent: entry.tool.protocolCode === "103" ? planned103
+                                     : entry.tool.protocolCode ? protocolBadge : utilityIcon
                 }
                 Component {
                     id: protocolBadge
                     Rectangle {
                         anchors.fill: parent
-                        anchors.margins: 1
+                        anchors.margins: 3
                         radius: 7
+                        antialiasing: true
                         // Rounded app tile and blue base from the review art.
                         // Live text stays sharp at fractional DPI and needs no SVG fonts.
                         gradient: Gradient {
@@ -140,17 +171,17 @@ ApplicationWindow {
                         Text {
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: 3
-                            text: "IEC"
-                            font.pixelSize: 7
+                            text: entry.tool.protocolCode === "MOD" ? "MOD" : "IEC"
+                            font.pixelSize: entry.tool.protocolCode === "MOD" ? 9 : 6
                             font.weight: Font.DemiBold
                             color: "#174476"
                         }
                         Text {
                             id: protocolCode
                             anchors.horizontalCenter: parent.horizontalCenter
-                            y: 11
-                            text: entry.tool.protocolCode
-                            font.pixelSize: 14
+                            y: 10
+                            text: entry.tool.protocolCode === "MOD" ? "BUS" : entry.tool.protocolCode
+                            font.pixelSize: entry.tool.protocolCode === "MOD" ? 9 : 12
                             font.weight: Font.Bold
                             color: "#06275f"
                             transform: Scale {
@@ -165,6 +196,31 @@ ApplicationWindow {
                             height: 2
                             radius: 1
                             color: "#70f5ff"
+                        }
+                    }
+                }
+                Component {
+                    id: planned103
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        radius: 7
+                        color: Theme.darkPalette ? Theme.surfaceBlue : "#ebf0f8"
+                        Text {
+                            x: 0; width: parent.width; y: 4
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "IEC"
+                            font.pixelSize: 8
+                            font.weight: Font.DemiBold
+                            color: window.workbenchSecondary
+                        }
+                        Text {
+                            x: 0; width: parent.width; y: 13
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "103"
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                            color: window.workbenchSecondary
                         }
                     }
                 }
@@ -201,8 +257,9 @@ ApplicationWindow {
                 Layout.preferredWidth: stateContents.implicitWidth + 10
                 Layout.preferredHeight: 21
                 radius: 6
-                color: entry.running ? Theme.successSoft
-                     : entry.warning ? Theme.dangerSoft : window.workbenchIdleBadge
+                color: entry.running ? (Theme.darkPalette ? Theme.successSoft : "#e6f5ec")
+                     : entry.warning ? Theme.dangerSoft
+                     : entry.planned && !Theme.darkPalette ? "#edf1f7" : window.workbenchIdleBadge
                 Row {
                     id: stateContents
                     anchors.centerIn: parent
@@ -226,26 +283,195 @@ ApplicationWindow {
         }
     }
 
+    component ChromeButton: AppButton {
+        id: button
+        required property string glyphPath
+        width: 43
+        height: 40
+        windowControlStyle: true
+        subtle: true
+        leftPadding: 0
+        rightPadding: 0
+        Shape {
+            anchors.centerIn: parent
+            width: 14
+            height: 14
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: button.effectiveIconColor
+                strokeWidth: 1
+                capStyle: ShapePath.RoundCap
+                joinStyle: ShapePath.RoundJoin
+                PathSvg { path: button.glyphPath }
+            }
+        }
+    }
+
+    WindowChrome {
+        id: chrome
+        window: window
+        titleBarItem: titleBar
+        maximizeButtonItem: maximizeButton
+        darkFrame: Theme.darkPalette
+        interactiveItems: [minimizeButton, closeButton]
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: window.bodyTint
+        radius: window.frameRadius
+        antialiasing: true
+    }
+
+    Rectangle {
+        id: titleBar
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.margins: 1
+        height: 43
+        topLeftRadius: Math.max(0, window.frameRadius - 1)
+        topRightRadius: topLeftRadius
+        color: Theme.surface
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: window.sectionDivider
+        }
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 15
+            anchors.rightMargin: 0
+            spacing: 9
+            Image {
+                Layout.preferredWidth: 19
+                Layout.preferredHeight: 19
+                source: "qrc:/qt/qml/PowerComm/AppSupport/icons/app.png"
+                fillMode: Image.PreserveAspectFit
+                mipmap: true
+            }
+            Label {
+                Layout.fillWidth: true
+                text: window.title
+                color: window.workbenchTitle
+                font.pixelSize: 14
+                font.weight: Font.Bold
+                elide: Text.ElideRight
+            }
+            Row {
+                Layout.alignment: Qt.AlignVCenter
+                ChromeButton {
+                    id: minimizeButton
+                    objectName: "btn_workbench_minimize"
+                    glyphPath: "M2 7 H12"
+                    Accessible.name: qsTr("最小化")
+                    onClicked: window.showMinimized()
+                }
+                ChromeButton {
+                    id: maximizeButton
+                    objectName: "btn_workbench_maximize"
+                    glyphPath: window.visibility === Window.Maximized
+                               ? "M4 4 V2 H12 V10 H10 M2 4 H10 V12 H2 Z"
+                               : "M2.5 2.5 H11.5 V11.5 H2.5 Z"
+                    forcedHover: chrome.maximizeButtonHovered
+                    Accessible.name: window.visibility === Window.Maximized ? qsTr("还原") : qsTr("最大化")
+                    onClicked: chrome.toggleMaximized()
+                }
+                ChromeButton {
+                    id: closeButton
+                    objectName: "btn_workbench_close"
+                    glyphPath: "M2.5 2.5 L11.5 11.5 M11.5 2.5 L2.5 11.5"
+                    dangerAction: true
+                    Accessible.name: qsTr("关闭")
+                    onClicked: window.close()
+                }
+            }
+        }
+        DragHandler {
+            enabled: !chrome.nativeChromeAvailable
+            target: null
+            property bool manualMove: false
+            property point pressPosition
+            property rect initialGeometry
+            onActiveChanged: {
+                if (!active) {
+                    manualMove = false
+                    return
+                }
+                pressPosition = chrome.pointerGlobalPosition()
+                initialGeometry = chrome.pointerWindowGeometry()
+                manualMove = !window.startSystemMove()
+            }
+            onCentroidChanged: {
+                if (!manualMove)
+                    return
+                const position = chrome.pointerGlobalPosition()
+                chrome.setWindowGeometry(Qt.rect(
+                    initialGeometry.x + position.x - pressPosition.x,
+                    initialGeometry.y + position.y - pressPosition.y,
+                    initialGeometry.width, initialGeometry.height))
+            }
+        }
+        TapHandler {
+            enabled: !chrome.nativeChromeAvailable
+            acceptedButtons: Qt.LeftButton
+            onDoubleTapped: chrome.toggleMaximized()
+        }
+    }
+
+    Rectangle {
+        id: footer
+        objectName: "workbench_footer"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: 1
+        height: 32
+        bottomLeftRadius: Math.max(0, window.frameRadius - 1)
+        bottomRightRadius: bottomLeftRadius
+        color: Theme.darkPalette ? Theme.surface : "#fbfdff"
+        Rectangle { width: parent.width; height: 1; color: window.sectionDivider }
+        Label {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 15
+            anchors.verticalCenter: parent.verticalCenter
+            color: window.workbenchSecondary
+            font.pixelSize: 11
+            text: workbench.notice.length ? workbench.notice
+                                          : qsTr("PowerCommTools 工作台 · %1").arg(Qt.application.version)
+            elide: Text.ElideRight
+            ToolTip.visible: footerHover.hovered && truncated
+            ToolTip.text: text
+            HoverHandler { id: footerHover }
+        }
+    }
+
     ScrollView {
         id: scroll
-        anchors.fill: parent
-        anchors.margins: 18
+        anchors { top: titleBar.bottom; bottom: footer.top; left: parent.left; right: parent.right }
+        anchors.leftMargin: 24
+        anchors.rightMargin: 24
+        anchors.topMargin: 18
         clip: true
         contentWidth: availableWidth
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
         ColumnLayout {
             width: scroll.availableWidth
-            spacing: 7
+            spacing: 0
 
             RowLayout {
                 Layout.fillWidth: true
-                Layout.bottomMargin: 1
+                Layout.preferredHeight: 43
+                Layout.bottomMargin: 9
                 spacing: 8
                 Label {
                     text: qsTr("应用")
                     color: window.workbenchTitle
-                    font.pixelSize: 23
+                    font.pixelSize: 24
                     font.weight: Font.Bold
                 }
                 Item { Layout.fillWidth: true }
@@ -253,10 +479,13 @@ ApplicationWindow {
                     visible: window.columns === 2
                     text: qsTr("双击启动，已运行则切回原窗口")
                     color: window.workbenchSecondary
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                 }
             }
             Label {
+                Layout.preferredHeight: 18
+                Layout.bottomMargin: 8
+                verticalAlignment: Text.AlignVCenter
                 text: qsTr("协议调试")
                 color: window.workbenchSection
                 font.pixelSize: 13
@@ -265,7 +494,7 @@ ApplicationWindow {
             GridLayout {
                 Layout.fillWidth: true
                 columns: window.columns
-                columnSpacing: 8
+                columnSpacing: 10
                 rowSpacing: 8
                 uniformCellWidths: true
                 Repeater {
@@ -274,7 +503,10 @@ ApplicationWindow {
                 }
             }
             Label {
-                Layout.topMargin: 7
+                Layout.topMargin: 17
+                Layout.preferredHeight: 18
+                Layout.bottomMargin: 7
+                verticalAlignment: Text.AlignVCenter
                 text: qsTr("辅助工具")
                 color: window.workbenchSection
                 font.pixelSize: 13
@@ -283,7 +515,7 @@ ApplicationWindow {
             GridLayout {
                 Layout.fillWidth: true
                 columns: window.columns
-                columnSpacing: 8
+                columnSpacing: 10
                 rowSpacing: 8
                 uniformCellWidths: true
                 Repeater {
@@ -292,22 +524,31 @@ ApplicationWindow {
                 }
             }
             Label {
-                visible: window.columns === 1 && !workbench.notice.length
+                Layout.topMargin: 10
+                visible: window.columns === 1
                 text: qsTr("双击启动，已运行则切回原窗口")
-                color: Theme.secondaryText
+                color: window.workbenchSecondary
                 font.pixelSize: 11
             }
-            Label {
-                id: notice
-                objectName: "workbench_notice"
-                visible: text.length > 0
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: workbench.notice
-                color: Theme.secondaryText
-                font.pixelSize: 12
-            }
+            Item { Layout.preferredHeight: 16 }
         }
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: "transparent"
+        radius: window.frameRadius
+        border.color: window.frameBorder
+        visible: window.visibility !== Window.Maximized
+        antialiasing: true
+    }
+
+    WindowResizeHandles {
+        anchors.fill: parent
+        targetWindow: window
+        chrome: chrome
+        enabled: !chrome.nativeChromeAvailable && window.visibility !== Window.Maximized
+        z: 1000
     }
 
     AppDialog {

@@ -159,8 +159,8 @@ for message in peer.makefile("rb"):
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     try:
         workbench = wait_for(lambda: windows("PowerCommTools 工作台"), "Fixture launcher missing")[0]
-        click(workbench, 152, 108, double=True)
-        click(workbench, 451, 108, double=True)
+        click(workbench, 220, 168, double=True)
+        click(workbench, 620, 168, double=True)
         time.sleep(0.55)
         close(workbench)
         time.sleep(0.35)
@@ -192,11 +192,15 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
     try:
         workbench = wait_for(lambda: windows("PowerCommTools 工作台"), "Missing launcher")[0]
         targets = [
-            ("PowerComm104", 152, 108),
-            ("PowerComm61850", 451, 108),
-            ("PowerCommTools · 文件浏览", 152, 208),
-            ("PowerCommTools · 网络调试", 451, 208),
+            ("PowerComm104", 220, 168),
+            ("PowerComm61850", 620, 168),
+            ("PowerCommTools · 文件浏览", 220, 335),
+            ("PowerCommTools · 网络调试", 620, 335),
         ]
+        for x in (220, 620):
+            click(workbench, x, 236, double=True)
+        assert not windows("PowerCommModbus") and not windows("PowerComm103")
+        print("PASS: planned protocol cards do not launch tools", flush=True)
         opened = {}
         for prefix, x, y in targets:
             click(workbench, x, y, double=True)
@@ -220,7 +224,7 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
         screenshot(workbench, "workbench-running.png")
         print("PASS: closing one tool is isolated and it can be reopened", flush=True)
 
-        close(workbench)
+        click(workbench, 810, 22)
         time.sleep(0.45)
         screenshot(workbench, "workbench-exit.png")
         press(workbench, "Escape")
@@ -228,7 +232,7 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
         assert all(windows(p) for p, _, _ in targets)
         print("PASS: cancel leaves all tools open", flush=True)
 
-        close(workbench)
+        click(workbench, 810, 22)
         time.sleep(0.35)
         press(workbench, "Tab")
         press(workbench, "Return")
