@@ -148,7 +148,7 @@ Linux 桌面运行还需要 Qt xcb 插件的系统依赖；Ubuntu 缺少 `libxcb
 sh install/bin/build.sh
 ```
 
-脚本使用 `.build/linux-local-release`，将四个程序安装到 `install/bin`。默认并行编译 4 个任务，
+脚本使用 `.build/linux-local-release`，将启用的程序安装到 `install/bin`。默认并行编译 4 个任务，
 可通过 `BUILD_JOBS` 调整。如果 Qt 安装在 `~/Qt/6.10*/gcc_64`，脚本会自动查找；其他位置
 请设置 `CMAKE_PREFIX_PATH`。
 
@@ -187,7 +187,7 @@ cmake --install .build/linux-debug
 Qt、QML、ICU、XCB/XKB 和所需的非系统库随包提供；glibc、图形驱动和桌面服务仍由目标系统提供。
 发布包基于 CI 的 Ubuntu 20.04 构建环境，跨发行版兼容性需要在目标机验证。
 
-`packaging/package_linux.sh` 同时用于本地发布：消费 `install/` 目录中已安装的四个 Release
+`packaging/package_linux.sh` 同时用于本地发布：消费 `install/` 目录中已安装的 Release
 可执行文件，将其与通过 `ldd` 收集的 Qt/PowerCommCore 共享库、Qt 插件与 QML 模块打包为
 自包含的 tar.gz，并生成带 `LD_LIBRARY_PATH` / `QT_PLUGIN_PATH` / `QML2_IMPORT_PATH` 的
 启动脚本。本地验证时可显式执行：
@@ -200,7 +200,7 @@ bash packaging/package_linux.sh install/linux-release dist
 
 - `.build/<preset>`：编译中间文件；
 - `install/<preset>`：安装后的可运行目录；
-- `install/bin`：本地脚本 `build.sh` 和安装后的四个可执行文件；
+- `install/bin`：本地脚本 `build.sh` 和安装后的可执行文件；
 - `dist/`：部署目录和最终压缩包。
 
 ## 独立测试验证
@@ -251,3 +251,21 @@ ctest --test-dir .build/controlsqt610 -C Debug -R "^styledcontrols$" --output-on
 
 测试覆盖输入、只读、禁用、键盘选择、滚动条拖动、菜单触发、弹窗确认/取消，
 并在测试目录生成控件截图；不创建主窗口或启动主程序。
+
+
+### 套件启动台
+
+从同一套安装目录启动 `PowerCommTools`。工作台从安装目录打开 104、61850、文件浏览和网络调试，
+因此整套打包应把四个子程序放在同一可执行目录。单协议发布包仍直接打开其独立程序。
+如需旧式左导航页面，可使用 `PowerCommTools --classic`。工作台不会关闭从其他入口独立打开的工具。
+
+在已设置 `POWERCOMMTOOLS_BUILD_TESTS=ON` 的构建目录中，可在隔离的 X11 会话里复核工作台
+（需要 Xvfb、XTest、xauth、xwininfo、xprop 和 Python 3）：
+
+```sh
+cmake --build .build/workbench-check --target powercommtools --parallel 4
+ctest --test-dir .build/workbench-check -R '^workbenchlauncherlifecycle$' --output-on-failure --no-tests=error
+```
+
+该测试打开四个窗口、检查重复启动、单工具关闭与退出确认，并用隔离进程覆盖未保存内容的退出阻止；
+不会连接设备。Windows 任务栏分组和前台激活需在 Windows 实机复验。

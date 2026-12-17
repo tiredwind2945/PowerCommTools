@@ -12,6 +12,7 @@ ApplicationWindow {
     default property alias pageData: pageHost.data
     property string applicationTitle: "PowerComm"
     property bool closeAfterCleanup: false
+    property bool discardUnsavedSnapshot: false
     property var modeOptions: []
     property string modeSelectorSubtitle: qsTr("选择本次要使用的工作模式")
     property string selectedModeId: ""
@@ -67,6 +68,15 @@ ApplicationWindow {
 
     function managedPage() {
         return pageHost.children.length > 0 ? pageHost.children[0] : null
+    }
+
+    function workbenchCanClose() {
+        for (let index = 0; index < diagnosticLogControllers.length; ++index) {
+            const controller = diagnosticLogControllers[index]
+            if (controller && controller.snapshotUnsaved)
+                return false
+        }
+        return true
     }
 
     function completeClose() {
@@ -129,9 +139,46 @@ ApplicationWindow {
     onModeOptionsChanged: Qt.callLater(initializeModeSelection)
     onThemeModesChanged: ensureAllowedTheme()
     onClosing: close => {
+        if (!closeAfterCleanup && !discardUnsavedSnapshot && !workbenchCanClose()) {
+            close.accepted = false
+            unsavedSnapshotDialog.open()
+            return
+        }
         const page = managedPage()
         if (!closeAfterCleanup && page && page.requestClose && !page.requestClose())
             close.accepted = false
+        discardUnsavedSnapshot = false
+    }
+
+    AppDialog {
+        id: unsavedSnapshotDialog
+        anchors.centerIn: parent
+        width: Math.min(420, window.width - 32)
+        modal: true
+        title: qsTr("有未保存的通信快照")
+        onOpened: keepWindowOpen.forceActiveFocus()
+        contentItem: Label {
+            text: qsTr("退出会丢弃尚未保存的快照。可先返回并保存。")
+            color: Theme.secondaryText
+            wrapMode: Text.Wrap
+        }
+        footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            padding: 12
+            AppButton {
+                id: keepWindowOpen
+                text: qsTr("返回保存")
+                DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
+            }
+            AppButton {
+                text: qsTr("放弃快照并退出")
+                DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            }
+        }
+        onAccepted: {
+            window.discardUnsavedSnapshot = true
+            window.close()
+        }
     }
 
     WindowChrome {

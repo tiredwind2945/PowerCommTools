@@ -1,0 +1,251 @@
+"""Run under Xvfb with an explicit suite bin directory. No device traffic."""
+import ctypes as c
+import os
+from pathlib import Path
+import re
+import signal
+import socket
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+X11 = c.CDLL("libX11.so.6")
+Xtst = c.CDLL("libXtst.so.6")
+display_type = c.c_void_p
+window_type = c.c_ulong
+
+
+def bind(lib, name, result, *args):
+    function = getattr(lib, name)
+    function.restype = result
+    function.argtypes = list(args)
+    return function
+
+
+class ClientMessage(c.Structure):
+    _fields_ = [
+        ("type", c.c_int), ("serial", c.c_ulong), ("send_event", c.c_int),
+        ("display", display_type), ("window", window_type), ("message_type", c.c_ulong),
+        ("format", c.c_int), ("data", c.c_long * 5)
+    ]
+
+
+class Event(c.Union):
+    _fields_ = [("client", ClientMessage), ("padding", c.c_long * 24)]
+
+
+open_display = bind(X11, "XOpenDisplay", display_type, c.c_char_p)
+intern_atom = bind(X11, "XInternAtom", c.c_ulong, display_type, c.c_char_p, c.c_int)
+send_event = bind(X11, "XSendEvent", c.c_int, display_type, window_type, c.c_int, c.c_long, c.POINTER(Event))
+sync = bind(X11, "XSync", c.c_int, display_type, c.c_int)
+raise_window = bind(X11, "XRaiseWindow", c.c_int, display_type, window_type)
+set_focus = bind(X11, "XSetInputFocus", c.c_int, display_type, window_type, c.c_int, c.c_ulong)
+keysym = bind(X11, "XStringToKeysym", c.c_ulong, c.c_char_p)
+keycode = bind(X11, "XKeysymToKeycode", c.c_uint, display_type, c.c_ulong)
+motion = bind(Xtst, "XTestFakeMotionEvent", c.c_int, display_type, c.c_int, c.c_int, c.c_int, c.c_ulong)
+button = bind(Xtst, "XTestFakeButtonEvent", c.c_int, display_type, c.c_uint, c.c_int, c.c_ulong)
+fake_key = bind(Xtst, "XTestFakeKeyEvent", c.c_int, display_type, c.c_uint, c.c_int, c.c_ulong)
+display = open_display(None)
+assert display, "Run this smoke test inside an isolated Xvfb display"
+
+
+def wait_for(predicate, description):
+    deadline = time.monotonic() + 12
+    while time.monotonic() < deadline:
+        result = predicate()
+        if result:
+            return result
+        time.sleep(0.10)
+    raise AssertionError(description)
+
+
+def windows(prefix):
+    # Keep the check valid when a system translation is active.
+    equivalents = {
+        "PowerCommTools 工作台": "PowerCommTools Workbench",
+        "PowerCommTools · 文件浏览": "PowerCommTools · File Browser",
+        "PowerCommTools · 网络调试": "PowerCommTools · Network Diagnostics",
+    }
+    prefixes = (prefix, equivalents.get(prefix, prefix))
+    tree = subprocess.check_output(["xwininfo", "-root", "-tree"], text=True)
+    result = []
+    for id_, title, width, height in re.findall(r'\b(0x[\da-f]+) "([^"]+)": .*?\s+(\d+)x(\d+)\+', tree):
+        if title.startswith(prefixes) and int(width) > 200 and int(height) > 200:
+            info = subprocess.run(["xwininfo", "-id", id_], capture_output=True, text=True)
+            if info.returncode == 0 and "Map State: IsViewable" in info.stdout:
+                result.append(int(id_, 16))
+    return result
+
+
+def focus(w):
+    raise_window(display, w)
+    set_focus(display, w, 2, 0)
+    sync(display, 0)
+
+
+def click(w, relative_x, relative_y, double=False):
+    focus(w)
+    text = subprocess.check_output(["xwininfo", "-id", str(w)], text=True)
+    x = int(re.search(r"Absolute upper-left X:\s*(-?\d+)", text)[1])
+    y = int(re.search(r"Absolute upper-left Y:\s*(-?\d+)", text)[1])
+    motion(display, -1, x + relative_x, y + relative_y, 0)
+    for _ in range(2 if double else 1):
+        button(display, 1, 1, 0)
+        button(display, 1, 0, 0)
+        sync(display, 0)
+        time.sleep(0.08)
+
+
+def press(w, name):
+    focus(w)
+    code = keycode(display, keysym(name.encode()))
+    fake_key(display, code, 1, 0)
+    fake_key(display, code, 0, 0)
+    sync(display, 0)
+
+
+def close(w):
+    event = Event()
+    event.client = ClientMessage(33, 0, 1, display, w, intern_atom(display, b"WM_PROTOCOLS", 0),
+                                  32, (c.c_long * 5)(intern_atom(display, b"WM_DELETE_WINDOW", 0)))
+    assert send_event(display, w, 0, 0, c.byref(event))
+    sync(display, 0)
+
+
+def screenshot(w, name):
+    output = os.environ.get("POWERCOMM_WORKBENCH_EVIDENCE")
+    if output:
+        subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-f", "x11grab", "-window_id", hex(w),
+                        "-i", os.environ["DISPLAY"], "-frames:v", "1", str(Path(output) / name)], check=True)
+
+
+def process_id(window_id):
+    result = subprocess.check_output(["xprop", "-id", hex(window_id), "_NET_WM_PID"], text=True)
+    return int(result.split("=")[1])
+
+
+def blocked_exit_fixture(bin_dir, env, root):
+    # The two controlled helpers are isolated socket peers, not real tools.
+    # One reports unsaved work, while the other would accept close if asked.
+    stage = root / "fixture-bin"
+    stage.mkdir()
+    shutil.copy2(bin_dir / "PowerCommTools", stage / "PowerCommTools")
+    events = root / "exit-requests"
+    fixture = """#!/usr/bin/env python3
+import os, pathlib, socket, sys
+name = pathlib.Path(sys.argv[0]).name
+peer = socket.socket(socket.AF_UNIX)
+peer.connect(os.environ["POWERCOMM_WORKBENCH_SOCKET"])
+peer.sendall(os.environ["POWERCOMM_WORKBENCH_TOKEN"].encode() + bytes([10]))
+for message in peer.makefile("rb"):
+    message = message.rstrip()
+    if message.startswith(b"prepare "):
+        with open(os.environ["PCT_TEST_EVENTS"], "a") as events:
+            events.write(name + " prepare" + chr(10))
+        answer = b"blocked " if name == "PowerComm61850" else b"ready "
+        peer.sendall(answer + message.split()[1] + bytes([10]))
+    elif message == b"close":
+        with open(os.environ["PCT_TEST_EVENTS"], "a") as events:
+            events.write(name + " close" + chr(10))
+        break
+"""
+    for name in ("PowerComm104", "PowerComm61850"):
+        executable = stage / name
+        executable.write_text(fixture)
+        executable.chmod(0o700)
+    parent = subprocess.Popen([str(stage / "PowerCommTools")], env={**env, "PCT_TEST_EVENTS": str(events)},
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        workbench = wait_for(lambda: windows("PowerCommTools 工作台"), "Fixture launcher missing")[0]
+        click(workbench, 152, 108, double=True)
+        click(workbench, 451, 108, double=True)
+        time.sleep(0.55)
+        close(workbench)
+        time.sleep(0.35)
+        press(workbench, "Tab")
+        press(workbench, "Return")
+        wait_for(lambda: events.exists() and {"PowerComm104 prepare", "PowerComm61850 prepare"}
+                 <= set(events.read_text().splitlines()), "Both tools must be checked before closing")
+        time.sleep(0.40)
+        assert parent.poll() is None and " close" not in events.read_text(), events.read_text()
+        print("PASS: unsaved-state veto prevents closing either tool")
+    finally:
+        if parent.poll() is None:
+            os.killpg(parent.pid, signal.SIGTERM)
+            parent.wait(timeout=8)
+
+
+with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
+    root = Path(tmp)
+    bin_dir = Path(sys.argv[1]).resolve()
+    values = {key: str(root / key) for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR")}
+    Path(values["XDG_RUNTIME_DIR"]).mkdir(mode=0o700)
+    env = {**os.environ, **values, "QT_QPA_PLATFORM": "xcb", "QT_QUICK_BACKEND": "software",
+           "QT_IM_MODULE": "compose", "TMPDIR": tmp}
+    blocked_exit_fixture(bin_dir, env, root)
+    log = root / "startup.log"
+    with log.open("wb") as stream:
+        parent = subprocess.Popen([str(bin_dir / "PowerCommTools")], env=env, stdout=stream, stderr=stream,
+                                  start_new_session=True)
+    try:
+        workbench = wait_for(lambda: windows("PowerCommTools 工作台"), "Missing launcher")[0]
+        targets = [
+            ("PowerComm104", 152, 108),
+            ("PowerComm61850", 451, 108),
+            ("PowerCommTools · 文件浏览", 152, 208),
+            ("PowerCommTools · 网络调试", 451, 208),
+        ]
+        opened = {}
+        for prefix, x, y in targets:
+            click(workbench, x, y, double=True)
+            opened[prefix] = wait_for(lambda: windows(prefix), f"Missing {prefix}")[0]
+        assert len(set([parent.pid] + [process_id(w) for w in opened.values()])) == 5
+        print("PASS: four real tools in four independent processes", flush=True)
+
+        for prefix, x, y in targets:
+            click(workbench, x, y, double=True)
+            assert windows(prefix) == [opened[prefix]]
+        print("PASS: repeated double-click reuses each original window", flush=True)
+
+        first_pid = process_id(opened[targets[0][0]])
+        close(opened[targets[0][0]])
+        # Mapping can disappear before the launcher receives QProcess::finished.
+        wait_for(lambda: not windows(targets[0][0]) and not Path(f"/proc/{first_pid}").exists(),
+                 "104 did not finish closing")
+        assert all(windows(p) == [opened[p]] for p, _, _ in targets[1:])
+        click(workbench, targets[0][1], targets[0][2], double=True)
+        wait_for(lambda: windows(targets[0][0]), "104 did not reopen")
+        screenshot(workbench, "workbench-running.png")
+        print("PASS: closing one tool is isolated and it can be reopened", flush=True)
+
+        close(workbench)
+        time.sleep(0.45)
+        screenshot(workbench, "workbench-exit.png")
+        press(workbench, "Escape")
+        assert parent.poll() is None
+        assert all(windows(p) for p, _, _ in targets)
+        print("PASS: cancel leaves all tools open", flush=True)
+
+        close(workbench)
+        time.sleep(0.35)
+        press(workbench, "Tab")
+        press(workbench, "Return")
+        wait_for(lambda: parent.poll() is not None, "Cooperative exit did not complete")
+        assert parent.returncode == 0
+        assert not any(windows(p) for p, _, _ in targets)
+        print("PASS: confirmed close exits all four tools and the launcher normally", flush=True)
+        errors = log.read_text(errors="replace")
+        assert not any(line.startswith(("qrc:", "QQmlApplicationEngine failed")) and
+                       ("WorkbenchWindow" in line or "Window is not" in line)
+                       for line in errors.splitlines()), errors
+    except BaseException:
+        print(log.read_text(errors="replace"), file=sys.stderr)
+        if windows("PowerCommTools 工作台"):
+            screenshot(windows("PowerCommTools 工作台")[0], "workbench-failure.png")
+        raise
+    finally:
+        if parent.poll() is None:
+            os.killpg(parent.pid, 15)
+            parent.wait(timeout=8)

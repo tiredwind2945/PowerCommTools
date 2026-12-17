@@ -11984,6 +11984,22 @@ Export: %4 Source IP: %5 Metric: %6</translation>
         <source>ZIP 压缩包 (*.zip)</source>
         <translation>ZIP archive (*.zip)</translation>
     </message>
+    <message>
+        <source>有未保存的通信快照</source>
+        <translation>Unsaved communication snapshot</translation>
+    </message>
+    <message>
+        <source>退出会丢弃尚未保存的快照。可先返回并保存。</source>
+        <translation>Quitting discards the unsaved snapshot. Return to save it first.</translation>
+    </message>
+    <message>
+        <source>返回保存</source>
+        <translation>Return to save</translation>
+    </message>
+    <message>
+        <source>放弃快照并退出</source>
+        <translation>Discard and quit</translation>
+    </message>
 </context>
 <context>
     <name>QObject</name>
@@ -14279,6 +14295,186 @@ Rollback failed: %1</translation>
         <location filename="../../modules/iec104/client/Iec104TriagePopup.qml" line="78"/>
         <source>关闭</source>
         <translation>Close</translation>
+    </message>
+</context>
+<context>
+    <name>WorkbenchWindow</name>
+    <message>
+        <source>PowerCommTools 工作台</source>
+        <translation>PowerCommTools Workbench</translation>
+    </message>
+    <message>
+        <source>IEC 104 通信调试</source>
+        <translation>IEC 104 protocol testing</translation>
+    </message>
+    <message>
+        <source>IEC 61850 MMS 通信调试</source>
+        <translation>IEC 61850 MMS testing</translation>
+    </message>
+    <message>
+        <source>文件浏览</source>
+        <translation>File Browser</translation>
+    </message>
+    <message>
+        <source>打开并查看本地工程文件</source>
+        <translation>Open and view local engineering files</translation>
+    </message>
+    <message>
+        <source>网络调试</source>
+        <translation>Network Diagnostics</translation>
+    </message>
+    <message>
+        <source>网络连通性检查</source>
+        <translation>Check network connectivity</translation>
+    </message>
+    <message>
+        <source>运行中</source>
+        <translation>Running</translation>
+    </message>
+    <message>
+        <source>启动中</source>
+        <translation>Starting</translation>
+    </message>
+    <message>
+        <source>退出中</source>
+        <translation>Closing</translation>
+    </message>
+    <message>
+        <source>未响应</source>
+        <translation>Not responding</translation>
+    </message>
+    <message>
+        <source>启动失败</source>
+        <translation>Could not start</translation>
+    </message>
+    <message>
+        <source>未安装</source>
+        <translation>Not installed</translation>
+    </message>
+    <message>
+        <source>未启动</source>
+        <translation>Not running</translation>
+    </message>
+    <message>
+        <source>双击或按回车启动或切回</source>
+        <translation>Double-click or press Enter to open or switch</translation>
+    </message>
+    <message>
+        <source>应用</source>
+        <translation>Applications</translation>
+    </message>
+    <message>
+        <source>双击启动，已运行则切回原窗口</source>
+        <translation>Double-click to open or switch</translation>
+    </message>
+    <message>
+        <source>协议调试</source>
+        <translation>Protocol tools</translation>
+    </message>
+    <message>
+        <source>辅助工具</source>
+        <translation>Utilities</translation>
+    </message>
+    <message>
+        <source>退出 PowerCommTools？</source>
+        <translation>Quit PowerCommTools?</translation>
+    </message>
+    <message>
+        <source>关闭以下工具会断开其中的连接或订阅。</source>
+        <translation>Closing these tools will disconnect their sessions and subscriptions.</translation>
+    </message>
+    <message>
+        <source>工作台会等待各工具正常退出，不会强制结束。</source>
+        <translation>The workbench will wait for the tools to close normally.</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>关闭工具并退出</source>
+        <translation>Close tools and quit</translation>
+    </message>
+</context>
+<context>
+    <name>FileBrowserWindow</name>
+    <message>
+        <source>PowerCommTools · 文件浏览</source>
+        <translation>PowerCommTools · File Browser</translation>
+    </message>
+</context>
+<context>
+    <name>NetworkToolsWindow</name>
+    <message>
+        <source>PowerCommTools · 网络调试</source>
+        <translation>PowerCommTools · Network Diagnostics</translation>
+    </message>
+</context>
+<context>
+    <name>WorkbenchController</name>
+    <message>
+        <source>工作台无法建立本机通信：%1</source>
+        <translation>The workbench could not open local communication: %1</translation>
+    </message>
+    <message>
+        <source>启动失败：%1</source>
+        <translation>Could not start: %1</translation>
+    </message>
+    <message>
+        <source>工具异常退出。可双击应用重新打开。</source>
+        <translation>The tool closed unexpectedly. Double-click it to reopen.</translation>
+    </message>
+    <message>
+        <source>文件浏览</source>
+        <translation>File Browser</translation>
+    </message>
+    <message>
+        <source>网络调试</source>
+        <translation>Network Diagnostics</translation>
+    </message>
+    <message>
+        <source>工具窗口未响应工作台，请从系统任务栏查看。不会重复启动。</source>
+        <translation>The tool is not responding. Check its taskbar window; no new instance will open.</translation>
+    </message>
+    <message>
+        <source>工作台本机通信不可用。</source>
+        <translation>Local workbench communication is unavailable.</translation>
+    </message>
+    <message>
+        <source>未找到 %1，请检查安装。</source>
+        <translation>Could not find %1. Check the installation.</translation>
+    </message>
+    <message>
+        <source>工具尚未响应工作台，可从系统任务栏查看。</source>
+        <translation>The tool has not responded yet. Check the taskbar.</translation>
+    </message>
+    <message>
+        <source>有工具在退出检查期间失去连接，未关闭其他工具。</source>
+        <translation>A tool disconnected during the exit check. Other tools were left open.</translation>
+    </message>
+    <message>
+        <source>有工具正在启动或未回应。请稍候，或从任务栏关闭该工具后再退出。</source>
+        <translation>A tool is starting or not responding. Wait or close it from the taskbar, then try again.</translation>
+    </message>
+    <message>
+        <source>正在检查各工具是否有未保存内容…</source>
+        <translation>Checking the tools for unsaved work…</translation>
+    </message>
+    <message>
+        <source>未能确认所有工具可以安全退出，未关闭任何工具。</source>
+        <translation>Could not confirm all tools can close safely. No tools were closed.</translation>
+    </message>
+    <message>
+        <source>%1 有未保存的内容。请切回处理，未关闭任何工具。</source>
+        <translation>%1 has unsaved work. Switch to it to continue. No tools were closed.</translation>
+    </message>
+    <message>
+        <source>正在等待各工具正常退出…</source>
+        <translation>Waiting for the tools to close normally…</translation>
+    </message>
+    <message>
+        <source>仍有工具未退出。请在对应窗口处理提示，工作台不会强制结束程序。</source>
+        <translation>Some tools are still running. Handle their prompts in those windows. The workbench will not force them to close.</translation>
     </message>
 </context>
 </TS>

@@ -11,10 +11,13 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $InstallDir) { $InstallDir = Join-Path $repoRoot 'install\windows-msvc-release' }
 if (-not $OutputDir) { $OutputDir = Join-Path $repoRoot 'dist' }
 
-$application = Join-Path $InstallDir 'bin\PowerCommTools.exe'
+$applications = @('PowerCommTools', 'PowerComm104', 'PowerComm61850', 'PowerCommFiles', 'PowerCommNetwork')
 $deployTool = Join-Path $QtBin 'windeployqt6.exe'
-if (-not (Test-Path -LiteralPath $application)) {
-    throw "未找到已安装的 Release 程序：$application。请先构建并执行 cmake --install。"
+foreach ($app in $applications) {
+    $application = Join-Path $InstallDir "bin\$app.exe"
+    if (-not (Test-Path -LiteralPath $application -PathType Leaf)) {
+        throw "未找到已安装的 Release 程序：$application。请先构建并执行 cmake --install。"
+    }
 }
 if (-not (Test-Path -LiteralPath $deployTool)) { $deployTool = Join-Path $QtBin 'windeployqt.exe' }
 if (-not (Test-Path -LiteralPath $deployTool)) { throw "未找到 windeployqt：$QtBin" }
@@ -49,10 +52,11 @@ $version = '0.1.0'
 $packageRoot = Join-Path $OutputDir "PowerCommTools_$version"
 if (Test-Path -LiteralPath $packageRoot) { Remove-Item -LiteralPath $packageRoot -Recurse -Force }
 New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
-Copy-Item -LiteralPath $application -Destination $packageRoot
-
-& $deployTool --release --qmldir (Join-Path $repoRoot 'src\qml') (Join-Path $packageRoot 'PowerCommTools.exe')
-if ($LASTEXITCODE -ne 0) { throw 'windeployqt 执行失败。' }
+foreach ($app in $applications) {
+    Copy-Item -LiteralPath (Join-Path $InstallDir "bin\$app.exe") -Destination $packageRoot
+    & $deployTool --release --qmldir (Join-Path $repoRoot 'src') (Join-Path $packageRoot "$app.exe")
+    if ($LASTEXITCODE -ne 0) { throw "windeployqt 执行失败：$app" }
+}
 
 $libreDwgPackageDir = Join-Path $packageRoot 'libexec\libredwg'
 New-Item -ItemType Directory -Path $libreDwgPackageDir -Force | Out-Null

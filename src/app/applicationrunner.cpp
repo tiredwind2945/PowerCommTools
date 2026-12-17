@@ -2,19 +2,89 @@
 
 #include "applicationlogging.h"
 #include "languageservice.h"
+#include "workbench/workbenchcontroller.h"
 
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
+#include <QLocalSocket>
+#include <QQmlContext>
+#include <QWindow>
+#include <QPointer>
+#include <QVariant>
+#include <memory>
+
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#include <shobjidl.h>
+#endif
 
 #include <cstdio>
 #include <cstdlib>
 
+namespace {
+
+void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
+                        const QByteArray &endpoint, const QByteArray &token)
+{
+    if (!rootWindow || endpoint.isEmpty() || token.size() != 32)
+        return;
+    auto *socket = new QLocalSocket(&app);
+    const QPointer<QWindow> window(rootWindow);
+    socket->setReadBufferSize(64);
+    QObject::connect(socket, &QLocalSocket::connected, &app, [socket, token] {
+        socket->write(token + '\n');
+        socket->flush();
+    });
+    QObject::connect(socket, &QLocalSocket::readyRead, &app, [socket, window] {
+        while (socket->canReadLine() && window) {
+            const QByteArray command = socket->readLine(64).trimmed();
+            if (command == "raise") {
+                // Clearing minimized preserves an underlying maximized state.
+                if (window->windowStates().testFlag(Qt::WindowMinimized))
+                    window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
+                window->show();
+                window->raise();
+                window->requestActivate();
+            } else if (command.startsWith("prepare ")) {
+                QVariant ready;
+                const bool queried = QMetaObject::invokeMethod(window.data(), "workbenchCanClose",
+                                                               Q_RETURN_ARG(QVariant, ready));
+                socket->write((queried && ready.toBool() ? "ready " : "blocked ")
+                              + command.mid(8) + '\n');
+                socket->flush();
+            } else if (command == "close") {
+                // Use the regular QML closing path, including asynchronous cleanup.
+                window->close();
+            } else {
+                socket->abort();
+                return;
+            }
+        }
+        if (socket->bytesAvailable() >= 64)
+            socket->abort();
+    });
+    socket->connectToServer(QString::fromUtf8(endpoint));
+}
+
+} // namespace
+
 int runGuiApplication(int argc, char *argv[], const ApplicationLaunchConfig &config)
 {
+    const QByteArray workbenchEndpoint = qgetenv("POWERCOMM_WORKBENCH_SOCKET");
+    const QByteArray workbenchToken = qgetenv("POWERCOMM_WORKBENCH_TOKEN");
+    qunsetenv("POWERCOMM_WORKBENCH_SOCKET");
+    qunsetenv("POWERCOMM_WORKBENCH_TOKEN");
+#ifdef Q_OS_WIN
+    // Separate taskbar grouping for the launcher and each standalone tool.
+    const std::wstring appId = (QStringLiteral("PowerComm.") + QString::fromUtf8(config.applicationName))
+                                   .toStdWString();
+    SetCurrentProcessExplicitAppUserModelID(appId.c_str());
+#endif
     QGuiApplication app(argc, argv);
+    app.setDesktopFileName(QString::fromUtf8(config.applicationName));
     QCoreApplication::setOrganizationName(QStringLiteral("PowerComm"));
     QCoreApplication::setApplicationName(QString::fromUtf8(config.applicationName));
     QCoreApplication::setApplicationVersion(QStringLiteral(POWERCOMMTOOLS_VERSION));
@@ -43,12 +113,18 @@ int runGuiApplication(int argc, char *argv[], const ApplicationLaunchConfig &con
     for (const auto &error : cleanupReport.errors)
         qCWarning(PowerCommTools::Logging::applicationCategory).noquote() << error;
 
+    auto workbench = config.workbench ? std::make_unique<WorkbenchController>() : nullptr;
     QQmlApplicationEngine engine;
+    if (workbench)
+        engine.rootContext()->setContextProperty(QStringLiteral("workbench"), workbench.get());
     engine.singletonInstance<LanguageService *>("PowerComm.Services", "LanguageService");
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
     engine.loadFromModule(QString::fromUtf8(config.qmlUri),
                           QString::fromUtf8(config.rootType));
+    if (!engine.rootObjects().isEmpty())
+        connectToWorkbench(app, qobject_cast<QWindow *>(engine.rootObjects().constFirst()),
+                           workbenchEndpoint, workbenchToken);
     const int exitCode = app.exec();
     qCInfo(PowerCommTools::Logging::applicationCategory)
         << config.applicationName << "event loop exited with code" << exitCode;

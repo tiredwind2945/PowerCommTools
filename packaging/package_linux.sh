@@ -10,7 +10,7 @@ version="${PACKAGE_VERSION:-0.1.0}"
 package_name="PowerCommTools_${version}_linux_x64"
 package_root="$output_dir/$package_name"
 
-apps=("PowerCommTools" "PowerComm104" "PowerComm61850" "PowerCommModbus")
+apps=("PowerCommTools" "PowerComm104" "PowerComm61850" "PowerCommModbus" "PowerCommFiles" "PowerCommNetwork")
 
 found_app=0
 for app in "${apps[@]}"; do
@@ -53,7 +53,7 @@ collect_libs() {
                 fi
                 ;;
         esac
-    done < <(LD_LIBRARY_PATH="${qt_lib_dir:+$qt_lib_dir:}${LD_LIBRARY_PATH:-}" ldd "$binary" 2>/dev/null || true)
+    done < <(LD_LIBRARY_PATH="$package_root/lib:$install_dir/lib:${qt_lib_dir:+$qt_lib_dir:}${LD_LIBRARY_PATH:-}" ldd "$binary" 2>/dev/null || true)
 }
 
 rm -rf "$package_root"
@@ -71,24 +71,6 @@ for lib_path in "${TOTAL_LIBS[@]:-}"; do
     if [ ! -f "$package_root/lib/$lib_name" ]; then
         cp -L "$lib_path" "$package_root/lib/"
     fi
-done
-
-# 对已收集的 .so 与 Qt 插件再次收集依赖，补齐运行期加载的库（如平台插件的间接依赖）
-one_more_round="yes"
-while [ "$one_more_round" = "yes" ]; do
-    one_more_round="no"
-    new_libs=()
-    while IFS= read -r -d '' so_file; do
-        collect_libs "$so_file"
-    done < <(find "$package_root/lib" "$package_root/plugins" "$package_root/Qml" -type f \( -name '*.so' -o -name '*.so.*' \) -print0)
-    for lib_path in "${TOTAL_LIBS[@]:-}"; do
-        lib_name="$(basename "$lib_path")"
-        if [ ! -f "$package_root/lib/$lib_name" ]; then
-            cp -L "$lib_path" "$package_root/lib/"
-            new_libs+=("$lib_path")
-            one_more_round="yes"
-        fi
-    done
 done
 
 # Qt 插件：install 部署的优先，再从 Qt 安装目录补齐缺失的平台插件
@@ -137,13 +119,33 @@ for src_dir in "${qml_candidates[@]}"; do
     done
 done
 
+# Qt 的平台、图标和 QML 插件由运行时加载，不能只扫描可执行文件。
+# 在插件就位后再收集依赖。优先扫描 Qt 部署清单，避免为未用的
+# QML 补充模块打包 WebEngine 等大型可选依赖。
+qml_dependency_root="$install_dir/qml"
+if [ ! -d "$qml_dependency_root" ]; then
+    qml_dependency_root="$package_root/Qml"
+fi
+mapfile -d '' runtime_plugins < <(
+    find "$package_root/plugins" "$qml_dependency_root" -type f -name '*.so' -print0
+)
+for plugin in "${runtime_plugins[@]}"; do
+    collect_libs "$plugin"
+done
+for lib_path in "${TOTAL_LIBS[@]}"; do
+    lib_name="$(basename "$lib_path")"
+    if [ ! -f "$package_root/lib/$lib_name" ]; then
+        cp -L "$lib_path" "$package_root/lib/"
+    fi
+done
+
 # LibreDWG 运行时（主程序文件分析使用）
 if [ -d "$install_dir/libexec/libredwg" ]; then
     mkdir -p "$package_root/libexec/libredwg"
     cp -r "$install_dir/libexec/libredwg/." "$package_root/libexec/libredwg/"
 fi
 
-# 为四个应用生成启动脚本（设置库与插件路径）
+# 为已构建的应用生成启动脚本（设置库与插件路径）
 for app in "${apps[@]}"; do
     [ -x "$package_root/bin/$app" ] || continue
     if [ "$app" = "PowerCommTools" ]; then

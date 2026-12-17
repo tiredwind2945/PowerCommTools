@@ -91,7 +91,7 @@ powercommtools/
 
 应用页面由 `src/qml/AppPages.qml` 统一登记稳定页面标识、导航信息和页面组件；首页
 通过页面标识导航，不维护另一套页面序号。尚未接入的功能使用对应占位页面。
-完整工具集入口仍加载该页面登记；`src/app/powercomm104`、
+原左侧导航工作区保留为 `PowerCommTools --classic`，仍加载该页面登记；`src/app/powercomm104`、
 `src/app/powercomm61850` 和 `src/app/powercommmodbus` 是独立可执行程序的薄宿主。
 三个宿主分别装配已有的 `Iec104Workspace`、`Iec61850Workspace` 和 `ModbusWorkspace`，不得复制协议页面、
 Controller 或 Model。
@@ -99,6 +99,15 @@ Controller 或 Model。
 标题栏只保留文档与设置入口，设置弹窗集中外观（主题模式）、界面语言和日志诊断；
 版本与路径信息放在从设置弹窗进入的独立“关于”小弹窗。主题与语言分别复用
 `ThemeService`、`LanguageService`，日志目录与诊断包复用 `ApplicationLogService`，
+默认入口 `PowerCommTools` 加载工作台，按产品登记选择 PowerComm104、PowerComm61850、
+PowerCommFiles 和 PowerCommNetwork 四个独立可执行程序。后两者复用文件分析和网络工具
+页面，工作台不在进程内运行协议会话。每个工具有自己的窗口、进程和 Windows 任务栏身份，
+可与工作台同时运行。重复打开由本工作台启动的工具时，只恢复该窗口；不接管从工作台外独立启动的进程。
+工作台使用当前用户可访问的随机本机 IPC 端点和每次启动的短期随机令牌登记窗口，
+只传递切回、退出检查及关闭三类请求，不传递连接参数或协议命令。
+退出时先检查所有当前受管工具；若遇到未保存快照、启动中或未响应的工具，停止本次退出，
+不关闭其他工具。检查通过后请求各窗口走原关闭流程，等待进程正常退出，不强制结束。
+工作台发生异常时，独立工具不会被指定为随父窗口销毁。
 独立程序因此不依赖完整工具集的设置页。主题模式列表由
 `src/qml/ThemeModeList.qml` 提供，标题栏主题菜单与设置弹窗共用同一份实现。
 常规协议独立程序启动时通过该外壳内的公共模式选择器展示各自可用工作端；选择器只接收入口提供的

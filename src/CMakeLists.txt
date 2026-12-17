@@ -26,6 +26,8 @@ target_link_libraries(powercommtools_applicationlogging PUBLIC
 add_library(powercommtools_applicationruntime STATIC
     app/applicationrunner.cpp
     app/applicationrunner.h
+    app/workbench/workbenchcontroller.cpp
+    app/workbench/workbenchcontroller.h
 )
 target_include_directories(powercommtools_applicationruntime PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/app
@@ -37,7 +39,11 @@ target_link_libraries(powercommtools_applicationruntime PUBLIC
     Qt6::Gui
     Qt6::Qml
     Qt6::QuickControls2
+    Qt6::Network
 )
+if(WIN32)
+    target_link_libraries(powercommtools_applicationruntime PRIVATE shell32 user32)
+endif()
 target_compile_definitions(powercommtools_applicationruntime PRIVATE
     POWERCOMMTOOLS_VERSION="${PROJECT_VERSION}"
 )
@@ -114,6 +120,12 @@ endforeach()
 
 # Keep generated QML files separate from Linux executables, including binaries
 # left at the former output paths by an earlier incremental build.
+foreach(_icon IN ITEMS file-browser network-tools)
+    set_source_files_properties(resources/icons/${_icon}.png
+        PROPERTIES QT_RESOURCE_ALIAS icons/${_icon}.png)
+    set_source_files_properties(resources/icons/${_icon}.svg
+        PROPERTIES QT_RESOURCE_ALIAS icons/${_icon}.svg)
+endforeach()
 qt_add_qml_module(powercommtools_qml
     STATIC
     URI PowerCommTools
@@ -131,6 +143,9 @@ qt_add_qml_module(powercommtools_qml
         TARGET powercommtools_fileanalysisqml
     QML_FILES
         qml/Main.qml
+        qml/WorkbenchWindow.qml
+        qml/FileBrowserWindow.qml
+        qml/NetworkToolsWindow.qml
         ${powercommtools_application_qml_files}
         ${powercommtools_network_qml_files}
     SOURCES
@@ -138,6 +153,10 @@ qt_add_qml_module(powercommtools_qml
     RESOURCES
         resources/images/brandmark.png
         resources/images/homehero.png
+        resources/icons/file-browser.png
+        resources/icons/network-tools.png
+        resources/icons/file-browser.svg
+        resources/icons/network-tools.svg
 )
 
 # Keep the former direct resource URL available to existing consumers.
@@ -171,25 +190,35 @@ function(powercommtools_configure_gui_target target output_name)
         WIN32_EXECUTABLE TRUE
         MACOSX_BUNDLE TRUE
         OUTPUT_NAME "${output_name}"
+        RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}/bin"
     )
 endfunction()
 
 if(POWERCOMMTOOLS_BUILD_SUITE)
     qt_add_executable(powercommtools app/main.cpp)
-    # Reused build trees may still contain a PowerCommTools QML directory.
-    if(UNIX AND NOT APPLE)
-        set_target_properties(powercommtools PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bin")
-    endif()
-    target_link_libraries(powercommtools PRIVATE powercommtools_iec61850server)
-    powercommtools_configure_gui_target(powercommtools "PowerCommTools"
-        QML_PLUGINS
-            powercommtools_qmlplugin
-            powercommtools_iec104qmlplugin
-            powercommtools_iec61850qmlplugin
-            powercommtools_modbusqmlplugin
-            powercommtools_fileanalysisqmlplugin
+    set(_suite_plugins
+        powercommtools_qmlplugin
+        powercommtools_iec104qmlplugin
+        powercommtools_iec61850qmlplugin
+        powercommtools_modbusqmlplugin
+        powercommtools_fileanalysisqmlplugin
     )
+    target_link_libraries(powercommtools PRIVATE powercommtools_iec61850server)
+    powercommtools_configure_gui_target(powercommtools "PowerCommTools" QML_PLUGINS ${_suite_plugins})
+
+    qt_add_executable(powercommfiles app/workbench/utilitymain.cpp)
+    target_compile_definitions(powercommfiles PRIVATE POWERCOMMTOOLS_FILE_BROWSER)
+    powercommtools_configure_gui_target(powercommfiles "PowerCommFiles"
+        WINDOWS_ICON ${CMAKE_CURRENT_SOURCE_DIR}/app/workbench/filebrowser.rc
+        QML_PLUGINS ${_suite_plugins})
+
+    qt_add_executable(powercommnetwork app/workbench/utilitymain.cpp)
+    powercommtools_configure_gui_target(powercommnetwork "PowerCommNetwork"
+        WINDOWS_ICON ${CMAKE_CURRENT_SOURCE_DIR}/app/workbench/networktools.rc
+        QML_PLUGINS ${_suite_plugins})
+
+    # Building PowerCommTools alone produces all enabled launcher entries.
+    add_dependencies(powercommtools powercommfiles powercommnetwork)
 endif()
 
 if(POWERCOMMTOOLS_BUILD_IEC104_APP)
@@ -202,4 +231,12 @@ endif()
 
 if(POWERCOMMTOOLS_BUILD_MODBUS_APP)
     add_subdirectory(app/powercommmodbus)
+endif()
+
+if(TARGET powercommtools)
+    foreach(_tool IN ITEMS powercomm104 powercomm61850)
+        if(TARGET ${_tool})
+            add_dependencies(powercommtools ${_tool})
+        endif()
+    endforeach()
 endif()

@@ -31,6 +31,14 @@ for app in "${apps[@]}"; do
     app_dir="$work_dir/$app.AppDir"
     mkdir -p "$app_dir/usr/bin" "$app_dir/usr/lib"
     cp "$package_root/bin/$app" "$app_dir/usr/bin/"
+    if [ "$app" = "PowerCommTools" ]; then
+        for child in PowerComm104 PowerComm61850 PowerCommFiles PowerCommNetwork; do
+            [ -x "$package_root/bin/$child" ] || {
+                echo "工作台 AppImage 缺少 $child" >&2; exit 1;
+            }
+            cp "$package_root/bin/$child" "$app_dir/usr/bin/"
+        done
+    fi
     cp -r "$package_root/lib/." "$app_dir/usr/lib/"
     cp -r "$package_root/plugins" "$app_dir/usr/"
     cp -r "$package_root/Qml" "$app_dir/usr/qml"
