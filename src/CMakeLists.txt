@@ -234,7 +234,7 @@ if(POWERCOMMTOOLS_BUILD_MODBUS_APP)
 endif()
 
 if(TARGET powercommtools)
-    foreach(_tool IN ITEMS powercomm104 powercomm61850)
+    foreach(_tool IN ITEMS powercomm104 powercomm61850 powercommmodbus)
         if(TARGET ${_tool})
             add_dependencies(powercommtools ${_tool})
         endif()

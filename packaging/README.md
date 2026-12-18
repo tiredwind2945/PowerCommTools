@@ -9,11 +9,14 @@
   `windeployqt` 收集 QML 和运行库，并在 `dist/` 生成 ZIP。
 - `package_standalone_windows.ps1`：消费同一 Release 安装树，按 `-App` 选择
   `PowerCommTools`、`PowerComm104`、`PowerComm61850` 或 `PowerCommModbus`（默认完整工具集），
-  只收集该程序所需的 Qt/QML、插件、传递 DLL 和 VC 运行库，输出
+  独立协议包只收集对应程序所需的运行库；默认工具集另外包含五个工作台子程序及 LibreDWG。
+  脚本输出
   `dist/<App>_<version>_standalone.exe` 单文件自解压启动程序。脚本优先使用仓库内
   `packaging/tools/7zSD.sfx`，其余环境可通过 `-SfxModule <path>` 显式指定；
   SFX 模块的来源、版本与许可证见 [tools/README.md](tools/README.md)。
-- `package_linux.sh`：Linux 发布入口；目前只校验安装树。目标发行版和
-  AppImage/目录包方案确定后再加入部署逻辑。
+- `package_linux.sh`：消费已安装的套件或独立程序，生成 Linux 目录包或压缩包。
+  `appimage_linux.sh` 可将目录包转换为 AppImage；套件 AppImage 包含五个子程序。
+- `packagerunlinux.sh`：从安装树生成独立的 104、61850 或 Modbus 自解压程序。
+  GitLab 为三者生成作业产物；自动上传只覆盖 104 和 61850。
 
 打包脚本不应把 `.build/` 当作稳定输入。先执行安装，再从 `install/` 组装发布包。

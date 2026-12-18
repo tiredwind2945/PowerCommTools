@@ -57,6 +57,15 @@ public:
     Q_INVOKABLE void selectRequestByName(const QString &name);
     Q_INVOKABLE void toggleConnection();
     Q_INVOKABLE void sendRequest();
+    Q_INVOKABLE QString prepareWrite();
+    Q_INVOKABLE void sendPreparedWrite();
+    Q_INVOKABLE void cancelWrite();
+    Q_INVOKABLE bool saveRequests(const QString &name);
+    Q_INVOKABLE bool configureRequest(int slave, const QString &functionCode,
+                                      const QString &startAddress, int quantity,
+                                      const QString &valuesText, bool reference,
+                                      const QString &dataType, const QString &order,
+                                      double scale);
     Q_INVOKABLE void sendPollingRequest();
     Q_INVOKABLE bool addSelectedRequestToPolling();
     Q_INVOKABLE bool updateSelectedRequest(int slave, const QString &functionCode,
@@ -89,6 +98,7 @@ private:
     friend class ModbusRtuControllerTest;
 
     void createDefaultRequests();
+    void restoreRequests();
     // 串口参数变化或连接成功后刷新日志用的通道/端点快照，避免首次连接日志缺字段。
     void syncEndpoints();
     void updateTransportState(bool open);
@@ -116,6 +126,8 @@ private:
     QVariantList m_requests;
     QVariantList m_responseRows;
     QVariantMap m_pendingRequest;
+    QVariantMap m_confirmedWrite;
+    QString m_confirmedSession;
     QVariantMap m_pollingRequest;
     QString m_pendingCorrelationId;
     QString m_logSessionId;

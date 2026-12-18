@@ -22,6 +22,16 @@ if [ "$found_app" -eq 0 ]; then
     exit 1
 fi
 
+# A suite must ship every launchable entry alongside the workbench.
+if [ -x "$install_dir/bin/PowerCommTools" ]; then
+    for app in "${apps[@]}"; do
+        [ -x "$install_dir/bin/$app" ] || {
+            echo "工作台发布包缺少 $app；请安装完整工具集。" >&2
+            exit 1
+        }
+    done
+fi
+
 qmake_bin="$(command -v qmake6 || command -v qmake || true)"
 qt_plugin_dir=""
 qt_qml_dir=""

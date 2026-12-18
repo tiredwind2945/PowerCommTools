@@ -33,7 +33,7 @@ Windows 部署会复用未变化的运行库；如果安装日志报告文件被
 
 Windows 安装布局：
 
-- `install\bin` 包含四个可执行文件、`qt.conf`、构建脚本以及 windeployqt 部署的 Qt 运行时 DLL；
+- `install\bin` 包含六个可执行文件、`qt.conf`、构建脚本以及 windeployqt 部署的 Qt 运行时 DLL；
 - `qt.conf` 以 `Prefix = ..` 指向安装根，插件和 QML 模块分别位于 `install\plugins` 和 `install\qml`；
 - Qt DLL 必须与可执行文件同目录：Windows 加载器只搜索可执行文件目录、系统目录和 `PATH`，
   `qt.conf` 不能改变 DLL 搜索路径。无需配置 `PATH` 即可双击启动。
@@ -46,13 +46,15 @@ cmake --build --preset windows-msvc-debug
 cmake --install .build/windows-msvc-debug --config Debug
 ```
 
-默认 Build Preset 会构建四个 GUI 目标：
+默认 Build Preset 会构建六个 GUI 目标：
 
 ```text
 powercommtools   -> PowerCommTools.exe
 powercomm104     -> PowerComm104.exe
 powercomm61850   -> PowerComm61850.exe
 powercommmodbus  -> PowerCommModbus.exe
+powercommfiles   -> PowerCommFiles.exe
+powercommnetwork -> PowerCommNetwork.exe
 ```
 
 > 2026-09-23 变更：`powercomm104test` / `PowerComm104Test.exe` 已从本仓库移除，转移至独立仓库，不再构建。
@@ -69,9 +71,9 @@ cmake --build .build/windows-msvc-debug --config Debug --target powercommmodbus 
 `POWERCOMMTOOLS_BUILD_IEC61850_APP` 和 `POWERCOMMTOOLS_BUILD_MODBUS_APP` 分别关闭不需要的
 可执行目标。
 
-四个入口共享 `PowerComm.Controls`、`PowerComm.Services` 和 `PowerComm.AppSupport` QML
+这些入口共享 `PowerComm.Controls`、`PowerComm.Services` 和 `PowerComm.AppSupport` QML
 模块。`powercomm104`、`powercomm61850` 和 `powercommmodbus` 分别只增加 IEC104、IEC61850
-和 Modbus 模块；只有 `powercommtools` 链接完整工具集的导航、网络、文件分析及全部协议页面。
+和 Modbus 模块；完整工具集宿主与两个辅助工具复用 `PowerCommTools` QML 模块。
 因此显式构建某个独立入口不会把其他产品协议模块或完整工具集 QML 模块带入该目标。
 
 Release 与发布：
@@ -169,11 +171,12 @@ cmake --install .build/linux-debug
   编译前检查待打包的 Qt 插件和 QML 模块是否存在缺失的动态依赖；
   [CI 构建脚本](../packaging/gitlablinuxbuild.sh) 在每次作业的临时目录获取 PowerCommFramework，
   默认检出构建脚本中固定的完整 Framework 提交（不跟随分支最新提交）。
-  用 Ninja 编译 `powercomm104` 和 `powercomm61850`，安装到临时前缀。不会清理仓库中的
+  用 Ninja 编译 `powercomm104`、`powercomm61850` 和 `powercommmodbus`，安装到临时前缀。不会清理仓库中的
   `install/`、本地构建目录或相邻的 Framework 工作树；
   `packaging/packagerunlinux.sh` 分别收集各程序的 Qt、QML 和共享库依赖，生成
-  `PowerComm104_<版本>.run` 和 `PowerComm61850_<版本>.run`，通过 Xvfb 检查实际发布包能显示并关闭主窗口，
-  两包与 `build-metadata.json` 一起保存在 `package/<流水线 ID>/`，作业产物保留 7 天。
+  `PowerComm104_<版本>.run`、`PowerComm61850_<版本>.run` 和 `PowerCommModbus_<版本>.run`，
+  用 Xvfb 检查各包能显示并关闭主窗口。这些包和 `build-metadata.json` 保存在
+  `package/<流水线 ID>/`，作业产物保留 7 天。Modbus 包仅保留在构建产物，不自动上传。
   元数据记录产品版本、工具仓库和 Framework 的实际提交，供复核使用；源码版本可追溯不代表二进制逐字节一致。
 - `publish_to_nextcloud`：将两份发布包分别上传到 `NEXTCLOUD_DAV_URL` 下的
   `104测试工具` 和 `61850测试工具` 子目录。这两个 Nextcloud 目录须事先存在。
@@ -255,8 +258,8 @@ ctest --test-dir .build/controlsqt610 -C Debug -R "^styledcontrols$" --output-on
 
 ### 套件启动台
 
-从同一套安装目录启动 `PowerCommTools`。工作台从安装目录打开 104、61850、文件浏览和网络调试，
-因此整套打包应把四个子程序放在同一可执行目录。Modbus 和 103 卡片仅显示「后续接入」，不会启动子程序。
+从同一套安装目录启动 `PowerCommTools`。工作台从安装目录打开 104、61850、Modbus、文件浏览和网络调试，
+套件发布包必须把五个子程序放在同一可执行目录。IEC 103 卡片仍显示「后续接入」，不会启动子程序。
 单协议发布包仍直接打开其独立程序。
 如需旧式左导航页面，可使用 `PowerCommTools --classic`。工作台不会关闭从其他入口独立打开的工具。
 
@@ -268,5 +271,5 @@ cmake --build .build/workbench-check --target powercommtools --parallel 4
 ctest --test-dir .build/workbench-check -R '^workbenchlauncherlifecycle$' --output-on-failure --no-tests=error
 ```
 
-该测试打开四个窗口、检查重复启动、单工具关闭与退出确认，并用隔离进程覆盖未保存内容的退出阻止；
+该测试打开可用工具的独立窗口、检查重复启动、单工具关闭与退出确认，并用隔离进程覆盖未保存内容的退出阻止；
 不会连接设备。Windows 任务栏分组和前台激活需在 Windows 实机复验。

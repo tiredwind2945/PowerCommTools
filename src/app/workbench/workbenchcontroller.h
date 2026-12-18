@@ -51,7 +51,7 @@ private:
     void changed();
     void finishShutdownIfIdle();
 
-    std::array<Tool, 4> m_tools;
+    std::array<Tool, 5> m_tools;
     QLocalServer *m_server;
     QString m_notice;
     int m_revision = 0;

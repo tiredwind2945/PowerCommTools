@@ -108,3 +108,17 @@ if(WIN32)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 
+
+qt_add_executable(modbustcpsimulatortest tstmodbustcpsimulator.cpp)
+target_link_libraries(modbustcpsimulatortest PRIVATE
+    powercommtools_modbus
+    Qt6::Network
+    Qt6::Test
+)
+add_test(NAME modbustcpsimulator COMMAND modbustcpsimulatortest
+    -o ${CMAKE_CURRENT_BINARY_DIR}/modbus-tcp-simulator-test.txt,txt)
+set_tests_properties(modbustcpsimulator PROPERTIES TIMEOUT 20)
+if(WIN32)
+    set_tests_properties(modbustcpsimulator PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()

@@ -27,6 +27,7 @@ build_linux:
     paths:
       - package/${CI_PIPELINE_ID}/PowerComm104_*.run
       - package/${CI_PIPELINE_ID}/PowerComm61850_*.run
+      - package/${CI_PIPELINE_ID}/PowerCommModbus_*.run
       - package/${CI_PIPELINE_ID}/build-metadata.json
 
 publish_to_nextcloud:

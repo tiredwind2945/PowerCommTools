@@ -2,6 +2,7 @@ set(powercommtools_modbus_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/ModbusWorkspace.qml
     ${CMAKE_CURRENT_LIST_DIR}/ModbusTcpPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/ModbusRtuPage.qml
+    ${CMAKE_CURRENT_LIST_DIR}/ModbusTcpSimulatorPage.qml
 )
 foreach(_qml_file IN LISTS powercommtools_modbus_qml_files)
     get_filename_component(_qml_name "${_qml_file}" NAME)
@@ -9,7 +10,10 @@ foreach(_qml_file IN LISTS powercommtools_modbus_qml_files)
 endforeach()
 
 set(powercommtools_modbus_sources
+    ${CMAKE_CURRENT_LIST_DIR}/modbuspresentation.h
     ${CMAKE_CURRENT_LIST_DIR}/modbussettings.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/modbustcpsimulator.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/modbustcpsimulator.h
     ${CMAKE_CURRENT_LIST_DIR}/modbussettings.h
     ${CMAKE_CURRENT_LIST_DIR}/modbustcpcontroller.cpp
     ${CMAKE_CURRENT_LIST_DIR}/modbustcpcontroller.h

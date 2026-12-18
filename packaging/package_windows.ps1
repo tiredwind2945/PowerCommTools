@@ -11,7 +11,7 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 if (-not $InstallDir) { $InstallDir = Join-Path $repoRoot 'install\windows-msvc-release' }
 if (-not $OutputDir) { $OutputDir = Join-Path $repoRoot 'dist' }
 
-$applications = @('PowerCommTools', 'PowerComm104', 'PowerComm61850', 'PowerCommFiles', 'PowerCommNetwork')
+$applications = @('PowerCommTools', 'PowerComm104', 'PowerComm61850', 'PowerCommModbus', 'PowerCommFiles', 'PowerCommNetwork')
 $deployTool = Join-Path $QtBin 'windeployqt6.exe'
 foreach ($app in $applications) {
     $application = Join-Path $InstallDir "bin\$app.exe"

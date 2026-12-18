@@ -22,6 +22,8 @@ class ModbusTcpController : public QObject
     Q_PROPERTY(bool connected READ connected NOTIFY stateChanged)
     Q_PROPERTY(bool connecting READ connecting NOTIFY stateChanged)
     Q_PROPERTY(bool sending READ sending NOTIFY stateChanged)
+    Q_PROPERTY(bool meterTrial READ meterTrial NOTIFY selectionChanged)
+    Q_PROPERTY(QString connectionSession READ connectionSession NOTIFY stateChanged)
     Q_PROPERTY(QString host READ host WRITE setHost NOTIFY configurationChanged)
     Q_PROPERTY(int port READ port WRITE setPort NOTIFY configurationChanged)
     Q_PROPERTY(int unitId READ unitId WRITE setUnitId NOTIFY configurationChanged)
@@ -40,6 +42,8 @@ public:
     bool connected() const;
     bool connecting() const;
     bool sending() const { return m_sending; }
+    bool meterTrial() const { return !m_meterRequest.isEmpty(); }
+    QString connectionSession() const { return connected() ? m_logSessionId : QString(); }
     QString host() const { return m_host; }
     int port() const { return m_port; }
     int unitId() const { return m_unitId; }
@@ -59,17 +63,26 @@ public:
     Q_INVOKABLE void selectRequestByName(const QString &name);
     Q_INVOKABLE void toggleConnection();
     Q_INVOKABLE void sendRequest();
+    Q_INVOKABLE bool prepareMeterTrial(int port, int unitId);
+    Q_INVOKABLE bool endMeterTrial();
     /// 自动轮询入口：只有 03/04 读取请求会被下发；返回 false 表示轮询必须停止。
     Q_INVOKABLE bool sendPollingRequest();
     Q_INVOKABLE void addRequest();
     Q_INVOKABLE void deleteSelectedRequest();
     Q_INVOKABLE bool saveConfiguration();
+    Q_INVOKABLE bool applyConnectionFields(const QString &host, const QString &port,
+                                           const QString &unitId);
+    Q_INVOKABLE bool applyRequestEditor(const QString &functionCode, const QString &address,
+                                        const QString &quantity, const QString &values,
+                                        bool reference, const QString &type, const QString &order,
+                                        const QString &scale);
+    Q_INVOKABLE bool saveRequestTemplates();
+    Q_INVOKABLE int previewOffset(const QString &functionCode, const QString &address,
+                                  bool reference) const;
     Q_INVOKABLE bool saveSelectedRequest(const QString &functionCode,
                                         const QString &logicalAddress,
                                         int quantity,
                                         const QString &valuesText);
-    /// 逻辑地址（40001/30001/1 基）到协议地址的映射；无法映射时返回 -1。
-    static int protocolOffset(const QString &functionCode, int logicalAddress);
 
 signals:
     void stateChanged();
@@ -84,6 +97,7 @@ private:
     friend class ModbusTcpControllerTest;
 
     void createDefaultRequests();
+    void loadRequestTemplates();
     bool buildRequest(const QVariantMap &requestData,
                       PowerComm::Modbus::TcpRequest *request,
                       QString *errorText) const;
@@ -115,6 +129,10 @@ private:
     int m_exceptionCount = 0;
     QString m_statusText;
     QVariantList m_requests;
+    QVariantMap m_meterRequest;
+    QString m_previousHost;
+    int m_previousPort = 0;
+    int m_previousUnit = 0;
     QVariantList m_responseRows;
     QVariantMap m_pendingRequest;
     QVariantMap m_transactionDetail;

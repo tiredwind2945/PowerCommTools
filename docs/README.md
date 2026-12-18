@@ -16,6 +16,7 @@
 - [通用通信信息输出窗口需求设计](design/communicationlogrequirements.md)
 - [Modbus RTU 调试](design/modbusrtu.md)
 - [Modbus TCP 调试](design/modbustcp.md)
+- [Modbus TCP 本机设备模拟](design/modbustcpsimulator.md)
 - [文件浏览：SCL 版本对比](sclcomparison.md)
 - [文件解析模块需求与审核结论](design/文件解析模块_需求设计_v2.md)
 - [主题按钮网页原型](design/theme-button-prototype.html)

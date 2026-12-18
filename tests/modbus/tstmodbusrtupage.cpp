@@ -84,6 +84,22 @@ void ModbusRtuPageTest::loadsWithSafeInitialState()
     QCOMPARE(capture.size(), QSize(1440, 1024));
     QVERIFY(capture.save(captureDir.filePath(QStringLiteral("modbus-rtu.png"))));
 
+    // Compact width moves diagnostics into an on-demand dialog, not over the form.
+    window.resize(1050, 740);
+    page->setSize(QSizeF(1050, 740));
+    QTRY_VERIFY(page->property("compactLayout").toBool());
+    auto *send = page->findChild<QQuickItem *>(QStringLiteral("btn_modbus_rtu_send"));
+    QVERIFY(send);
+    QVERIFY(send->isVisible());
+    const auto sendInViewport = [&] {
+        const QRectF sendGeometry(send->mapToScene(QPointF(0, 0)), send->size());
+        return QRectF(0, 0, window.width(), window.height()).contains(sendGeometry);
+    };
+    QTRY_VERIFY(sendInViewport());
+    QVERIFY(!page->findChild<QQuickItem *>(QStringLiteral("pnl_modbus_rtu_details"))->isVisible());
+    window.resize(1440, 1024);
+    page->setSize(QSizeF(1440, 1024));
+
     controller->selectRequestByName(QStringLiteral("自定义请求"));
     QTest::qWait(80);
     const QImage writeCapture = window.grabWindow();

@@ -99,8 +99,8 @@ Controller 或 Model。
 标题栏只保留文档与设置入口，设置弹窗集中外观（主题模式）、界面语言和日志诊断；
 版本与路径信息放在从设置弹窗进入的独立“关于”小弹窗。主题与语言分别复用
 `ThemeService`、`LanguageService`，日志目录与诊断包复用 `ApplicationLogService`，
-默认入口 `PowerCommTools` 加载工作台，按产品登记选择 PowerComm104、PowerComm61850、
-PowerCommFiles 和 PowerCommNetwork 四个独立可执行程序。后两者复用文件分析和网络工具
+默认入口 `PowerCommTools` 加载工作台，按产品登记选择 PowerComm104、PowerComm61850、PowerCommModbus、
+PowerCommFiles 和 PowerCommNetwork 五个独立可执行程序。后两者复用文件分析和网络工具
 页面，工作台不在进程内运行协议会话。每个工具有自己的窗口、进程和 Windows 任务栏身份，
 可与工作台同时运行。重复打开由本工作台启动的工具时，只恢复该窗口；不接管从工作台外独立启动的进程。
 工作台使用当前用户可访问的随机本机 IPC 端点和每次启动的短期随机令牌登记窗口，
@@ -112,7 +112,7 @@ PowerCommFiles 和 PowerCommNetwork 四个独立可执行程序。后两者复�
 `src/qml/ThemeModeList.qml` 提供，标题栏主题菜单与设置弹窗共用同一份实现。
 常规协议独立程序启动时通过该外壳内的公共模式选择器展示各自可用工作端；选择器只接收入口提供的
 模式元数据，不依赖具体协议模块。每次启动都必须在选择器中确认一个模式；进入工作区后模式在
-本次进程内保持不变，标题栏只显示当前模式，不提供重新选择入口。
+本次进程内保持不变。Modbus 例外：进入后可用页签切换主站和设备模拟；切换保持模拟监听，停掉隐藏主站的自动轮询。
 
 > 2026-09-23 变更：`src/app/powercomm104test` 独立程序已从本仓库移除，转移至独立仓库维护。原规约测试相关描述（12种过程信息、14种遥控/遥调命令等）仍保留在 `src/modules/iec104/server` 的 conformance 实现中，但不再作为独立入口构建。
 
@@ -214,14 +214,14 @@ CDC 显示为 `—`，不得根据对象引用伪造业务描述。点表与报�
 IEC61850 模块内部按 `common/`、`client/`、`server/` 分目录维护，共享 IED/点表模型、
 SCL 到四遥分类规则和复用 QML 组件位于 `common/`；Client 与 Server 的 Controller、页面和
 专属适配器分别位于对应目录，模块根目录只保留工作区入口与构建清单。
-Modbus 入口位于 `src/modules/modbus/`，由模块内 `ModbusWorkspace.qml` 组合 TCP 与 RTU
-两个子工具，两者都接入真实传输：TCP 使用 `PowerComm::Modbus::TcpClient` 建立连接、分配事务
-标识并处理请求超时、断开与自动重连；RTU 使用模块内串口传输适配器，负责端口枚举、参数配置、
-异步原始字节收发和通信日志适配。页面只负责连接配置、请求编辑、显式轮询设置与数据展示。
-功能码 03/04/06/10 的 MBAP/PDU 与 RTU 帧编解码、CRC 校验、响应解码和分帧全部由
-`PowerComm::Modbus` 提供，模块内不自行拼装协议字节；逻辑地址到协议地址的映射也只保留
-Controller 一处实现。Controller 负责请求编排、响应展示、只允许读请求进入自动轮询的产品安全
-策略，以及连接参数经统一设置服务的持久化。未收到真实响应时响应区保持空态，不使用样例数据。
+Modbus 入口位于 `src/modules/modbus/`，由 `ModbusWorkspace.qml` 组合 TCP 主站、RTU 主站
+和 TCP 设备模拟。TCP 主站使用 `PowerComm::Modbus::TcpClient`；RTU 使用模块内串口适配器，
+负责端口枚举、参数配置与异步原始字节收发。两个主站复用显式地址格式和寄存器解析规则；
+请求模板由统一设置服务持久化，实际帧仍经 Core 编解码、分帧及校验。自动轮询限读，
+手动发写请求前在页面上核对有效目标、偏移和写入值。未收到真实响应时响应区保持空态。
+
+设备模拟复用 Core `TcpServer` 监听本机回环；模拟数据表和模板独立于真实设备，
+不从模拟端转发请求。模拟写入仅在明确开启后修改本地模拟值。
 
 ## 4. QML 与 C++ 边界
 
@@ -308,7 +308,7 @@ QML 按依赖边界拆成静态模块：`PowerComm.Controls` 承载主题、稳�
 设置与通信日志页面及 QML 类型，`PowerComm.AppSupport` 承载协议独立程序共用的窗口外壳、
 主题与界面语言入口和应用级服务，`PowerComm.IEC104` 与
 `PowerComm.IEC61850` 分别承载对应协议的工作区、页面和 QML 类型，`PowerComm.Modbus`
-承载 Modbus TCP/RTU 工作区、页面和 QML 类型。`PowerComm.FileAnalysis` 承载文件分析工作区
+承载 Modbus TCP/RTU 主站和 TCP 设备模拟工作区、页面和 QML 类型。`PowerComm.FileAnalysis` 承载文件分析工作区
 及其 QML 类型，供完整工具集和独立 PowerComm61850 复用；完整工具集专属的首页、导航登记和网络页面
 继续由 `PowerCommTools` 承载。模块间使用 QML
 `IMPORTS` 声明导入关系，不通过链接无关模块形成隐式依赖。
@@ -328,7 +328,7 @@ Modbus QML 模块。三个协议独立程序只负责装配根页面或工作区
 支持直接增量配置与编译；安装布局不受影响。
 
 公共 GUI 启动、语言初始化和进程日志生命周期编入 `powercommtools_applicationruntime`；
-四个进程（powercommtools/powercomm104/powercomm61850/powercommmodbus）使用相同组织名但不同应用名，因此默认拥有彼此隔离的 `QSettings` 与用户日志目录。
+工作台及独立工具使用相同组织名但不同应用名，因此默认拥有彼此隔离的 `QSettings` 与用户日志目录。
 
 ```text
 源码 ──cmake configure/build──> .build/<preset>/
@@ -339,10 +339,11 @@ Modbus QML 模块。三个协议独立程序只负责装配根页面或工作区
 打包只消费已安装的 Release 树，不从编译中间目录任意抓取文件。Windows 使用
 `windeployqt --qmldir` 收集 Qt/QML 运行时；完整工具集发布为目录 ZIP，PowerComm104
 还提供基于同一安装树的单文件自解压交付，包内只包含该独立入口的运行时依赖。Linux CI 将
-PowerComm104 和 PowerComm61850 分别打包为自解压 `.run`，收集 Qt、QML 和非系统依赖；
+PowerComm104、PowerComm61850 和 PowerCommModbus 分别打包为自解压 `.run`，收集 Qt、QML 和非系统依赖；
+其中 Modbus 包保留为 CI 构建产物，不改变现有 104/61850 共享目录发布规则。
 系统基础库及图形驱动由目标环境提供，跨发行版运行需要验证。
 Linux 本地 `install/bin/build.sh` 使用独立的 `.build/linux-local-release/` 构建目录，安装到
-`install/`，四个可执行程序位于 `install/bin/`；预设构建仍安装到 `install/<preset>/`。
+`install/`，完整套件的六个入口位于 `install/bin/`；预设构建仍安装到 `install/<preset>/`。
 本地构建脚本 `build.sh` 和 `build.bat` 以及 Windows 单文件打包入口
 `package104windows.bat`、`package61850windows.bat` 保留在 `install/bin/`；打包实现仍由
 `packaging/` 维护，生成的单文件也放在 `install/bin/`。

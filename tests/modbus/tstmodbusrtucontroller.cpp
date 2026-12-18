@@ -38,6 +38,9 @@ private slots:
     void decodesWriteSingleRegisterEcho();
     void remembersRtuConnectionSettings();
     void reopeningSeparatesLogSessions();
+    void explicitAddressAndCustomDecode();
+    void persistsNamedRequest();
+    void writeRequiresPreparedConfirmation();
 };
 
 void ModbusRtuControllerTest::reopeningSeparatesLogSessions()
@@ -327,6 +330,82 @@ void ModbusRtuControllerTest::remembersRtuConnectionSettings()
     QCOMPARE(cleared.baudRate, 9600);
     QCOMPARE(cleared.frameFormat, QStringLiteral("8-N-1"));
     QVERIFY(!cleared.rs485Mode);
+}
+
+void ModbusRtuControllerTest::explicitAddressAndCustomDecode()
+{
+    ModbusRtuController controller;
+    // Same numeric input has two different meanings, and mode is never inferred.
+    QVERIFY(controller.configureRequest(1, "03", "40001", 2, "", false,
+                                        "Float32", "CDAB", 2.0));
+    QCOMPARE(controller.selectedRequest().value(QStringLiteral("requestBytes")).toByteArray().mid(2, 2),
+             QByteArray::fromHex("9c41"));
+    QVERIFY(!controller.configureRequest(1, "03", "5", 2, "", true,
+                                         "Float32", "CDAB", 2.0));
+    QVERIFY(!controller.configureRequest(1, "03", "40001", 3, "", true,
+                                         "Float32", "CDAB", 2.0));
+    QVERIFY(controller.configureRequest(1, "03", "40001", 2, "", true,
+                                        "Float32", "CDAB", 2.0));
+    QCOMPARE(controller.selectedRequest().value(QStringLiteral("requestBytes")).toByteArray().mid(2, 2),
+             QByteArray::fromHex("0000"));
+    controller.m_pendingRequest = controller.selectedRequest();
+    controller.m_sending = true;
+    controller.handleSerialBytes(rtuFrame(QByteArray::fromHex("01030400004148")));
+    QCOMPARE(controller.responseRows().size(), 1);
+    const auto row = controller.responseRows().first().toMap();
+    QCOMPARE(row.value(QStringLiteral("dataType")).toString(), QStringLiteral("Float32"));
+    QCOMPARE(row.value(QStringLiteral("byteOrder")).toString(), QStringLiteral("CDAB"));
+    QCOMPARE(row.value(QStringLiteral("parsedValue")).toString(), QStringLiteral("25"));
+    QCOMPARE(row.value(QStringLiteral("rawBytes")).toString(), QStringLiteral("00 00 41 48"));
+    QCOMPARE(row.value(QStringLiteral("unit")).toString(), QStringLiteral("—"));
+}
+
+void ModbusRtuControllerTest::persistsNamedRequest()
+{
+    const auto group = QStringLiteral("protocols/modbus/rturequests");
+    QSettings().remove(group);
+    ModbusRtuController editor;
+    editor.addRequest();
+    QVERIFY(editor.configureRequest(7, "04", "12", 2, "", false,
+                                    "Int32", "DCBA", 0.1));
+    QVERIFY(!editor.saveRequests(QStringLiteral("读取三相电压")));
+    QVERIFY(editor.saveRequests(QStringLiteral("试验表计")));
+    ModbusRtuController restart;
+    QSettings().remove(group);
+    restart.selectRequestByName(QStringLiteral("试验表计"));
+    const auto request = restart.selectedRequest();
+    QCOMPARE(request.value(QStringLiteral("name")).toString(), QStringLiteral("试验表计"));
+    QCOMPARE(request.value(QStringLiteral("slave")).toInt(), 7);
+    QCOMPARE(request.value(QStringLiteral("reference")).toBool(), false);
+    QCOMPARE(request.value(QStringLiteral("startAddress")).toString(), QStringLiteral("12"));
+    QCOMPARE(request.value(QStringLiteral("dataType")).toString(), QStringLiteral("Int32"));
+    QCOMPARE(request.value(QStringLiteral("order")).toString(), QStringLiteral("DCBA"));
+    QCOMPARE(request.value(QStringLiteral("scale")).toDouble(), 0.1);
+    QVERIFY(!restart.pollingReady());
+}
+
+void ModbusRtuControllerTest::writeRequiresPreparedConfirmation()
+{
+    ModbusRtuController controller;
+    QCOMPARE(controller.prepareWrite(), QString());
+    QVERIFY(controller.configureRequest(7, "06", "12", 1, "0x0102", false,
+                                        "UInt16", "ABCD", 1.0));
+    // Fake only the frontend state; no serial device is opened.
+    controller.updateTransportState(true);
+    const auto previousStatus = controller.statusText();
+    controller.sendRequest();
+    QCOMPARE(controller.statusText(), previousStatus);
+    QVERIFY(controller.m_confirmedWrite.isEmpty());
+    const auto summary = controller.prepareWrite();
+    QVERIFY(summary.contains(QStringLiteral("从站 7")));
+    QVERIFY(summary.contains(QStringLiteral("报文偏移 12")));
+    QVERIFY(summary.contains(QStringLiteral("0x0102")));
+    controller.updateTransportState(false);
+    controller.updateTransportState(true);
+    controller.sendPreparedWrite();
+    QCOMPARE(controller.statusText(), previousStatus);
+    QVERIFY(controller.m_confirmedWrite.isEmpty());
+    QVERIFY(!controller.sending());
 }
 
 int main(int argc, char *argv[])

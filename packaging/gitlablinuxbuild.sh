@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Keep dependency resolution immutable until this pin is deliberately updated.
-readonly framework_pin=d7d0f61c0bbb7c351747940b6b1cdcfb9b6405ec
+readonly framework_pin=622531c1fb7c3de96b5b316c7b700b469d64ac59
 : "${CI_PROJECT_DIR:?}" "${CI_PIPELINE_ID:?}" "${CI_SERVER_URL:?}" "${QT_ROOT:?}"
 [[ $CI_PIPELINE_ID =~ ^[0-9]+$ ]] || { echo 'Invalid CI_PIPELINE_ID' >&2; exit 1; }
 
@@ -20,7 +20,7 @@ artifacts="$CI_PROJECT_DIR/package/$CI_PIPELINE_ID"
 mkdir -p -- "$staged_package" "$artifacts"
 # Retried jobs use the same pipeline ID. Remove only their own known outputs,
 # so a failed retry never re-exports an older package or manifest.
-rm -f -- "$artifacts"/PowerComm104_*.run "$artifacts"/PowerComm61850_*.run \
+rm -f -- "$artifacts"/PowerComm104_*.run "$artifacts"/PowerComm61850_*.run "$artifacts"/PowerCommModbus_*.run \
     "$artifacts/build-metadata.json"
 
 bash tests/packaging/linuxruntest.sh
@@ -62,17 +62,17 @@ cmake -S . -B "$build" -G Ninja \
     -DPOWERCOMMTOOLS_BUILD_SUITE=OFF \
     -DPOWERCOMMTOOLS_BUILD_IEC104_APP=ON \
     -DPOWERCOMMTOOLS_BUILD_IEC61850_APP=ON \
-    -DPOWERCOMMTOOLS_BUILD_MODBUS_APP=OFF \
+    -DPOWERCOMMTOOLS_BUILD_MODBUS_APP=ON \
     -DCMAKE_INSTALL_PREFIX="$prefix" \
     -DPOWERCOMM_FRAMEWORK_SOURCE_DIR="$framework"
-cmake --build "$build" --target powercomm104 powercomm61850 --parallel "$(nproc)"
+cmake --build "$build" --target powercomm104 powercomm61850 powercommmodbus --parallel "$(nproc)"
 cmake --install "$build" --prefix "$prefix"
 
 version="$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "$build/CMakeCache.txt")"
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
     echo 'Expected a three-component product version in CMakeCache.txt' >&2; exit 1;
 }
-for app in PowerComm104 PowerComm61850; do
+for app in PowerComm104 PowerComm61850 PowerCommModbus; do
     bash packaging/packagerunlinux.sh "$prefix" "$staged_package" "$app" "$version"
     release="$staged_package/${app}_${version}.run"
     test -s "$release"

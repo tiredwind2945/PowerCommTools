@@ -1,4 +1,5 @@
 #include "modbustcpcontroller.h"
+#include "modbuspresentation.h"
 
 #include <powercomm/modbus/modbustcpserver.h>
 
@@ -84,6 +85,7 @@ void clearModbusSettings()
 {
     QSettings settings;
     settings.remove(QStringLiteral("protocols/modbus/tcp"));
+    settings.remove(QStringLiteral("protocols/modbus/tcprequests"));
     settings.remove(QStringLiteral("protocols/modbus/rtu"));
     settings.sync();
 }
@@ -101,6 +103,7 @@ private slots:
     void startsDisconnectedWithoutFabricatedData();
     void selectionKeepsTransactionPreviewInSync();
     void validatesConfigurationAndAddressMapping();
+    void keepsAddressConventionsAndStoredDecodingUnambiguous();
     void exchangesReadRequestsWithServer();
     void exchangesWriteRequestAndRejectsPolling();
     void reportsExceptionAndTimeout();
@@ -198,6 +201,42 @@ void ModbusTcpControllerTest::validatesConfigurationAndAddressMapping()
     QVERIFY(!controller.saveSelectedRequest(QStringLiteral("10"), QStringLiteral("40100"), 2,
                                            QStringLiteral("1")));
     QVERIFY(controller.statusText().contains(QStringLiteral("数量")));
+}
+
+void ModbusTcpControllerTest::keepsAddressConventionsAndStoredDecodingUnambiguous()
+{
+    ModbusTcpController controller;
+    const auto text = QStringLiteral("40003");
+    QCOMPARE(controller.previewOffset(QStringLiteral("03"), text, true), 2);
+    QCOMPARE(controller.previewOffset(QStringLiteral("03"), text, false), 40003);
+    QCOMPARE(controller.previewOffset(QStringLiteral("03"), QStringLiteral("39999"), true), -1);
+    QCOMPARE(controller.previewOffset(QStringLiteral("04"), QStringLiteral("30001"), true), 0);
+    QCOMPARE(controller.previewOffset(QStringLiteral("03"), QStringLiteral("65535"), false), 65535);
+
+    const auto f32 = QStringLiteral("Float32");
+    QCOMPARE(ModbusShared::decodeRegisters(0x42f6, 0x8000, f32, QStringLiteral("ABCD"), 1),
+             QStringLiteral("123.25"));
+    QCOMPARE(ModbusShared::decodeRegisters(0x8000, 0x42f6, f32, QStringLiteral("CDAB"), 2),
+             QStringLiteral("246.5"));
+    QCOMPARE(ModbusShared::decodeRegisters(0xf642, 0x0080, f32, QStringLiteral("BADC"), 1),
+             QStringLiteral("123.25"));
+    QCOMPARE(ModbusShared::decodeRegisters(0x0080, 0xf642, f32, QStringLiteral("DCBA"), 1),
+             QStringLiteral("123.25"));
+    QCOMPARE(ModbusShared::decodeRegisters(0xffff, 0xffff, QStringLiteral("Int32"),
+                                           QStringLiteral("ABCD"), 0.1), QStringLiteral("-0.1"));
+    QCOMPARE(ModbusShared::decodeRegisters(0x7f80, 0, f32, QStringLiteral("ABCD"), 1),
+             QStringLiteral("—"));
+
+    QVERIFY(controller.applyRequestEditor(QStringLiteral("03"), text, QStringLiteral("2"),
+        QString(), false, f32, QStringLiteral("CDAB"), QStringLiteral("0.5")));
+    QVERIFY(controller.saveRequestTemplates());
+    ModbusTcpController restored;
+    const QVariantMap request = restored.selectedRequest();
+    QCOMPARE(request.value(QStringLiteral("startAddress")).toString(), text);
+    QCOMPARE(request.value(QStringLiteral("pduOffset")).toInt(), 40003);
+    QCOMPARE(request.value(QStringLiteral("reference")).toBool(), false);
+    QCOMPARE(request.value(QStringLiteral("byteOrder")).toString(), QStringLiteral("CDAB"));
+    QCOMPARE(request.value(QStringLiteral("scale")).toDouble(), 0.5);
 }
 
 void ModbusTcpControllerTest::exchangesReadRequestsWithServer()

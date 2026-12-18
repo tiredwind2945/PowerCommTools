@@ -197,16 +197,21 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
             ("PowerCommTools · 文件浏览", 220, 335),
             ("PowerCommTools · 网络调试", 620, 335),
         ]
-        for x in (220, 620):
-            click(workbench, x, 236, double=True)
-        assert not windows("PowerCommModbus") and not windows("PowerComm103")
-        print("PASS: planned protocol cards do not launch tools", flush=True)
+        modbus_enabled = len(sys.argv) < 3 or sys.argv[2] == "1"
+        if modbus_enabled:
+            targets.insert(2, ("PowerCommModbus", 220, 236))
+        else:
+            click(workbench, 220, 236, double=True)
+            assert not windows("PowerCommModbus")
+        click(workbench, 620, 236, double=True)
+        assert not windows("PowerComm103")
+        print("PASS: planned IEC 103 card does not launch a tool", flush=True)
         opened = {}
         for prefix, x, y in targets:
             click(workbench, x, y, double=True)
             opened[prefix] = wait_for(lambda: windows(prefix), f"Missing {prefix}")[0]
-        assert len(set([parent.pid] + [process_id(w) for w in opened.values()])) == 5
-        print("PASS: four real tools in four independent processes", flush=True)
+        assert len(set([parent.pid] + [process_id(w) for w in opened.values()])) == len(targets) + 1
+        print(f"PASS: {len(targets)} real tools in independent processes", flush=True)
 
         for prefix, x, y in targets:
             click(workbench, x, y, double=True)
@@ -239,7 +244,7 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
         wait_for(lambda: parent.poll() is not None, "Cooperative exit did not complete")
         assert parent.returncode == 0
         assert not any(windows(p) for p, _, _ in targets)
-        print("PASS: confirmed close exits all four tools and the launcher normally", flush=True)
+        print(f"PASS: confirmed close exits all {len(targets)} tools and the launcher normally", flush=True)
         errors = log.read_text(errors="replace")
         assert not any(line.startswith(("qrc:", "QQmlApplicationEngine failed")) and
                        ("WorkbenchWindow" in line or "Window is not" in line)

@@ -38,7 +38,7 @@ ApplicationWindow {
     readonly property var protocolTools: [
         { id: 0, name: "PowerComm104", detail: qsTr("IEC 104 通信调试"), protocolCode: "104" },
         { id: 1, name: "PowerComm61850", detail: qsTr("IEC 61850 MMS 通信调试"), protocolCode: "61850" },
-        { id: -1, name: "PowerCommModbus", detail: "Modbus TCP / RTU", protocolCode: "MOD", planned: true },
+        { id: 4, name: "PowerCommModbus", detail: "Modbus TCP / RTU", protocolCode: "MOD" },
         { id: -2, name: "PowerComm103", detail: "IEC 60870-5-103", protocolCode: "103", planned: true }
     ]
     readonly property var utilityTools: [

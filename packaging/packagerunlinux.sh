@@ -5,12 +5,12 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(dirname "$script_dir")"
 source "$script_dir/linuxdependencies.sh"
 fail() { echo "错误：$*" >&2; exit 1; }
-[ "$#" = 4 ] || fail "用法：$0 <install_dir> <output_dir> <PowerComm104|PowerComm61850> <version>"
+[ "$#" = 4 ] || fail "用法：$0 <install_dir> <output_dir> <PowerComm104|PowerComm61850|PowerCommModbus> <version>"
 install_dir="$(realpath -e -- "$1")"
 mkdir -p -- "$2"
 output_dir="$(realpath -e -- "$2")"
 app="$3" version="$4"
-case "$app" in PowerComm104|PowerComm61850) ;; *) fail "不支持的程序：$app" ;; esac
+case "$app" in PowerComm104|PowerComm61850|PowerCommModbus) ;; *) fail "不支持的程序：$app" ;; esac
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "无效版本：$version"
 [ -x "$install_dir/bin/$app" ] || fail "未找到程序：$install_dir/bin/$app"
 qmake="$(command -v qmake6 || command -v qmake || true)"
@@ -29,11 +29,14 @@ mkdir -p "$bundle/bin/plugins" "$bundle/bin/qml"
 cp -- "$install_dir/bin/$app" "$bundle/bin/$app"
 collect_application_runtime "$install_dir/bin/$app" "$bundle/bin" "$qt_lib"
 qml_roots=(--qml-root "$root/src/qml" --qml-root "$root/src/services")
-if [ "$app" = PowerComm104 ]; then
-    qml_roots+=(--qml-root "$root/src/app/powercomm104" --qml-root "$root/src/modules/iec104")
-else
-    qml_roots+=(--qml-root "$root/src/app/powercomm61850" --qml-root "$root/src/modules/iec61850" --qml-root "$root/src/modules/fileanalysis")
-fi
+case "$app" in
+    PowerComm104)
+        qml_roots+=(--qml-root "$root/src/app/powercomm104" --qml-root "$root/src/modules/iec104") ;;
+    PowerComm61850)
+        qml_roots+=(--qml-root "$root/src/app/powercomm61850" --qml-root "$root/src/modules/iec61850" --qml-root "$root/src/modules/fileanalysis") ;;
+    PowerCommModbus)
+        qml_roots+=(--qml-root "$root/src/app/powercommmodbus" --qml-root "$root/src/modules/modbus") ;;
+esac
 python3 "$script_dir/linuxqmlimports.py" --scanner "$scanner" --qt-prefix "$qt_prefix" --qt-qml "$qt_qml" "${qml_roots[@]}" --destination "$bundle/bin/qml"
 for plugin in platforms/libqxcb.so imageformats/libqsvg.so iconengines/libqsvgicon.so; do
     [ -f "$qt_plugins/$plugin" ] || fail "Qt 缺少必需插件：$plugin"

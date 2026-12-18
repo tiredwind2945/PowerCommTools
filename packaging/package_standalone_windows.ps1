@@ -421,9 +421,19 @@ if ($Build) {
     }
 }
 
-$application = Join-Path $InstallDir "bin\$App.exe"
-if (-not (Test-Path -LiteralPath $application -PathType Leaf)) {
-    throw "Installed Release application not found: $application. Run cmake --install first or pass -Build."
+$applications = @($App)
+if ($App -eq 'PowerCommTools') {
+    $applications += @('PowerComm104', 'PowerComm61850', 'PowerCommModbus', 'PowerCommFiles', 'PowerCommNetwork')
+    $libreDwgRuntime = Join-Path $InstallDir 'libexec\libredwg'
+    if (-not (Test-Path -LiteralPath (Join-Path $libreDwgRuntime 'dwg2dxf.exe') -PathType Leaf)) {
+        throw "Installed LibreDWG runtime not found: $libreDwgRuntime. Run cmake --install first or pass -Build."
+    }
+}
+foreach ($executable in $applications) {
+    $application = Join-Path $InstallDir "bin\$executable.exe"
+    if (-not (Test-Path -LiteralPath $application -PathType Leaf)) {
+        throw "Installed Release application not found: $application. Run cmake --install first or pass -Build."
+    }
 }
 
 if (-not $Version) {
@@ -455,7 +465,7 @@ if (-not (Test-Path -LiteralPath $deployTool -PathType Leaf)) {
 }
 
 $stagingPrefix = $App.ToLowerInvariant()
-Write-Host "   Application : $application"
+Write-Host ("   Applications: " + ($applications -join ", "))
 Write-Host "   Qt bin      : $QtBin"
 Write-Host "   SFX module  : $SfxModule"
 
@@ -467,8 +477,26 @@ try {
     Write-PctStep "Stage the $App runtime"
     New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
     New-Item -ItemType Directory -Path $workRoot -Force | Out-Null
-    $stagedApplication = Join-Path $packageRoot "$App.exe"
-    Copy-Item -LiteralPath $application -Destination $stagedApplication
+    $stagedApplications = foreach ($executable in $applications) {
+        $stagedApplication = Join-Path $packageRoot "$executable.exe"
+        Copy-Item -LiteralPath (Join-Path $InstallDir "bin\$executable.exe") -Destination $stagedApplication
+        $stagedApplication
+    }
+    if ($App -eq 'PowerCommTools') {
+        $runtimeDirectory = Join-Path $packageRoot 'libexec\libredwg'
+        New-Item -ItemType Directory -Path $runtimeDirectory -Force | Out-Null
+        Copy-Item -Path (Join-Path $libreDwgRuntime '*') -Destination $runtimeDirectory -Recurse -Force
+
+        # The suite redistributes LibreDWG binaries and the matching vendored source.
+        $libreDwgSource = Join-Path $RepoRoot '3rdparty\libredwg'
+        $noticeDirectory = Join-Path $packageRoot '3rdparty\libredwg'
+        New-Item -ItemType Directory -Path $noticeDirectory -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $libreDwgSource 'README.md') -Destination $noticeDirectory
+        $tar = (Get-Command tar.exe -ErrorAction Stop).Source
+        $sourceArchive = Join-Path $noticeDirectory 'libredwg-0.13.4-vendored.tar.gz'
+        $tarResult = Invoke-PctNativeCommand -FilePath $tar -ArgumentList @('-czf', $sourceArchive, '-C', $libreDwgSource, '.') -Quiet
+        if ($tarResult.ExitCode -ne 0) { throw "LibreDWG source archive failed:`n$($tarResult.Output -join "`n")" }
+    }
 
     # Qt loads the DirectX shader compiler pair dynamically, so it does not
     # appear in PE import tables. Seed it from the CMake install tree before
@@ -481,15 +509,17 @@ try {
     }
 
     Write-PctStep 'Deploy Qt, QML and plugin runtimes'
-    $deployResult = Invoke-PctNativeCommand -FilePath $deployTool `
-        -ArgumentList @('--release', '--no-compiler-runtime', '--verbose', '0',
-            '--qmldir', (Join-Path $RepoRoot 'src'), $stagedApplication) -Quiet
-    if ($deployResult.ExitCode -ne 0) {
-        throw "windeployqt failed:`n$($deployResult.Output -join "`n")"
+    foreach ($stagedApplication in $stagedApplications) {
+        $deployResult = Invoke-PctNativeCommand -FilePath $deployTool `
+            -ArgumentList @('--release', '--no-compiler-runtime', '--verbose', '0',
+                '--qmldir', (Join-Path $RepoRoot 'src'), $stagedApplication) -Quiet
+        if ($deployResult.ExitCode -ne 0) {
+            throw "windeployqt failed ($stagedApplication):`n$($deployResult.Output -join "`n")"
+        }
     }
 
     Write-PctStep 'Collect and validate the recursive DLL dependency closure'
-    $runtimeEntries = @($stagedApplication) + @(
+    $runtimeEntries = @($stagedApplications) + @(
         Get-ChildItem -LiteralPath $packageRoot -Filter '*.dll' -Recurse -File |
             ForEach-Object { $_.FullName }
     )

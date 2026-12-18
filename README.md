@@ -2,16 +2,17 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Desktop tools for substation commissioning and troubleshooting. Test **IEC 60870-5-104** and **IEC 61850 MMS** side by side, inspect engineering files, and check network connectivity without leaving the workbench.
+Desktop tools for substation commissioning and troubleshooting. Test **IEC 60870-5-104** and **IEC 61850 MMS** side by side, inspect engineering files, run Modbus diagnostics and simulations, and check network connectivity without leaving the workbench.
 
 [Quick start](#quick-start) · [Four tool demos](#four-tool-demos) · [Documentation](#documentation)
 
-![PowerCommTools workbench showing the four available tools](docs/images/demos/workbench.png)
+![PowerCommTools workbench in an earlier demo recording](docs/images/demos/workbench.png)
 
 | Tool | What you can do |
 | --- | --- |
 | **PowerComm104** | Connect as an IEC 104 client, compare live values against a point list, or run a simulated server. Inspect raw frames alongside session events. |
 | **PowerComm61850** | Load an SCL model, browse IED data objects, read MMS values, and inspect report subscriptions. Use the server simulator to test against a local model. |
+| **PowerCommModbus** | Use Modbus TCP or RTU master diagnostics, or run a loopback-only TCP device simulator with a built-in meter template. |
 | **File Browser** | Browse an SCL model, inspect SVG and DWG drawings, or examine COMTRADE waveforms. Keep multiple files open in separate tabs. |
 | **Network Diagnostics** | Run Ping and TCP checks from a selected local source address. Inspect adapters, IPv4 routes, and the local ARP cache. |
 
@@ -19,12 +20,12 @@ Desktop tools for substation commissioning and troubleshooting. Test **IEC 60870
 
 1. Start **PowerCommTools** from the suite installation. Double-click an available tool to open it. Double-click it again to return to the same window.
 2. Keep IEC 104 and IEC 61850 open at the same time. Each tool runs in its own process and window.
-3. For protocol tools, select **Client diagnostics** or **Server simulator** at startup. Use the sample files below to explore without a field device.
+3. Choose the protocol mode at startup. For Modbus, choose TCP master, RTU master, or TCP device simulation. Use the sample files and simulator to explore without a field device.
 
 - **Standalone protocol downloads:** [Google Drive](https://drive.google.com/drive/folders/1HBaI4j30sVQY9RtrorIPzJyxIm3qhZdO?usp=sharing). Standalone downloads are separate from the full workbench.
 - **Build the full suite:** [Windows and Linux build guide](docs/build.md). The project uses Qt 6.10, Qt Quick/QML, C++17 and CMake, with shared protocol and parsing components from PowerCommFramework.
 
-Modbus and IEC 103 are not launchable from the workbench shown here. The source tree also includes a separate PowerCommModbus build target.
+The four recordings below predate the Modbus workbench entry. IEC 103 is not yet available. For Modbus, see [TCP master](docs/design/modbustcp.md), [RTU master](docs/design/modbusrtu.md), and [local TCP simulator](docs/design/modbustcpsimulator.md).
 
 ## Four tool demos
 

@@ -18,13 +18,15 @@ ApplicationWindow {
     property string selectedModeId: ""
     property string activeModeId: ""
     property bool modeSelectorVisible: false
+    property bool showModeInTitleBar: true
     property bool modeSelectionInitialized: false
     property bool documentationButtonVisible: false
     property list<QtObject> diagnosticLogControllers: []
     property var themeModes: ["standard", "light", "dark"]
     readonly property string activeModeTitle: modeTitle(activeModeId)
     readonly property string titleBarText:
-        activeModeTitle.length > 0
+        !showModeInTitleBar ? applicationTitle
+        : activeModeTitle.length > 0
         ? applicationTitle + " · " + activeModeTitle
         : modeOptions.length > 0
           ? applicationTitle + " · " + qsTr("选择工作模式")

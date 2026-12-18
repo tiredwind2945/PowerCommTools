@@ -2,16 +2,17 @@
 
 [English](README.md) · **简体中文**
 
-面向变电站调试和故障排查的桌面工作台。可以同时打开 **IEC 60870-5-104** 和 **IEC 61850 MMS** 调试工具，并在独立窗口中查看工程文件、排查网络问题。
+面向变电站调试和故障排查的桌面工作台。可以同时打开 **IEC 60870-5-104** 和 **IEC 61850 MMS** 调试工具，也可进行 Modbus 主站调试、设备模拟，并在独立窗口中查看工程文件和排查网络问题。
 
 [快速开始](#快速开始) · [四个工具实录](#四个工具实录) · [项目文档](#项目文档)
 
-![PowerCommTools 工作台和四个可用工具](docs/images/demos/workbench.png)
+![PowerCommTools 工作台早期实录](docs/images/demos/workbench.png)
 
 | 工具 | 能做什么 |
 | --- | --- |
 | **PowerComm104** | 作为 IEC 104 客户端联调，用点表核对总召和变位；也可启动模拟服务端，将原始帧和通信事件对照查看。 |
 | **PowerComm61850** | 导入 SCL 模型，查看 IED 数据对象、读取 MMS 点值、查看报告订阅；也可根据模型启动模拟服务端。 |
+| **PowerCommModbus** | Modbus TCP / RTU 主站调试，或通过内置电表模板在本机回环模拟 TCP 设备。 |
 | **文件浏览** | 查看 SCL 工程模型、SVG/DWG 图纸和 COMTRADE 波形；多个文件可以在独立标签页中保留。 |
 | **网络调试** | 从指定本机源地址做 Ping 和 TCP 检测，查看网卡、IPv4 路由和本机 ARP 缓存。 |
 
@@ -19,12 +20,12 @@
 
 1. 从完整套件启动 **PowerCommTools**，双击工具图标打开；再次双击会切回原窗口。
 2. 104、61850 可以同时运行。每个工具独立进程、独立窗口，不必来回切换工作台页面。
-3. 协议工具启动时选择「客户端调试」或「模拟服务端」。没有现场设备时，可使用下方的样例文件试用。
+3. 启动时选择协议模式；Modbus 提供 TCP 主站、RTU 主站、TCP 设备模拟。没有现场设备时，可使用内置模拟器或下方样例。
 
 - **独立协议工具下载：** [夸克网盘](https://pan.quark.cn/s/8d6b90b0339f?pwd=m7XY)（提取码：`m7XY`）。独立版与工作台完整套件不同。
 - **构建完整套件：** [Windows / Linux 构建说明](docs/build.md)。项目使用 Qt 6.10、Qt Quick/QML、C++17 和 CMake；协议和文件解析复用 PowerCommFramework。
 
-图中的 Modbus 和 IEC 103 暂不能从工作台启动；源码中另有独立的 PowerCommModbus 构建目标。
+下方四段实录拍摄于 Modbus 接入工作台前。IEC 103 暂未开放。Modbus 用法见 [TCP 主站](docs/design/modbustcp.md)、[RTU 主站](docs/design/modbusrtu.md)及[本机 TCP 设备模拟](docs/design/modbustcpsimulator.md)。
 
 ## 四个工具实录
 

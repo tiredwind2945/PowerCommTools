@@ -15,7 +15,7 @@
 
 namespace {
 constexpr const char *ToolNames[] = {
-    "PowerComm104", "PowerComm61850", "PowerCommFiles", "PowerCommNetwork"
+    "PowerComm104", "PowerComm61850", "PowerCommFiles", "PowerCommNetwork", "PowerCommModbus"
 };
 constexpr int SocketBufferLimit = 160;
 }

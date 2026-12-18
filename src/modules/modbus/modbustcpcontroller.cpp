@@ -1,6 +1,8 @@
 #include "modbustcpcontroller.h"
 
 #include "modbussettings.h"
+#include "modbuspresentation.h"
+#include "settingsservice.h"
 
 #include <powercomm/modbus/modbustcpclient.h>
 
@@ -10,7 +12,6 @@
 #include <QUuid>
 
 #include <cmath>
-#include <cstring>
 #include <utility>
 
 namespace {
@@ -116,18 +117,6 @@ QVariantMap responseRow(const QString &address, quint16 value,
     };
 }
 
-// 双寄存器 Float32 按大端 AB-CD 组合；设备字节序不同时应在点表侧另行换算。
-QString floatFromRegisters(quint16 high, quint16 low)
-{
-    static_assert(sizeof(float) == sizeof(quint32), "Float32 需要 32 位 float");
-    const quint32 raw = (quint32(high) << 16) | quint32(low);
-    float value = 0.0F;
-    std::memcpy(&value, &raw, sizeof(float));
-    if (!std::isfinite(value))
-        return QStringLiteral("—");
-    return QString::number(value, 'g', 7);
-}
-
 QString hexText(const QByteArray &bytes)
 {
     return QString::fromLatin1(bytes.toHex(' ').toUpper());
@@ -162,7 +151,11 @@ QVariantMap makeRequest(const QString &name, const QString &functionCode,
         {QStringLiteral("functionLabel"), functionLabel(functionCode)},
         {QStringLiteral("startAddress"), logicalAddressText(logicalAddress)},
         {QStringLiteral("pduOffset"),
-         ModbusTcpController::protocolOffset(functionCode, logicalAddress)},
+         ModbusShared::addressOffset(QString::number(logicalAddress), functionCode, true)},
+        {QStringLiteral("reference"), true},
+        {QStringLiteral("dataType"), QStringLiteral("Float32")},
+        {QStringLiteral("byteOrder"), QStringLiteral("ABCD")},
+        {QStringLiteral("scale"), 1.0},
         {QStringLiteral("quantity"), quantity},
         {QStringLiteral("writeValues"), writeValues},
         {QStringLiteral("subtitle"),
@@ -234,6 +227,7 @@ ModbusTcpController::ModbusTcpController(QObject *parent)
     });
 
     createDefaultRequests();
+    loadRequestTemplates();
     m_statusText = tr("未连接");
     updateTransactionDetail();
 }
@@ -262,12 +256,16 @@ bool ModbusTcpController::connecting() const
 
 QVariantMap ModbusTcpController::selectedRequest() const
 {
+    if (meterTrial())
+        return m_meterRequest;
     return m_selectedRequestIndex >= 0 && m_selectedRequestIndex < m_requests.size()
         ? m_requests.at(m_selectedRequestIndex).toMap() : QVariantMap{};
 }
 
 void ModbusTcpController::setHost(const QString &host)
 {
+    if (meterTrial())
+        return;
     const QString trimmed = host.trimmed();
     if (trimmed.isEmpty() || trimmed == m_host || connected() || connecting())
         return;
@@ -278,6 +276,8 @@ void ModbusTcpController::setHost(const QString &host)
 
 void ModbusTcpController::setPort(int port)
 {
+    if (meterTrial())
+        return;
     if (port < 1 || port > 65535 || port == m_port || connected() || connecting())
         return;
     m_port = port;
@@ -287,6 +287,8 @@ void ModbusTcpController::setPort(int port)
 
 void ModbusTcpController::setUnitId(int unitId)
 {
+    if (meterTrial())
+        return;
     if (unitId < 0 || unitId > 255 || unitId == m_unitId || connected() || connecting())
         return;
     m_unitId = unitId;
@@ -301,6 +303,8 @@ QString ModbusTcpController::channelId() const
 
 void ModbusTcpController::selectRequestByName(const QString &name)
 {
+    if (meterTrial())
+        return;
     if (m_sending) {
         m_statusText = tr("等待响应期间不能切换请求");
         emit stateChanged();
@@ -333,6 +337,51 @@ void ModbusTcpController::resetExchangeState()
     emit responseChanged();
 }
 
+bool ModbusTcpController::prepareMeterTrial(int port, int unitId)
+{
+    if (meterTrial())
+        return m_port == port && m_unitId == unitId && !m_sending;
+    if (m_client->state() != PowerComm::Modbus::TcpClient::State::Disconnected
+        || m_sending || port < 1 || port > 65535 || unitId < 0 || unitId > 255)
+        return false;
+
+    // Cancel any pending reconnect to the previous target. Entering the draft creates no connection.
+    m_client->disconnectFromHost();
+    m_previousHost = m_host;
+    m_previousPort = m_port;
+    m_previousUnit = m_unitId;
+    m_host = QStringLiteral("127.0.0.1");
+    m_port = port;
+    m_unitId = unitId;
+    m_meterRequest = makeRequest(tr("电表电压试读"), QStringLiteral("03"), 40001, 2, {});
+    m_meterRequest.insert(QStringLiteral("startAddress"), QStringLiteral("0"));
+    m_meterRequest.insert(QStringLiteral("reference"), false);
+    m_statusText = tr("已填入临时试读参数，请手动连接后发送");
+    resetExchangeState();
+    emit configurationChanged();
+    emit selectionChanged();
+    emit stateChanged();
+    return true;
+}
+
+bool ModbusTcpController::endMeterTrial()
+{
+    if (!meterTrial() || m_sending)
+        return false;
+    // This can only close the local, temporary trial session, never an earlier connection.
+    m_client->disconnectFromHost();
+    m_host = m_previousHost;
+    m_port = m_previousPort;
+    m_unitId = m_previousUnit;
+    m_meterRequest.clear();
+    m_statusText = tr("已退出试读，恢复原请求");
+    resetExchangeState();
+    emit configurationChanged();
+    emit selectionChanged();
+    emit stateChanged();
+    return true;
+}
+
 void ModbusTcpController::toggleConnection()
 {
     if (m_client->state() != PowerComm::Modbus::TcpClient::State::Disconnected) {
@@ -345,7 +394,7 @@ void ModbusTcpController::toggleConnection()
     options.port = static_cast<quint16>(m_port);
     options.connectTimeoutMs = 3000;
     options.requestTimeoutMs = 3000;
-    options.autoReconnect = true;
+    options.autoReconnect = !meterTrial();
     options.reconnectIntervalMs = 1000;
     options.maximumPendingRequests = 4;
 
@@ -362,6 +411,8 @@ void ModbusTcpController::toggleConnection()
 
 bool ModbusTcpController::saveConfiguration()
 {
+    if (meterTrial())
+        return false;
     ModbusShared::TcpConnectionSettings settings;
     settings.host = m_host;
     settings.port = m_port;
@@ -376,18 +427,70 @@ bool ModbusTcpController::saveConfiguration()
     return saved;
 }
 
-int ModbusTcpController::protocolOffset(const QString &functionCode,
-                                                 int logicalAddress)
+bool ModbusTcpController::applyConnectionFields(const QString &host, const QString &port,
+                                                  const QString &unitId)
 {
-    if (functionCode == QStringLiteral("03") || functionCode == QStringLiteral("06")
-        || functionCode == QStringLiteral("10")) {
-        return logicalAddress >= 40001 ? logicalAddress - 40001 : logicalAddress;
+    if (meterTrial())
+        return host == m_host && port == QString::number(m_port) && unitId == QString::number(m_unitId);
+    if (m_client->state() != PowerComm::Modbus::TcpClient::State::Disconnected)
+        return false;
+    bool portOk = false, unitOk = false;
+    const int portValue = port.trimmed().toInt(&portOk);
+    const int unitValue = unitId.trimmed().toInt(&unitOk);
+    const QString address = host.trimmed();
+    if (address.isEmpty() || address.contains(QRegularExpression(QStringLiteral("[\\s/]")))
+        || !portOk || portValue < 1 || portValue > 65535
+        || !unitOk || unitValue < 0 || unitValue > 255) {
+        m_statusText = tr("服务器地址、端口或单元标识无效（端口 1–65535，单元 0–255）");
+        appendConnectionEvent(m_statusText, QStringLiteral("warning"));
+        emit stateChanged();
+        return false;
     }
-    if (functionCode == QStringLiteral("04"))
-        return logicalAddress >= 30001 ? logicalAddress - 30001 : logicalAddress;
-    if (functionCode == QStringLiteral("01") || functionCode == QStringLiteral("05"))
-        return logicalAddress >= 1 ? logicalAddress - 1 : logicalAddress;
-    return -1;
+    // Commit all values before notifying QML; otherwise its bindings can reset edits mid-commit.
+    m_host = address;
+    m_port = portValue;
+    m_unitId = unitValue;
+    emit configurationChanged();
+    resetExchangeState();
+    return true;
+}
+
+int ModbusTcpController::previewOffset(const QString &functionCode, const QString &address,
+                                       bool reference) const
+{
+    return ModbusShared::addressOffset(address, functionCode, reference);
+}
+
+void ModbusTcpController::loadRequestTemplates()
+{
+    const QVariantList templates = SettingsService::readVersionedGroup(
+        QStringLiteral("protocols/modbus/tcprequests"), 1).value(QStringLiteral("requests")).toList();
+    if (templates.isEmpty() || templates.size() > 128)
+        return;
+    for (const QVariant &entry : templates) {
+        const QVariantMap data = entry.toMap();
+        TcpRequest request;
+        QString error;
+        if (data.value(QStringLiteral("name")).toString().isEmpty()
+            || !buildRequest(data, &request, &error))
+            return; // Never expose a partial template collection.
+    }
+    m_requests = templates;
+    m_newRequestSequence = 1;
+}
+
+bool ModbusTcpController::saveRequestTemplates()
+{
+    if (meterTrial())
+        return false;
+    if (m_sending)
+        return false;
+    const bool saved = SettingsService::writeVersionedGroup(
+        QStringLiteral("protocols/modbus/tcprequests"), 1,
+        {{QStringLiteral("requests"), m_requests}});
+    m_statusText = saved ? tr("请求模板已保存") : tr("请求模板保存失败");
+    emit stateChanged();
+    return saved;
 }
 
 bool ModbusTcpController::buildRequest(
@@ -401,21 +504,21 @@ bool ModbusTcpController::buildRequest(
         return false;
     }
 
-    bool addressOk = false;
-    const int logical =
-        requestData.value(QStringLiteral("startAddress")).toString().trimmed()
-            .toInt(&addressOk);
-    const int offset = addressOk ? protocolOffset(functionCode, logical) : -1;
-    if (!addressOk || offset < 0 || offset > 0xffff) {
-        *errorText = tr("起始地址无效，可输入 0..65535 或 40001 起的寄存器地址");
+    const int offset = ModbusShared::addressOffset(
+        requestData.value(QStringLiteral("startAddress")).toString(), functionCode,
+        requestData.value(QStringLiteral("reference"), true).toBool());
+    if (offset < 0) {
+        *errorText = tr("起始地址无效，请检查地址格式和寄存器区");
         return false;
     }
 
     int quantity = requestData.value(QStringLiteral("quantity")).toInt();
-    if (quantity < 1)
-        quantity = 1;
     if (isWriteSingleFunction(functionCode))
         quantity = 1;
+    if (quantity < 1 || quantity > 65535) {
+        *errorText = tr("数量无效");
+        return false;
+    }
 
     request->transactionId = 0;
     request->unitId = static_cast<quint8>(m_unitId);
@@ -450,14 +553,43 @@ bool ModbusTcpController::saveSelectedRequest(const QString &functionCode,
                                                       int quantity,
                                                       const QString &valuesText)
 {
-    if (m_selectedRequestIndex < 0 || m_selectedRequestIndex >= m_requests.size())
+    return applyRequestEditor(functionCode, logicalAddress, QString::number(quantity), valuesText,
+                              true, QStringLiteral("Float32"), QStringLiteral("ABCD"),
+                              QStringLiteral("1"));
+}
+
+bool ModbusTcpController::applyRequestEditor(const QString &functionCode,
+                                              const QString &logicalAddress,
+                                              const QString &quantityText, const QString &valuesText,
+                                              bool reference, const QString &type,
+                                              const QString &order, const QString &scaleText)
+{
+    if (meterTrial())
         return false;
+    if (m_sending || m_selectedRequestIndex < 0 || m_selectedRequestIndex >= m_requests.size())
+        return false;
+    bool quantityOk = false, scaleOk = false;
+    const auto quantity = quantityText.trimmed().toInt(&quantityOk);
+    const auto scale = scaleText.trimmed().toDouble(&scaleOk);
+    if (!ModbusShared::registerCount(type)
+        || (!isWriteSingleFunction(functionCode) && !quantityOk)
+        || !scaleOk || !std::isfinite(scale)
+        || (order != QStringLiteral("ABCD") && order != QStringLiteral("CDAB")
+            && order != QStringLiteral("BADC") && order != QStringLiteral("DCBA"))) {
+        m_statusText = tr("请检查数量、解析类型、字序及倍率");
+        emit stateChanged();
+        return false;
+    }
 
     QVariantMap data = selectedRequest();
     data.insert(QStringLiteral("functionCode"), functionCode);
     data.insert(QStringLiteral("functionLabel"), functionLabel(functionCode));
     data.insert(QStringLiteral("startAddress"), logicalAddress.trimmed());
-    data.insert(QStringLiteral("quantity"), quantity > 0 ? quantity : 1);
+    data.insert(QStringLiteral("reference"), reference);
+    data.insert(QStringLiteral("dataType"), type);
+    data.insert(QStringLiteral("byteOrder"), order);
+    data.insert(QStringLiteral("scale"), scale);
+    data.insert(QStringLiteral("quantity"), quantity);
     data.insert(QStringLiteral("writeValues"), valuesText.trimmed());
 
     TcpRequest request;
@@ -472,7 +604,7 @@ bool ModbusTcpController::saveSelectedRequest(const QString &functionCode,
     // 归一化后的数量与协议地址回写请求，保证界面、日志与线上报文一致。
     data.insert(QStringLiteral("pduOffset"), int(request.startAddress));
     data.insert(QStringLiteral("quantity"), int(request.quantity));
-    data.insert(QStringLiteral("subtitle"), tr("FC%1 · 逻辑地址 %2 · %3 个")
+    data.insert(QStringLiteral("subtitle"), tr("FC%1 · %2 · %3 个")
                     .arg(functionCode, logicalAddress.trimmed())
                     .arg(request.quantity));
     m_requests[m_selectedRequestIndex] = data;
@@ -540,6 +672,8 @@ void ModbusTcpController::sendRequest()
 
 bool ModbusTcpController::sendPollingRequest()
 {
+    if (meterTrial())
+        return false;
     if (!connected())
         return false;
     const QString functionCode =
@@ -555,12 +689,26 @@ bool ModbusTcpController::sendPollingRequest()
 
 void ModbusTcpController::addRequest()
 {
+    if (meterTrial())
+        return;
     if (m_sending) {
         m_statusText = tr("等待响应期间不能新建请求");
         emit stateChanged();
         return;
     }
-    const QString name = tr("新建请求 %1").arg(m_newRequestSequence++);
+    if (m_requests.size() >= 128) {
+        m_statusText = tr("请求模板最多保存 128 项");
+        emit stateChanged();
+        return;
+    }
+    QString name;
+    bool exists;
+    do {
+        name = tr("新建请求 %1").arg(m_newRequestSequence++);
+        exists = false;
+        for (const QVariant &entry : m_requests)
+            exists |= entry.toMap().value(QStringLiteral("name")).toString() == name;
+    } while (exists);
     m_requests.append(makeRequest(name, QStringLiteral("03"), 40001, 1, QString()));
     m_selectedRequestIndex = m_requests.size() - 1;
     resetExchangeState();
@@ -572,6 +720,8 @@ void ModbusTcpController::addRequest()
 
 void ModbusTcpController::deleteSelectedRequest()
 {
+    if (meterTrial())
+        return;
     if (m_sending) {
         m_statusText = tr("等待响应期间不能删除请求");
         emit stateChanged();
@@ -601,13 +751,17 @@ QVariantList ModbusTcpController::buildResponseRows(
     const int baseAddress = addressOk ? logical : int(response.startAddress);
 
     if (isReadFunction(functionCode)) {
+        const QString type = requestData.value(QStringLiteral("dataType")).toString();
+        const QString order = requestData.value(QStringLiteral("byteOrder")).toString();
+        const double scale = requestData.value(QStringLiteral("scale")).toDouble();
+        const int count = ModbusShared::registerCount(type);
         for (int index = 0; index < response.values.size(); ++index) {
             const quint16 value = response.values.at(index);
-            QString floatText = QStringLiteral("—");
-            if (index % 2 == 0 && index + 1 < response.values.size())
-                floatText = floatFromRegisters(value, response.values.at(index + 1));
-            rows.append(responseRow(logicalAddressText(baseAddress + index), value,
-                                    floatText));
+            QString decoded = QStringLiteral("—");
+            if (count == 1 || (count == 2 && index % 2 == 0 && index + 1 < response.values.size()))
+                decoded = ModbusShared::decodeRegisters(
+                    value, count == 2 ? response.values.at(index + 1) : 0, type, order, scale);
+            rows.append(responseRow(logicalAddressText(baseAddress + index), value, decoded));
         }
         return rows;
     }
@@ -776,8 +930,10 @@ void ModbusTcpController::appendRequestLog(const QVariantMap &requestData,
         requestData.value(QStringLiteral("functionCode")).toString();
     const QString functionName =
         requestData.value(QStringLiteral("functionLabel")).toString();
-    const QString address =
-        requestData.value(QStringLiteral("startAddress")).toString();
+    const QString address = requestData.value(QStringLiteral("reference"), true).toBool()
+        ? tr("编号 %1 / 偏移 %2").arg(requestData.value(QStringLiteral("startAddress")).toString())
+                                 .arg(requestData.value(QStringLiteral("pduOffset")).toInt())
+        : tr("偏移 %1").arg(requestData.value(QStringLiteral("pduOffset")).toInt());
     const int quantity = requestData.value(QStringLiteral("quantity")).toInt();
 
     CommunicationEventRecord event;
@@ -789,7 +945,7 @@ void ModbusTcpController::appendRequestLog(const QVariantMap &requestData,
     event.severity = QStringLiteral("info");
     event.categoryKey = QStringLiteral("request");
     event.categoryLabel = tr("请求");
-    event.summary = tr("发送请求：单元 %1，功能码 %2，逻辑地址 %3，数量 %4")
+    event.summary = tr("发送请求：单元 %1，功能码 %2，%3，数量 %4")
                         .arg(m_unitId).arg(functionCode, address).arg(quantity);
     event.correlationId = correlationId;
     m_log.enqueueEvent(std::move(event));
@@ -805,7 +961,7 @@ void ModbusTcpController::appendRequestLog(const QVariantMap &requestData,
     frame.layerLabel = QStringLiteral("MBAP/PDU");
     frame.functionKey = functionCode;
     frame.functionLabel = functionName;
-    frame.summary = tr("%1（逻辑地址 %2，数量 %3）")
+    frame.summary = tr("%1（%2，数量 %3）")
                         .arg(functionName, address).arg(quantity);
     frame.rawBytes = frameBytes;
     frame.originalByteCount = frameBytes.size();
