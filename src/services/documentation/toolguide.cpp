@@ -31,6 +31,8 @@ QVariantList ToolGuide::read(const QString &resourcePath,
         const auto lines = QString::fromUtf8(file.readAll()).split(QLatin1Char('\n'));
         for (const auto &line : lines) {
             const auto clean = line.trimmed();
+            if (title.isEmpty() && clean.endsWith(QStringLiteral("<!-- web-only -->")))
+                continue;
             if (clean.startsWith(QStringLiteral("```")) || clean.startsWith(QStringLiteral("~~~"))) {
                 const auto delimiter = clean.left(3);
                 if (fence.isEmpty())

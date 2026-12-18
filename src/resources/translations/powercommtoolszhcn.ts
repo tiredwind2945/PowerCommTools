@@ -126,6 +126,78 @@
         <source>A diagnostic bundle export is already running.</source>
         <translation>已有诊断包导出任务正在进行。</translation>
     </message>
+    <message>
+        <source>Could not create a temporary diagnostic directory.</source>
+        <translation>无法创建临时诊断目录。</translation>
+    </message>
+    <message>
+        <source>Diagnostic bundle limits exceeded (256 files, 64 MiB per file, 256 MiB total). Save the recording separately or select a smaller recording.</source>
+        <translation>诊断包超出限制（最多 256 个文件、单个文件 64 MiB、总计 256 MiB）。请单独保存录制，或选择较小的录制。</translation>
+    </message>
+    <message>
+        <source>Diagnostic source is unavailable or is a link: %1</source>
+        <translation>诊断数据源不可用或为链接：%1</translation>
+    </message>
+    <message>
+        <source>The diagnostic log directory must not be a link.</source>
+        <translation>诊断日志目录不能是链接。</translation>
+    </message>
+    <message>
+        <source>The communication snapshot exceeds the 200000 record offline reading limit.</source>
+        <translation>通信快照超出离线读取上限（200000 条记录）。</translation>
+    </message>
+    <message>
+        <source>The communication recording directory is unavailable or is a link.</source>
+        <translation>通信录制目录不可用或为链接。</translation>
+    </message>
+    <message>
+        <source>The recording session metadata path must not be a link.</source>
+        <translation>录制会话元数据路径不能是链接。</translation>
+    </message>
+    <message>
+        <source>The recording session metadata is invalid or changed during export.</source>
+        <translation>录制会话元数据无效，或在导出期间发生了变化。</translation>
+    </message>
+    <message>
+        <source>The recording exceeds the 128 MiB offline reading limit. Save it separately or select a smaller recording.</source>
+        <translation>录制超出离线读取上限（128 MiB）。请单独保存，或选择较小的录制。</translation>
+    </message>
+    <message>
+        <source>Could not encode communication snapshot %1: %2</source>
+        <translation>无法编码通信快照 %1：%2</translation>
+    </message>
+    <message>
+        <source>The communication snapshot exceeds the diagnostic bundle size limits.</source>
+        <translation>通信快照超出诊断包大小限制。</translation>
+    </message>
+    <message>
+        <source>A diagnostic source changed into a link during export.</source>
+        <translation>某个诊断数据源在导出期间变成了链接。</translation>
+    </message>
+    <message>
+        <source>Could not read or stage diagnostic source: %1</source>
+        <translation>无法读取诊断数据源或将其复制到临时目录：%1</translation>
+    </message>
+    <message>
+        <source>A diagnostic source was truncated or could not be copied: %1</source>
+        <translation>诊断数据源被截断或无法复制：%1</translation>
+    </message>
+    <message>
+        <source>The recording exceeds the offline reading limits. Save it separately.</source>
+        <translation>录制超出离线读取限制。请单独保存。</translation>
+    </message>
+    <message>
+        <source>A recording line exceeds the offline reading limit. Save it separately.</source>
+        <translation>录制中的某一行超出离线读取限制。请单独保存。</translation>
+    </message>
+    <message>
+        <source>The diagnostic bundle exceeds 256 MiB. Save the recording separately.</source>
+        <translation>诊断包超出 256 MiB。请单独保存录制。</translation>
+    </message>
+    <message>
+        <source>A communication diagnostic source is unavailable or belongs to another thread.</source>
+        <translation>某个通信诊断数据源不可用，或属于其他线程。</translation>
+    </message>
 </context>
 <context>
     <name>CommunicationLogController</name>
@@ -2722,6 +2794,10 @@
         <source>请先选择点表，再连接服务端。</source>
         <translation>请先选择点表，再连接服务端。</translation>
     </message>
+    <message>
+        <source>STARTDT</source>
+        <translation>STARTDT</translation>
+    </message>
 </context>
 <context>
     <name>Iec104ConformanceDataEditor</name>
@@ -3406,6 +3482,18 @@
         <location filename="../../modules/iec104/client/iec104datamodel.cpp" line="75"/>
         <source>分</source>
         <translation>分</translation>
+    </message>
+    <message>
+        <source>TypeID %1</source>
+        <translation>类型标识 %1</translation>
+    </message>
+    <message>
+        <source>%1（TypeID %2）</source>
+        <translation>%1（类型标识 %2）</translation>
+    </message>
+    <message>
+        <source>BCR %1 · %2</source>
+        <translation>BCR %1 · %2</translation>
     </message>
 </context>
 <context>
@@ -11023,6 +11111,14 @@
         <source>使用</source>
         <translation>使用</translation>
     </message>
+    <message>
+        <source>&lt;1 ms</source>
+        <translation>&lt;1 毫秒</translation>
+    </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 毫秒</translation>
+    </message>
 </context>
 <context>
     <name>NetworkEventLogCard</name>
@@ -13821,6 +13917,13 @@
         <location filename="../../modules/iec104/client/Iec104TriagePopup.qml" line="78"/>
         <source>关闭</source>
         <translation>关闭</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103MasterController</name>
+    <message>
+        <source>FUN %1 / INF %2 · %3</source>
+        <translation>FUN %1 / INF %2 · %3</translation>
     </message>
 </context>
 </TS>

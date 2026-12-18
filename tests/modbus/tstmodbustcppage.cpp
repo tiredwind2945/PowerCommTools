@@ -42,6 +42,14 @@ void ModbusTcpPageTest::init()
 void ModbusTcpPageTest::canReadAndSearchBundledGuide()
 {
     QQmlEngine engine;
+    auto *language = engine.singletonInstance<QObject *>("PowerComm.Services", "LanguageService");
+    QVERIFY(language);
+    const auto setLanguage = [language](const QString &locale) {
+        bool accepted = false;
+        return QMetaObject::invokeMethod(language, "setLanguage", Q_RETURN_ARG(bool, accepted),
+                                         Q_ARG(QString, locale)) && accepted;
+    };
+    QVERIFY(setLanguage(QStringLiteral("zh-CN")));
     QQmlComponent component(&engine,
         QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Modbus/ModbusGuideDialog.qml")));
     QQuickWindow window;
@@ -73,6 +81,17 @@ void ModbusTcpPageTest::canReadAndSearchBundledGuide()
     QVERIFY(QMetaObject::invokeMethod(guide.data(), "selectChapter", 3));
     QCOMPARE(guide->property("selectedChapter").toInt(), 3);
     QTRY_COMPARE(figure->property("status").toInt(), 1); // Embedded simulator screenshot.
+    QVERIFY(setLanguage(QStringLiteral("en")));
+    QTRY_COMPARE(guide->property("currentChapter").toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("TCP Simulator"));
+    QTRY_COMPARE(figure->property("status").toInt(), 1);
+    QVERIFY(figure->property("source").toUrl().toString().contains(QStringLiteral("/images/en/")));
+    QVERIFY(search->setProperty("text", QStringLiteral("230.5")));
+    QTRY_VERIFY(directory->property("count").toInt() > 0);
+    QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
+    QTRY_VERIFY(body->property("selectedText").toString().contains(QStringLiteral("230.5"), Qt::CaseInsensitive));
+    QVERIFY(!body->property("text").toString().contains(QStringLiteral("简体中文")));
+    QVERIFY(setLanguage(QStringLiteral("zh-CN")));
     QVERIFY(QMetaObject::invokeMethod(guide.data(), "close"));
 }
 

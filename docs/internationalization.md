@@ -6,7 +6,7 @@
 
 Settings offers **Follow system**, **Simplified Chinese**, and **English**. Selection applies immediately and persists. Standalone protocol applications do not load the suite settings page. Their title-bar settings dialog exposes the same language choices, theme modes, and log diagnostics; the **About** dialog shows version and path information. Applications keep separate `interface/language` settings.
 
-Translation covers application navigation, the home and settings pages, standalone mode selectors and title-bar dialogs, IEC 104 clients and servers (including simulated point values, the protocol test matrix, and points under test), IEC 61850 clients and servers, network diagnostics, file analysis, point-table import, the Modbus RTU diagnostic prototype, product-side `tr()` messages, and the shared communication log. Both catalogs cover product modules, but coverage varies by screen. Review both catalogs before merging new interface text.
+The workbench and all six tools ship both language catalogs, including protocol dialogs, connection and report diagnostics, point tables, file analysis, network tools, and the shared communication log. The IEC 103 and Modbus offline handbooks follow the active language without requiring a connection. Historical evidence images can still show the original UI language; those images are labeled in the English guide.
 
 Existing log summaries, errors, and import results retain the language in which they were generated. Switching languages does not reinterpret history. Protocol events, parser errors, and engineering fields returned by PowerCommCore stay in their original form. Future product-layer localization should use stable error codes and parameters, never reverse-match an error string to infer its meaning.
 

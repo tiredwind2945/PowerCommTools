@@ -1460,6 +1460,16 @@ void Iec61850ClientControllerTest::selectsAccessPointAndScopesPointModel()
     QCOMPARE(controller.currentIedAddress(), QStringLiteral("192.168.20.11"));
     QCOMPARE(controller.pointCount(), 1);
 
+    // Language changes refresh the display model without changing endpoint selection.
+    QSignalSpy labelsChanged(&controller, &Iec61850ClientController::accessPointOptionsChanged);
+    QSignalSpy selectionChanged(&controller, &Iec61850ClientController::selectionChanged);
+    QEvent languageChange(QEvent::LanguageChange);
+    QCoreApplication::sendEvent(QCoreApplication::instance(), &languageChange);
+    QCOMPARE(labelsChanged.count(), 1);
+    QCOMPARE(selectionChanged.count(), 0);
+    QCOMPARE(controller.accessPointIndex(), 1);
+    QCOMPARE(controller.currentIedAddress(), QStringLiteral("192.168.20.11"));
+
     // 切到 S2：地址与逻辑设备都随之切换。
     controller.setAccessPointIndex(2);
     QCOMPARE(controller.currentIedAddress(), QStringLiteral("192.168.30.11"));

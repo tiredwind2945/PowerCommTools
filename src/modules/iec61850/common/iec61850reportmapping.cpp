@@ -3,6 +3,7 @@
 #include "iec61850modelmapping.h"
 #include "iec61850pointmodels.h"
 
+#include <QCoreApplication>
 #include <QStringList>
 
 namespace PowerCommTools::Iec61850 {
@@ -118,7 +119,7 @@ ReportMemberPlan ReportMemberResolver::resolveUncached(const QString &domain,
     ReportMemberPlan plan;
     const QStringList parts = item.split(QLatin1Char('$'), Qt::SkipEmptyParts);
     if (parts.size() < 3) {
-        plan.reason = QStringLiteral("成员引用缺少 LN/FC/DO 结构");
+        plan.reason = QCoreApplication::translate("Iec61850ReportMapping", "成员引用缺少 LN/FC/DO 结构");
         return plan;
     }
     const QString lnName = parts.at(0);
@@ -141,7 +142,7 @@ ReportMemberPlan ReportMemberResolver::resolveUncached(const QString &domain,
             + fc + QLatin1Char('$') + objectPath;
         const QVector<int> rows = rowsUnderObject(objectPrefix);
         if (rows.isEmpty()) {
-            plan.reason = QStringLiteral("品质/时标成员找不到所属数据对象的点");
+            plan.reason = QCoreApplication::translate("Iec61850ReportMapping", "品质/时标成员找不到所属数据对象的点");
             return plan;
         }
         plan.kind = ReportMemberPlan::Kind::Metadata;
@@ -152,7 +153,7 @@ ReportMemberPlan ReportMemberResolver::resolveUncached(const QString &domain,
     // 3. DO 级结构成员：按 SCL 属性声明顺序对齐报文元素。
     const ObjectRef object = findObject(domain, lnName, rest);
     if (!object.object) {
-        plan.reason = QStringLiteral("SCL 中找不到该成员（可能是 SCD 版本与装置不一致）");
+        plan.reason = QCoreApplication::translate("Iec61850ReportMapping", "SCL 中找不到该成员（可能是 SCD 版本与装置不一致）");
         return plan;
     }
     // 成员的完整对象路径（DO + SDO），点表引用用 '$' 分隔。
@@ -193,7 +194,7 @@ ReportMemberPlan ReportMemberResolver::resolveUncached(const QString &domain,
         leaves.append(entry);
     }
     if (leaves.isEmpty()) {
-        plan.reason = QStringLiteral("SCL 中找不到可对齐的成员属性");
+        plan.reason = QCoreApplication::translate("Iec61850ReportMapping", "SCL 中找不到可对齐的成员属性");
         return plan;
     }
     plan.kind = ReportMemberPlan::Kind::Structure;
@@ -209,14 +210,14 @@ ReportMemberUpdate mapReportMember(const ReportMemberPlan &plan, const ReportIte
     switch (plan.kind) {
     case ReportMemberPlan::Kind::Unsupported:
         update.unsupportedReason = plan.reason.isEmpty()
-            ? QStringLiteral("无法在 SCL 中对齐该成员") : plan.reason;
+            ? QCoreApplication::translate("Iec61850ReportMapping", "无法在 SCL 中对齐该成员") : plan.reason;
         return update;
     case ReportMemberPlan::Kind::Value:
         update.values.append({plan.pointRow, item.value});
         return update;
     case ReportMemberPlan::Kind::Metadata:
         if (!item.quality && !item.utcTime) {
-            update.unsupportedReason = QStringLiteral("装置未提供可解码的品质或时标");
+            update.unsupportedReason = QCoreApplication::translate("Iec61850ReportMapping", "装置未提供可解码的品质或时标");
             return update;
         }
         update.quality = item.quality;
@@ -229,11 +230,11 @@ ReportMemberUpdate mapReportMember(const ReportMemberPlan &plan, const ReportIte
 
     const QVector<ReportElement> &elements = item.elements;
     if (elements.isEmpty()) {
-        update.unsupportedReason = QStringLiteral("结构未展开（包含数组或嵌套超出限制）");
+        update.unsupportedReason = QCoreApplication::translate("Iec61850ReportMapping", "结构未展开（包含数组或嵌套超出限制）");
         return update;
     }
     if (elements.size() != plan.leaves.size()) {
-        update.unsupportedReason = QStringLiteral("结构与 SCL 不一致：期望 %1 项，收到 %2 项")
+        update.unsupportedReason = QCoreApplication::translate("Iec61850ReportMapping", "结构与 SCL 不一致：期望 %1 项，收到 %2 项")
             .arg(plan.leaves.size()).arg(elements.size());
         return update;
     }
@@ -241,7 +242,7 @@ ReportMemberUpdate mapReportMember(const ReportMemberPlan &plan, const ReportIte
         const auto &leaf = plan.leaves.at(index);
         const ReportElement &element = elements.at(index);
         if (!tagMatchesBasicType(leaf.basicType, element)) {
-            update.unsupportedReason = QStringLiteral("第 %1 项类型与 SCL 不一致（%2）")
+            update.unsupportedReason = QCoreApplication::translate("Iec61850ReportMapping", "第 %1 项类型与 SCL 不一致（%2）")
                 .arg(index + 1).arg(leaf.basicType);
             update.values.clear();
             return update;
@@ -249,7 +250,7 @@ ReportMemberUpdate mapReportMember(const ReportMemberPlan &plan, const ReportIte
         switch (leaf.target) {
         case ReportMemberPlan::Leaf::Target::PointValue:
             if (!element.value.isValid()) {
-                update.unsupportedReason = QStringLiteral("第 %1 项值解码失败").arg(index + 1);
+                update.unsupportedReason = QCoreApplication::translate("Iec61850ReportMapping", "第 %1 项值解码失败").arg(index + 1);
                 update.values.clear();
                 return update;
             }
@@ -257,7 +258,7 @@ ReportMemberUpdate mapReportMember(const ReportMemberPlan &plan, const ReportIte
             break;
         case ReportMemberPlan::Leaf::Target::Quality:
             if (!element.quality) {
-                update.unsupportedReason = QStringLiteral("第 %1 项不是 13 位品质").arg(index + 1);
+                update.unsupportedReason = QCoreApplication::translate("Iec61850ReportMapping", "第 %1 项不是 13 位品质").arg(index + 1);
                 update.values.clear();
                 return update;
             }
@@ -265,7 +266,7 @@ ReportMemberUpdate mapReportMember(const ReportMemberPlan &plan, const ReportIte
             break;
         case ReportMemberPlan::Leaf::Target::Time:
             if (!element.utcTime) {
-                update.unsupportedReason = QStringLiteral("第 %1 项不是 UTC 时标").arg(index + 1);
+                update.unsupportedReason = QCoreApplication::translate("Iec61850ReportMapping", "第 %1 项不是 UTC 时标").arg(index + 1);
                 update.values.clear();
                 return update;
             }
@@ -283,7 +284,7 @@ QString reportMemberValueText(const ReportMemberPlan &plan, const ReportMemberUp
                               const ReportItem &item)
 {
     if (!update.unsupportedReason.isEmpty())
-        return QStringLiteral("未落地：%1").arg(update.unsupportedReason);
+        return QCoreApplication::translate("Iec61850ReportMapping", "未落地：%1").arg(update.unsupportedReason);
     switch (plan.kind) {
     case ReportMemberPlan::Kind::Structure: {
         QStringList values;
@@ -291,10 +292,10 @@ QString reportMemberValueText(const ReportMemberPlan &plan, const ReportMemberUp
             values.append(Iec61850PointModel::valueText(value.value));
         const QString summary = values.isEmpty() ? QStringLiteral("—")
                                                  : values.join(QStringLiteral(" / "));
-        return QStringLiteral("%1（结构体 %2 项）").arg(summary).arg(plan.leaves.size());
+        return QCoreApplication::translate("Iec61850ReportMapping", "%1（结构体 %2 项）").arg(summary).arg(plan.leaves.size());
     }
     case ReportMemberPlan::Kind::Metadata:
-        return QStringLiteral("品质/时标");
+        return QCoreApplication::translate("Iec61850ReportMapping", "品质/时标");
     default:
         return Iec61850PointModel::valueText(item.value);
     }

@@ -1,6 +1,6 @@
 # PowerCommModbus User Guide
 
-[简体中文](modbusguide.zh-CN.md)
+[简体中文](modbusguide.zh-CN.md) <!-- web-only -->
 
 PowerCommModbus provides **TCP Master**, **RTU Master**, and **TCP Simulator**. The master sends real requests; it is not a passive packet capture tool. Start with a read-only trial on the local simulator, without connecting any field device. The documentation button in the title bar opens this guide.
 

@@ -4,6 +4,7 @@
 
 #include <powercomm/data/parser/pointtableparser.h>
 #include <powercomm/data/parser/rcdparser.h>
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QFile>
 #include <QCryptographicHash>
@@ -33,12 +34,12 @@ QString formatBaseInfo(const Iec104PointBaseInfo &info)
 {
     if (info.count == 0 || info.base < 0)
         return {};
-    QString s = QStringLiteral("%1:%2基").arg(info.typeLabel).arg(info.base);
+    QString s = QCoreApplication::translate("Iec104PointImporter", "%1:%2基").arg(info.typeLabel).arg(info.base);
     if (info.hasDeclaredStartIoa)
-        s += QStringLiteral("(表头%1)").arg(info.declaredStartIoa);
+        s += QCoreApplication::translate("Iec104PointImporter", "(表头%1)").arg(info.declaredStartIoa);
     else
-        s += QStringLiteral("(默认分段)");
-    s += QStringLiteral("%1点").arg(info.count);
+        s += QCoreApplication::translate("Iec104PointImporter", "(默认分段)");
+    s += QCoreApplication::translate("Iec104PointImporter", "%1点").arg(info.count);
     return s;
 }
 }

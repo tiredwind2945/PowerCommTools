@@ -577,7 +577,7 @@ bool Iec61850PointFilterModel::filterAcceptsRow(
         case DeviceTimeColumn:
             value = index.data(Iec61850PointModel::DeviceTimeRole).toString();
             if (index.data(Iec61850PointModel::DeviceTimeWarningRole).toBool())
-                value += QStringLiteral(" 时钟异常");
+                value += tr(" 时钟异常");
             break;
         default: break;
         }

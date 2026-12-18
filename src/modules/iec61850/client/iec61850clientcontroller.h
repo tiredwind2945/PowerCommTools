@@ -41,7 +41,7 @@ class Iec61850ClientController : public QObject
     /// 地址输入框的可编辑值：随 IED/访问点选择重置，用户输入后以输入为准。
     Q_PROPERTY(QString addressText READ addressText WRITE setAddressText
                NOTIFY addressTextChanged)
-    Q_PROPERTY(QStringList accessPointOptions READ accessPointOptions NOTIFY selectionChanged)
+    Q_PROPERTY(QStringList accessPointOptions READ accessPointOptions NOTIFY accessPointOptionsChanged)
     Q_PROPERTY(int accessPointIndex READ accessPointIndex WRITE setAccessPointIndex
                NOTIFY selectionChanged)
     Q_PROPERTY(int iedCount READ iedCount NOTIFY modelChanged)
@@ -190,6 +190,7 @@ signals:
     void loadingChanged();
     void modelChanged();
     void selectionChanged();
+    void accessPointOptionsChanged();
     void stateChanged();
     void filterChanged();
     void pointsChanged();

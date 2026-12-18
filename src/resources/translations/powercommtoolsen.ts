@@ -637,6 +637,74 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <source>已有导出任务正在进行</source>
         <translation>An export is already running</translation>
     </message>
+    <message>
+        <source>当前筛选结果没有可导出的记录；通信快照可包含尚未显示的记录</source>
+        <translation>No records match the current filters for export. A communication snapshot can include records not yet displayed.</translation>
+    </message>
+    <message>
+        <source>已有未保存的通信快照，请继续保存或先放弃原快照</source>
+        <translation>A communication snapshot is already unsaved. Finish saving it or discard it first.</translation>
+    </message>
+    <message>
+        <source>包含当前日志的全部会话，可能包含会话未标识的记录</source>
+        <translation>Includes all sessions in the current log and may include records without a session ID</translation>
+    </message>
+    <message>
+        <source>包含 %1 个已标识会话及会话未标识的记录</source>
+        <translation>Includes %1 identified sessions and records without a session ID</translation>
+    </message>
+    <message>
+        <source>包含 %1 个会话</source>
+        <translation>Includes %1 sessions</translation>
+    </message>
+    <message>
+        <source>已冻结当前离线日志：事件 %1 条、报文 %2 条；%3，不受当前筛选影响。
+原始采集的省略、清空、录制错误和保存范围见“来源与范围”；此快照不能恢复源文件中缺失的数据。</source>
+        <translation>The current offline log was frozen: %1 events and %2 frames; %3. Current filters do not apply.
+See “Source and scope” for omissions, cleared data, recording errors, and the saved scope. This snapshot cannot recover data missing from the source file.</translation>
+    </message>
+    <message>
+        <source>已冻结当前页面的通信日志（UTC %1）
+事件 %2 条、报文 %3 条；%8，不受当前筛选影响。
+已省略：事件 %4 条、报文 %5 条；已清空：事件 %6 条、报文 %7 条。
+包含待刷新记录；仅保存已到达日志的记录，不能恢复已省略或清空的内容，也不是完整网络抓包。</source>
+        <translation>Communication log for the current page frozen at %1 UTC
+%2 events and %3 frames; %8. Current filters do not apply.
+Omitted: %4 events and %5 frames. Cleared: %6 events and %7 frames.
+Includes records pending display. Only records received by the log are saved; omitted or cleared records cannot be recovered. This is not a complete network capture.</translation>
+    </message>
+    <message>
+        <source>请先捕获通信快照</source>
+        <translation>Capture a communication snapshot first</translation>
+    </message>
+    <message>
+        <source>离线日志：事件 %1 条，报文 %2 条</source>
+        <translation>Offline log: %1 events, %2 frames</translation>
+    </message>
+    <message>
+        <source>离线日志不能开始连续录制。</source>
+        <translation>Continuous recording cannot start from an offline log.</translation>
+    </message>
+    <message>
+        <source>已有一段连续录制在进行，请先停止。</source>
+        <translation>A continuous recording is already running. Stop it first.</translation>
+    </message>
+    <message>
+        <source>已开始连续录制：%1</source>
+        <translation>Continuous recording started: %1</translation>
+    </message>
+    <message>
+        <source>通信快照记录数超过离线查看上限，请缩小缓存范围并重新捕获</source>
+        <translation>This communication snapshot exceeds the offline viewer's record limit. Reduce the log buffer size and capture it again.</translation>
+    </message>
+    <message>
+        <source>通信快照超过离线查看大小上限，请缩小缓存范围并重新捕获</source>
+        <translation>This communication snapshot exceeds the offline viewer's size limit. Reduce the log buffer size and capture it again.</translation>
+    </message>
+    <message>
+        <source>通信监视</source>
+        <translation>Communication monitor</translation>
+    </message>
 </context>
 <context>
     <name>CommunicationLogExporter</name>
@@ -1585,6 +1653,118 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <source>筛选</source>
         <translation>Filter</translation>
     </message>
+    <message>
+        <source>离线日志</source>
+        <translation>Offline log</translation>
+    </message>
+    <message>
+        <source>跟随已关闭</source>
+        <translation>Follow off</translation>
+    </message>
+    <message>
+        <source>录制失败：%1</source>
+        <translation>Recording failed: %1</translation>
+    </message>
+    <message>
+        <source>未查看 %1</source>
+        <translation>Unread: %1</translation>
+    </message>
+    <message>
+        <source>队列丢弃 %1</source>
+        <translation>Queue drops: %1</translation>
+    </message>
+    <message>
+        <source>缓存淘汰 %1</source>
+        <translation>Buffer evictions: %1</translation>
+    </message>
+    <message>
+        <source>保存通信快照</source>
+        <translation>Save communication snapshot</translation>
+    </message>
+    <message>
+        <source>放弃快照…</source>
+        <translation>Discard snapshot…</translation>
+    </message>
+    <message>
+        <source>放弃并重新捕获…</source>
+        <translation>Discard and capture again…</translation>
+    </message>
+    <message>
+        <source>放弃未保存的快照？</source>
+        <translation>Discard the unsaved snapshot?</translation>
+    </message>
+    <message>
+        <source>重新捕获会丢弃尚未保存的原快照，之后无法恢复。</source>
+        <translation>Capturing again discards the unsaved snapshot. It cannot be recovered.</translation>
+    </message>
+    <message>
+        <source>放弃后，尚未保存的快照无法恢复。</source>
+        <translation>Once discarded, the unsaved snapshot cannot be recovered.</translation>
+    </message>
+    <message>
+        <source>保存通信快照：当前日志的全部缓存与待刷新记录</source>
+        <translation>Save communication snapshot: all retained records and records pending display</translation>
+    </message>
+    <message>
+        <source>离线通信日志</source>
+        <translation>Offline communication log</translation>
+    </message>
+    <message>
+        <source>开始连续录制</source>
+        <translation>Start continuous recording</translation>
+    </message>
+    <message>
+        <source>停止连续录制</source>
+        <translation>Stop continuous recording</translation>
+    </message>
+    <message>
+        <source>继续保存通信快照…</source>
+        <translation>Continue saving communication snapshot…</translation>
+    </message>
+    <message>
+        <source>再次保存通信快照…</source>
+        <translation>Save communication snapshot again…</translation>
+    </message>
+    <message>
+        <source>打开已保存的通信快照…</source>
+        <translation>Open saved communication snapshot…</translation>
+    </message>
+    <message>
+        <source>打开离线日志…</source>
+        <translation>Open offline log…</translation>
+    </message>
+    <message>
+        <source>恢复显示</source>
+        <translation>Resume display</translation>
+    </message>
+    <message>
+        <source>● 录制中 %1 条</source>
+        <translation>● Recording: %1 records</translation>
+    </message>
+    <message>
+        <source> · 丢弃 %1</source>
+        <translation> · Dropped: %1</translation>
+    </message>
+    <message>
+        <source>继续保存</source>
+        <translation>Continue saving</translation>
+    </message>
+    <message>
+        <source>打开快照</source>
+        <translation>Open snapshot</translation>
+    </message>
+    <message>
+        <source>关闭错误提示</source>
+        <translation>Dismiss error</translation>
+    </message>
+    <message>
+        <source>恢复跟随</source>
+        <translation>Resume follow</translation>
+    </message>
+    <message>
+        <source>恢复事件和报文的自动跟随；暂停显示时仍需恢复显示</source>
+        <translation>Resume automatic following for events and frames. If display is paused, resume it separately.</translation>
+    </message>
 </context>
 <context>
     <name>ComtradeWaveformBrowser</name>
@@ -1904,6 +2084,10 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <source>打开 SCL/CCD、RCD、CIM/E、点表、CFG/DAT、SVG 或 DWG 开始浏览</source>
         <translation>Open an SCL/CCD, RCD, CIM/E, point table, CFG/DAT, SVG, or DWG file to browse</translation>
     </message>
+    <message>
+        <source>打开 SCD、ICD、CID 或 SSD 文件开始浏览</source>
+        <translation>Open an SCD, ICD, CID, or SSD file to start browsing</translation>
+    </message>
 </context>
 <context>
     <name>FileAnalysisSession</name>
@@ -2175,6 +2359,10 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <source>请从上方选择工具；已打开的工作区可通过左侧导航返回。</source>
         <translation>Choose a tool above. Return to open workspaces using the navigation on the left.</translation>
     </message>
+    <message>
+        <source>客户端调试与 IED 模拟 · 四遥 / 报告 / 遥控</source>
+        <translation>Client diagnostics and IED simulation · Telemetry, signaling, commands, setpoints, and reports</translation>
+    </message>
 </context>
 <context>
     <name>Iec104ClientCommandDrawer</name>
@@ -2277,6 +2465,66 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <location filename="../../modules/iec104/client/Iec104ClientCommandDrawer.qml" line="335"/>
         <source>执行确认后自动收起；失败或超时将保留此窗口。</source>
         <translation>Closes automatically after execute confirmation; remains open on failure or timeout.</translation>
+    </message>
+    <message>
+        <source>命令类型</source>
+        <translation>Command type</translation>
+    </message>
+    <message>
+        <source>单点遥控 · 45</source>
+        <translation>Single command · 45</translation>
+    </message>
+    <message>
+        <source>双点遥控 · 46</source>
+        <translation>Double command · 46</translation>
+    </message>
+    <message>
+        <source>升降调节 · 47</source>
+        <translation>Regulating step · 47</translation>
+    </message>
+    <message>
+        <source>短浮点 · 50</source>
+        <translation>Short floating point · 50</translation>
+    </message>
+    <message>
+        <source>归一化 · 48</source>
+        <translation>Normalized · 48</translation>
+    </message>
+    <message>
+        <source>标度化 · 49</source>
+        <translation>Scaled · 49</translation>
+    </message>
+    <message>
+        <source>执行方式</source>
+        <translation>Execution mode</translation>
+    </message>
+    <message>
+        <source>预置后执行</source>
+        <translation>Select before operate</translation>
+    </message>
+    <message>
+        <source>直接执行</source>
+        <translation>Direct operate</translation>
+    </message>
+    <message>
+        <source>降</source>
+        <translation>Lower</translation>
+    </message>
+    <message>
+        <source>升</source>
+        <translation>Raise</translation>
+    </message>
+    <message>
+        <source>归一化值：-1 至 1</source>
+        <translation>Normalized value: -1 to 1</translation>
+    </message>
+    <message>
+        <source>标度化整数：-32768 至 32767</source>
+        <translation>Scaled integer: -32768 to 32767</translation>
+    </message>
+    <message>
+        <source>归一化按 1/32768 编码；输入 1 对应最大可表示值。</source>
+        <translation>Normalized values use a scale of 1/32768. An input of 1 maps to the maximum representable value.</translation>
     </message>
 </context>
 <context>
@@ -2753,6 +3001,126 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <location filename="../../modules/iec104/client/iec104clientcontroller.cpp" line="682"/>
         <source>请先选择点表，再连接服务端。</source>
         <translation>Select a point table before connecting to the server.</translation>
+    </message>
+    <message>
+        <source>点表已导入，但连接配置保存失败。</source>
+        <translation>The point list was imported, but the connection settings could not be saved.</translation>
+    </message>
+    <message>
+        <source>保存事件历史时发生异常。</source>
+        <translation>An error occurred while saving event history.</translation>
+    </message>
+    <message>
+        <source>已导出 %1 条事件。</source>
+        <translation>Exported %1 events.</translation>
+    </message>
+    <message>
+        <source>请选择本地文件，且事件历史不能为空。</source>
+        <translation>Select a local file. Event history must not be empty.</translation>
+    </message>
+    <message>
+        <source>正在导出事件历史…</source>
+        <translation>Exporting event history…</translation>
+    </message>
+    <message>
+        <source>升</source>
+        <translation>Raise</translation>
+    </message>
+    <message>
+        <source>降</source>
+        <translation>Lower</translation>
+    </message>
+    <message>
+        <source>命令值必须是有限数。</source>
+        <translation>The command value must be a finite number.</translation>
+    </message>
+    <message>
+        <source>遥控命令值无效。</source>
+        <translation>Invalid remote-control command value.</translation>
+    </message>
+    <message>
+        <source>归一化设定值必须在 -1 到 1 之间。</source>
+        <translation>The normalized setpoint must be between -1 and 1.</translation>
+    </message>
+    <message>
+        <source>标度化设定值必须是 -32768 到 32767 的整数。</source>
+        <translation>The scaled setpoint must be an integer between -32768 and 32767.</translation>
+    </message>
+    <message>
+        <source>自动重连间隔必须在 1–300 秒之间。</source>
+        <translation>The reconnect interval must be between 1 and 300 seconds.</translation>
+    </message>
+    <message>
+        <source>显示设置保存失败，请检查配置写入权限。</source>
+        <translation>Could not save display settings. Check write permissions.</translation>
+    </message>
+    <message>
+        <source>点表文件不存在：%1</source>
+        <translation>Point-list file not found: %1</translation>
+    </message>
+    <message>
+        <source>未命名点</source>
+        <translation>Unnamed point</translation>
+    </message>
+    <message>
+        <source>遥信</source>
+        <translation>Indications</translation>
+    </message>
+    <message>
+        <source>遥测</source>
+        <translation>Measurements</translation>
+    </message>
+    <message>
+        <source>TCP 建立</source>
+        <translation>TCP setup</translation>
+    </message>
+    <message>
+        <source>总召请求</source>
+        <translation>GI request</translation>
+    </message>
+    <message>
+        <source>总召过程</source>
+        <translation>GI progress</translation>
+    </message>
+    <message>
+        <source>数据更新</source>
+        <translation>Data updates</translation>
+    </message>
+    <message>
+        <source>最近一次总召请求及其应答</source>
+        <translation>Latest general interrogation request and its responses</translation>
+    </message>
+    <message>
+        <source>按关联号定位，只显示本次总召相关的报文</source>
+        <translation>Locate by correlation ID and show only frames for this interrogation</translation>
+    </message>
+    <message>
+        <source>最近一次命令请求及其应答</source>
+        <translation>Latest command request and its responses</translation>
+    </message>
+    <message>
+        <source>按关联号定位本次命令请求相关的报文</source>
+        <translation>Locate frames for this command by correlation ID</translation>
+    </message>
+    <message>
+        <source>本次总召应收 %1 点，匹配 %2 点，缺 %3 点（前 %4 个）：</source>
+        <translation>Expected %1 points, matched %2, missing %3 (first %4):</translation>
+    </message>
+    <message>
+        <source>公共地址 %1 · IOA %2 · TI %3</source>
+        <translation>Common address %1 · IOA %2 · TI %3</translation>
+    </message>
+    <message>
+        <source>无法设置公共地址长度，请断开连接后重试。</source>
+        <translation>Cannot set the common address length. Disconnect and try again.</translation>
+    </message>
+    <message>
+        <source>公共地址长度必须为 1 或 2 字节。</source>
+        <translation>The common address must be 1 or 2 bytes long.</translation>
+    </message>
+    <message>
+        <source>1 字节公共地址的站地址必须为 1–254。</source>
+        <translation>With a one-byte common address, the station address must be 1–254.</translation>
     </message>
 </context>
 <context>
@@ -3701,6 +4069,706 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <source>记忆要点：序号只管显示，点号保留原值，IOA 才用于通信。</source>
         <translation>Remember: sequence is display-only, the original point number is preserved, and IOA is the address used for communication.</translation>
     </message>
+    <message>
+        <source>图文使用说明</source>
+        <translation>Illustrated User Guide</translation>
+    </message>
+    <message>
+        <source>协议参数与默认值</source>
+        <translation>Protocol Settings and Defaults</translation>
+    </message>
+    <message>
+        <source>常用类型标识</source>
+        <translation>Common Type IDs</translation>
+    </message>
+    <message>
+        <source>传送原因 COT</source>
+        <translation>Cause of Transmission (COT)</translation>
+    </message>
+    <message>
+        <source>报文格式与示例</source>
+        <translation>Frame Format and Examples</translation>
+    </message>
+    <message>
+        <source>数据品质与状态</source>
+        <translation>Data Quality and Status</translation>
+    </message>
+    <message>
+        <source>时标与变位/SOE</source>
+        <translation>Timestamps and Changes / SOE</translation>
+    </message>
+    <message>
+        <source>常见排障案例</source>
+        <translation>Common Troubleshooting Cases</translation>
+    </message>
+    <message>
+        <source>否定响应与错误</source>
+        <translation>Negative Responses and Errors</translation>
+    </message>
+    <message>
+        <source>操作与问题排查</source>
+        <translation>Operation and Troubleshooting</translation>
+    </message>
+    <message>
+        <source>通信日志与会话</source>
+        <translation>Communication Logs and Sessions</translation>
+    </message>
+    <message>
+        <source>日志保存与复盘</source>
+        <translation>Saving and Reviewing Logs</translation>
+    </message>
+    <message>
+        <source>搜索标题和正文</source>
+        <translation>Search headings and text</translation>
+    </message>
+    <message>
+        <source>搜索文档</source>
+        <translation>Search guide</translation>
+    </message>
+    <message>
+        <source>清除搜索</source>
+        <translation>Clear search</translation>
+    </message>
+    <message>
+        <source>找到 %1 条结果</source>
+        <translation>%1 results found</translation>
+    </message>
+    <message>
+        <source>没有找到匹配内容</source>
+        <translation>No matching content</translation>
+    </message>
+    <message>
+        <source>遥信 0x0001–0x4000 · 遥测 0x4001–0x6000</source>
+        <translation>Indications 0x0001–0x4000 · Measurements 0x4001–0x6000</translation>
+    </message>
+    <message>
+        <source>遥控 0x6001–0x6200 · 遥调 0x6201–0xFFFF</source>
+        <translation>Controls 0x6001–0x6200 · Setpoints 0x6201–0xFFFF</translation>
+    </message>
+    <message>
+        <source>使用默认分段时，换算后超出对应段的点会被跳过，即使地址仍在 24 位范围内；导入后请查看摘要中的跳过行和基址判定。</source>
+        <translation>With default address bands, points outside their assigned band after conversion are skipped, even if the address is still in the 24-bit range. Review the import summary for skipped rows and the detected address base.</translation>
+    </message>
+    <message>
+        <source>Excel 点表声明起始地址时按声明地址换算，不受默认分段上限约束；CSV 直接使用绝对 IOA，仍须符合有效范围。</source>
+        <translation>If an Excel point table declares a starting address, conversion uses that address without the default band's upper limit. CSV uses absolute IOAs, which must still be in the valid range.</translation>
+    </message>
+    <message>
+        <source>文件与失败处理</source>
+        <translation>Files and Import Failures</translation>
+    </message>
+    <message>
+        <source>支持本地 XLS、XLSX、CSV 和 RCD，文件不得超过 32 MiB。CSV 地址列必须命名为 IOA，还需包含 name 和 type；出现冲突的重复 IOA 时整批导入失败。</source>
+        <translation>Local XLS, XLSX, CSV and RCD files up to 32 MiB are supported. CSV needs an address column named IOA plus name and type columns. Conflicting duplicate IOAs cause the entire import to fail.</translation>
+    </message>
+    <message>
+        <source>导入失败会保留原点表，并在导入窗口显示原因；修正文件后重试，CSV 编码无效时请另存为 UTF-8。导入成功后点表整体替换，请检查点数和跳过行。</source>
+        <translation>A failed import keeps the old point table and shows the reason in the import dialog. Fix the file and retry. If CSV encoding is invalid, save the file as UTF-8. A successful import replaces the entire table; check the point count and skipped rows.</translation>
+    </message>
+    <message>
+        <source>普通模拟服务端点表中，遥控与同 IOA 的遥信反馈点、遥调与同 IOA 的遥测反馈点共用地址；给控制行赋值时实际更新对应反馈点。</source>
+        <translation>In the standard simulator, a control shares its IOA with its feedback indication, and a setpoint shares its IOA with its feedback measurement. Assigning a value to a command row updates the corresponding feedback point.</translation>
+    </message>
+    <message>
+        <source>独立规约测试工具</source>
+        <translation>Standalone Protocol Test Tool</translation>
+    </message>
+    <message>
+        <source>原 PowerComm104Test 规约测试入口已迁出。独立命令 IOA 与反馈 IOA、测试用例矩阵和证据包请查阅 PowerCommTest 文档；这些不是 PowerComm104 普通模拟服务端的操作。</source>
+        <translation>The former PowerComm104Test entry has moved. See the PowerCommTest documentation for separate command and feedback IOAs, the test matrix and evidence packages. These are not standard PowerComm104 simulator operations.</translation>
+    </message>
+    <message>
+        <source>客户端可选单点、双点、升降、归一化、标度化或短浮点命令，并选择预置后执行或直接执行。激活确认只表示对端已受理协议阶段，最终状态应以遥信或遥测回读为准。</source>
+        <translation>The client supports single, double, step, normalized, scaled and short-float commands, with select before execute or direct execute. Activation confirmation proves only that the peer accepted the protocol step. Check the indication or measurement readback for the final state.</translation>
+    </message>
+    <message>
+        <source>先确认连接和数据传输状态，再结合点表及通信日志定位问题。</source>
+        <translation>Check connection and data transfer first, then use the point table and communication log to narrow down the issue.</translation>
+    </message>
+    <message>
+        <source>客户端</source>
+        <translation>Client</translation>
+    </message>
+    <message>
+        <source>填写服务器地址、端口和公共地址，按需导入点表并连接；连接后可执行总召。需要自动恢复时，在连接配置中开启自动重连并设置间隔。</source>
+        <translation>Enter the server address, port and common address, import a point table if needed, and connect. General interrogation is available after connecting. To recover the connection automatically, enable Auto-Reconnect and set its interval in the connection settings.</translation>
+    </message>
+    <message>
+        <source>模拟服务端</source>
+        <translation>Server Simulator</translation>
+    </message>
+    <message>
+        <source>先导入点表，配置监听地址、端口和公共地址，再启动监听。等待主站连接并进入 STARTDT 数据传输状态后，可赋值和主动上送。停止监听后可更换点表。</source>
+        <translation>Import a point table, set the bind address, port and common address, then start listening. After a master connects and enters STARTDT data transfer, you can assign and send values. Stop listening before replacing the point table.</translation>
+    </message>
+    <message>
+        <source>问题排查</source>
+        <translation>Troubleshooting</translation>
+    </message>
+    <message>
+        <source>从日志工具栏打开“问题排查”，按连接、数据传输、总召或上送等步骤检查结果与证据。日志中的异常和关联报文可帮助进一步定位。</source>
+        <translation>Open Troubleshoot from the log toolbar to review results and evidence for connection, transfer, interrogation or reporting. Check exceptions and linked frames for more detail.</translation>
+    </message>
+    <message>
+        <source>排查结论基于本端观察，不能单独证明对端收到、处理或导致了问题；必要时结合对端日志或两端抓包。</source>
+        <translation>Troubleshooting uses local observations only. It cannot by itself prove what the peer received, processed or caused. Consult peer logs or capture both ends if needed.</translation>
+    </message>
+    <message>
+        <source>连接组方便查看一次连接过程，单次会话用于区分每次连接尝试。</source>
+        <translation>A connection group brings related attempts together; each session identifies a single connection attempt.</translation>
+    </message>
+    <message>
+        <source>客户端连接组</source>
+        <translation>Client Connection Groups</translation>
+    </message>
+    <message>
+        <source>一次有效的手动连接建立一个连接组，后续自动重连沿用该组；每次尝试都有独立会话号，即使尝试未能连上。手动断开后重新连接或主动更换目标时建立新组，即使 IP 相同也是如此。</source>
+        <translation>A valid manual connect creates a group. Automatic retries keep that group, with a new session ID per attempt even when it fails. A manual reconnect after disconnecting, or an explicit change of target, creates a new group even if the IP is unchanged.</translation>
+    </message>
+    <message>
+        <source>筛选范围</source>
+        <translation>Filter Scope</translation>
+    </message>
+    <message>
+        <source>可根据记录中的来源按连接组、通道和会话筛选；选择连接组可查看其中各次尝试，再选择单次会话可缩小范围。选项来自已显示的保留记录，待刷新或已淘汰记录不会形成额外选项。</source>
+        <translation>Filter by connection group, channel and session where recorded. Select a group to see its attempts, then choose a session to narrow the view. Options come from the retained records already displayed, not pending or evicted records.</translation>
+    </message>
+    <message>
+        <source>服务端按连接会话区分主站；同一 IP 的不同连接仍是不同会话。查看历史记录时，请核对会话和端点，避免混淆重连前后的报文。</source>
+        <translation>The server tracks masters by session. Separate connections from the same IP are still different sessions. Compare session IDs and endpoints before attributing frames to a connection before or after reconnecting.</translation>
+    </message>
+    <message>
+        <source>故障发生后可保存通信快照；等待偶发故障时可提前开始连续录制。两者可以同时使用。</source>
+        <translation>Save a communication snapshot after an issue, or start continuous recording beforehand to catch an intermittent issue. You can use both at once.</translation>
+    </message>
+    <message>
+        <source>暂停与导出</source>
+        <translation>Pausing and Exporting</translation>
+    </message>
+    <message>
+        <source>暂停显示只停止界面刷新，不停止通信或采集。普通事件或报文导出仅包含冻结时当前筛选下已显示的记录，暂停期间待刷新的记录不在其中。</source>
+        <translation>Pause Display stops screen refresh only, not communication or collection. A normal event or frame export contains only records shown under the active filter when frozen; records queued while display is paused are excluded.</translation>
+    </message>
+    <message>
+        <source>通信快照：故障发生后保存当前记录</source>
+        <translation>Communication Snapshot: Save Current Records After an Issue</translation>
+    </message>
+    <message>
+        <source>1. 在需要留存的客户端或服务端页面，点击通信日志工具栏的“通信快照…”。系统立即冻结该页面当前日志中的全部保留和待刷新事件、报文；通信继续，选择保存位置期间的新记录不会进入这份快照。</source>
+        <translation>1. On the client or server page, choose Snapshot… from the communication-log toolbar. It immediately freezes all retained and pending events and frames on that page. Communication continues, and records arriving while you select a destination are excluded.</translation>
+    </message>
+    <message>
+        <source>2. 在确认窗口核对冻结时间、事件和报文数量、会话范围、已省略和已清空数量，再选择“保存”并指定 JSON 文件。快照不受当前搜索、连接组或会话筛选限制，可能包含其他会话及其端点、原始报文；转交前请确认保存范围。</source>
+        <translation>2. Check the freeze time, event and frame counts, sessions, and omitted or cleared counts, then choose Save and specify a JSON file. Search, group and session filters do not limit a snapshot. It may include other sessions, their endpoints and raw frames. Check the scope before sharing.</translation>
+    </message>
+    <message>
+        <source>3. 保存成功后，可点击日志底栏的“打开快照”离线查看。关闭保存窗口或保存失败不会丢弃冻结内容，可从底栏“继续保存”或“导出…”菜单重试；要放弃原快照或重新捕获，需要明确确认。未保存的快照只在当前会话内存中，关闭应用或所属离线查看窗口前请先保存。</source>
+        <translation>3. Once saved, choose Open Snapshot at the bottom of the log for offline review. Canceling or failing to save does not discard the freeze. Use Continue Saving in the footer or Export… to retry. Discarding or recapturing requires explicit confirmation. Unsaved snapshots exist only in the current session's memory; save before closing the app or the owning offline window.</translation>
+    </message>
+    <message>
+        <source>快照只包含已到达当前日志控制器的记录，不是整个应用的状态或完整网络抓包。缓存和待刷新队列有上限，已淘汰、丢弃或清空的数据不能恢复。若快照超过离线查看的大小或记录数上限，系统会保留未保存的快照并提示重新捕获。</source>
+        <translation>A snapshot contains only records that reached the current log controller. It is not the full application state or a network capture. The cache and pending queue are bounded; evicted, dropped or cleared data cannot be recovered. If a snapshot exceeds offline viewer limits for size or record count, it remains unsaved and the app prompts you to capture again.</translation>
+    </message>
+    <message>
+        <source>连续录制：提前保存故障过程</source>
+        <translation>Continuous Recording: Record Before the Issue Occurs</translation>
+    </message>
+    <message>
+        <source>1. 在需要记录的客户端或服务端页面，选择通信日志工具栏“导出… → 开始连续录制”。录制从开始后收到的记录起算，不会补录之前的缓存；客户端和服务端各自录制，需要两端证据时请分别开启。</source>
+        <translation>1. On the client or server page, choose Export… → Start Continuous Recording in the log toolbar. Recording starts with new records; it does not backfill the cache. Client and server record separately, so enable both if you need evidence from both.</translation>
+    </message>
+    <message>
+        <source>2. 录制会把已受理的事件和报文持续写入磁盘，不受当前筛选、暂停显示、自动跟随和界面缓存上限影响。底栏显示“录制中”和记录数；鼠标悬停可查看录制目录。录制期间仍可操作日志或保存通信快照，快照不会停止录制。</source>
+        <translation>2. Accepted events and frames stream to disk independently of filters, display pause, auto-follow and screen cache limits. The footer shows recording status and count; hover to see the folder. You can still use the log or save a snapshot without stopping recording.</translation>
+    </message>
+    <message>
+        <source>3. 结束后选择“导出… → 停止连续录制”，检查结束提示中的记录数、分卷数及丢弃或写入错误。写入失败时录制会停止并提示原因；有丢弃或失败时，这段录制可能不完整，应结合其他证据排查。</source>
+        <translation>3. Choose Export… → Stop Continuous Recording and check the record and part counts, drops and write errors. A write failure stops recording and reports the cause. If any records were dropped or writes failed, the recording may be incomplete; check other evidence.</translation>
+    </message>
+    <message>
+        <source>每次录制使用独立目录，包含 session.json 摘要和一个或多个 part-*.jsonl 分卷。目录位于日志设置中的导出默认目录；未设置时使用应用数据目录下的 communicationlog/recordings。交接时请保留整个录制目录，不要只转交单个分卷。</source>
+        <translation>Each recording has its own folder with a session.json summary and one or more part-*.jsonl files. It is stored in the default export folder in Log Settings, or in communicationlog/recordings under the app data directory. Share the entire folder, not just one part.</translation>
+    </message>
+    <message>
+        <source>离线查看与选择建议</source>
+        <translation>Offline Review and Choosing a Method</translation>
+    </message>
+    <message>
+        <source>选择“更多操作 → 打开离线日志…”，打开通信快照 JSON、单个 JSONL 分卷或录制目录中的 session.json。打开 session.json 会读取旁边的全部分卷；打开单个分卷只包含该文件的记录。离线窗口可继续筛选并查看关联报文，原在线通信不受影响；诊断包需先解压。</source>
+        <translation>Choose More Actions → Open Offline Log… and select a snapshot JSON, a single JSONL part or session.json from a recording. Opening session.json loads all adjacent parts; opening a single part loads only that part. The offline window supports filters and linked frames without interrupting live communication. Extract support packages first.</translation>
+    </message>
+    <message>
+        <source>故障已经发生、需要固定当前缓存时，用通信快照；需要等待偶发故障、保存开始录制后的过程时，用连续录制。快照不包含录制文件；交接时如需故障过程，请同时提供录制目录并检查“来源与范围”中的省略、丢弃和错误信息。</source>
+        <translation>Use a snapshot to freeze the current cache after an issue. Use continuous recording to catch an intermittent issue and retain events after recording starts. Snapshots do not include recording files. To share the timeline, include the recording directory and check Source and Scope for omissions, drops and errors.</translation>
+    </message>
+    <message>
+        <source>两种方式保存的是本端观察到的协议日志，不能单独证明对端已收到或处理，也不能替代链路层抓包。</source>
+        <translation>Both methods save locally observed protocol logs. Neither proves that the peer received or handled traffic, and neither replaces a link-layer capture.</translation>
+    </message>
+    <message>
+        <source>从选择工作模式开始，了解客户端、模拟服务端和通信日志的常用操作。截图来自当前界面，主题颜色可能不同。</source>
+        <translation>Start with the mode selector, then learn common client, simulator and communication-log operations. Screenshots show the current UI; theme colors may vary.</translation>
+    </message>
+    <message>
+        <source>1. 选择工作模式</source>
+        <translation>1. Choose a Working Mode</translation>
+    </message>
+    <message>
+        <source>启动 PowerComm104 后，选择“客户端调试”连接远端 IEC104 服务端；选择“模拟服务端”则在本机监听并响应主站。选中后点击右下角按钮进入。需要更换模式时，关闭并重新打开程序。</source>
+        <translation>Start PowerComm104 and choose Client Diagnostics to connect to a remote IEC 104 server, or Server Simulator to listen locally and reply to masters. Click the lower-right button to enter the selected mode. Close and reopen the app to change modes.</translation>
+    </message>
+    <message>
+        <source>图：选择工作模式</source>
+        <translation>Figure: Working mode selector</translation>
+    </message>
+    <message>
+        <source>2. 客户端：建立连接并查看数据</source>
+        <translation>2. Client: Connect and View Data</translation>
+    </message>
+    <message>
+        <source>在左侧连接列表选择已有连接，或点击列表右上角“+”新建。填写连接名称、服务器 IP、端口和公共地址；默认端口为 2404，公共地址须与对端一致。点击“保存”后选择该连接的点表。</source>
+        <translation>Select an existing connection in the left pane or click + at the upper right to add one. Enter a connection name, server IP, port and common address. The default port is 2404 and the common address must match the peer. Click Save, then select the point table for the new connection.</translation>
+    </message>
+    <message>
+        <source>在点表窗口点击“选择文件…”，选择 XLS、XLSX、CSV 或 RCD，再点击“开始导入”。CSV 使用 UTF-8；导入失败时查看窗口中的原因，修正后重试。取消导入会保留新建的空连接，之后可在连接卡片中导入点表。</source>
+        <translation>In the point-table dialog, click Choose File… and select XLS, XLSX, CSV or RCD, then click Start Import. Use UTF-8 for CSV. If import fails, correct the reported issue and try again. Canceling leaves the new connection empty; import later from its connection card.</translation>
+    </message>
+    <message>
+        <source>图：点表导入窗口；截图中的已有导入摘要已遮盖</source>
+        <translation>Figure: Point-table import dialog; the existing import summary is masked</translation>
+    </message>
+    <message>
+        <source>选中连接后点击“连接”。连接成功后程序自动总召，也可点击“发送总召”或“测试链路”。在数据区切换四遥、遥脉或变位/SOE；历史可筛选自发数据并导出已保留事件。切换连接只改变当前显示，其他连接继续运行。</source>
+        <translation>Select a connection and click Connect. The app automatically runs a general interrogation after connecting; you can also use General Interrogation or Test Link. Switch among Indications, Measurements, Controls, Setpoints, Counters and Changes / SOE. Filter history for spontaneous data and export retained events. Other connections keep running when you change the visible connection.</translation>
+    </message>
+    <message>
+        <source>遥控和遥调操作前请核对目标连接、IOA、命令类型、执行方式和数值；按界面提示执行或撤销，并以遥信、遥测回读确认最终状态。</source>
+        <translation>Before sending a control or setpoint, verify the target connection, IOA, command type, execution mode and value. Follow the execute or cancel prompt and verify the final result through readback.</translation>
+    </message>
+    <message>
+        <source>3. 模拟服务端：监听与上送</source>
+        <translation>3. Server Simulator: Listen and Send Values</translation>
+    </message>
+    <message>
+        <source>选择“模拟服务端”后，在监听侧栏选择点表并设置端口、最大客户端数；需要调整监听 IP 或公共地址时打开高级配置。点击“启动监听”；未导入点表时会先要求导入，导入成功后启动监听。</source>
+        <translation>Choose Server Simulator. In the listener sidebar, select a point table and set the port and maximum clients. Open advanced settings to change the bind IP or common address. Click Start Listening. If no point table is loaded, the app prompts for one before starting the listener.</translation>
+    </message>
+    <message>
+        <source>主站接入并进入数据传输状态后，可在表格中双击点行赋值，或勾选点后点击“上送选中”，向选定主站发送当前值。上送每次可选 1–100 点；更换点表前须停止监听。</source>
+        <translation>Once the master is connected and in data transfer, double-click a row to assign a value, or select points and click Send Selected to send their current values to the chosen master. Select 1–100 points per send. Stop listening before changing the point table.</translation>
+    </message>
+    <message>
+        <source>4. 查看日志和排查问题</source>
+        <translation>4. Review Logs and Troubleshoot</translation>
+    </message>
+    <message>
+        <source>页面底部的通信日志分别显示通信事件和协议报文。使用搜索、筛选或“仅看异常”缩小范围；选择事件后可查看有关联的报文。点击“问题排查”查看当前连接或监听状态及检查建议。</source>
+        <translation>The communication log at the bottom shows events and protocol frames separately. Narrow the view with search, filters or Exceptions Only. Select an event to see linked frames. Click Troubleshoot for observations and checks for the active connection or listener.</translation>
+    </message>
+    <message>
+        <source>图：通信日志与问题排查入口</source>
+        <translation>Figure: Communication log and Troubleshoot entry</translation>
+    </message>
+    <message>
+        <source>“暂停显示”只暂停界面刷新，不停止通信。需要保存当前记录时点击“通信快照…”；需要记录之后发生的过程时，从“导出…”开始连续录制。其他保存和离线查看步骤见“日志保存与复盘”。</source>
+        <translation>Pause Display stops only screen refresh; communication continues. Use Snapshot… to save the current records or start continuous recording from Export… to capture what happens next. See Saving and Reviewing Logs for other options and offline review.</translation>
+    </message>
+    <message>
+        <source>连接无数据时先检查地址、端口、公共地址和点表，再结合问题排查、通信日志及对端记录定位。协议确认或本端上送不等于对端已处理。</source>
+        <translation>When connected but no data arrives, first check the address, port, common address and point table, then check Troubleshoot, local logs and peer records. A protocol acknowledgment or local transmission does not prove the peer processed the data.</translation>
+    </message>
+    <message>
+        <source>界面能改的参数按当前配置生效；界面不能改的参数由程序固定，用于核对对端设置。</source>
+        <translation>Editable settings take effect with the current configuration. Fixed protocol settings are listed for comparison with the peer.</translation>
+    </message>
+    <message>
+        <source>界面可配置</source>
+        <translation>Configurable Settings</translation>
+    </message>
+    <message>
+        <source>端口：客户端连接和服务端监听默认 2404，修改后只影响本机。</source>
+        <translation>Port: The client connects and the server listens on port 2404 by default. Changes apply locally only.</translation>
+    </message>
+    <message>
+        <source>公共地址（CA）：默认 1，范围 0–65535，必须与对端一致；不一致时对端按公共地址不匹配处理。</source>
+        <translation>Common address (CA): Default 1, range 0–65535. Match the peer or it may treat the request as an address mismatch.</translation>
+    </message>
+    <message>
+        <source>公共地址长度：默认 2 字节，可改为 1 字节。1 字节模式下客户端站地址为 1–254，服务端为 0–254（255 为广播地址），信息体地址仍为 3 字节。</source>
+        <translation>Common address length: Defaults to 2 bytes, with a 1-byte option. In 1-byte mode, the client accepts station addresses 1–254 and the server accepts 0–254; 255 is broadcast. IOA is still 3 bytes.</translation>
+    </message>
+    <message>
+        <source>自动重连：客户端默认开启，间隔默认 5 秒，可设 1–300 秒。</source>
+        <translation>Auto-Reconnect: Enabled by default on the client. The interval defaults to 5 seconds and can be set from 1 to 300 seconds.</translation>
+    </message>
+    <message>
+        <source>服务端：监听地址默认 0.0.0.0（全部网卡），最大客户端数默认 5，可设 1–10。</source>
+        <translation>Server: Default bind address 0.0.0.0 (all interfaces). Maximum clients defaults to 5 and can be set from 1 to 10.</translation>
+    </message>
+    <message>
+        <source>程序固定</source>
+        <translation>Fixed Protocol Settings</translation>
+    </message>
+    <message>
+        <source>信息体地址（IOA）固定为 3 字节，有效范围 1–16777215；传送原因（COT）固定为 2 字节；单帧 ASDU 最大 249 字节。</source>
+        <translation>IOA is fixed at 3 bytes (1–16777215). COT is fixed at 2 bytes. Maximum ASDU size is 249 bytes per frame.</translation>
+    </message>
+    <message>
+        <source>发送窗口 K=12：对端未确认的发送帧达到上限时，新帧被丢弃并记为发送失败。接收确认窗口 W=8：未确认的接收帧达到 8 帧时发送确认。</source>
+        <translation>Send window K=12: Once 12 sent frames await acknowledgment, new frames are dropped and logged as send failures. Receive window W=8: Acknowledge after receiving 8 unacknowledged frames.</translation>
+    </message>
+    <message>
+        <source>超时：T1=15 秒等待发送确认，T2=10 秒内无数据即发送确认，T3=20 秒空闲时发送测试帧（心跳）；客户端建链等待 3 秒，服务端建链等待 10 秒。</source>
+        <translation>Timers: T1=15s to wait for send acknowledgment; T2=10s to send an acknowledgment if there is no data; T3=20s idle to send a test frame. The client waits 3s to establish the link and the server waits 10s.</translation>
+    </message>
+    <message>
+        <source>固定参数与对端不一致时，常见表现是建链失败、已连接但无数据、总召无应答或周期性断链；排查时先核对两端参数。</source>
+        <translation>Mismatched fixed parameters can cause connection failure, no data despite a connection, no interrogation response or periodic disconnects. Compare settings at both ends first.</translation>
+    </message>
+    <message>
+        <source>常用 IEC104 ASDU 类型标识（Type ID）对照，可按名称、十六进制或类型名称搜索。</source>
+        <translation>Look up common IEC 104 ASDU Type IDs by name, hexadecimal value or type mnemonic.</translation>
+    </message>
+    <message>
+        <source>下表的十六进制数是类型标识，不是点表信息体地址（IOA）或公共地址（CA）；具体点位仍须核对 IOA。对照表用于识别协议类型，不代表本程序提供所有类型的发送操作。</source>
+        <translation>Hex values below are Type IDs, not point IOAs or common addresses. Verify the IOA for the actual point. The table identifies protocol types; it does not imply the app can send them all.</translation>
+    </message>
+    <message>
+        <source>功能</source>
+        <translation>Function</translation>
+    </message>
+    <message>
+        <source>十六进制</source>
+        <translation>Hex</translation>
+    </message>
+    <message>
+        <source>类型</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>遥信与遥测</source>
+        <translation>Indications and Measurements</translation>
+    </message>
+    <message>
+        <source>单点遥信</source>
+        <translation>Single-point indication</translation>
+    </message>
+    <message>
+        <source>双点遥信</source>
+        <translation>Double-point indication</translation>
+    </message>
+    <message>
+        <source>归一化遥测</source>
+        <translation>Normalized measurement</translation>
+    </message>
+    <message>
+        <source>标度化遥测</source>
+        <translation>Scaled measurement</translation>
+    </message>
+    <message>
+        <source>浮点遥测</source>
+        <translation>Floating-point measurement</translation>
+    </message>
+    <message>
+        <source>带时标单点遥信</source>
+        <translation>Timestamped single-point indication</translation>
+    </message>
+    <message>
+        <source>带时标双点遥信</source>
+        <translation>Timestamped double-point indication</translation>
+    </message>
+    <message>
+        <source>带时标归一化遥测</source>
+        <translation>Timestamped normalized measurement</translation>
+    </message>
+    <message>
+        <source>带时标标度化遥测</source>
+        <translation>Timestamped scaled measurement</translation>
+    </message>
+    <message>
+        <source>带时标浮点遥测</source>
+        <translation>Timestamped floating-point measurement</translation>
+    </message>
+    <message>
+        <source>遥控与遥调</source>
+        <translation>Controls and Setpoints</translation>
+    </message>
+    <message>
+        <source>单点遥控</source>
+        <translation>Single command</translation>
+    </message>
+    <message>
+        <source>双点遥控</source>
+        <translation>Double command</translation>
+    </message>
+    <message>
+        <source>步调节</source>
+        <translation>Step command</translation>
+    </message>
+    <message>
+        <source>归一化设点</source>
+        <translation>Normalized setpoint</translation>
+    </message>
+    <message>
+        <source>标度化设点</source>
+        <translation>Scaled setpoint</translation>
+    </message>
+    <message>
+        <source>浮点设点</source>
+        <translation>Floating-point setpoint</translation>
+    </message>
+    <message>
+        <source>系统命令</source>
+        <translation>System Commands</translation>
+    </message>
+    <message>
+        <source>总召唤</source>
+        <translation>General interrogation</translation>
+    </message>
+    <message>
+        <source>时钟同步</source>
+        <translation>Clock synchronization</translation>
+    </message>
+    <message>
+        <source>测试命令（无时标）</source>
+        <translation>Test command (no timestamp)</translation>
+    </message>
+    <message>
+        <source>测试命令（带时标）</source>
+        <translation>Timestamped test command</translation>
+    </message>
+    <message>
+        <source>客户端的“测试链路”发送 TESTFR U 帧，不是上述 ASDU 测试命令，也没有 ASDU 类型标识。报文开头的 0x68 是帧起始字节，不能与类型标识 0x68 混淆。</source>
+        <translation>Test Link sends a TESTFR U-frame, not an ASDU test command, so it has no ASDU Type ID. The leading 0x68 is the start byte, not Type ID 0x68.</translation>
+    </message>
+    <message>
+        <source>COT 表示 ASDU 传送原因；数值用于识别一次数据或命令属于哪个阶段。</source>
+        <translation>COT is the ASDU Cause of Transmission. The numeric reason identifies the stage or trigger for data or commands.</translation>
+    </message>
+    <message>
+        <source>常用传送原因</source>
+        <translation>Common Causes of Transmission</translation>
+    </message>
+    <message>
+        <source>1 / 0x01 周期：按周期传送；2 / 0x02 背景扫描：背景扫描数据；3 / 0x03 自发：由站端主动发送。</source>
+        <translation>1 / 0x01 Cyclic: periodic transmission; 2 / 0x02 Background scan: background scan data; 3 / 0x03 Spontaneous: sent proactively by the station.</translation>
+    </message>
+    <message>
+        <source>5 / 0x05 请求：响应请求；6 / 0x06 激活：发起命令或召唤；7 / 0x07 激活确认：对激活请求的确认。</source>
+        <translation>5 / 0x05 Request: reply to a request; 6 / 0x06 Activation: starts a command or interrogation; 7 / 0x07 Activation confirmation: acknowledges activation.</translation>
+    </message>
+    <message>
+        <source>8 / 0x08 停止激活；9 / 0x09 停止激活确认；10 / 0x0A 激活终止：表示相应过程结束。</source>
+        <translation>8 / 0x08 Deactivation; 9 / 0x09 Deactivation confirmation; 10 / 0x0A Activation termination: indicates the end of the corresponding sequence.</translation>
+    </message>
+    <message>
+        <source>20 / 0x14 响应站召唤：通常用于站总召返回的数据；21–36 对应第 1–16 组召唤数据；37 / 0x25 响应电能量总召唤。</source>
+        <translation>20 / 0x14 Interrogated by station: station interrogation data; 21–36 Group 1–16 interrogation data; 37 / 0x25 Counter general interrogation data.</translation>
+    </message>
+    <message>
+        <source>肯定、否定与测试位</source>
+        <translation>Positive, Negative and Test Flags</translation>
+    </message>
+    <message>
+        <source>传送原因字段还包含 P/N 和 TEST 标志。P/N=0 为肯定、P/N=1 为否定；TEST=1 表示测试报文。这些标志与 COT 原因值分开看，不能把整个字节直接当作原因数值。</source>
+        <translation>The COT field also contains P/N and TEST flags. P/N=0 is positive, P/N=1 is negative, and TEST=1 marks a test frame. Decode the flags separately from the cause; do not interpret the whole byte as the cause value.</translation>
+    </message>
+    <message>
+        <source>例如总召常见过程是 COT=6 激活、COT=7 激活确认、COT=20 的数据、COT=10 激活终止；实际数据可能为空或与自发数据交错。确认或终止不证明现场数据完整。</source>
+        <translation>A typical interrogation has COT 6 activation, COT 7 confirmation, COT 20 data and COT 10 termination. Data may be empty or interleaved with spontaneous updates. Confirmation or termination does not prove field data completeness.</translation>
+    </message>
+    <message>
+        <source>TEST 位置位的数据不进入本程序的实时表或遥信历史；可在通信日志查看相应报文。</source>
+        <translation>Data with the TEST flag set is excluded from live tables and indication history. Its frames are still visible in the communication log.</translation>
+    </message>
+    <message>
+        <source>使用示例理解日志中的 APDU；字节均为十六进制，序号、地址和实际内容可能不同。</source>
+        <translation>Use these examples to read APDUs in the log. Bytes are hexadecimal; sequence numbers, addresses and contents may differ.</translation>
+    </message>
+    <message>
+        <source>先看帧，再看数据</source>
+        <translation>Read the Frame, Then the Data</translation>
+    </message>
+    <message>
+        <source>APDU 以 68 开始，后接长度和 4 字节控制域；携带业务数据的 I 帧还包含 ASDU。长度表示长度字节之后的字节数。APCI 包含起始、长度和控制域；ASDU 包含类型、信息体数量、传送原因、公共地址及信息体。</source>
+        <translation>An APDU starts with 68, followed by a length byte and a four-byte control field. An I-frame carrying process data also contains an ASDU. Length counts bytes after the length byte. APCI contains start, length and control; ASDU contains type, object count, cause, common address and information objects.</translation>
+    </message>
+    <message>
+        <source>I 帧传送 ASDU 并带收发序号；S 帧用于确认接收序号；U 帧用于 STARTDT、STOPDT 和 TESTFR 等链路控制。U 帧和 S 帧不携带 ASDU，因此没有 Type ID、COT 或 IOA。</source>
+        <translation>I-frames carry ASDUs and send/receive sequence numbers. S-frames acknowledge receive sequences. U-frames handle link functions such as STARTDT, STOPDT and TESTFR. S- and U-frames do not carry ASDUs and have no Type ID, COT or IOA.</translation>
+    </message>
+    <message>
+        <source>启动传输与链路测试</source>
+        <translation>Start Data Transfer and Test the Link</translation>
+    </message>
+    <message>
+        <source>ACT 是请求，CON 是确认。这里只展示协议层 APDU，不包含以太网或 TCP 头；发送 ACT 不等于已经收到 CON。</source>
+        <translation>ACT is a request; CON is confirmation. The examples show protocol APDUs only, without Ethernet or TCP headers. Sending ACT does not prove that CON arrived.</translation>
+    </message>
+    <message>
+        <source>总召请求示例</source>
+        <translation>Example: General Interrogation Request</translation>
+    </message>
+    <message>
+        <source>示例假设两字节 COT、两字节 CA、三字节 IOA：68 0E 是起始和长度；00 00 00 00 是 I 帧控制域；64 是总召 Type ID；01 是一个信息体；06 00 是 COT=6；01 00 是 CA=1；00 00 00 是该命令的 IOA；14 是 QOI=20，表示站总召。多字节地址按低字节在前编码。</source>
+        <translation>Assume 2-byte COT, 2-byte CA and 3-byte IOA: 68 0E is start and length; 00 00 00 00 is the I-frame control field; 64 is the interrogation Type ID; 01 means one information object; 06 00 is COT 6; 01 00 is CA 1; 00 00 00 is the command IOA; 14 is QOI 20, for station interrogation. Multibyte addresses are low-byte first.</translation>
+    </message>
+    <message>
+        <source>响应需结合方向、会话和请求关联查看：常见情况是总召激活确认，随后数据及激活终止。日志中有原始 APDU、字段与可证明的关联；缺少关联时不要仅凭时间推定响应属于某次请求。</source>
+        <translation>Read responses in the context of direction, session and request linkage. General interrogation typically returns activation confirmation, then data and activation termination. The log shows raw APDUs, fields and supported links. Do not infer that a response belongs to a request from timestamps alone.</translation>
+    </message>
+    <message>
+        <source>品质位用于解释数据状态；不同信息体的品质描述并不完全相同。</source>
+        <translation>Quality flags describe data status. Different information object types may use different quality layouts.</translation>
+    </message>
+    <message>
+        <source>常用品质位</source>
+        <translation>Common Quality Flags</translation>
+    </message>
+    <message>
+        <source>IV 0x80：无效；NT 0x40：非当前值；SB 0x20：被替代；BL 0x10：被封锁；OV 0x01：溢出，适用于相应测量值类型。多个品质位可同时置位。</source>
+        <translation>IV 0x80: invalid; NT 0x40: not topical; SB 0x20: substituted; BL 0x10: blocked; OV 0x01: overflow (applicable measurement types). Multiple flags can be set at once.</translation>
+    </message>
+    <message>
+        <source>品质描述为 0 通常表示没有上述品质标志；非零不一定意味着无效，应查看具体标志。界面可通过“质量”列悬浮说明或点详情查看质量码和位明细。</source>
+        <translation>A quality descriptor of 0 normally means none of these flags are set. A nonzero descriptor does not necessarily mean invalid; check the flags. Hover over Quality or open Point Details to view the descriptor and individual bits.</translation>
+    </message>
+    <message>
+        <source>双点与遥脉</source>
+        <translation>Double Indications and Counter Readings</translation>
+    </message>
+    <message>
+        <source>双点遥信 DPI：0 中间态、1 分、2 合、3 不确定；中间态和不确定不应按分或合解释。DPI 是状态值，不是品质位。</source>
+        <translation>Double-point indication (DPI): 0 intermediate, 1 open, 2 closed, 3 indeterminate. Do not treat intermediate or indeterminate as open or closed. DPI is a state value, not a quality flag.</translation>
+    </message>
+    <message>
+        <source>遥脉使用 BCR：低 5 位为序号，0x20 为进位、0x40 为计数器调整、0x80 为无效。它与遥测的 QDS 品质位不同，不能套用同一张位表。</source>
+        <translation>Counters use BCR: the low 5 bits are the sequence, 0x20 is carry, 0x40 is counter adjusted, and 0x80 is invalid. These are not the same as QDS measurement flags.</translation>
+    </message>
+    <message>
+        <source>品质反映报文携带的状态，不足以单独证明现场设备或测量过程正常；应结合点值、时标和对端记录。</source>
+        <translation>Quality reflects the state reported in the frame. It alone does not prove the equipment or measurement process is healthy. Check values, timestamps and peer records.</translation>
+    </message>
+    <message>
+        <source>区分装置时标、本机处理时间和传送原因，避免把接收顺序当成现场事件顺序。</source>
+        <translation>Distinguish the device timestamp, local processing time and cause of transmission. Local receipt order is not necessarily field event order.</translation>
+    </message>
+    <message>
+        <source>装置时标与本机时间</source>
+        <translation>Device Timestamp vs. Local Time</translation>
+    </message>
+    <message>
+        <source>CP24Time2a 包含分钟和秒/毫秒，不包含日期和小时；CP56Time2a 包含日期、时分秒及毫秒。时标还可能标记无效，界面不为 CP24 补造日期或小时。</source>
+        <translation>CP24Time2a includes minutes and seconds/milliseconds but no date or hour. CP56Time2a also includes the date and hour. Timestamps may be flagged invalid. The UI does not invent dates or hours for CP24.</translation>
+    </message>
+    <message>
+        <source>装置时标来自报文；本机处理时间记录本程序处理该数据的时间。两者不一致时，可检查装置时钟、时区和时标含义，但不能仅凭一条记录断定故障。</source>
+        <translation>The device timestamp comes from the frame; local processing time records when this app handled the data. If they differ, check the device clock, time zone and timestamp semantics. A single record does not identify the cause.</translation>
+    </message>
+    <message>
+        <source>变位与 SOE 页面</source>
+        <translation>Changes / SOE View</translation>
+    </message>
+    <message>
+        <source>“变位/SOE”按本机处理顺序记录遥信更新，包含总召和自发数据；可按 IOA、名称、类型及 COT=3 筛选自发数据。列表同时显示会话、CA、前值、新值、品质、装置时标和本机处理时间。</source>
+        <translation>Changes / SOE records indication updates in local processing order, including interrogated and spontaneous data. Filter by IOA, name, type and COT 3 to inspect spontaneous updates. The table shows session, CA, prior and new values, quality, device timestamp and local processing time.</translation>
+    </message>
+    <message>
+        <source>新会话首个点值和前值已被淘汰的记录显示前值未知；TEST 位置位的数据不进入历史。每条连接最多保留 10000 条，超限会淘汰最早记录；关闭程序后内存历史不保留。</source>
+        <translation>The first point value of a session and updates whose preceding value was evicted show an unknown prior value. TEST frames are excluded. Each connection retains up to 10,000 entries; older entries are evicted and the in-memory history is lost on exit.</translation>
+    </message>
+    <message>
+        <source>“导出全部”保存当前连接全部已保留历史，不受页面筛选影响；导出冻结后的新数据不进入该文件。</source>
+        <translation>Export All saves all retained history for the current connection regardless of the page filter. Records arriving after the export freezes are not included.</translation>
+    </message>
+    <message>
+        <source>先选择对应连接，再结合问题排查、事件和关联报文；建议是检查方向，不是对故障原因的自动定论。</source>
+        <translation>Select the connection and compare Troubleshoot, events and linked frames. Suggestions guide further checks; they do not automatically establish the cause.</translation>
+    </message>
+    <message>
+        <source>图：通信日志工具栏中的“问题排查”、搜索、异常筛选和报文区域。</source>
+        <translation>Figure: Troubleshoot, search, exception filtering and frame pane in the communication log.</translation>
+    </message>
+    <message>
+        <source>TCP 已建立，未进入 STARTDT</source>
+        <translation>TCP Connected, No STARTDT</translation>
+    </message>
+    <message>
+        <source>查看“问题排查”的连接阶段及日志中的 STARTDT ACT/CON。若只观察到 ACT，核对目标设备的链路状态、连接限制和对端日志；未看到确认不能单独证明对端拒绝。</source>
+        <translation>Check the connection phase in Troubleshoot and STARTDT ACT/CON in the log. If only ACT is visible, check the peer link status, connection limits and logs. No confirmation observed does not by itself prove refusal.</translation>
+    </message>
+    <message>
+        <source>已连接但总召无数据</source>
+        <translation>Connected, but No Interrogation Data</translation>
+    </message>
+    <message>
+        <source>查看总召请求、确认和终止事件及可关联报文，核对 CA、地址长度、点表和对端数据配置。已连接只说明传输状态已建立，不能保证总召有数据；无响应或空数据还需对端证据。</source>
+        <translation>Check the request, confirmation and termination events and linked frames. Compare CA, address length, point tables and peer data settings. An active data-transfer state does not guarantee interrogation data. An empty or missing response needs evidence from the peer.</translation>
+    </message>
+    <message>
+        <source>总召正常，自发变位未出现</source>
+        <translation>Interrogation Works, No Spontaneous Changes</translation>
+    </message>
+    <message>
+        <source>在“变位/SOE”按 COT=3 筛选，并检查会话、IOA、品质和时间范围。没有观察到自发数据不能单独证明对端未发送；结合对端事件和两端抓包核对。</source>
+        <translation>Filter Changes / SOE to COT 3 and verify the session, IOA, quality and time window. Not observing spontaneous data does not prove the peer sent none. Compare peer events and captures at both ends.</translation>
+    </message>
+    <message>
+        <source>命令被拒绝或确认后回读未变</source>
+        <translation>Command Rejected or Readback Unchanged</translation>
+    </message>
+    <message>
+        <source>核对选中的连接、CA、命令 IOA、类型、数值、预置/执行方式以及否定响应；再查看关联事件与遥信/遥测回读。协议确认不等于现场动作完成，必要时检查装置侧记录。</source>
+        <translation>Verify the active connection, CA, command IOA, type, value, select/execute mode and negative response. Compare linked events and indication or measurement readback. A protocol confirmation does not establish field operation; check device records as needed.</translation>
+    </message>
+    <message>
+        <source>时间或品质异常</source>
+        <translation>Unexpected Timestamp or Quality</translation>
+    </message>
+    <message>
+        <source>在点详情查看品质码、品质位、类型及时间；核对装置时标和本机时间，并参考“数据品质与状态”“时标与变位/SOE”。单条旧时标或非零品质不足以判断根因。</source>
+        <translation>In Point Details, check quality code and flags, type and time. Compare device time with local time and see Data Quality and Status and Timestamps and Changes / SOE. One stale timestamp or nonzero quality code is not enough to determine the cause.</translation>
+    </message>
+    <message>
+        <source>通信日志是本端记录：本端发送不证明对端收到或处理，未观察到记录也不等于对端没有发送。</source>
+        <translation>Communication logs are a local record. Transmission does not prove peer receipt or processing, and an absent record does not prove the peer did not send it.</translation>
+    </message>
+    <message>
+        <source>根据响应中的传送原因、否定标志和报文上下文缩小排查范围。</source>
+        <translation>Use the response cause, negative flag and frame context to narrow the search.</translation>
+    </message>
+    <message>
+        <source>常见错误传送原因</source>
+        <translation>Common Error Causes</translation>
+    </message>
+    <message>
+        <source>44 / 0x2C：未知类型标识。检查 Type ID、命令类型和对端支持的类型。</source>
+        <translation>44 / 0x2C: Unknown Type ID. Check the Type ID, command type and types supported by the peer.</translation>
+    </message>
+    <message>
+        <source>45 / 0x2D：未知传送原因。检查 COT、命令阶段及对端期望的交互方式。</source>
+        <translation>45 / 0x2D: Unknown cause of transmission. Check the COT, command stage and the exchange expected by the peer.</translation>
+    </message>
+    <message>
+        <source>46 / 0x2E：未知公共地址。核对 CA、地址长度和目标设备配置。</source>
+        <translation>46 / 0x2E: Unknown common address. Compare CA, address length and device settings.</translation>
+    </message>
+    <message>
+        <source>47 / 0x2F：未知信息体地址。核对 IOA、点类型及对端点表；不要把界面序号当作 IOA。</source>
+        <translation>47 / 0x2F: Unknown information object address. Check IOA, point type and the peer point table. Do not use the UI row number as an IOA.</translation>
+    </message>
+    <message>
+        <source>结合上下文检查</source>
+        <translation>Check the Context</translation>
+    </message>
+    <message>
+        <source>否定标志可出现在响应中；查看关联事件及原始报文中的 P/N、Type ID、COT、CA、IOA 和会话。命令还需核对值、限定词及预置/执行状态。</source>
+        <translation>A reply can carry a negative flag. Check linked events and the raw frame for P/N, Type ID, COT, CA, IOA and session. For commands, also verify value, qualifier and select/execute status.</translation>
+    </message>
+    <message>
+        <source>未收到响应不等于收到了否定响应；超时、断链、本地参数校验失败和对端明确否定是不同情况。查看本端错误及日志，并在需要时结合对端记录或抓包。</source>
+        <translation>No reply is not a negative reply. Timeout, disconnect, local validation failure and an explicit peer rejection are distinct. Review local errors and logs and compare with peer records or captures when needed.</translation>
+    </message>
 </context>
 <context>
     <name>Iec104LogAnalysisPage</name>
@@ -4091,6 +5159,54 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <source>悬浮详情</source>
         <translation>Details on hover</translation>
     </message>
+    <message>
+        <source>协议详情</source>
+        <translation>Protocol details</translation>
+    </message>
+    <message>
+        <source>断线后自动重连</source>
+        <translation>Reconnect automatically after disconnect</translation>
+    </message>
+    <message>
+        <source>自动重连间隔（秒）</source>
+        <translation>Reconnect interval (seconds)</translation>
+    </message>
+    <message>
+        <source>关闭后断线保持断开，需要手动重新连接；间隔可设 1–300 秒。</source>
+        <translation>When disabled, the connection stays offline until you reconnect manually. Set the interval to 1–300 seconds.</translation>
+    </message>
+    <message>
+        <source>点表中没有遥测点</source>
+        <translation>The point list has no measurements</translation>
+    </message>
+    <message>
+        <source>点表中没有遥控点</source>
+        <translation>The point list has no commands</translation>
+    </message>
+    <message>
+        <source>点表中没有遥调点</source>
+        <translation>The point list has no setpoints</translation>
+    </message>
+    <message>
+        <source>点表中没有遥脉点</source>
+        <translation>The point list has no counters</translation>
+    </message>
+    <message>
+        <source>点表中没有遥信点，且暂无变位/SOE 事件</source>
+        <translation>The point list has no indications, and there are no change/SOE events yet</translation>
+    </message>
+    <message>
+        <source>鼠标停在“类型”或“质量”列时显示 TypeID、传送原因、质量位明细。关闭后点详情弹窗仍可查看。</source>
+        <translation>Hover over Type or Quality for the Type ID, cause of transmission, or quality flags. The point details remain available when tooltips are off.</translation>
+    </message>
+    <message>
+        <source>公共地址长度</source>
+        <translation>Common address length</translation>
+    </message>
+    <message>
+        <source>选择 1 字节时站地址为 1–254；255 为广播地址。</source>
+        <translation>For a one-byte common address, station addresses are 1–254; 255 is the broadcast address.</translation>
+    </message>
 </context>
 <context>
     <name>Iec104PointImportDialog</name>
@@ -4163,6 +5279,10 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <location filename="../../modules/iec104/pointtable/Iec104PointImportDialog.qml" line="46"/>
         <source>导入成功后将自动连接。</source>
         <translation>The client connects automatically after a successful import.</translation>
+    </message>
+    <message>
+        <source>编码提醒</source>
+        <translation>Encoding Notice</translation>
     </message>
 </context>
 <context>
@@ -4268,6 +5388,34 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <location filename="../../modules/iec104/pointtable/iec104pointimporter.cpp" line="204"/>
         <source>未从 RCD 中找到可导入的遥信、遥测、遥控或遥调点。</source>
         <translation>No importable indication, measurement, control, or setpoint points were found in the RCD file.</translation>
+    </message>
+    <message>
+        <source>无法读取点表：%1</source>
+        <translation>Could not read point table: %1</translation>
+    </message>
+    <message>
+        <source>点表在导入期间发生变化或无法读取，请重新导入。</source>
+        <translation>The point table changed during import or could not be read. Import it again.</translation>
+    </message>
+    <message>
+        <source>该 CSV 文件不是有效的 UTF-8 编码，按 UTF-8 读取可能出现乱码。请将文件另存为 UTF-8 后重新导入。</source>
+        <translation>This CSV is not valid UTF-8 and may display garbled text. Save a copy as UTF-8, then import it again.</translation>
+    </message>
+    <message>
+        <source>%1:%2基</source>
+        <translation>%1: base %2</translation>
+    </message>
+    <message>
+        <source>(表头%1)</source>
+        <translation> (header: %1)</translation>
+    </message>
+    <message>
+        <source>(默认分段)</source>
+        <translation> (default range)</translation>
+    </message>
+    <message>
+        <source>%1点</source>
+        <translation> · %1 points</translation>
     </message>
 </context>
 <context>
@@ -4377,6 +5525,62 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <location filename="../../modules/iec104/server/Iec104ServerAssignDialog.qml" line="197"/>
         <source>确定</source>
         <translation>OK</translation>
+    </message>
+    <message>
+        <source>赋值写入当前关联的反馈点；遥控执行成功时也更新该反馈点。</source>
+        <translation>Assignments change the linked feedback point. A successful control execution updates the same point.</translation>
+    </message>
+    <message>
+        <source>反馈关联</source>
+        <translation>Feedback Mapping</translation>
+    </message>
+    <message>
+        <source>关联点无效，请重新选择</source>
+        <translation>Invalid linked point. Select another.</translation>
+    </message>
+    <message>
+        <source>%1 · 点号 %2 · %3</source>
+        <translation>%1 · Point No. %2 · %3</translation>
+    </message>
+    <message>
+        <source>默认使用命令的同一 IOA：%1</source>
+        <translation>Defaults to the command IOA: %1</translation>
+    </message>
+    <message>
+        <source>收起</source>
+        <translation>Collapse</translation>
+    </message>
+    <message>
+        <source>选择反馈点</source>
+        <translation>Choose Feedback Point</translation>
+    </message>
+    <message>
+        <source>恢复同 IOA</source>
+        <translation>Reset to Same IOA</translation>
+    </message>
+    <message>
+        <source>搜索点号、IOA 或名称</source>
+        <translation>Search point number, IOA or name</translation>
+    </message>
+    <message>
+        <source>点号 %1 · </source>
+        <translation>Point No. %1 · </translation>
+    </message>
+    <message>
+        <source>已选择 IOA %1</source>
+        <translation>Selected IOA %1</translation>
+    </message>
+    <message>
+        <source>请选择反馈点</source>
+        <translation>Select a feedback point</translation>
+    </message>
+    <message>
+        <source>保存关联</source>
+        <translation>Save Mapping</translation>
+    </message>
+    <message>
+        <source>关联单独保存；更改关联会取消该遥控已完成的预置。</source>
+        <translation>Feedback mapping is saved separately. Changing it cancels any active selection for this control.</translation>
     </message>
 </context>
 <context>
@@ -6117,6 +7321,82 @@ Criteria: %3</translation>
         <source>数据模拟：%1；已更新的点值保留。</source>
         <translation>Simulation: %1. Values already updated are retained.</translation>
     </message>
+    <message>
+        <source>监听建立</source>
+        <translation>Listener Startup</translation>
+    </message>
+    <message>
+        <source>主站会话</source>
+        <translation>Master Session</translation>
+    </message>
+    <message>
+        <source>数据传输</source>
+        <translation>Data Transfer</translation>
+    </message>
+    <message>
+        <source>点表就绪</source>
+        <translation>Point Table Ready</translation>
+    </message>
+    <message>
+        <source>数据上送</source>
+        <translation>Data Transmission</translation>
+    </message>
+    <message>
+        <source>反馈 IOA %1 的类型已变化，已撤销命令 IOA %2 的控制允许项。</source>
+        <translation>Feedback IOA %1 changed type. The control allowance for command IOA %2 was revoked.</translation>
+    </message>
+    <message>
+        <source>当前控制点不可配置反馈关联。</source>
+        <translation>Feedback mapping is unavailable for this control point.</translation>
+    </message>
+    <message>
+        <source>请选择点表中类型匹配的反馈点。</source>
+        <translation>Choose a feedback point of the matching type in the point table.</translation>
+    </message>
+    <message>
+        <source>反馈关联保存失败，原关联未修改。</source>
+        <translation>Could not save the feedback mapping. The previous mapping is unchanged.</translation>
+    </message>
+    <message>
+        <source>命令 IOA %1 的反馈关联已设为 IOA %2。</source>
+        <translation>Command IOA %1 now maps to feedback IOA %2.</translation>
+    </message>
+    <message>
+        <source>已恢复 %1 条点表反馈关联。</source>
+        <translation>Restored %1 point-table feedback mappings.</translation>
+    </message>
+    <message>
+        <source>%1 条反馈关联的点不存在或类型不匹配，未恢复。</source>
+        <translation>Skipped %1 mappings because points were missing or types no longer matched.</translation>
+    </message>
+    <message>
+        <source>请先停止数据模拟，再手工上送。</source>
+        <translation>Stop data simulation before sending values manually.</translation>
+    </message>
+    <message>
+        <source>该点正在自动模拟，请先停止数据模拟再赋值。</source>
+        <translation>This point is simulated automatically. Stop data simulation before assigning a value.</translation>
+    </message>
+    <message>
+        <source>反馈关联无效，请重新选择反馈点。</source>
+        <translation>Invalid feedback mapping. Select a feedback point again.</translation>
+    </message>
+    <message>
+        <source>关联反馈点正在自动模拟，请先停止数据模拟再赋值。</source>
+        <translation>The mapped feedback point is simulated automatically. Stop data simulation before assigning a value.</translation>
+    </message>
+    <message>
+        <source> 点表内容已变化，旧反馈关联未应用，请重新配置。</source>
+        <translation> The point table changed. The old feedback mappings were not applied; configure them again.</translation>
+    </message>
+    <message>
+        <source>公共地址长度必须为 1 或 2 字节。</source>
+        <translation>The common address must be 1 or 2 bytes long.</translation>
+    </message>
+    <message>
+        <source>1 字节公共地址的站地址必须为 0–254；255 为广播地址。</source>
+        <translation>With a one-byte common address, the station address must be 0–254; 255 is the broadcast address.</translation>
+    </message>
 </context>
 <context>
     <name>Iec104ServerPage</name>
@@ -6487,6 +7767,94 @@ Criteria: %3</translation>
         <source>使用已保存参数模拟全部遥信、遥测；请先导入点表并启动监听，齿轮入口可提前设置参数。</source>
         <translation>Uses saved settings to simulate all indications and measurements. Import a point table and start the listener first. You can configure settings in advance.</translation>
     </message>
+    <message>
+        <source>启用 SOE</source>
+        <translation>Enable SOE</translation>
+    </message>
+    <message>
+        <source>遥信自发上送携带本机时标（CP56Time2a）。仅当前应用会话生效。</source>
+        <translation>Spontaneous indications carry a local CP56Time2a timestamp. Applies only to this app session.</translation>
+    </message>
+    <message>
+        <source>点表</source>
+        <translation>Point Table</translation>
+    </message>
+    <message>
+        <source>正在导入…</source>
+        <translation>Importing…</translation>
+    </message>
+    <message>
+        <source>未导入</source>
+        <translation>Not imported</translation>
+    </message>
+    <message>
+        <source>未选择点表文件</source>
+        <translation>No point-table file selected</translation>
+    </message>
+    <message>
+        <source>双击字段或点右侧图标更换点表</source>
+        <translation>Double-click the field or use the icon to replace the point table</translation>
+    </message>
+    <message>
+        <source>停止监听后可更换点表</source>
+        <translation>Stop listening before replacing the point table</translation>
+    </message>
+    <message>
+        <source>更换点表</source>
+        <translation>Replace Point Table</translation>
+    </message>
+    <message>
+        <source>选择点表</source>
+        <translation>Choose Point Table</translation>
+    </message>
+    <message>
+        <source>收起响应设置</source>
+        <translation>Hide Response Settings</translation>
+    </message>
+    <message>
+        <source>展开响应设置</source>
+        <translation>Show Response Settings</translation>
+    </message>
+    <message>
+        <source>点表中没有遥信点</source>
+        <translation>No indications in the point table</translation>
+    </message>
+    <message>
+        <source>点表中没有遥测点</source>
+        <translation>No measurements in the point table</translation>
+    </message>
+    <message>
+        <source>点表中没有遥控点</source>
+        <translation>No controls in the point table</translation>
+    </message>
+    <message>
+        <source>点表中没有遥调点</source>
+        <translation>No setpoints in the point table</translation>
+    </message>
+    <message>
+        <source>没启动 / 启动失败</source>
+        <translation>Not Started / Start Failed</translation>
+    </message>
+    <message>
+        <source>主站连不上</source>
+        <translation>No Master Connection</translation>
+    </message>
+    <message>
+        <source>连上但没数据</source>
+        <translation>Connected but No Data</translation>
+    </message>
+    <message>
+        <source>未发现异常</source>
+        <translation>No Issues Observed</translation>
+    </message>
+    <message>
+        <source>公共地址长度</source>
+        <translation>Common address length</translation>
+    </message>
+    <message>
+        <source>选择 1 字节时站地址为 0–254；255 为广播地址。</source>
+        <translation>For a one-byte common address, station addresses are 0–254; 255 is the broadcast address.</translation>
+    </message>
 </context>
 <context>
     <name>Iec104ServerSimulationDialog</name>
@@ -6669,6 +8037,86 @@ Criteria: %3</translation>
         <location filename="../../modules/iec104/shared/iec104logrecords.cpp" line="158"/>
         <source>协议事件</source>
         <translation>Protocol event</translation>
+    </message>
+    <message>
+        <source>周期</source>
+        <translation>Cyclic</translation>
+    </message>
+    <message>
+        <source>背景扫描</source>
+        <translation>Background scan</translation>
+    </message>
+    <message>
+        <source>自发</source>
+        <translation>Spontaneous</translation>
+    </message>
+    <message>
+        <source>初始化</source>
+        <translation>Initialization</translation>
+    </message>
+    <message>
+        <source>请求</source>
+        <translation>Request</translation>
+    </message>
+    <message>
+        <source>激活</source>
+        <translation>Activation</translation>
+    </message>
+    <message>
+        <source>激活确认</source>
+        <translation>Activation confirmation</translation>
+    </message>
+    <message>
+        <source>停止激活</source>
+        <translation>Deactivation</translation>
+    </message>
+    <message>
+        <source>停止激活确认</source>
+        <translation>Deactivation confirmation</translation>
+    </message>
+    <message>
+        <source>激活终止</source>
+        <translation>Activation termination</translation>
+    </message>
+    <message>
+        <source>远方命令引起的返送</source>
+        <translation>Return information from remote command</translation>
+    </message>
+    <message>
+        <source>当地命令引起的返送</source>
+        <translation>Return information from local command</translation>
+    </message>
+    <message>
+        <source>文件传输</source>
+        <translation>File transfer</translation>
+    </message>
+    <message>
+        <source>响应站召唤</source>
+        <translation>Interrogated by station</translation>
+    </message>
+    <message>
+        <source>响应电能量总召唤</source>
+        <translation>Counter general interrogation response</translation>
+    </message>
+    <message>
+        <source>响应第 %1 组召唤</source>
+        <translation>Interrogated by group %1</translation>
+    </message>
+    <message>
+        <source>中间态</source>
+        <translation>Intermediate</translation>
+    </message>
+    <message>
+        <source>分</source>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <source>合</source>
+        <translation>Closed</translation>
+    </message>
+    <message>
+        <source>不确定</source>
+        <translation>Indeterminate</translation>
     </message>
 </context>
 <context>
@@ -7354,6 +8802,288 @@ Criteria: %3</translation>
     <message>
         <source> · 品质 %1</source>
         <translation> · Quality %1</translation>
+    </message>
+    <message>
+        <source>连接断开，报告操作未完成</source>
+        <translation>Disconnected before the report operation completed</translation>
+    </message>
+    <message>
+        <source>写入 %1 已受理，但回读失败：%2</source>
+        <translation>Write to %1 accepted, but readback failed: %2</translation>
+    </message>
+    <message>
+        <source>写入 %1 已受理，回读一致：%2</source>
+        <translation>Write to %1 accepted; readback matched: %2</translation>
+    </message>
+    <message>
+        <source>写入 %1 已受理，回读不一致：设定 %2，回读 %3</source>
+        <translation>Write to %1 accepted; readback mismatch: set %2, read %3</translation>
+    </message>
+    <message>
+        <source> · 时标 %1</source>
+        <translation> · Timestamp %1</translation>
+    </message>
+    <message>
+        <source>写入 %1/%2 已受理，正在回读确认</source>
+        <translation>Write to %1/%2 accepted; verifying by readback</translation>
+    </message>
+    <message>
+        <source>取消 %1/%2 失败：%3；选择有效期内可重试，或等待超时</source>
+        <translation>Cancel failed for %1/%2: %3. Retry before the selection expires, or wait for it to expire.</translation>
+    </message>
+    <message>
+        <source>已取消对 %1/%2 的选择</source>
+        <translation>Selection cancelled for %1/%2</translation>
+    </message>
+    <message>
+        <source>请求失败</source>
+        <translation>Request failed</translation>
+    </message>
+    <message>
+        <source>（未提供成员引用）</source>
+        <translation>(No member reference provided)</translation>
+    </message>
+    <message>
+        <source>成员值解码失败</source>
+        <translation>Could not decode the member value</translation>
+    </message>
+    <message>
+        <source>报告未提供成员引用</source>
+        <translation>The report did not provide a member reference</translation>
+    </message>
+    <message>
+        <source>成员引用格式无效</source>
+        <translation>Invalid member reference format</translation>
+    </message>
+    <message>
+        <source>%1（未落地：%2）</source>
+        <translation>%1 (not applied: %2)</translation>
+    </message>
+    <message>
+        <source>未落地：%1</source>
+        <translation>Not applied: %1</translation>
+    </message>
+    <message>
+        <source>数据集 %1 的匿名成员</source>
+        <translation>Unreferenced member of dataset %1</translation>
+    </message>
+    <message>
+        <source>请先断开所有 IED，再更换工程模型</source>
+        <translation>Disconnect all IEDs before changing the project model</translation>
+    </message>
+    <message>
+        <source>最多同时连接 10 个 IED，或请等待工程模型加载完成</source>
+        <translation>You can connect to at most 10 IEDs. If the project is loading, wait until it finishes.</translation>
+    </message>
+    <message>
+        <source>报告成员未落地：%1（%2）</source>
+        <translation>Report member not applied: %1 (%2)</translation>
+    </message>
+    <message>
+        <source>无法恢复报告订阅：未找到 %1</source>
+        <translation>Could not restore the report subscription: %1 not found</translation>
+    </message>
+    <message>
+        <source>远端逻辑设备：%1
+工程模型逻辑设备：%2
+未在远端找到的域：%3
+匹配点：%4 / 期望 %5</source>
+        <translation>Remote logical devices: %1
+Project model logical devices: %2
+Domains not found on the remote device: %3
+Points matched: %4 / %5 expected</translation>
+    </message>
+    <message>
+        <source>无</source>
+        <translation>None</translation>
+    </message>
+    <message>
+        <source>当前分类共有 %1 个点，本轮从第 %2 个点读取 %3 个；再次点击“批量读取”继续</source>
+        <translation>This category contains %1 points. Reading %3 points starting at point %2. Select Batch Read again to continue.</translation>
+    </message>
+    <message>
+        <source>写入 %1 已受理，但无法提交回读</source>
+        <translation>Write to %1 accepted, but the readback request could not be sent</translation>
+    </message>
+    <message>
+        <source>写入 %1 已受理，但回读未完成</source>
+        <translation>Write to %1 accepted, but readback did not complete</translation>
+    </message>
+    <message>
+        <source>控制 %1 已由设备受理，但状态点读取失败</source>
+        <translation>The device accepted the control request for %1, but the status point could not be read</translation>
+    </message>
+    <message>
+        <source>控制 %1 已由设备受理，状态点已更新</source>
+        <translation>The device accepted the control request for %1; the status point was updated</translation>
+    </message>
+    <message>
+        <source>自动刷新已暂停：成功 %1，失败 %2，未读取 %3</source>
+        <translation>Auto-refresh paused: %1 succeeded, %2 failed, %3 not read</translation>
+    </message>
+    <message>
+        <source>%1 需要 FLOAT32 范围内的有限数值</source>
+        <translation>%1 requires a finite number in the FLOAT32 range</translation>
+    </message>
+    <message>
+        <source>%1 需要 0 到 %2 之间的整数</source>
+        <translation>%1 requires an integer from 0 to %2</translation>
+    </message>
+    <message>
+        <source>%1 当前支持 %2 到 %3 之间的整数</source>
+        <translation>%1 currently supports integers from %2 to %3</translation>
+    </message>
+    <message>
+        <source>在线浏览模型没有数据类型，无法写入；请先加载对应的 SCD / CID 工程模型</source>
+        <translation>The online model has no data type information. Load the corresponding SCD or CID project model before writing.</translation>
+    </message>
+    <message>
+        <source>已选择 %1，请先取消选择或等待超时，再更换对象或控制值</source>
+        <translation>%1 is selected. Cancel it or wait for it to expire before changing the object or control value.</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>当前没有已选择、可取消的遥控对象</source>
+        <translation>No selected control object can be cancelled</translation>
+    </message>
+    <message>
+        <source>报告订阅配置保存失败</source>
+        <translation>Could not save the report subscription settings</translation>
+    </message>
+    <message>
+        <source>报告订阅已启用，自动刷新已关闭</source>
+        <translation>Report subscription enabled; auto-refresh turned off</translation>
+    </message>
+    <message>
+        <source>所选报告控制块未通过当前会话核验，已拒绝操作</source>
+        <translation>Operation rejected: the selected report control block was not verified in this session</translation>
+    </message>
+    <message>
+        <source>报告操作完成：成功 %1，失败 %2</source>
+        <translation>Report operations completed: %1 succeeded, %2 failed</translation>
+    </message>
+    <message>
+        <source>已清空报告条目</source>
+        <translation>Report entries cleared</translation>
+    </message>
+    <message>
+        <source>请选择本地的 %1 文件</source>
+        <translation>Select a local %1 file</translation>
+    </message>
+    <message>
+        <source>无法写入 %1：%2</source>
+        <translation>Could not write %1: %2</translation>
+    </message>
+    <message>
+        <source>导出失败：%1</source>
+        <translation>Export failed: %1</translation>
+    </message>
+    <message>
+        <source>已导出%1 %2 行：%3</source>
+        <translation>Exported %2 rows of %1: %3</translation>
+    </message>
+    <message>
+        <source>描述</source>
+        <translation>Description</translation>
+    </message>
+    <message>
+        <source>对象引用</source>
+        <translation>Object reference</translation>
+    </message>
+    <message>
+        <source>基本类型</source>
+        <translation>Basic type</translation>
+    </message>
+    <message>
+        <source>单位</source>
+        <translation>Unit</translation>
+    </message>
+    <message>
+        <source>当前值</source>
+        <translation>Current value</translation>
+    </message>
+    <message>
+        <source>装置品质</source>
+        <translation>Device quality</translation>
+    </message>
+    <message>
+        <source>装置时标</source>
+        <translation>Device timestamp</translation>
+    </message>
+    <message>
+        <source>时标时钟</source>
+        <translation>Clock status</translation>
+    </message>
+    <message>
+        <source>本机读取结果</source>
+        <translation>Local read result</translation>
+    </message>
+    <message>
+        <source>本地接收时间</source>
+        <translation>Local receive time</translation>
+    </message>
+    <message>
+        <source>变位次数</source>
+        <translation>Transition count</translation>
+    </message>
+    <message>
+        <source>最近变位时间</source>
+        <translation>Last transition time</translation>
+    </message>
+    <message>
+        <source>上一次值</source>
+        <translation>Previous value</translation>
+    </message>
+    <message>
+        <source>时钟异常</source>
+        <translation>Clock fault</translation>
+    </message>
+    <message>
+        <source>当前分类没有可导出的点</source>
+        <translation>No points to export in this category</translation>
+    </message>
+    <message>
+        <source>点表</source>
+        <translation>point table</translation>
+    </message>
+    <message>
+        <source>成员引用</source>
+        <translation>Member reference</translation>
+    </message>
+    <message>
+        <source>值</source>
+        <translation>Value</translation>
+    </message>
+    <message>
+        <source>上送原因</source>
+        <translation>Reason for inclusion</translation>
+    </message>
+    <message>
+        <source>缓冲溢出</source>
+        <translation>Buffer overflow</translation>
+    </message>
+    <message>
+        <source>是</source>
+        <translation>Yes</translation>
+    </message>
+    <message>
+        <source>否</source>
+        <translation>No</translation>
+    </message>
+    <message>
+        <source>还没有收到报告条目，无法导出</source>
+        <translation>No report entries have been received; nothing to export</translation>
+    </message>
+    <message>
+        <source>报告条目</source>
+        <translation>report entries</translation>
+    </message>
+    <message>
+        <source>%1 · %2（%3 网）</source>
+        <translation>%1 · %2 (Network %3)</translation>
     </message>
 </context>
 <context>
@@ -8077,6 +9807,126 @@ Criteria: %3</translation>
         <source>单位</source>
         <translation>Unit</translation>
     </message>
+    <message>
+        <source>CSV 文件 (*.csv)</source>
+        <translation>CSV files (*.csv)</translation>
+    </message>
+    <message>
+        <source>导出报告条目</source>
+        <translation>Export report entries</translation>
+    </message>
+    <message>
+        <source>自动刷新已暂停</source>
+        <translation>Auto-refresh paused</translation>
+    </message>
+    <message>
+        <source>模型差异</source>
+        <translation>Model differences</translation>
+    </message>
+    <message>
+        <source>远端模型与工程模型不一致时会禁止写入、遥控和报告控制。以下差异用于判断是 SCD 版本不符，还是连到了另一台装置。</source>
+        <translation>A mismatch between the remote and project models blocks writes, controls, and report operations. Use the differences below to check whether the SCD version is wrong or the connection is to a different device.</translation>
+    </message>
+    <message>
+        <source>在线浏览模型（未加载 SCD / ICD / CID）</source>
+        <translation>Online model (no SCD, ICD, or CID loaded)</translation>
+    </message>
+    <message>
+        <source>差异详情</source>
+        <translation>Difference details</translation>
+    </message>
+    <message>
+        <source>请先加载 SCD、ICD 或 CID 模型，或连接 IED</source>
+        <translation>Load an SCD, ICD, or CID model, or connect to an IED</translation>
+    </message>
+    <message>
+        <source>报告控制块</source>
+        <translation>Report control blocks</translation>
+    </message>
+    <message>
+        <source>报告条目</source>
+        <translation>Report entries</translation>
+    </message>
+    <message>
+        <source>搜索 RCB…</source>
+        <translation>Search RCBs…</translation>
+    </message>
+    <message>
+        <source>全选当前结果</source>
+        <translation>Select all current results</translation>
+    </message>
+    <message>
+        <source>已选 %1 项</source>
+        <translation>%1 selected</translation>
+    </message>
+    <message>
+        <source>取消所选订阅</source>
+        <translation>Unsubscribe selected</translation>
+    </message>
+    <message>
+        <source>重连后恢复订阅</source>
+        <translation>Restore subscriptions after reconnect</translation>
+    </message>
+    <message>
+        <source>请选择报告控制块</source>
+        <translation>Select a report control block</translation>
+    </message>
+    <message>
+        <source>没有匹配的报告控制块</source>
+        <translation>No matching report control blocks</translation>
+    </message>
+    <message>
+        <source>状态为本机订阅结果，未回读 RptEna</source>
+        <translation>Shows the local subscription result; RptEna has not been read back</translation>
+    </message>
+    <message>
+        <source>%1 · 当前连接的报告条目  ·  %2 条</source>
+        <translation>%1 · Report entries for this connection · %2</translation>
+    </message>
+    <message>
+        <source>装置时标优先；未上送时显示“—”</source>
+        <translation>Shows the device timestamp, or “—” if none was sent</translation>
+    </message>
+    <message>
+        <source>导出条目</source>
+        <translation>Export entries</translation>
+    </message>
+    <message>
+        <source>本地接收</source>
+        <translation>Local receive time</translation>
+    </message>
+    <message>
+        <source>成员引用</source>
+        <translation>Member reference</translation>
+    </message>
+    <message>
+        <source>上送原因</source>
+        <translation>Reason for inclusion</translation>
+    </message>
+    <message>
+        <source>正在建立 MMS 关联，尚不能查看本次连接的报告。</source>
+        <translation>Establishing the MMS association. Reports are not available yet.</translation>
+    </message>
+    <message>
+        <source>当前没有 MMS 关联。请先查看连接状态和通信日志。</source>
+        <translation>There is no MMS association. Check the connection status and communication log first.</translation>
+    </message>
+    <message>
+        <source>MMS 已关联，但模型不一致，报告操作受限。请查看模型差异。</source>
+        <translation>MMS is associated, but model differences restrict report operations. Review the model differences.</translation>
+    </message>
+    <message>
+        <source>MMS 已关联，但在线模型尚未通过核验，报告操作受限。</source>
+        <translation>MMS is associated, but report operations are restricted until the online model passes verification.</translation>
+    </message>
+    <message>
+        <source>当前没有保留的报告条目。请核对控制块的本机订阅结果、触发条件及是否清空过条目；空表不代表装置未发送。</source>
+        <translation>No report entries are currently retained. Check the local subscription result, trigger settings, and whether entries were cleared. An empty table does not mean the device sent nothing.</translation>
+    </message>
+    <message>
+        <source>已选择：%1。请先取消选择或等待超时后再选择其他对象。</source>
+        <translation>Selected: %1. Cancel the selection or wait for it to expire before selecting another object.</translation>
+    </message>
 </context>
 <context>
     <name>Iec61850ClientReportModel</name>
@@ -8089,6 +9939,34 @@ Criteria: %3</translation>
         <location filename="../../modules/iec61850/client/iec61850clientmodels.cpp" line="23"/>
         <source>未订阅</source>
         <translation>Not subscribed</translation>
+    </message>
+    <message>
+        <source>订阅中</source>
+        <translation>Subscribing</translation>
+    </message>
+    <message>
+        <source>取消中</source>
+        <translation>Unsubscribing</translation>
+    </message>
+    <message>
+        <source>失败：%1</source>
+        <translation>Failed: %1</translation>
+    </message>
+    <message>
+        <source>待在线核验</source>
+        <translation>Awaiting online verification</translation>
+    </message>
+    <message>
+        <source>已匹配 · 未订阅</source>
+        <translation>Matched · Not subscribed</translation>
+    </message>
+    <message>
+        <source>在线未找到</source>
+        <translation>Not found online</translation>
+    </message>
+    <message>
+        <source>仅在线发现</source>
+        <translation>Discovered online only</translation>
     </message>
 </context>
 <context>
@@ -8509,6 +10387,22 @@ Criteria: %3</translation>
         <source>没有找到匹配内容</source>
         <translation>No matching content</translation>
     </message>
+    <message>
+        <source>连接不上：先分清 TCP 和 MMS</source>
+        <translation>Connection problems: distinguish TCP from MMS</translation>
+    </message>
+    <message>
+        <source>网络调试显示 TCP 端口可达，只说明当次检测的端口接受了连接，不能证明 MMS 已关联。客户端显示“已关联”才是本次 MMS 关联成功。未关联时先核对同一目标的 IP、端口、访问点和本地出口网卡，再看通信日志的连接结果；单凭失败或超时不判断是网络、装置还是配置问题。</source>
+        <translation>A reachable TCP port in Network Diagnostics only means the target accepted that test connection. It does not confirm an MMS association. The client's Associated status confirms that the current MMS association succeeded. If it is not associated, check the target IP address, port, access point, and local adapter, then review the connection result in the communication log. A timeout or failure alone cannot distinguish a network, device, or configuration issue.</translation>
+    </message>
+    <message>
+        <source>已关联但没收到报告</source>
+        <translation>Associated but no reports received</translation>
+    </message>
+    <message>
+        <source>先用一个已知对象的读值核对 MMS 数据访问。然后区分本机是否订阅成功、当前连接是否收到条目：已订阅但列表为空时，先看是否清空过条目，再核对报告实例、数据集和触发条件。确认没有条目不等于装置没有发送，也不代表 RptEna 的实际状态。</source>
+        <translation>Read a known object first to check MMS data access. Then check the local subscription result separately from whether this connection received any entries. If subscribed with an empty table, check whether entries were cleared, then verify the report instance, dataset, and triggers. No retained entries do not prove that the device sent nothing or reveal its actual RptEna state.</translation>
+    </message>
 </context>
 <context>
     <name>Iec61850IedTree</name>
@@ -8764,6 +10658,54 @@ Criteria: %3</translation>
     <message>
         <source>溢出</source>
         <translation>Overflow</translation>
+    </message>
+    <message>
+        <source>可疑</source>
+        <translation>Questionable</translation>
+    </message>
+    <message>
+        <source>保留</source>
+        <translation>Reserved</translation>
+    </message>
+    <message>
+        <source>试验</source>
+        <translation>Test</translation>
+    </message>
+    <message>
+        <source>封锁</source>
+        <translation>Operator blocked</translation>
+    </message>
+    <message>
+        <source>取代</source>
+        <translation>Substituted</translation>
+    </message>
+    <message>
+        <source>旧数据</source>
+        <translation>Old data</translation>
+    </message>
+    <message>
+        <source>不一致</source>
+        <translation>Inconsistent</translation>
+    </message>
+    <message>
+        <source>不精确</source>
+        <translation>Inaccurate</translation>
+    </message>
+    <message>
+        <source>故障</source>
+        <translation>Failure</translation>
+    </message>
+    <message>
+        <source>越限</source>
+        <translation>Out of range</translation>
+    </message>
+    <message>
+        <source>基准失效</source>
+        <translation>Bad reference</translation>
+    </message>
+    <message>
+        <source>抖动</source>
+        <translation>Oscillatory</translation>
     </message>
 </context>
 <context>
@@ -9166,6 +11108,98 @@ Criteria: %3</translation>
         <location filename="../../modules/iec61850/server/iec61850servercontroller.cpp" line="244"/>
         <source>流量高于监控上限，已省略 %1 条报文预览</source>
         <translation>Traffic exceeded the monitoring limit; %1 frame previews were omitted</translation>
+    </message>
+    <message>
+        <source>启动完成 · 地址配置 %1 ms · 协议栈 %2 ms · 合计 %3 ms</source>
+        <translation>Startup complete · Address setup %1 ms · Protocol stack %2 ms · Total %3 ms</translation>
+    </message>
+    <message>
+        <source>%1 · 服务停止，预设未确认，已保留</source>
+        <translation>%1 · Service stopped. Preset was not confirmed and has been retained.</translation>
+    </message>
+    <message>
+        <source>预设模拟值已应用：%1</source>
+        <translation>Simulated preset applied: %1</translation>
+    </message>
+    <message>
+        <source>预设模拟值应用失败：%1，已保留预设</source>
+        <translation>Could not apply simulated preset %1; preset retained</translation>
+    </message>
+    <message>
+        <source>模型已加载，但无法保存文件路径，请检查当前用户的配置写入权限。</source>
+        <translation>The model loaded, but the file path could not be saved. Check the current user's configuration write permissions.</translation>
+    </message>
+    <message>
+        <source>已选择 %1，四遥数据已切换</source>
+        <translation>Selected %1; the point views now show this IED</translation>
+    </message>
+    <message>
+        <source>正在启动 %1 个 IED 服务…</source>
+        <translation>Starting %1 IED services…</translation>
+    </message>
+    <message>
+        <source>所选 IED 的服务地址与承载网卡「%1」不同网段（承载网段 %2），无法在同一链路上通信；请改选同网段地址或更换承载网卡。</source>
+        <translation>The selected IED service addresses are not on the subnet of hosting adapter “%1” (%2) and cannot communicate on the same link. Select addresses on that subnet or choose another hosting adapter.</translation>
+    </message>
+    <message>
+        <source>承载网卡「%1」没有可用的 IPv4 网段，无法承载服务地址。</source>
+        <translation>Hosting adapter “%1” has no usable IPv4 subnet for these service addresses.</translation>
+    </message>
+    <message>
+        <source>服务地址 %1 已被本机占用，不能重复使用。</source>
+        <translation>Service address %1 is already in use on this machine and cannot be reused.</translation>
+    </message>
+    <message>
+        <source>辅助 IP 配置完成 · %1 个地址 · 耗时 %2 ms</source>
+        <translation>Secondary IP setup complete · %1 addresses · %2 ms</translation>
+    </message>
+    <message>
+        <source>BOOLEAN 仅接受 true、false、on、off、1 或 0</source>
+        <translation>BOOLEAN accepts only true, false, on, off, 1, or 0</translation>
+    </message>
+    <message>
+        <source>%1 的取值范围是 %2 到 %3</source>
+        <translation>%1 must be between %2 and %3</translation>
+    </message>
+    <message>
+        <source>%1 需要整数</source>
+        <translation>%1 requires an integer</translation>
+    </message>
+    <message>
+        <source>FLOAT32 数值超出可表示范围</source>
+        <translation>Value is outside the FLOAT32 range</translation>
+    </message>
+    <message>
+        <source>%1 需要数值</source>
+        <translation>%1 requires a number</translation>
+    </message>
+    <message>
+        <source>请输入模拟值</source>
+        <translation>Enter a simulated value</translation>
+    </message>
+    <message>
+        <source>%1 的模拟值正在更新，请等待结果</source>
+        <translation>The simulated value for %1 is being updated. Wait for the result.</translation>
+    </message>
+    <message>
+        <source>已预设 %1 个模拟值，服务启动后自动应用</source>
+        <translation>%1 simulated values are preset and will be applied when the service starts</translation>
+    </message>
+    <message>
+        <source>%1 · 无法提交预设，已保留</source>
+        <translation>%1 · Could not submit the preset; retained</translation>
+    </message>
+    <message>
+        <source>%1：无法提交预设，已保留</source>
+        <translation>%1: Could not submit the preset; retained</translation>
+    </message>
+    <message>
+        <source>已提交 %1 个预设模拟值，等待应用结果</source>
+        <translation>Submitted %1 simulated presets; awaiting the results</translation>
+    </message>
+    <message>
+        <source>%1 个预设模拟值未应用：对应 IED 未在本次服务中启动</source>
+        <translation>%1 simulated presets were not applied because their IEDs did not start in this service run</translation>
     </message>
 </context>
 <context>
@@ -10364,6 +12398,54 @@ Criteria: %3</translation>
         <source>响应</source>
         <translation>Response</translation>
     </message>
+    <message>
+        <source>设备手册编号无效，功能码 04 从 30001 起，其余从 40001 起</source>
+        <translation>Invalid device-manual number. Function 04 starts at 30001; other functions start at 40001.</translation>
+    </message>
+    <message>
+        <source>报文偏移必须为 0..65535</source>
+        <translation>Wire offset must be 0–65535.</translation>
+    </message>
+    <message>
+        <source>寄存器数量无效</source>
+        <translation>Invalid register count.</translation>
+    </message>
+    <message>
+        <source>数据类型、字节序或缩放系数无效</source>
+        <translation>Invalid data type, byte order, or scale.</translation>
+    </message>
+    <message>
+        <source>32 位数据要求偶数个寄存器</source>
+        <translation>32-bit values require an even number of registers.</translation>
+    </message>
+    <message>
+        <source>模板名称必须为 1..80 个字符</source>
+        <translation>Template name must be 1–80 characters.</translation>
+    </message>
+    <message>
+        <source>模板名称已存在</source>
+        <translation>A template with that name already exists.</translation>
+    </message>
+    <message>
+        <source>请求模板已保存</source>
+        <translation>Request template saved.</translation>
+    </message>
+    <message>
+        <source>请求模板保存失败</source>
+        <translation>Could not save the request template.</translation>
+    </message>
+    <message>
+        <source>串口 %1 · 从站 %2 · 功能码 %3
+报文偏移 %4 · %5 个寄存器
+写入值：%6</source>
+        <translation>Serial port %1 · Slave %2 · Function %3
+Wire offset %4 · %5 registers
+Values to write: %6</translation>
+    </message>
+    <message>
+        <source>最多保留 %1 个请求</source>
+        <translation>You can keep up to %1 requests.</translation>
+    </message>
 </context>
 <context>
     <name>ModbusRtuPage</name>
@@ -10705,6 +12787,54 @@ Criteria: %3</translation>
         <source>接收：%1   发送：%2</source>
         <translation>Received: %1   Sent: %2</translation>
     </message>
+    <message>
+        <source>确认发送写入请求</source>
+        <translation>Confirm Write Request</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>确认写入</source>
+        <translation>Confirm Write</translation>
+    </message>
+    <message>
+        <source>响应详情与轮询</source>
+        <translation>Response Details and Polling</translation>
+    </message>
+    <message>
+        <source>地址口径</source>
+        <translation>Address Format</translation>
+    </message>
+    <message>
+        <source>报文偏移</source>
+        <translation>Wire offset</translation>
+    </message>
+    <message>
+        <source>设备手册编号</source>
+        <translation>Device manual number</translation>
+    </message>
+    <message>
+        <source>解析</source>
+        <translation>Decode</translation>
+    </message>
+    <message>
+        <source>倍率</source>
+        <translation>Scale</translation>
+    </message>
+    <message>
+        <source>模板名称</source>
+        <translation>Template Name</translation>
+    </message>
+    <message>
+        <source>保存模板</source>
+        <translation>Save Template</translation>
+    </message>
+    <message>
+        <source>详情与轮询</source>
+        <translation>Details and Polling</translation>
+    </message>
 </context>
 <context>
     <name>ModbusRtuSerialAdapter</name>
@@ -11001,6 +13131,26 @@ Criteria: %3</translation>
     <message>
         <source>偏移 %1</source>
         <translation>Offset %1</translation>
+    </message>
+    <message>
+        <source>服务器地址、端口或单元标识无效（端口 1–65535，单元 0–255）</source>
+        <translation>Invalid server address, port, or unit ID (port 1–65535, unit ID 0–255).</translation>
+    </message>
+    <message>
+        <source>请求模板保存失败</source>
+        <translation>Could not save the request template.</translation>
+    </message>
+    <message>
+        <source>起始地址无效，请检查地址格式和寄存器区</source>
+        <translation>Invalid start address. Check the address format and register area.</translation>
+    </message>
+    <message>
+        <source>数量无效</source>
+        <translation>Invalid quantity.</translation>
+    </message>
+    <message>
+        <source>请求模板最多保存 128 项</source>
+        <translation>You can save up to 128 request templates.</translation>
     </message>
 </context>
 <context>
@@ -11364,6 +13514,14 @@ Criteria: %3</translation>
         <source>自动轮询 · 每秒读取已应用的 03/04 请求，不发送写入</source>
         <translation>Auto-poll reads the applied 03/04 request every second; it does not write.</translation>
     </message>
+    <message>
+        <source>目标 %1:%2 · 单元 %3
+报文偏移 %4 · 数量 %5
+将写入：%6</source>
+        <translation>Target %1:%2 · Unit ID %3
+Wire offset %4 · Quantity %5
+Values to write: %6</translation>
+    </message>
 </context>
 <context>
     <name>NetworkAdapterCard</name>
@@ -11638,6 +13796,58 @@ Criteria: %3</translation>
         <location filename="../../modules/network/networkdiagnosticscontroller.cpp" line="177"/>
         <source>配置保存失败，请检查当前用户的配置写入权限。</source>
         <translation>Failed to save the configuration. Check the current user&apos;s configuration write permissions.</translation>
+    </message>
+    <message>
+        <source>检测证据已导出</source>
+        <translation>Test evidence exported</translation>
+    </message>
+    <message>
+        <source>导出检测证据失败：%1</source>
+        <translation>Failed to export test evidence: %1</translation>
+    </message>
+    <message>
+        <source>[TCP] 已观测本地端点：%1</source>
+        <translation>[TCP] Observed local endpoint: %1</translation>
+    </message>
+    <message>
+        <source>连续 TCP 检测只接受固定目标 IP，请输入 IPv4 或 IPv6 地址</source>
+        <translation>Repeated TCP tests require a fixed IP address. Enter an IPv4 or IPv6 address.</translation>
+    </message>
+    <message>
+        <source>目标与所选 IPv4 / IPv6 地址族不匹配</source>
+        <translation>The target does not match the selected IPv4/IPv6 address family.</translation>
+    </message>
+    <message>
+        <source>多张网卡使用同一个源 IP，无法唯一指定网卡。请检查本机地址配置。</source>
+        <translation>Multiple adapters share the same source IP, so no unique adapter can be selected. Check local address settings.</translation>
+    </message>
+    <message>
+        <source>指定源地址已不可用或无法唯一对应网卡，已停止 TCP 复测</source>
+        <translation>Repeated TCP tests stopped: the specified source address is unavailable or no longer identifies one adapter.</translation>
+    </message>
+    <message>
+        <source>请选择本地证据文件</source>
+        <translation>Select a local evidence file</translation>
+    </message>
+    <message>
+        <source>只导出最近一次检测批次。原始日志为应用检测日志，不是抓包。</source>
+        <translation>Only the latest test batch is exported. The raw log is an application test log, not a packet capture.</translation>
+    </message>
+    <message>
+        <source>TCP 只验证端口能否建立连接，不验证应用协议或实际物理出口。</source>
+        <translation>TCP only verifies that the port accepts a connection. It does not verify the application protocol or the actual physical egress.</translation>
+    </message>
+    <message>
+        <source>路由是检测前的预测；TCP 源 IP 是成功套接字的本地地址。</source>
+        <translation>The route is predicted before testing; the TCP source IP is the local address of the successfully connected socket.</translation>
+    </message>
+    <message>
+        <source>探测失败区间从首次超时、拒绝或 Echo 不可达样本到首次成功。DNS、本机、绑定及未分类失败不计入区间；实际故障起止时间未知。</source>
+        <translation>An observed failure interval starts at the first timeout, refusal or Echo-unreachable sample and ends at the first success. DNS, local, binding and unclassified failures are excluded. The actual outage start and end times are unknown.</translation>
+    </message>
+    <message>
+        <source>趋势的成功率分母只含成功和失败；平均/最高延迟只计有延时值的成功样本。</source>
+        <translation>The success-rate denominator includes only successful and failed probes. Mean and peak latency include only successful probes with a measured latency.</translation>
     </message>
 </context>
 <context>
@@ -12008,6 +14218,50 @@ Criteria: %3</translation>
         <source>收起详细日志</source>
         <translation>Collapse Detailed Log</translation>
     </message>
+    <message>
+        <source>%1 分钟：暂无样本</source>
+        <translation>%1 min: no samples yet</translation>
+    </message>
+    <message>
+        <source> · 仅剩保留样本</source>
+        <translation> · retained samples only</translation>
+    </message>
+    <message>
+        <source>%1 分钟：成功 %2/%3（%4%） · 平均/最高延时 %5 / %6%7</source>
+        <translation>%1 min: %2/%3 successful (%4%) · mean/peak latency %5 / %6%7</translation>
+    </message>
+    <message>
+        <source>未观测到恢复</source>
+        <translation>No recovery observed</translation>
+    </message>
+    <message>
+        <source>%1 最近探测失败：首次失败 %2 → %3（%4 次失败）</source>
+        <translation>%1 recent probe failures: first failure %2 → %3 (%4 failures)</translation>
+    </message>
+    <message>
+        <source>导出最近一次检测证据</source>
+        <translation>Export latest test evidence</translation>
+    </message>
+    <message>
+        <source>检测证据 (*.json)</source>
+        <translation>Test evidence (*.json)</translation>
+    </message>
+    <message>
+        <source>所选源 IP 已不可用，请重新选择网卡。</source>
+        <translation>The selected source IP is no longer available. Select an adapter again.</translation>
+    </message>
+    <message>
+        <source>TCP 复测（间隔 5 秒）</source>
+        <translation>Repeat TCP tests (5-second interval)</translation>
+    </message>
+    <message>
+        <source>只检测一个固定 IP 和端口；每次完成后等 5 秒，手动停止。此选项不保存。</source>
+        <translation>Tests one fixed IP address and port. Waits 5 seconds after each attempt and continues until stopped manually. This option is not saved.</translation>
+    </message>
+    <message>
+        <source>导出中…</source>
+        <translation>Exporting…</translation>
+    </message>
 </context>
 <context>
     <name>NetworkEventLogCard</name>
@@ -12055,6 +14309,10 @@ Criteria: %3</translation>
         <location filename="../../modules/network/info/NetworkEventLogCard.qml" line="82"/>
         <source>警告</source>
         <translation>Warning</translation>
+    </message>
+    <message>
+        <source>信息</source>
+        <translation>Info</translation>
     </message>
 </context>
 <context>
@@ -12186,6 +14444,26 @@ Adapters
         <location filename="../../modules/network/info/networkinfocontroller.cpp" line="450"/>
         <source>已关闭</source>
         <translation>Disabled</translation>
+    </message>
+    <message>
+        <source>本机地址，无需 ARP</source>
+        <translation>Local address; ARP not needed</translation>
+    </message>
+    <message>
+        <source>未能读取该出口的 ARP 缓存</source>
+        <translation>Could not read the ARP cache for this egress interface</translation>
+    </message>
+    <message>
+        <source>暂无缓存记录，不代表设备离线</source>
+        <translation>No cached entry yet; this does not mean the device is offline</translation>
+    </message>
+    <message>
+        <source>有缓存记录，尚无可用 MAC</source>
+        <translation>Cached entry found, but no usable MAC address yet</translation>
+    </message>
+    <message>
+        <source>已找到缓存记录</source>
+        <translation>Cached entry found</translation>
     </message>
 </context>
 <context>
@@ -12421,6 +14699,14 @@ Export: %4 Source IP: %5 Metric: %6</translation>
         <source>已取消</source>
         <translation>Canceled</translation>
     </message>
+    <message>
+        <source>域名解析超时</source>
+        <translation>DNS lookup timed out</translation>
+    </message>
+    <message>
+        <source>本机检测准备超时</source>
+        <translation>Local test setup timed out</translation>
+    </message>
 </context>
 <context>
     <name>NetworkToolsPage</name>
@@ -12448,6 +14734,10 @@ Export: %4 Source IP: %5 Metric: %6</translation>
         <location filename="../../modules/network/NetworkToolsPage.qml" line="124"/>
         <source>ARP 查询与诊断将在后续版本提供</source>
         <translation>ARP lookup and diagnostics will be available in a future release</translation>
+    </message>
+    <message>
+        <source>切换页面会停止当前检测</source>
+        <translation>Switching pages stops the current test</translation>
     </message>
 </context>
 <context>
@@ -14036,6 +16326,162 @@ Rollback failed: %1</translation>
         <source>当前平台暂不支持读取 IPv4 路由表。</source>
         <translation>Reading the IPv4 route table is not supported on this platform.</translation>
     </message>
+    <message>
+        <source> 等 %1 个</source>
+        <translation> and %1 more</translation>
+    </message>
+    <message>
+        <source>与承载网卡「%1」的主地址相同</source>
+        <translation>Same as the primary address of hosting adapter “%1”</translation>
+    </message>
+    <message>
+        <source>已被本机网卡「%1」占用</source>
+        <translation>Already in use on local adapter “%1”</translation>
+    </message>
+    <message>
+        <source>承载网卡没有可用网段</source>
+        <translation>The hosting adapter has no usable subnet</translation>
+    </message>
+    <message>
+        <source>不在承载网卡网段 %1 内</source>
+        <translation>Outside the hosting adapter's subnet %1</translation>
+    </message>
+    <message>
+        <source>服务地址在承载网卡所在链路上已有主机应答：%1。请先断开该真实装置或改用其它地址，网络未修改。</source>
+        <translation>A host on the hosting adapter's link already answered for service address %1. Disconnect that device or use a different address. No network changes were made.</translation>
+    </message>
+    <message>
+        <source>无法读取模型文件 %1：%2</source>
+        <translation>Could not read model file %1: %2</translation>
+    </message>
+    <message>
+        <source>CSV 第 %1 条记录：%2</source>
+        <translation>CSV record %1: %2</translation>
+    </message>
+    <message>
+        <source>请选择本地 CSV 点表。</source>
+        <translation>Select a local CSV point table.</translation>
+    </message>
+    <message>
+        <source>请选择现有的 CSV 文件。</source>
+        <translation>Select an existing CSV file.</translation>
+    </message>
+    <message>
+        <source>CSV 文件不能超过 1 MiB。</source>
+        <translation>The CSV file must not exceed 1 MiB.</translation>
+    </message>
+    <message>
+        <source>CSV 不是有效的 UTF-8，请另存为 UTF-8 后重试。</source>
+        <translation>The CSV is not valid UTF-8. Save it as UTF-8 and try again.</translation>
+    </message>
+    <message>
+        <source>CSV 引号格式错误或记录过长，请检查文件（字符位置 %1）。</source>
+        <translation>Malformed CSV quoting or record too long. Check character position %1.</translation>
+    </message>
+    <message>
+        <source>无法读取 CSV：%1</source>
+        <translation>Cannot read CSV: %1</translation>
+    </message>
+    <message>
+        <source>CSV 没有表头或数据。</source>
+        <translation>The CSV has no header or no data.</translation>
+    </message>
+    <message>
+        <source>表头字段“%1”重复，请只保留一列。</source>
+        <translation>Duplicate header “%1”. Keep only one column.</translation>
+    </message>
+    <message>
+        <source>必须包含 FUN、INF 和名称（或 name）列，使用逗号分隔。</source>
+        <translation>The comma-separated CSV must include FUN, INF, and name columns (the Chinese alias for name is also accepted).</translation>
+    </message>
+    <message>
+        <source>列数与表头不一致。</source>
+        <translation>The number of fields does not match the header.</translation>
+    </message>
+    <message>
+        <source>点表最多允许 %1 条映射。</source>
+        <translation>The point table can contain at most %1 mappings.</translation>
+    </message>
+    <message>
+        <source>FUN 必须是 0–255 的十进制整数。</source>
+        <translation>FUN must be a decimal integer from 0 to 255.</translation>
+    </message>
+    <message>
+        <source>INF 必须是 0–255 的十进制整数。</source>
+        <translation>INF must be a decimal integer from 0 to 255.</translation>
+    </message>
+    <message>
+        <source>组内序号必须留空，或填 1–%1 的整数。</source>
+        <translation>Channel must be blank or an integer from 1 to %1.</translation>
+    </message>
+    <message>
+        <source>名称必填，最多 %1 字符且不能包含空字符。</source>
+        <translation>Name is required, cannot exceed %1 characters, and must not contain null characters.</translation>
+    </message>
+    <message>
+        <source>单位最多 %1 字符且不能包含空字符。</source>
+        <translation>Unit cannot exceed %1 characters and must not contain null characters.</translation>
+    </message>
+    <message>
+        <source>倍率必须是有限数字。</source>
+        <translation>Scale must be a finite number.</translation>
+    </message>
+    <message>
+        <source>FUN=%1、INF=%2、组内序号=%3 的映射重复。</source>
+        <translation>Duplicate mapping for FUN=%1, INF=%2, channel=%3.</translation>
+    </message>
+    <message>
+        <source>空</source>
+        <translation>blank</translation>
+    </message>
+    <message>
+        <source>CSV 没有可导入的点位。</source>
+        <translation>The CSV has no points to import.</translation>
+    </message>
+    <message>
+        <source>当前仅查看一个分卷的一段；筛选和关联仅作用于该段，分卷自身不包含整段录制的完整性摘要</source>
+        <translation>Viewing one segment of one recording volume. Filters and correlations apply only within this segment. The volume does not contain a completeness summary for the entire recording.</translation>
+    </message>
+    <message>
+        <source>录制已结束</source>
+        <translation>Recording ended</translation>
+    </message>
+    <message>
+        <source>录制未完成，文件可能缺少尾部</source>
+        <translation>Recording did not complete; the end of the file may be missing</translation>
+    </message>
+    <message>
+        <source>录制丢弃 %1 条</source>
+        <translation>Recording dropped %1 records</translation>
+    </message>
+    <message>
+        <source>录制错误：%1</source>
+        <translation>Recording error: %1</translation>
+    </message>
+    <message>
+        <source>文件只包含当时筛选出的已显示记录</source>
+        <translation>This file contains only the displayed records that matched the filters at the time</translation>
+    </message>
+    <message>
+        <source>源缓存已省略 %1 条</source>
+        <translation>The source buffer omitted %1 records</translation>
+    </message>
+    <message>
+        <source>源缓存曾清空 %1 条</source>
+        <translation>%1 records were cleared from the source buffer</translation>
+    </message>
+    <message>
+        <source>记录的缓存省略及清空数量为 0</source>
+        <translation>The recorded counts for buffer omissions and cleared records are both zero</translation>
+    </message>
+    <message>
+        <source>文件未提供足够的信息判断采集是否完整</source>
+        <translation>The file does not provide enough information to determine whether collection was complete</translation>
+    </message>
+    <message>
+        <source>协议日志不能证明网络采集完整</source>
+        <translation>A protocol log cannot prove that the network capture is complete</translation>
+    </message>
 </context>
 <context>
     <name>RouteTableCard</name>
@@ -14256,6 +16702,38 @@ Rollback failed: %1</translation>
         <location filename="../../modules/fileanalysis/ScdFileBrowser.qml" line="768"/>
         <source>路径：%1</source>
         <translation>Path: %1</translation>
+    </message>
+    <message>
+        <source>通信地址（文件配置）</source>
+        <translation>Communication addresses (file configuration)</translation>
+    </message>
+    <message>
+        <source>未配置</source>
+        <translation>Not configured</translation>
+    </message>
+    <message>
+        <source>子网络</source>
+        <translation>Subnet</translation>
+    </message>
+    <message>
+        <source>IP 地址</source>
+        <translation>IP address</translation>
+    </message>
+    <message>
+        <source>子网掩码</source>
+        <translation>Subnet mask</translation>
+    </message>
+    <message>
+        <source>网关</source>
+        <translation>Gateway</translation>
+    </message>
+    <message>
+        <source>%1 条记录</source>
+        <translation>%1 records</translation>
+    </message>
+    <message>
+        <source>文件配置</source>
+        <translation>File configuration</translation>
     </message>
 </context>
 <context>
@@ -15011,6 +17489,22 @@ Rollback failed: %1</translation>
         <source>PowerCommTools 工作台 · %1</source>
         <translation>PowerCommTools Workbench · %1</translation>
     </message>
+    <message>
+        <source>后续接入</source>
+        <translation>Coming later</translation>
+    </message>
+    <message>
+        <source>最小化</source>
+        <translation>Minimize</translation>
+    </message>
+    <message>
+        <source>还原</source>
+        <translation>Restore</translation>
+    </message>
+    <message>
+        <source>最大化</source>
+        <translation>Maximize</translation>
+    </message>
 </context>
 <context>
     <name>FileBrowserWindow</name>
@@ -15307,6 +17801,42 @@ Rollback failed: %1</translation>
         <source>公共地址必须在 0–65535 之间。</source>
         <translation>Common address must be between 0 and 65535.</translation>
     </message>
+    <message>
+        <source>连接配置保存失败，请检查配置写入权限。</source>
+        <translation>Could not save connection settings. Check write permissions.</translation>
+    </message>
+    <message>
+        <source>已存在相同 IP、端口和公共地址的连接。</source>
+        <translation>A connection with the same IP address, port, and common address already exists.</translation>
+    </message>
+    <message>
+        <source>连接名称须为 1–80 个字符。</source>
+        <translation>The connection name must be 1–80 characters.</translation>
+    </message>
+    <message>
+        <source>已存在同名连接，请使用其他名称。</source>
+        <translation>A connection with this name already exists. Choose another name.</translation>
+    </message>
+    <message>
+        <source>连接不存在。</source>
+        <translation>The connection does not exist.</translation>
+    </message>
+    <message>
+        <source>当前命令正在执行或已预置，请先完成或撤销命令再切换连接。</source>
+        <translation>A command is selected or in progress. Complete or cancel it before switching connections.</translation>
+    </message>
+    <message>
+        <source>最多保存 %1 条连接。</source>
+        <translation>You can save up to %1 connections.</translation>
+    </message>
+    <message>
+        <source>至少保留一条连接。</source>
+        <translation>Keep at least one connection.</translation>
+    </message>
+    <message>
+        <source>请先断开连接、停止重连并等待导入、导出或命令结束后再移除。</source>
+        <translation>Disconnect, stop reconnecting, and wait for imports, exports, or commands to finish before removing this connection.</translation>
+    </message>
 </context>
 <context>
     <name>Iec104ConnectionSidebar</name>
@@ -15369,6 +17899,10 @@ Rollback failed: %1</translation>
     <message>
         <source>删除</source>
         <translation>Delete</translation>
+    </message>
+    <message>
+        <source>连接</source>
+        <translation>Connection</translation>
     </message>
 </context>
 <context>
@@ -15524,6 +18058,10 @@ Rollback failed: %1</translation>
     <message>
         <source>%1 · 响应失败：%2</source>
         <translation>%1 · response failed: %2</translation>
+    </message>
+    <message>
+        <source>连接</source>
+        <translation>Connection</translation>
     </message>
 </context>
 <context>
@@ -15717,6 +18255,2324 @@ Rollback failed: %1</translation>
     <message>
         <source>计数器调整</source>
         <translation>Counter adjusted</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ConnectionDialog</name>
+    <message>
+        <source>新建连接</source>
+        <translation>New connection</translation>
+    </message>
+    <message>
+        <source>改名</source>
+        <translation>Rename</translation>
+    </message>
+    <message>
+        <source>连接设置</source>
+        <translation>Connection settings</translation>
+    </message>
+    <message>
+        <source>连接名称</source>
+        <translation>Connection name</translation>
+    </message>
+    <message>
+        <source>服务器 IP</source>
+        <translation>Server IP</translation>
+    </message>
+    <message>
+        <source>端口</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>公共地址</source>
+        <translation>Common address</translation>
+    </message>
+    <message>
+        <source>保存后为该连接选择点表，再手动连接。</source>
+        <translation>After saving, select a point list for this connection, then connect manually.</translation>
+    </message>
+    <message>
+        <source>连接或重连期间只可修改名称。</source>
+        <translation>Only the name can be changed while connecting or reconnecting.</translation>
+    </message>
+    <message>
+        <source>公共地址和重连参数可在高级设置中修改。</source>
+        <translation>Change the common address and reconnect settings in Advanced Settings.</translation>
+    </message>
+    <message>
+        <source>移除连接</source>
+        <translation>Remove connection</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>保存</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>请填写公共地址。</source>
+        <translation>Enter a common address.</translation>
+    </message>
+    <message>
+        <source>移除连接？</source>
+        <translation>Remove connection?</translation>
+    </message>
+    <message>
+        <source>将移除 %1 的连接配置及本次内存中的数据和日志，原点表文件保留。</source>
+        <translation>This will remove the settings and in-memory data and logs for %1. The original point-list file will be kept.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104EventHistory</name>
+    <message>
+        <source>导出全部已保留事件</source>
+        <translation>Export all retained events</translation>
+    </message>
+    <message>
+        <source>CSV 文件 (*.csv)</source>
+        <translation>CSV files (*.csv)</translation>
+    </message>
+    <message>
+        <source>清空事件历史？</source>
+        <translation>Clear event history?</translation>
+    </message>
+    <message>
+        <source>将清空当前连接保留的遥信更新历史，实时点值不受影响。</source>
+        <translation>This will clear the retained indication history for this connection without changing live point values.</translation>
+    </message>
+    <message>
+        <source>筛选 IOA、名称或类型</source>
+        <translation>Filter by IOA, name, or type</translation>
+    </message>
+    <message>
+        <source>仅自发 COT=3</source>
+        <translation>Spontaneous only (COT=3)</translation>
+    </message>
+    <message>
+        <source>跟随最新</source>
+        <translation>Follow latest</translation>
+    </message>
+    <message>
+        <source>按本机接收处理顺序记录；装置时标单独显示。已淘汰 %1 条。</source>
+        <translation>Recorded in local processing order. The device timestamp is shown separately. %1 records evicted.</translation>
+    </message>
+    <message>
+        <source>正在导出…</source>
+        <translation>Exporting…</translation>
+    </message>
+    <message>
+        <source>导出全部…</source>
+        <translation>Export all…</translation>
+    </message>
+    <message>
+        <source>清空</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>接收序号</source>
+        <translation>Receive sequence</translation>
+    </message>
+    <message>
+        <source>会话</source>
+        <translation>Session</translation>
+    </message>
+    <message>
+        <source>名称</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <source>旧值</source>
+        <translation>Old value</translation>
+    </message>
+    <message>
+        <source>新值</source>
+        <translation>New value</translation>
+    </message>
+    <message>
+        <source>类型</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>传送原因</source>
+        <translation>Cause of transmission</translation>
+    </message>
+    <message>
+        <source>质量</source>
+        <translation>Quality</translation>
+    </message>
+    <message>
+        <source>装置时标</source>
+        <translation>Device timestamp</translation>
+    </message>
+    <message>
+        <source>本机接收</source>
+        <translation>Local receive time</translation>
+    </message>
+    <message>
+        <source>收到遥信更新后显示历史</source>
+        <translation>History appears after indication updates arrive</translation>
+    </message>
+    <message>
+        <source>没有符合筛选条件的事件</source>
+        <translation>No events match the current filters</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104EventModel</name>
+    <message>
+        <source>未命名点</source>
+        <translation>Unnamed point</translation>
+    </message>
+    <message>
+        <source>合</source>
+        <translation>Closed</translation>
+    </message>
+    <message>
+        <source>分</source>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <source>装置时标无效</source>
+        <translation>Invalid device timestamp</translation>
+    </message>
+    <message>
+        <source>CP24 · %1（无日期/小时）</source>
+        <translation>CP24 · %1 (no date or hour)</translation>
+    </message>
+    <message>
+        <source>无法保存事件历史：%1</source>
+        <translation>Cannot save event history: %1</translation>
+    </message>
+    <message>
+        <source>保存事件历史失败：%1</source>
+        <translation>Failed to save event history: %1</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104Triage</name>
+    <message>
+        <source>%1 毫秒</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <source>%1 秒</source>
+        <translation>%1 s</translation>
+    </message>
+    <message>
+        <source>连接未完成 · 阶段待确认</source>
+        <translation>Connection incomplete · Stage unknown</translation>
+    </message>
+    <message>
+        <source>连接尝试失败，无法确认失败阶段</source>
+        <translation>Connection attempt failed; failure stage unknown</translation>
+    </message>
+    <message>
+        <source>本次尝试收到 %1 个 104 帧，未进入 STARTDT 已确认状态。</source>
+        <translation>This attempt received %1 IEC 104 frames but did not reach confirmed STARTDT.</translation>
+    </message>
+    <message>
+        <source> 尝试耗时 %1。</source>
+        <translation> Attempt duration: %1.</translation>
+    </message>
+    <message>
+        <source> 错误信息：%1</source>
+        <translation> Error: %1</translation>
+    </message>
+    <message>
+        <source>核对当前配置的目标地址、端口、本地网卡和装置监听状态。</source>
+        <translation>Check the configured target address, port, local interface, and whether the device is listening.</translation>
+    </message>
+    <message>
+        <source>查看通信日志，并结合两端抓包确认 TCP 和 STARTDT 的实际进度。</source>
+        <translation>Check the communication log and captures from both ends to establish the TCP and STARTDT stages actually reached.</translation>
+    </message>
+    <message>
+        <source>连接尝试失败</source>
+        <translation>Connection attempt failed</translation>
+    </message>
+    <message>
+        <source>待确认</source>
+        <translation>Unconfirmed</translation>
+    </message>
+    <message>
+        <source>本方缺少可区分 TCP 与 STARTDT 阶段的结构化证据；耗时和帧数不能确定失败原因。</source>
+        <translation>There is no local structured evidence to distinguish TCP setup from STARTDT. Elapsed time and frame count do not establish the cause.</translation>
+    </message>
+    <message>
+        <source>无法确认连接是否被拒绝</source>
+        <translation>Cannot determine whether the connection was refused</translation>
+    </message>
+    <message>
+        <source>无法确认 TCP 连接是否超时</source>
+        <translation>Cannot determine whether the TCP connection timed out</translation>
+    </message>
+    <message>
+        <source>无法确认连接是否停在 STARTDT 阶段</source>
+        <translation>Cannot determine whether the connection stalled at STARTDT</translation>
+    </message>
+    <message>
+        <source>TCP 已建立 · STARTDT 尚未确认</source>
+        <translation>TCP established · STARTDT unconfirmed</translation>
+    </message>
+    <message>
+        <source>TCP 已建立，但未观察到 STARTDT 确认</source>
+        <translation>TCP established, but no STARTDT confirmation was observed</translation>
+    </message>
+    <message>
+        <source>本次连接尝试观察到 TCP 建立，结束前未进入 STARTDT 已确认状态。</source>
+        <translation>TCP was observed during this attempt, but STARTDT confirmation was not observed before it ended.</translation>
+    </message>
+    <message>
+        <source>核对目标地址和端口，并查看本端通信日志。</source>
+        <translation>Check the target address and port, then review the local communication log.</translation>
+    </message>
+    <message>
+        <source>请对端核查是否收到 STARTDT，必要时结合两端抓包。</source>
+        <translation>Ask the peer to check whether it received STARTDT. Compare captures from both ends if needed.</translation>
+    </message>
+    <message>
+        <source>TCP 曾建立</source>
+        <translation>TCP was established</translation>
+    </message>
+    <message>
+        <source>未观察到 STARTDT 确认</source>
+        <translation>STARTDT confirmation not observed</translation>
+    </message>
+    <message>
+        <source>未观察到确认</source>
+        <translation>Confirmation not observed</translation>
+    </message>
+    <message>
+        <source>已建立</source>
+        <translation>Established</translation>
+    </message>
+    <message>
+        <source>本方未观察到确认不能证明对端没有收到请求或没有发送响应。</source>
+        <translation>Not seeing confirmation locally does not prove the peer did not receive the request or send a reply.</translation>
+    </message>
+    <message>
+        <source>总召 · 等待或失败</source>
+        <translation>General interrogation · Waiting or failed</translation>
+    </message>
+    <message>
+        <source>观察到本次总召的激活否定确认</source>
+        <translation>Negative activation confirmation observed for this interrogation</translation>
+    </message>
+    <message>
+        <source>收到与本次总召请求关联的激活否定确认；拒绝原因需要对照装置侧记录。</source>
+        <translation>A negative activation confirmation matched this interrogation request. Check the device logs for the reason.</translation>
+    </message>
+    <message>
+        <source>激活被否定</source>
+        <translation>Activation denied</translation>
+    </message>
+    <message>
+        <source>已确认</source>
+        <translation>Confirmed</translation>
+    </message>
+    <message>
+        <source>已提交</source>
+        <translation>Submitted</translation>
+    </message>
+    <message>
+        <source>总召未成功，原因待确认</source>
+        <translation>General interrogation did not succeed; reason unconfirmed</translation>
+    </message>
+    <message>
+        <source>总召请求返回了失败结果，当前证据不能确认是否收到否定确认。</source>
+        <translation>The interrogation failed. The available evidence does not establish whether a negative confirmation was received.</translation>
+    </message>
+    <message>
+        <source>失败</source>
+        <translation>Failed</translation>
+    </message>
+    <message>
+        <source>总召仍在进行，尚未收到总召应答数据</source>
+        <translation>General interrogation is still in progress; no response data received yet</translation>
+    </message>
+    <message>
+        <source>总召已等待 %1，当前尚未收到总召应答数据。</source>
+        <translation>Waited %1 for this interrogation without receiving response data.</translation>
+    </message>
+    <message>
+        <source>等待中</source>
+        <translation>Waiting</translation>
+    </message>
+    <message>
+        <source>核对公共地址、装置通道与总召配置，并查看本次总召关联日志。</source>
+        <translation>Check the common address, device channel, and interrogation settings, then review the logs linked to this request.</translation>
+    </message>
+    <message>
+        <source>需要确认对端是否收到请求时，请对端核查日志或抓包。</source>
+        <translation>To confirm whether the peer received the request, check its logs or packet capture.</translation>
+    </message>
+    <message>
+        <source>TCP / STARTDT 已建立</source>
+        <translation>TCP and STARTDT established</translation>
+    </message>
+    <message>
+        <source> 已观察到本次请求的激活肯定确认。</source>
+        <translation> Positive activation confirmation was observed for this request.</translation>
+    </message>
+    <message>
+        <source>未收到过程数据不能证明没有激活确认；未观察到响应也不能证明对端未收到请求。</source>
+        <translation>No interrogation data does not rule out activation confirmation. Not seeing a response does not prove the peer missed the request.</translation>
+    </message>
+    <message>
+        <source>总召 · 请求超时</source>
+        <translation>General interrogation · Request timed out</translation>
+    </message>
+    <message>
+        <source>总召请求超时，未观察到完成结果</source>
+        <translation>General interrogation timed out without an observed completion</translation>
+    </message>
+    <message>
+        <source>本次收到 %1 个总召应答点，随后请求超时。</source>
+        <translation>Received %1 interrogation response points before the request timed out.</translation>
+    </message>
+    <message>
+        <source> 已观察到本次请求的激活否定确认。</source>
+        <translation> Negative activation confirmation was observed for this request.</translation>
+    </message>
+    <message>
+        <source>查看本次总召关联日志，核对装置侧总召配置及超时参数。</source>
+        <translation>Review the logs linked to this interrogation and check the device's interrogation and timeout settings.</translation>
+    </message>
+    <message>
+        <source>检查期间是否发生断链，并请对端核查请求和响应记录。</source>
+        <translation>Check whether the connection dropped, and ask the peer to review its request and response records.</translation>
+    </message>
+    <message>
+        <source>总召请求超时</source>
+        <translation>General interrogation timed out</translation>
+    </message>
+    <message>
+        <source>超时</source>
+        <translation>Timed out</translation>
+    </message>
+    <message>
+        <source>本方超时不能证明对端未完成或未发送响应。</source>
+        <translation>A local timeout does not prove the peer failed to complete the request or send a response.</translation>
+    </message>
+    <message>
+        <source>业务数据 · 尚未观察到</source>
+        <translation>Application data · Not observed yet</translation>
+    </message>
+    <message>
+        <source>已连接，本次会话尚未收到业务数据</source>
+        <translation>Connected, but no application data received in this session</translation>
+    </message>
+    <message>
+        <source>已观察到 STARTDT 确认；当前没有业务数据，不足以判断链路测试或装置采集状态。</source>
+        <translation>STARTDT confirmation was observed. Without application data, link test and device acquisition status cannot be determined.</translation>
+    </message>
+    <message>
+        <source>查看总召状态及关联日志，核对装置上送和公共地址配置。</source>
+        <translation>Review the interrogation status and linked logs, then check the device's reporting and common address settings.</translation>
+    </message>
+    <message>
+        <source>STARTDT 已确认</source>
+        <translation>STARTDT confirmed</translation>
+    </message>
+    <message>
+        <source>尚未收到业务数据</source>
+        <translation>No application data received yet</translation>
+    </message>
+    <message>
+        <source>已完成</source>
+        <translation>Completed</translation>
+    </message>
+    <message>
+        <source>未确认</source>
+        <translation>Unconfirmed</translation>
+    </message>
+    <message>
+        <source>尚未收到</source>
+        <translation>Not received yet</translation>
+    </message>
+    <message>
+        <source>没有业务数据可能符合站点当前状态，不能据此认定故障或心跳正常。</source>
+        <translation>No application data may be normal for this station. It does not confirm a fault or a working heartbeat.</translation>
+    </message>
+    <message>
+        <source>连接组历史 · 反复断链</source>
+        <translation>Connection group history · Repeated disconnects</translation>
+    </message>
+    <message>
+        <source>本连接组此前断开 %1 次</source>
+        <translation>This connection group previously disconnected %1 times</translation>
+    </message>
+    <message>
+        <source>已建立的连接曾多次中断；断链次数不能说明原因或总召是否完成。</source>
+        <translation>Established connections were interrupted more than once. The disconnect count does not establish the cause or whether interrogation completed.</translation>
+    </message>
+    <message>
+        <source>核对两侧超时参数和连接配置，并查看每次断链前后的日志。</source>
+        <translation>Check connection and timeout settings at both ends, and review logs before and after each disconnect.</translation>
+    </message>
+    <message>
+        <source>需要区分对端关闭和链路中断时，请两端同时抓包。</source>
+        <translation>Capture at both ends to distinguish a peer-initiated close from a link interruption.</translation>
+    </message>
+    <message>
+        <source>曾发生多次断链</source>
+        <translation>Repeated disconnects observed</translation>
+    </message>
+    <message>
+        <source>历史断链不代表当前连接状态；原因需结合两端日志或抓包确认。</source>
+        <translation>Past disconnects do not describe the current connection. Check logs or captures from both ends for the cause.</translation>
+    </message>
+    <message>
+        <source>总召应答 · 与本地点表比较</source>
+        <translation>Interrogation response · Compared with the local point list</translation>
+    </message>
+    <message>
+        <source>本地点表中有 %1 个应收点未在本次总召应答中收到</source>
+        <translation>%1 expected points from the local point list did not appear in this interrogation response</translation>
+    </message>
+    <message>
+        <source>总召已结束，收到 %1 个应答点；本地点表应收 %2 个数据点。</source>
+        <translation>Interrogation completed with %1 response points. The local point list expects %2 points.</translation>
+    </message>
+    <message>
+        <source> 缺失示例（最多 3 个）：%1。</source>
+        <translation> Examples of missing points (up to 3): %1.</translation>
+    </message>
+    <message>
+        <source>将缺失示例和本地点表与装置实际配置、地址规划逐项核对。</source>
+        <translation>Compare these examples and the local point list with the device configuration and address plan.</translation>
+    </message>
+    <message>
+        <source>查看本次总召关联日志，必要时与装置侧记录比对。</source>
+        <translation>Review the logs linked to this interrogation and compare with device records if needed.</translation>
+    </message>
+    <message>
+        <source>总召已完成</source>
+        <translation>General interrogation completed</translation>
+    </message>
+    <message>
+        <source>存在本地点表比较基准</source>
+        <translation>Local point list available for comparison</translation>
+    </message>
+    <message>
+        <source>部分点未观察到</source>
+        <translation>Some expected points not observed</translation>
+    </message>
+    <message>
+        <source>已发出</source>
+        <translation>Sent</translation>
+    </message>
+    <message>
+        <source>同期自发数据单独统计，不抵扣缺项。点表可能与装置配置不同，不能据此判断丢帧或定责。</source>
+        <translation>Spontaneous data is counted separately and does not fill gaps. The point list may differ from the device configuration, so this does not prove dropped frames or establish fault.</translation>
+    </message>
+    <message>
+        <source>总召应答 · 质量码</source>
+        <translation>Interrogation response · Quality codes</translation>
+    </message>
+    <message>
+        <source>本次总召应答中有质量码的样本均非零</source>
+        <translation>All interrogation samples that provided a quality code had a nonzero code</translation>
+    </message>
+    <message>
+        <source>本次收到 %1 个应答点；%2 条样本质量码非零，零质量码样本为 0。</source>
+        <translation>Received %1 response points. %2 samples had nonzero quality codes; none had a zero code.</translation>
+    </message>
+    <message>
+        <source>在数据表查看各点具体质量位，并与装置侧状态核对。</source>
+        <translation>Check each point's quality flags in the data table against the device state.</translation>
+    </message>
+    <message>
+        <source>必要时重新总召并对照装置日志。</source>
+        <translation>Run another interrogation and compare with the device logs if needed.</translation>
+    </message>
+    <message>
+        <source>存在非零质量码</source>
+        <translation>Nonzero quality codes present</translation>
+    </message>
+    <message>
+        <source>需核对质量位</source>
+        <translation>Check quality flags</translation>
+    </message>
+    <message>
+        <source>非零质量码可能表示不同质量位，不能一概解释为无效或推断装置采集状态。</source>
+        <translation>Different flags can make a quality code nonzero. That alone does not make the value invalid or establish the device's acquisition state.</translation>
+    </message>
+    <message>
+        <source>数据核对 · 装置时标</source>
+        <translation>Data check · Device timestamp</translation>
+    </message>
+    <message>
+        <source>最近收到的装置时标落后本机时间 %1</source>
+        <translation>The latest device timestamp received is %1 behind local time</translation>
+    </message>
+    <message>
+        <source>最近收到的业务数据携带了较早的装置时标。时标可能与事件发生时间、设备时钟或时区有关，单条数据不能证明数据未刷新。</source>
+        <translation>Recently received data carried an older timestamp. It may reflect the event time, device clock, or time zone; one sample does not prove updates stopped.</translation>
+    </message>
+    <message>
+        <source>对照设备时钟、时区和数据时标含义，观察同一点后续时标变化。</source>
+        <translation>Check the device clock, time zone and timestamp meaning, and watch later timestamps for the same point.</translation>
+    </message>
+    <message>
+        <source>装置提供时标</source>
+        <translation>Device supplied a timestamp</translation>
+    </message>
+    <message>
+        <source>时标早于本机时间</source>
+        <translation>Timestamp earlier than local time</translation>
+    </message>
+    <message>
+        <source>时标待核对</source>
+        <translation>Check timestamp</translation>
+    </message>
+    <message>
+        <source>该比较依赖本机时钟，不能据此判断装置采集是否停止。</source>
+        <translation>This comparison depends on the local clock and cannot establish that device acquisition stopped.</translation>
+    </message>
+    <message>
+        <source>总召之后 · 自发上送观察</source>
+        <translation>After interrogation · Spontaneous data</translation>
+    </message>
+    <message>
+        <source>总召后 %1 内未收到自发数据</source>
+        <translation>No spontaneous data received within %1 after interrogation</translation>
+    </message>
+    <message>
+        <source>观察窗口没有收到 COT 3 自发数据；当前证据不能确认期间是否发生过变位。</source>
+        <translation>No COT 3 spontaneous data was received during the observation window. The available evidence does not show whether any points changed.</translation>
+    </message>
+    <message>
+        <source>先核查现场变位记录及装置上送配置；如需模拟测试，按现场授权流程操作。</source>
+        <translation>Check the field change records and device reporting settings first. Follow the site's authorization process for simulation tests.</translation>
+    </message>
+    <message>
+        <source>结合两端日志或抓包核对已发生的变位是否上送。</source>
+        <translation>Compare logs or captures from both ends to see whether recorded changes were reported.</translation>
+    </message>
+    <message>
+        <source>观察窗口未收到自发数据</source>
+        <translation>No spontaneous data received during the observation window</translation>
+    </message>
+    <message>
+        <source>未观察到自发数据</source>
+        <translation>Spontaneous data not observed</translation>
+    </message>
+    <message>
+        <source>未收到自发数据不代表装置发生了变位，也不代表对端未发送。</source>
+        <translation>Not receiving spontaneous data does not prove a point changed or that the peer did not send anything.</translation>
+    </message>
+    <message>
+        <source>尚未开始排查</source>
+        <translation>Troubleshooting not started</translation>
+    </message>
+    <message>
+        <source>还没有连接，没有可判定的通信过程</source>
+        <translation>No connection yet; there is no communication to assess</translation>
+    </message>
+    <message>
+        <source>点「连接」后这里展示可观察到的状态、证据与下一步操作。未连接时不会把“没有报文”当成异常。</source>
+        <translation>Select Connect to see observed stages, evidence, and next steps. No frames before connecting is not a fault.</translation>
+    </message>
+    <message>
+        <source>未开始</source>
+        <translation>Not started</translation>
+    </message>
+    <message>
+        <source>未发起连接时不下任何通信结论。</source>
+        <translation>No communication verdict is issued before a connection attempt.</translation>
+    </message>
+    <message>
+        <source>本次会话已结束</source>
+        <translation>Session ended</translation>
+    </message>
+    <message>
+        <source>连接由你手动断开或取消，不做失败判定</source>
+        <translation>You disconnected or canceled this attempt; it is not assessed as a failure</translation>
+    </message>
+    <message>
+        <source>上一次会话由用户主动结束；重新连接后这里会展示当前可观察到的状态。</source>
+        <translation>The user ended the previous session. Reconnect to see current observations.</translation>
+    </message>
+    <message>
+        <source>需要继续排查时重新点「连接」，等自动总召结束后再看结论。</source>
+        <translation>To continue troubleshooting, select Connect and wait for automatic interrogation to finish before checking the result.</translation>
+    </message>
+    <message>
+        <source>主动断开不构成故障证据；该会话的收发记录仍保留在通信日志里。</source>
+        <translation>A manual disconnect is not evidence of a fault. Frames for the session remain in the communication log.</translation>
+    </message>
+    <message>
+        <source>连接中断（不落在单一步骤）</source>
+        <translation>Connection lost (not tied to one step)</translation>
+    </message>
+    <message>
+        <source>已建立的连接断开了</source>
+        <translation>An established connection was lost</translation>
+    </message>
+    <message>
+        <source>本次会话已经连上并进入数据传输，随后连接被断开。断链本身不能说明原因：可能是对端关闭、网络中断，也可能是两侧超时参数不一致导致对端回收。</source>
+        <translation>This session connected and entered data transfer before disconnecting. A disconnect alone does not show whether the peer closed it, the link was interrupted, or mismatched timeouts caused the peer to close it.</translation>
+    </message>
+    <message>
+        <source>查看断链前后的通信日志，必要时通过两端抓包核对 FIN/RST 和确认情况。</source>
+        <translation>Review logs around the disconnect and, if needed, compare captures from both ends for FIN, RST and acknowledgments.</translation>
+    </message>
+    <message>
+        <source>核对两侧 t1/t2/t3 与 k/w 等配置。</source>
+        <translation>Compare settings at both ends, including t1/t2/t3 and k/w.</translation>
+    </message>
+    <message>
+        <source>已开启自动重连时先等重连结果；反复断开再按“连上又断”排查。</source>
+        <translation>If automatic reconnect is on, wait for its result. For repeated drops, check Repeated disconnects.</translation>
+    </message>
+    <message>
+        <source>STARTDT 曾确认</source>
+        <translation>STARTDT was confirmed</translation>
+    </message>
+    <message>
+        <source>会话已中断</source>
+        <translation>Session interrupted</translation>
+    </message>
+    <message>
+        <source>本方只能观察到断开时刻；“对端主动关闭”与“链路中断”需两侧抓包区分。</source>
+        <translation>The local side only observes when the connection ended. Use captures from both ends to distinguish a peer close from a link interruption.</translation>
+    </message>
+    <message>
+        <source>正在进行第 1–2 步 · 建立连接</source>
+        <translation>Steps 1–2 · Establishing connection</translation>
+    </message>
+    <message>
+        <source>正在建立连接，尚无结论</source>
+        <translation>Establishing the connection; no verdict yet</translation>
+    </message>
+    <message>
+        <source>已观察到 TCP 建立，等待 STARTDT 确认。</source>
+        <translation>TCP setup was observed; waiting for STARTDT confirmation.</translation>
+    </message>
+    <message>
+        <source>等待确认</source>
+        <translation>Awaiting confirmation</translation>
+    </message>
+    <message>
+        <source>等待连接结果；尚无 TCP 建立的观察证据。</source>
+        <translation>Waiting for a connection result. TCP setup has not yet been observed.</translation>
+    </message>
+    <message>
+        <source>进行中</source>
+        <translation>In progress</translation>
+    </message>
+    <message>
+        <source>连接过程中不下结论。</source>
+        <translation>No verdict is issued while connecting.</translation>
+    </message>
+    <message>
+        <source>总召进行中</source>
+        <translation>General interrogation in progress</translation>
+    </message>
+    <message>
+        <source>总召进行中，收到 %1 个应答点</source>
+        <translation>General interrogation in progress · %1 response points received</translation>
+    </message>
+    <message>
+        <source>等待总召结束；同期自发数据不计入应答。</source>
+        <translation>Waiting for interrogation completion. Spontaneous updates do not count as responses.</translation>
+    </message>
+    <message>
+        <source>激活肯定确认不能证明总召已完成或设备内部状态正确。</source>
+        <translation>Positive activation confirmation does not prove interrogation completed or the device's internal state is correct.</translation>
+    </message>
+    <message>
+        <source>当前没有足够证据判断激活确认或对端处理进度。</source>
+        <translation>There is not enough evidence to determine whether activation was confirmed or how far the peer progressed.</translation>
+    </message>
+    <message>
+        <source>命令执行</source>
+        <translation>Command execution</translation>
+    </message>
+    <message>
+        <source>最近一次控制命令执行失败</source>
+        <translation>The last control command failed</translation>
+    </message>
+    <message>
+        <source>命令失败可能由否定、超时或本方校验等原因引起，具体以命令阶段反馈为准。</source>
+        <translation>A denial, timeout, or local validation may cause a failure. Check the result for the specific command stage.</translation>
+    </message>
+    <message>
+        <source>在命令抽屉核对该次命令的阶段反馈与失败原因。</source>
+        <translation>Open the command drawer to check the stage and failure reason.</translation>
+    </message>
+    <message>
+        <source>核对装置状态、命令类型与点号配置，必要时查看通信日志和装置记录。</source>
+        <translation>Check the device state, command type, and point-number settings. Review the communication and device logs if needed.</translation>
+    </message>
+    <message>
+        <source>命令未成功</source>
+        <translation>Command did not succeed</translation>
+    </message>
+    <message>
+        <source>仅能定位有明确关联的命令报文；具体原因以阶段反馈和装置侧记录为准。</source>
+        <translation>Only clearly associated command frames can be located. Use the stage feedback and device logs to determine the cause.</translation>
+    </message>
+    <message>
+        <source>已观察项目</source>
+        <translation>Observed checks</translation>
+    </message>
+    <message>
+        <source>已观察项目未发现异常</source>
+        <translation>No anomaly found in the observed checks</translation>
+    </message>
+    <message>
+        <source>当前连接已进入 STARTDT 确认状态，本会话收到 %1 个不同业务点。</source>
+        <translation>STARTDT is confirmed. This session has received %1 distinct application data points.</translation>
+    </message>
+    <message>
+        <source> 最近收到业务数据距今 %1。</source>
+        <translation> Time since the last application data: %1.</translation>
+    </message>
+    <message>
+        <source> 本连接组此前断开 %1 次。</source>
+        <translation> This connection group previously disconnected %1 times.</translation>
+    </message>
+    <message>
+        <source>曾收到数据</source>
+        <translation>Data received previously</translation>
+    </message>
+    <message>
+        <source>未观察到</source>
+        <translation>Not observed</translation>
+    </message>
+    <message>
+        <source>缺少约定更新周期时，曾收到数据不能证明持续更新或对端设备状态正确。</source>
+        <translation>With no expected update interval, earlier data does not prove updates are continuing or that the peer is healthy.</translation>
+    </message>
+    <message>
+        <source>连接被占用 / 顶替（不落在步骤内）</source>
+        <translation>Connection capacity or displacement (not tied to one step)</translation>
+    </message>
+    <message>
+        <source>本工具无法从本方日志判断是否挤掉了其他主站</source>
+        <translation>Local logs cannot show whether this connection displaced another master</translation>
+    </message>
+    <message>
+        <source>本工具看不到装置侧其他主站连接和释放情况。若现场出现“本工具一连，后台主站就断”，可能与装置连接数限制有关。</source>
+        <translation>This tool cannot see other master sessions or when the device releases them. If another master drops upon connecting this tool, check whether the device limits concurrent sessions.</translation>
+    </message>
+    <message>
+        <source>确认后台主站是否必须在线：调试应在停役或检修窗口做。</source>
+        <translation>Check whether the other master must stay online. Use an approved maintenance or outage window for testing.</translation>
+    </message>
+    <message>
+        <source>若装置支持多连接，确认最大连接数与当前占用数。</source>
+        <translation>If the device supports multiple connections, check its connection limit and current usage.</translation>
+    </message>
+    <message>
+        <source>改用服务端模式在本机模拟，完全不占用装置端口。</source>
+        <translation>Use a local server simulator instead, without opening a connection to the device.</translation>
+    </message>
+    <message>
+        <source>装置侧连接数策略不可见，需要装置侧会话记录或抓包才能定论。</source>
+        <translation>The device's connection policy is not visible here. Check device-side session records or a capture to confirm.</translation>
+    </message>
+    <message>
+        <source>连接失败，阶段待确认</source>
+        <translation>Connection failed; stage unknown</translation>
+    </message>
+    <message>
+        <source>TCP 连接被拒绝</source>
+        <translation>TCP connection refused</translation>
+    </message>
+    <message>
+        <source>TCP 连接无响应</source>
+        <translation>No TCP connection response</translation>
+    </message>
+    <message>
+        <source>STARTDT 未确认</source>
+        <translation>STARTDT not confirmed</translation>
+    </message>
+    <message>
+        <source>总召等待或失败</source>
+        <translation>General interrogation waiting or failed</translation>
+    </message>
+    <message>
+        <source>总召中断</source>
+        <translation>General interrogation interrupted</translation>
+    </message>
+    <message>
+        <source>总召部分数据</source>
+        <translation>Partial interrogation data</translation>
+    </message>
+    <message>
+        <source>质量码非零</source>
+        <translation>Nonzero quality codes</translation>
+    </message>
+    <message>
+        <source>装置时标待核对</source>
+        <translation>Check device timestamp</translation>
+    </message>
+    <message>
+        <source>未收到自发数据</source>
+        <translation>No spontaneous data received</translation>
+    </message>
+    <message>
+        <source>连上又断</source>
+        <translation>Repeated disconnects</translation>
+    </message>
+    <message>
+        <source>我一连主站就断</source>
+        <translation>Another master drops when I connect</translation>
+    </message>
+    <message>
+        <source>未连接</source>
+        <translation>Not connected</translation>
+    </message>
+    <message>
+        <source>已手动断开</source>
+        <translation>Disconnected manually</translation>
+    </message>
+    <message>
+        <source>连接中断</source>
+        <translation>Connection lost</translation>
+    </message>
+    <message>
+        <source>正在连接</source>
+        <translation>Connecting</translation>
+    </message>
+    <message>
+        <source>控制命令失败</source>
+        <translation>Control command failed</translation>
+    </message>
+    <message>
+        <source>手动查看 · 本次会话不成立</source>
+        <translation>Manual check · Not applicable to this session</translation>
+    </message>
+    <message>
+        <source>本次会话已连接（STARTDT 已确认）</source>
+        <translation>This session is connected (STARTDT confirmed)</translation>
+    </message>
+    <message>
+        <source>，已收到 %1 个数据点</source>
+        <translation>; received %1 data points</translation>
+    </message>
+    <message>
+        <source>，尚未收到业务数据</source>
+        <translation>; no application data received yet</translation>
+    </message>
+    <message>
+        <source>本次会话的连接尝试已失败（收到 104 帧 %1）</source>
+        <translation>This session's connection attempt failed (%1 IEC 104 frames received)</translation>
+    </message>
+    <message>
+        <source>本次会话正在建立连接</source>
+        <translation>This session is still connecting</translation>
+    </message>
+    <message>
+        <source>本次会话尚未发起连接</source>
+        <translation>No connection has been attempted in this session</translation>
+    </message>
+    <message>
+        <source>本次会话不满足该情况</source>
+        <translation>This scenario does not apply to this session</translation>
+    </message>
+    <message>
+        <source>%1，因此当前不满足“%2”的判定条件。</source>
+        <translation>%1, so the conditions for “%2” are not met.</translation>
+    </message>
+    <message>
+        <source>手动查看只按该场景的规则重算，不借用自动判定的证据。</source>
+        <translation>Manual checks use only the selected scenario's rules, not evidence from the automatic verdict.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104TriageView</name>
+    <message>
+        <source>未连接 / 已断开</source>
+        <translation>Not connected / Disconnected</translation>
+    </message>
+    <message>
+        <source>连不上</source>
+        <translation>Cannot connect</translation>
+    </message>
+    <message>
+        <source>进行中</source>
+        <translation>In progress</translation>
+    </message>
+    <message>
+        <source>连上了但没通</source>
+        <translation>Connected but not communicating</translation>
+    </message>
+    <message>
+        <source>断开 / 不稳定</source>
+        <translation>Disconnected / Unstable</translation>
+    </message>
+    <message>
+        <source>有数据但不对</source>
+        <translation>Unexpected data</translation>
+    </message>
+    <message>
+        <source>命令执行</source>
+        <translation>Command execution</translation>
+    </message>
+    <message>
+        <source>未发现异常</source>
+        <translation>No anomaly found</translation>
+    </message>
+    <message>
+        <source>手动选择的场景在本次会话成立</source>
+        <translation>The selected scenario applies to this session</translation>
+    </message>
+    <message>
+        <source>本次会话不满足该场景，详见下方判定</source>
+        <translation>This scenario does not apply to this session. See the assessment below.</translation>
+    </message>
+    <message>
+        <source>证据不足，无法判定该场景</source>
+        <translation>Not enough evidence to assess this scenario</translation>
+    </message>
+    <message>
+        <source>手动查看</source>
+        <translation>Manual check</translation>
+    </message>
+    <message>
+        <source>自动判定</source>
+        <translation>Automatic verdict</translation>
+    </message>
+    <message>
+        <source>场景类别</source>
+        <translation>Scenario category</translation>
+    </message>
+    <message>
+        <source>回到自动判定</source>
+        <translation>Back to automatic verdict</translation>
+    </message>
+    <message>
+        <source>恢复显示本次会话的自动判定结论（%1）</source>
+        <translation>Show this session's automatic verdict again (%1)</translation>
+    </message>
+    <message>
+        <source>（自动判定：%1）</source>
+        <translation>(Automatic verdict: %1)</translation>
+    </message>
+    <message>
+        <source>建议按顺序做</source>
+        <translation>Recommended steps, in order</translation>
+    </message>
+    <message>
+        <source>证据</source>
+        <translation>Evidence</translation>
+    </message>
+    <message>
+        <source>查看报文</source>
+        <translation>View frames</translation>
+    </message>
+    <message>
+        <source>查看关联报文</source>
+        <translation>View related frames</translation>
+    </message>
+    <message>
+        <source>无法定位关联报文，记录可能已不在当前日志中。请查看通信日志。</source>
+        <translation>The linked frame could not be located. It may no longer be retained; check the communication log.</translation>
+    </message>
+    <message>
+        <source>总召进行中 · 收到 %1 个应答点</source>
+        <translation>General interrogation in progress · %1 response points received</translation>
+    </message>
+    <message>
+        <source>总召已结束 · 应收 %1 · 匹配 %2 · 缺 %3</source>
+        <translation>General interrogation ended · Expected %1 · Matched %2 · Missing %3</translation>
+    </message>
+    <message>
+        <source>总召已结束 · 无可比较点表</source>
+        <translation>General interrogation ended · No point list for comparison</translation>
+    </message>
+    <message>
+        <source>复制清单</source>
+        <translation>Copy list</translation>
+    </message>
+    <message>
+        <source>已复制</source>
+        <translation>Copied</translation>
+    </message>
+    <message>
+        <source>收到总召应答 %1 点 · 同期自发 %2 点（不计入应答）</source>
+        <translation>%1 interrogation response points · %2 spontaneous points in the same window (excluded)</translation>
+    </message>
+    <message>
+        <source>质量位为零 %1 条 · 非零 %2 条</source>
+        <translation>Zero quality code: %1 · Nonzero: %2</translation>
+    </message>
+    <message>
+        <source>共 %1 个缺失点；复制清单可拿到前 %2 个</source>
+        <translation>%1 points missing in total. Copy the list to get the first %2.</translation>
+    </message>
+    <message>
+        <source>当前主站会话</source>
+        <translation>Current master session</translation>
+    </message>
+    <message>
+        <source>未知端点</source>
+        <translation>Unknown endpoint</translation>
+    </message>
+    <message>
+        <source>数据传输中</source>
+        <translation>Data transfer active</translation>
+    </message>
+    <message>
+        <source>等待数据传输</source>
+        <translation>Waiting for data transfer</translation>
+    </message>
+    <message>
+        <source>已观察到本端发送业务数据</source>
+        <translation>Local application data transmission observed</translation>
+    </message>
+    <message>
+        <source>业务数据发送情况未知</source>
+        <translation>Application data transmission status unknown</translation>
+    </message>
+    <message>
+        <source>检查结果</source>
+        <translation>Check results</translation>
+    </message>
+    <message>
+        <source>证据边界：</source>
+        <translation>Evidence limits: </translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ServerTriage</name>
+    <message>
+        <source>尚未开始排查</source>
+        <translation>Troubleshooting Not Started</translation>
+    </message>
+    <message>
+        <source>还没有启动监听，没有可判定的过程</source>
+        <translation>The listener has not started; no exchange can be assessed</translation>
+    </message>
+    <message>
+        <source>点「启动监听」后这里给出主站能不能连、有没有进入数据传输、数据有没有上送。</source>
+        <translation>Start listening to check whether a master connects, enters data transfer and receives data sent by this end.</translation>
+    </message>
+    <message>
+        <source>未监听时不下任何结论。</source>
+        <translation>No conclusion can be drawn while the listener is stopped.</translation>
+    </message>
+    <message>
+        <source>正在切换监听状态</source>
+        <translation>Changing Listener State</translation>
+    </message>
+    <message>
+        <source>正在启动或停止监听，尚无结论</source>
+        <translation>The listener is starting or stopping; no result yet</translation>
+    </message>
+    <message>
+        <source>等本次操作结束后再刷新。</source>
+        <translation>Refresh once the operation completes.</translation>
+    </message>
+    <message>
+        <source>状态切换过程中不下结论。</source>
+        <translation>No conclusion can be drawn while the state is changing.</translation>
+    </message>
+    <message>
+        <source>卡在第 1 步 · 监听建立</source>
+        <translation>Stopped at Stage 1 · Listener Startup</translation>
+    </message>
+    <message>
+        <source>监听没有启动成功</source>
+        <translation>Listener did not start</translation>
+    </message>
+    <message>
+        <source>启动监听失败，但没有拿到具体原因。</source>
+        <translation>Listener startup failed without a specific error.</translation>
+    </message>
+    <message>
+        <source>启动监听失败：%1</source>
+        <translation>Listener startup failed: %1</translation>
+    </message>
+    <message>
+        <source>端口被占用时换一个端口，或先停掉占用该端口的程序。</source>
+        <translation>If the port is occupied, choose another port or stop the process using it.</translation>
+    </message>
+    <message>
+        <source>确认监听地址属于本机网卡；一般留空表示监听全部地址。</source>
+        <translation>Verify that the bind address belongs to a local interface. A blank address typically binds all interfaces.</translation>
+    </message>
+    <message>
+        <source>1024 以下端口在部分系统需要提权。</source>
+        <translation>Ports below 1024 may require elevated privileges on some systems.</translation>
+    </message>
+    <message>
+        <source>配置已提交</source>
+        <translation>Configuration submitted</translation>
+    </message>
+    <message>
+        <source>监听未建立</source>
+        <translation>Listener not established</translation>
+    </message>
+    <message>
+        <source>启动失败</source>
+        <translation>Startup failed</translation>
+    </message>
+    <message>
+        <source>失败原因来自本端错误码/系统提示，不代表对端网络状况。</source>
+        <translation>The error comes from the local system or error code; it does not describe the peer network.</translation>
+    </message>
+    <message>
+        <source>卡在第 2 步 · 主站会话</source>
+        <translation>Stopped at Stage 2 · Master Session</translation>
+    </message>
+    <message>
+        <source>正在监听，但还没有主站连上来</source>
+        <translation>Listening, but no master has connected</translation>
+    </message>
+    <message>
+        <source>本端已在 %1 端口监听（允许 %2 个会话），当前连接数 0；尚不能判断主站是否尝试连接或原因。</source>
+        <translation>The listener is on port %1 (up to %2 sessions), with 0 connections. The server cannot tell whether a master tried to connect or why it did not connect.</translation>
+    </message>
+    <message>
+        <source>核对主站配置的 IP 与端口是否是本机、本端口。</source>
+        <translation>Check that the master's target IP and port match this host and listener.</translation>
+    </message>
+    <message>
+        <source>在本机防火墙/安全组放行该端口。</source>
+        <translation>Allow this port in the local firewall or security group.</translation>
+    </message>
+    <message>
+        <source>主站若绑定白名单，确认本机地址已加入。</source>
+        <translation>If the master uses an allowlist, verify that it includes this host.</translation>
+    </message>
+    <message>
+        <source>监听已建立</source>
+        <translation>Listener established</translation>
+    </message>
+    <message>
+        <source>尚无主站连接</source>
+        <translation>No master connections yet</translation>
+    </message>
+    <message>
+        <source>无连接</source>
+        <translation>No connections</translation>
+    </message>
+    <message>
+        <source>已监听</source>
+        <translation>Listening</translation>
+    </message>
+    <message>
+        <source>只能在主站侧抓包确认它是否发出连接；本端只能看到“没有连上来”。</source>
+        <translation>The server can see only that no master connected. Capture at the master to verify whether it sent a connection request.</translation>
+    </message>
+    <message>
+        <source>卡在第 3 步 · 数据传输</source>
+        <translation>Stopped at Stage 3 · Data Transfer</translation>
+    </message>
+    <message>
+        <source>主站已连接，但没有进入数据传输</source>
+        <translation>A master connected but data transfer has not started</translation>
+    </message>
+    <message>
+        <source>当前有 %1 条 TCP 连接，其中 STARTDT 已确认 %2 条。连接只是 TCP 层通了，数据传输要等主站发出 STARTDT。</source>
+        <translation>There are %1 TCP connections. STARTDT has been confirmed for %2. TCP connectivity alone does not enable data transfer; the master must send STARTDT.</translation>
+    </message>
+    <message>
+        <source>在主站侧确认已发送启动数据传输（STARTDT）。</source>
+        <translation>Verify at the master that it sent Start Data Transfer (STARTDT).</translation>
+    </message>
+    <message>
+        <source>若主站发过 STARTDT 仍无确认，检查本端是否只建立了 TCP。</source>
+        <translation>If the master sent STARTDT but got no confirmation, check whether this end established only the TCP connection.</translation>
+    </message>
+    <message>
+        <source>确认连上来的确实是 104 主站，而不是端口扫描或其它服务。</source>
+        <translation>Verify that the connected peer is an IEC 104 master, not a port scanner or another service.</translation>
+    </message>
+    <message>
+        <source>已有 TCP 连接</source>
+        <translation>TCP connection established</translation>
+    </message>
+    <message>
+        <source>未进入数据传输</source>
+        <translation>Data transfer not started</translation>
+    </message>
+    <message>
+        <source>未确认 STARTDT</source>
+        <translation>STARTDT not confirmed</translation>
+    </message>
+    <message>
+        <source>%1 条连接</source>
+        <translation>%1 connections</translation>
+    </message>
+    <message>
+        <source>STARTDT 由主站发起；本端无法代替主站激活链路。</source>
+        <translation>The master initiates STARTDT; the server cannot activate the link on the master's behalf.</translation>
+    </message>
+    <message>
+        <source>卡在第 4 步 · 点表就绪</source>
+        <translation>Stopped at Stage 4 · Point Table Ready</translation>
+    </message>
+    <message>
+        <source>会话已激活，但还没有导入点表</source>
+        <translation>Data transfer is active, but no point table is loaded</translation>
+    </message>
+    <message>
+        <source>已有主站会话进入数据传输，本端点表为空。基于点表的总召数据和点值上送缺少数据源。</source>
+        <translation>A master session has entered data transfer, but the local point table is empty. Interrogation and value reporting have no point-table data to send.</translation>
+    </message>
+    <message>
+        <source>先停止监听，导入点表后再启动（监听中不允许换表）。</source>
+        <translation>Stop listening, import the point table, and restart the listener. You cannot replace the table while listening.</translation>
+    </message>
+    <message>
+        <source>点表需包含主站要读的点号与类型，否则总召仍为空。</source>
+        <translation>Include the point numbers and types the master expects, or interrogation may still return no data.</translation>
+    </message>
+    <message>
+        <source>已有活动会话</source>
+        <translation>Active session present</translation>
+    </message>
+    <message>
+        <source>点表为空</source>
+        <translation>Point table empty</translation>
+    </message>
+    <message>
+        <source>未导入</source>
+        <translation>Not imported</translation>
+    </message>
+    <message>
+        <source>已连接</source>
+        <translation>Connected</translation>
+    </message>
+    <message>
+        <source>已激活</source>
+        <translation>Active</translation>
+    </message>
+    <message>
+        <source>点表为空是本端观察到的配置状态，不能据此判断主站侧情况。</source>
+        <translation>An empty point table is a local configuration observation; it does not indicate the master's status.</translation>
+    </message>
+    <message>
+        <source>第 5 步 · 数据上送待确认</source>
+        <translation>Stage 5 · Data Transmission Unconfirmed</translation>
+    </message>
+    <message>
+        <source>尚未观察到当前活动会话发送业务数据</source>
+        <translation>No process data has been observed on current active sessions</translation>
+    </message>
+    <message>
+        <source>已激活会话 %1 条、点表 %2 点；当前活动会话中没有观察到业务数据帧。监听周期累计发送报文 %3 条，其中可能包含控制帧或其他会话的报文。</source>
+        <translation>There are %1 active sessions and %2 points. No process data frames have been observed on current active sessions. The listener sent %3 frames in total, possibly including control frames or frames from other sessions.</translation>
+    </message>
+    <message>
+        <source>让主站发起一次站总召，观察本端是否出现应答。</source>
+        <translation>Ask the master to run a general interrogation and check for a reply on this end.</translation>
+    </message>
+    <message>
+        <source>核对公共地址（CA）是否与主站一致：不一致的请求会被丢弃。</source>
+        <translation>Compare the common address (CA) with the master's settings. Requests with a mismatched CA are dropped.</translation>
+    </message>
+    <message>
+        <source>手动赋值一个点并选择立即上送，验证上送链路。</source>
+        <translation>In a test session, assign a value and send it immediately to verify the reporting path.</translation>
+    </message>
+    <message>
+        <source>点表不为空</source>
+        <translation>Point table has data</translation>
+    </message>
+    <message>
+        <source>%1 点</source>
+        <translation>%1 points</translation>
+    </message>
+    <message>
+        <source>证据不足</source>
+        <translation>Insufficient evidence</translation>
+    </message>
+    <message>
+        <source>未观察到不等于没有发送；请结合本端日志及两端抓包确认请求和响应。</source>
+        <translation>Not observing a send does not establish that none occurred. Check local logs and captures at both ends to verify the request and response.</translation>
+    </message>
+    <message>
+        <source>已观察到本端发送业务数据</source>
+        <translation>Local process data transmission observed</translation>
+    </message>
+    <message>
+        <source>部分已观察项目未发现异常</source>
+        <translation>No issues observed in the available checks</translation>
+    </message>
+    <message>
+        <source>监听中，活动会话 %1 条，其中 %2 条观察到本端发送业务数据帧；点表 %3 点。其他会话及主站处理结果仍需核实。</source>
+        <translation>Listening, with %1 active sessions and %3 points. Local process data transmission was observed on %2 sessions. Check the remaining sessions and whether the master processed the data.</translation>
+    </message>
+    <message>
+        <source>主站已激活</source>
+        <translation>Master data transfer active</translation>
+    </message>
+    <message>
+        <source>已观察到本端业务数据发送</source>
+        <translation>Local process data transmission observed</translation>
+    </message>
+    <message>
+        <source>%1/%2 条会话已观察到</source>
+        <translation>Observed on %1/%2 sessions</translation>
+    </message>
+    <message>
+        <source>本端发送帧不代表主站已经收到或正确处理；未观察到的会话仍需核实。</source>
+        <translation>Locally sent frames do not prove the master received or processed them correctly. Verify the sessions where no transmission was observed.</translation>
+    </message>
+    <message>
+        <source>未启动监听</source>
+        <translation>Listener not started</translation>
+    </message>
+    <message>
+        <source>正在切换状态</source>
+        <translation>Changing state</translation>
+    </message>
+    <message>
+        <source>监听启动失败</source>
+        <translation>Listener startup failed</translation>
+    </message>
+    <message>
+        <source>没有主站连接</source>
+        <translation>No master connection</translation>
+    </message>
+    <message>
+        <source>未导入点表</source>
+        <translation>No point table loaded</translation>
+    </message>
+    <message>
+        <source>业务数据证据不足</source>
+        <translation>Insufficient process data evidence</translation>
+    </message>
+    <message>
+        <source>已观察到业务数据发送</source>
+        <translation>Process data transmission observed</translation>
+    </message>
+    <message>
+        <source>手动查看 · 本次会话不成立</source>
+        <translation>Manual View · Does Not Apply to This Session</translation>
+    </message>
+    <message>
+        <source>本端尚未启动监听</source>
+        <translation>The local listener has not started</translation>
+    </message>
+    <message>
+        <source>本端监听启动失败</source>
+        <translation>The local listener failed to start</translation>
+    </message>
+    <message>
+        <source>本端正在监听，但没有主站连接</source>
+        <translation>The local server is listening, but no master is connected</translation>
+    </message>
+    <message>
+        <source>有 %1 条连接，但都未进入数据传输</source>
+        <translation>There are %1 connections, but none has started data transfer</translation>
+    </message>
+    <message>
+        <source>已激活会话，但没有导入点表</source>
+        <translation>Data transfer is active, but no point table is loaded</translation>
+    </message>
+    <message>
+        <source>已激活会话、点表 %1 点，%2 条会话观察到业务数据帧</source>
+        <translation>Data transfer is active with %1 points. Process data was observed on %2 sessions.</translation>
+    </message>
+    <message>
+        <source>本次会话不满足该情况</source>
+        <translation>This session does not match this scenario</translation>
+    </message>
+    <message>
+        <source>%1，因此“%2”不成立。%3</source>
+        <translation>%1, so “%2” does not apply. %3</translation>
+    </message>
+    <message>
+        <source>手动查看只按该场景的规则重算，不借用自动判定的证据。</source>
+        <translation>Manual view reevaluates only this scenario; it does not reuse evidence from the automatic diagnosis.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850ClientSessionManager</name>
+    <message>
+        <source>直连 %1</source>
+        <translation>Direct connection %1</translation>
+    </message>
+    <message>
+        <source>（已连接）</source>
+        <translation> (connected)</translation>
+    </message>
+    <message>
+        <source>（正在连接）</source>
+        <translation> (connecting)</translation>
+    </message>
+    <message>
+        <source>请等待模型加载或当前控制操作结束后再切换 IED</source>
+        <translation>Wait for model loading or the current control operation to finish before switching IEDs</translation>
+    </message>
+    <message>
+        <source>所选 IED 不存在</source>
+        <translation>The selected IED does not exist</translation>
+    </message>
+    <message>
+        <source>请等待当前控制操作结束后再切换</source>
+        <translation>Wait for the current control operation to finish before switching</translation>
+    </message>
+    <message>
+        <source>工程模型模式请从 IED 列表选择设备</source>
+        <translation>In project model mode, select a device from the IED list</translation>
+    </message>
+    <message>
+        <source>最多保留 10 个直连会话，请先移除已断开的会话</source>
+        <translation>You can keep at most 10 direct sessions. Remove a disconnected session first.</translation>
+    </message>
+    <message>
+        <source>请先断开当前连接，至少保留一个会话</source>
+        <translation>Disconnect the current session first. At least one session must remain.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850PointPicker</name>
+    <message>
+        <source>搜索引用或描述…</source>
+        <translation>Search reference or description…</translation>
+    </message>
+    <message>
+        <source>当前分类没有可选对象</source>
+        <translation>No selectable objects in this category</translation>
+    </message>
+    <message>
+        <source>没有匹配的对象</source>
+        <translation>No matching objects</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850ReportEntryModel</name>
+    <message>
+        <source>变位</source>
+        <translation>Data change</translation>
+    </message>
+    <message>
+        <source>品质变化</source>
+        <translation>Quality change</translation>
+    </message>
+    <message>
+        <source>数据更新</source>
+        <translation>Data update</translation>
+    </message>
+    <message>
+        <source>周期/完整性</source>
+        <translation>Periodic / integrity</translation>
+    </message>
+    <message>
+        <source>总召</source>
+        <translation>General interrogation</translation>
+    </message>
+    <message>
+        <source>应用触发</source>
+        <translation>Application trigger</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850TableCopyMenu</name>
+    <message>
+        <source>复制对象引用</source>
+        <translation>Copy object reference</translation>
+    </message>
+    <message>
+        <source>复制整行</source>
+        <translation>Copy entire row</translation>
+    </message>
+</context>
+<context>
+    <name>SclCompareDialog</name>
+    <message>
+        <source>SCL 版本对比</source>
+        <translation>Compare SCL Versions</translation>
+    </message>
+    <message>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>无法开始比较，请确认两个 SCL 文件已载入且未在比较中。</source>
+        <translation>Could not start comparison. Make sure both SCL files are loaded and no comparison is in progress.</translation>
+    </message>
+    <message>
+        <source>未能唯一定位该对象；请检查源模型。</source>
+        <translation>Could not uniquely locate this object; check the source model.</translation>
+    </message>
+    <message>
+        <source>新增</source>
+        <translation>Added</translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation>Removed</translation>
+    </message>
+    <message>
+        <source>标识重复，未配对</source>
+        <translation>Duplicate identity; not matched</translation>
+    </message>
+    <message>
+        <source>变更</source>
+        <translation>Changed</translation>
+    </message>
+    <message>
+        <source>访问点</source>
+        <translation>Access point</translation>
+    </message>
+    <message>
+        <source>通信地址</source>
+        <translation>Communication address</translation>
+    </message>
+    <message>
+        <source>点位</source>
+        <translation>Point</translation>
+    </message>
+    <message>
+        <source>数据集</source>
+        <translation>Dataset</translation>
+    </message>
+    <message>
+        <source>报告控制块</source>
+        <translation>Report control block</translation>
+    </message>
+    <message>
+        <source>旧版本</source>
+        <translation>Older version</translation>
+    </message>
+    <message>
+        <source>新版本</source>
+        <translation>Newer version</translation>
+    </message>
+    <message>
+        <source>比较</source>
+        <translation>Compare</translation>
+    </message>
+    <message>
+        <source>请先在文件浏览中打开两个 SCL 文件。比较不会修改原文件。</source>
+        <translation>Open two SCL files in File Browser first. Comparing does not modify the source files.</translation>
+    </message>
+    <message>
+        <source>选择旧版本和新版本后比较。文件以当前载入的内容为准。</source>
+        <translation>Select an older and a newer version, then compare. The comparison uses the currently loaded contents.</translation>
+    </message>
+    <message>
+        <source>正在比较…</source>
+        <translation>Comparing…</translation>
+    </message>
+    <message>
+        <source>在本工具的比较范围内未找到差异。</source>
+        <translation>No differences found within this tool's comparison scope.</translation>
+    </message>
+    <message>
+        <source>共 %1 项差异 · 左侧为旧版本，右侧为新版本</source>
+        <translation>%1 differences · Older version on the left, newer version on the right</translation>
+    </message>
+    <message>
+        <source>定位旧版本</source>
+        <translation>Locate in older version</translation>
+    </message>
+    <message>
+        <source>定位新版本</source>
+        <translation>Locate in newer version</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103DiagnosticsDialog</name>
+    <message>
+        <source>通信诊断</source>
+        <translation>Communication Diagnostics</translation>
+    </message>
+    <message>
+        <source>已打开</source>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <source>曾打开</source>
+        <translation>Opened previously</translation>
+    </message>
+    <message>
+        <source>已收到应答</source>
+        <translation>Reply received</translation>
+    </message>
+    <message>
+        <source>已收到结束报文</source>
+        <translation>Termination ASDU received</translation>
+    </message>
+    <message>
+        <source>已完成</source>
+        <translation>Complete</translation>
+    </message>
+    <message>
+        <source>正在打开</source>
+        <translation>Opening</translation>
+    </message>
+    <message>
+        <source>等待应答</source>
+        <translation>Waiting for reply</translation>
+    </message>
+    <message>
+        <source>未完成</source>
+        <translation>Incomplete</translation>
+    </message>
+    <message>
+        <source>已取消</source>
+        <translation>Canceled</translation>
+    </message>
+    <message>
+        <source>未开始</source>
+        <translation>Not started</translation>
+    </message>
+    <message>
+        <source>当前连接</source>
+        <translation>Current connection</translation>
+    </message>
+    <message>
+        <source>尚未启动连接</source>
+        <translation>No connection attempt yet</translation>
+    </message>
+    <message>
+        <source>串口未打开 · 显示最近一次连接记录</source>
+        <translation>Serial port closed · Showing the last connection attempt</translation>
+    </message>
+    <message>
+        <source>串口打开</source>
+        <translation>Serial port</translation>
+    </message>
+    <message>
+        <source>链路握手</source>
+        <translation>Link initialization</translation>
+    </message>
+    <message>
+        <source>数据轮询</source>
+        <translation>Data polling</translation>
+    </message>
+    <message>
+        <source>总召</source>
+        <translation>General interrogation</translation>
+    </message>
+    <message>
+        <source>最近有效应答（本机时间）：%1</source>
+        <translation>Latest valid reply (local time): %1</translation>
+    </message>
+    <message>
+        <source>超时</source>
+        <translation>Timeouts</translation>
+    </message>
+    <message>
+        <source>重试</source>
+        <translation>Retries</translation>
+    </message>
+    <message>
+        <source>校验失败</source>
+        <translation>Checksum failures</translation>
+    </message>
+    <message>
+        <source>地址不匹配</source>
+        <translation>Address mismatches</translation>
+    </message>
+    <message>
+        <source>最近异常记录：%1</source>
+        <translation>Latest error: %1</translation>
+    </message>
+    <message>
+        <source>暂无异常记录</source>
+        <translation>No errors recorded</translation>
+    </message>
+    <message>
+        <source>最近收到的不匹配地址：%1</source>
+        <translation>Latest mismatched address: %1</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103FrameLog</name>
+    <message>
+        <source>串口字节</source>
+        <translation>Serial Bytes</translation>
+    </message>
+    <message>
+        <source>接收字节块</source>
+        <translation>Received byte chunk</translation>
+    </message>
+    <message>
+        <source>可变帧</source>
+        <translation>Variable-length frame</translation>
+    </message>
+    <message>
+        <source>固定帧</source>
+        <translation>Fixed-length frame</translation>
+    </message>
+    <message>
+        <source>单字节确认</source>
+        <translation>Single-byte ACK</translation>
+    </message>
+    <message>
+        <source>帧类型</source>
+        <translation>Frame type</translation>
+    </message>
+    <message>
+        <source>控制域</source>
+        <translation>Control field</translation>
+    </message>
+    <message>
+        <source>链路地址</source>
+        <translation>Link address</translation>
+    </message>
+    <message>
+        <source>公共地址</source>
+        <translation>Common address</translation>
+    </message>
+    <message>
+        <source>校验</source>
+        <translation>Checksum</translation>
+    </message>
+    <message>
+        <source>通过</source>
+        <translation>Passed</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103Guide</name>
+    <message>
+        <source>PowerComm103 实际界面 · Linux 测试环境，不代表现场投用。</source>
+        <translation>PowerComm103 interface · Captured in a Linux test environment, not during field operation.</translation>
+    </message>
+    <message>
+        <source>虚拟串口台架：从一条模拟 SOE 定位到接收帧。</source>
+        <translation>Virtual serial bench: tracing a simulated SOE to its receive frame.</translation>
+    </message>
+    <message>
+        <source>通信诊断界面（中文）。</source>
+        <translation>Communication diagnostics screenshot (Chinese UI).</translation>
+    </message>
+    <message>
+        <source>虚拟串口台架：SOE 接收帧示例（中文界面）。</source>
+        <translation>Virtual serial bench: example of a received SOE frame (Chinese UI).</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103GuideDialog</name>
+    <message>
+        <source>PowerComm103 使用说明</source>
+        <translation>PowerComm103 User Guide</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103MasterController</name>
+    <message>
+        <source>总召完成</source>
+        <translation>General interrogation complete</translation>
+    </message>
+    <message>
+        <source>总召未完成</source>
+        <translation>General interrogation incomplete</translation>
+    </message>
+    <message>
+        <source>导入期间已切换装置，请重新导入点表。</source>
+        <translation>The device changed during import. Import its point table again.</translation>
+    </message>
+    <message>
+        <source>已导入 %1 个点位。</source>
+        <translation>Imported %1 points.</translation>
+    </message>
+    <message>
+        <source>连接参数未通过校验。</source>
+        <translation>Invalid connection parameters.</translation>
+    </message>
+    <message>
+        <source>未能打开串口。</source>
+        <translation>Could not open the serial port.</translation>
+    </message>
+    <message>
+        <source>串口报告读写错误。</source>
+        <translation>The serial port reported an I/O error.</translation>
+    </message>
+    <message>
+        <source>串口已断开。</source>
+        <translation>The serial port was disconnected.</translation>
+    </message>
+    <message>
+        <source>握手阶段未收到符合当前请求的应答。</source>
+        <translation>No reply matching the link initialization request was received.</translation>
+    </message>
+    <message>
+        <source>轮询阶段未收到符合当前请求的应答。</source>
+        <translation>No reply matching the polling request was received.</translation>
+    </message>
+    <message>
+        <source>总召请求未收到确认。</source>
+        <translation>The general interrogation request was not acknowledged.</translation>
+    </message>
+    <message>
+        <source>未收到匹配本次扫描序号的总召结束报文。</source>
+        <translation>No termination ASDU matched the current interrogation scan number.</translation>
+    </message>
+    <message>
+        <source>装置回复拒绝或不支持当前链路请求。</source>
+        <translation>The device rejected or does not support the link request.</translation>
+    </message>
+    <message>
+        <source>装置回复暂不能接收数据（DFC）。</source>
+        <translation>The device replied that it cannot currently accept data (DFC).</translation>
+    </message>
+    <message>
+        <source>收到校验不符的 FT1.2 帧。</source>
+        <translation>Received an FT1.2 frame with an invalid checksum.</translation>
+    </message>
+    <message>
+        <source>收到链路地址不匹配的帧。</source>
+        <translation>Received a frame with a mismatched link address.</translation>
+    </message>
+    <message>
+        <source>收到公共地址不匹配的 ASDU。</source>
+        <translation>Received an ASDU with a mismatched common address.</translation>
+    </message>
+    <message>
+        <source>收到的 ASDU 长度或结构不符合预期。</source>
+        <translation>The received ASDU has an unexpected length or structure.</translation>
+    </message>
+    <message>
+        <source>链路地址：收到 %1，配置 %2。</source>
+        <translation>Link address: received %1, configured %2.</translation>
+    </message>
+    <message>
+        <source>公共地址：收到 %1，配置 %2。</source>
+        <translation>Common address: received %1, configured %2.</translation>
+    </message>
+    <message>
+        <source>请选择串口并填写 0–254 的链路地址和公共地址。</source>
+        <translation>Select a serial port and enter link and common addresses from 0 to 254.</translation>
+    </message>
+    <message>
+        <source>链路 %1 · 公共地址 %2</source>
+        <translation>Link address %1 · Common address %2</translation>
+    </message>
+    <message>
+        <source>串口未能打开。</source>
+        <translation>Could not open the serial port.</translation>
+    </message>
+    <message>
+        <source>已切换装置，原点表已卸载。请导入此装置的点表。</source>
+        <translation>Device changed; previous point table unloaded. Import the point table for this device.</translation>
+    </message>
+    <message>
+        <source>串口已打开，正在建立链路。</source>
+        <translation>Serial port open. Initializing the link.</translation>
+    </message>
+    <message>
+        <source>已断开串口。</source>
+        <translation>Serial port disconnected.</translation>
+    </message>
+    <message>
+        <source>启动总召</source>
+        <translation>Start general interrogation</translation>
+    </message>
+    <message>
+        <source>请选择本地 CSV 点表。</source>
+        <translation>Select a local CSV point table.</translation>
+    </message>
+    <message>
+        <source>已卸载点表，保留原始点值。</source>
+        <translation>Point table unloaded. Raw point values retained.</translation>
+    </message>
+    <message>
+        <source>对应报文目前不在可查看的日志中，请检查暂停或保留范围。</source>
+        <translation>This frame is not currently viewable. Check whether the log display is paused or the frame is outside the retention window.</translation>
+    </message>
+    <message>
+        <source>串口与链路</source>
+        <translation>Serial Port and Link</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103MasterPage</name>
+    <message>
+        <source>链路就绪</source>
+        <translation>Link ready</translation>
+    </message>
+    <message>
+        <source>链路未就绪</source>
+        <translation>Link not ready</translation>
+    </message>
+    <message>
+        <source>未连接</source>
+        <translation>Disconnected</translation>
+    </message>
+    <message>
+        <source>报文</source>
+        <translation>Frame</translation>
+    </message>
+    <message>
+        <source>查看</source>
+        <translation>View</translation>
+    </message>
+    <message>
+        <source>导入 IEC 103 点表</source>
+        <translation>Import IEC 103 Point Table</translation>
+    </message>
+    <message>
+        <source>CSV 点表 (*.csv)</source>
+        <translation>CSV point tables (*.csv)</translation>
+    </message>
+    <message>
+        <source>连接串口</source>
+        <translation>Connect Serial Port</translation>
+    </message>
+    <message>
+        <source>断开串口</source>
+        <translation>Disconnect Serial Port</translation>
+    </message>
+    <message>
+        <source>遥信</source>
+        <translation>Indications</translation>
+    </message>
+    <message>
+        <source>遥测</source>
+        <translation>Measurements</translation>
+    </message>
+    <message>
+        <source>导入中…</source>
+        <translation>Importing…</translation>
+    </message>
+    <message>
+        <source>导入点表</source>
+        <translation>Import Point Table</translation>
+    </message>
+    <message>
+        <source>卸载点表</source>
+        <translation>Unload Point Table</translation>
+    </message>
+    <message>
+        <source>通信诊断</source>
+        <translation>Communication Diagnostics</translation>
+    </message>
+    <message>
+        <source>总召进行中…</source>
+        <translation>Interrogation in progress…</translation>
+    </message>
+    <message>
+        <source>总召</source>
+        <translation>General Interrogation</translation>
+    </message>
+    <message>
+        <source>点表：%1 · %2 点</source>
+        <translation>Point table: %1 · %2 points</translation>
+    </message>
+    <message>
+        <source>点名</source>
+        <translation>Point name</translation>
+    </message>
+    <message>
+        <source>组内序号</source>
+        <translation>Channel</translation>
+    </message>
+    <message>
+        <source>原始值</source>
+        <translation>Raw value</translation>
+    </message>
+    <message>
+        <source>工程值</source>
+        <translation>Engineering value</translation>
+    </message>
+    <message>
+        <source>品质</source>
+        <translation>Quality</translation>
+    </message>
+    <message>
+        <source>装置时标</source>
+        <translation>Device timestamp</translation>
+    </message>
+    <message>
+        <source>接收时间</source>
+        <translation>Receive time</translation>
+    </message>
+    <message>
+        <source>当前页暂无数据</source>
+        <translation>No data on this tab yet</translation>
+    </message>
+    <message>
+        <source>连接串口后查看装置数据</source>
+        <translation>Connect the serial port to view device data</translation>
+    </message>
+    <message>
+        <source>FT1.2 显示校验通过的完整帧；「串口字节」保留实际收到的原始字节块。</source>
+        <translation>FT1.2 shows complete frames that passed checksum validation. Serial Bytes shows the raw received chunks.</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusGuide</name>
+    <message>
+        <source>本机回环试读：解析结果 230.5 V，不代表现场验收。</source>
+        <translation>Local loopback test read: 230.5 V decoded. This is not a field acceptance test.</translation>
+    </message>
+    <message>
+        <source>Linux 界面示例，不代表实物串口联调。</source>
+        <translation>Linux UI example; not a test with physical serial hardware.</translation>
+    </message>
+    <message>
+        <source>本机 TCP 电表模拟界面，不是现场装置。</source>
+        <translation>Local TCP meter simulator, not a field device.</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusGuideDialog</name>
+    <message>
+        <source>PowerCommModbus 使用说明</source>
+        <translation>PowerCommModbus User Guide</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogArchiveController</name>
+    <message>
+        <source>%1 · 事件 %2 条 · 报文 %3 条</source>
+        <translation>%1 · %2 events · %3 frames</translation>
+    </message>
+    <message>
+        <source>
+单条记录超出分段读取的大小限制，无法在此查看。</source>
+        <translation>
+This record exceeds the per-segment size limit and cannot be viewed here.</translation>
+    </message>
+    <message>
+        <source>
+文件超出单次查看限制。若为连续录制，请使用“分段打开分卷”选择录制目录中的 JSONL 分卷；每段独立查看。</source>
+        <translation>
+The file exceeds the single-view limit. For a continuous recording, use “Open volume in segments” to choose a JSONL volume in the recording folder and view each segment separately.</translation>
+    </message>
+    <message>
+        <source>日志正在打开，请等待当前任务完成。</source>
+        <translation>A log is opening. Wait for it to finish.</translation>
+    </message>
+    <message>
+        <source>日志正在导出，请等待保存完成后再打开其它文件。</source>
+        <translation>The log is being exported. Wait for it to finish saving before opening another file.</translation>
+    </message>
+    <message>
+        <source>存在未保存的通信快照，请先保存或放弃后再打开其它文件。</source>
+        <translation>Save or discard the unsaved communication snapshot before opening another file.</translation>
+    </message>
+    <message>
+        <source>请选择本地 JSON、JSONL 或录制目录中的 session.json。</source>
+        <translation>Select a local JSON or JSONL file, or session.json from a recording folder.</translation>
+    </message>
+    <message>
+        <source>请选择 JSONL 录制分卷。</source>
+        <translation>Select a JSONL recording volume.</translation>
+    </message>
+    <message>
+        <source>录制分卷已发生变化，请停止录制后重新分段打开。当前查看内容未改变。</source>
+        <translation>The recording volume has changed. Stop recording, then reopen it in segments. The current view has not changed.</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogArchiveView</name>
+    <message>
+        <source>打开离线通信日志</source>
+        <translation>Open offline communication log</translation>
+    </message>
+    <message>
+        <source>通信日志 (*.json *.jsonl)</source>
+        <translation>Communication logs (*.json *.jsonl)</translation>
+    </message>
+    <message>
+        <source>分段打开录制分卷</source>
+        <translation>Open recording volume in segments</translation>
+    </message>
+    <message>
+        <source>录制分卷 (*.jsonl)</source>
+        <translation>Recording volumes (*.jsonl)</translation>
+    </message>
+    <message>
+        <source>打开日志…</source>
+        <translation>Open log…</translation>
+    </message>
+    <message>
+        <source>分段打开分卷…</source>
+        <translation>Open volume in segments…</translation>
+    </message>
+    <message>
+        <source>正在后台读取日志…</source>
+        <translation>Reading log in the background…</translation>
+    </message>
+    <message>
+        <source>打开导出的 JSON、JSONL 分卷或录制目录中的 session.json</source>
+        <translation>Open an exported JSON file, a JSONL volume, or session.json from a recording folder</translation>
+    </message>
+    <message>
+        <source>来源与范围</source>
+        <translation>Source and scope</translation>
+    </message>
+    <message>
+        <source>离线查看独立于在线通信。</source>
+        <translation>Offline viewing is independent of live communication.</translation>
+    </message>
+    <message>
+        <source>上一段</source>
+        <translation>Previous segment</translation>
+    </message>
+    <message>
+        <source>第 %1 段</source>
+        <translation>Segment %1</translation>
+    </message>
+    <message>
+        <source>下一段</source>
+        <translation>Next segment</translation>
+    </message>
+    <message>
+        <source>此文件未包含报文，或当前筛选没有匹配项。</source>
+        <translation>The file contains no frames, or none match the current filters.</translation>
+    </message>
+    <message>
+        <source>尚未打开离线日志。</source>
+        <translation>No offline log is open.</translation>
+    </message>
+    <message>
+        <source>日志来源与保存范围</source>
+        <translation>Log source and saved scope</translation>
+    </message>
+</context>
+<context>
+    <name>CommunicationLogRecorder</name>
+    <message>
+        <source>无法写入录制文件 %1：%2</source>
+        <translation>Cannot write recording file %1: %2</translation>
+    </message>
+    <message>
+        <source>写入录制文件失败：%1</source>
+        <translation>Failed to write recording file: %1</translation>
+    </message>
+    <message>
+        <source> 无法恢复录制尾部，分卷可能包含不完整记录：%1</source>
+        <translation> Could not restore the end of the recording. The volume may contain a partial record: %1</translation>
+    </message>
+    <message>
+        <source>已有一段连续录制在进行，请先停止。</source>
+        <translation>A continuous recording is already running. Stop it first.</translation>
+    </message>
+    <message>
+        <source>录制目录为空，无法开始录制。</source>
+        <translation>Cannot start recording: no recording folder was specified.</translation>
+    </message>
+    <message>
+        <source>无法创建录制目录：%1</source>
+        <translation>Cannot create recording folder: %1</translation>
+    </message>
+    <message>
+        <source>录制结束：%1 个分卷、%2 条记录（%3）。</source>
+        <translation>Recording ended: %1 volumes, %2 records (%3).</translation>
+    </message>
+    <message>
+        <source> 丢弃 %1 条。</source>
+        <translation> %1 records dropped.</translation>
+    </message>
+    <message>
+        <source> 写入错误：%1</source>
+        <translation> Write error: %1</translation>
+    </message>
+</context>
+<context>
+    <name>ToolGuide</name>
+    <message>
+        <source>使用说明</source>
+        <translation>User guide</translation>
+    </message>
+    <message>
+        <source>未能打开内置说明。</source>
+        <translation>Could not open the built-in guide.</translation>
+    </message>
+</context>
+<context>
+    <name>ToolGuideDialog</name>
+    <message>
+        <source>文档目录</source>
+        <translation>Contents</translation>
+    </message>
+    <message>
+        <source>搜索标题和正文</source>
+        <translation>Search titles and text</translation>
+    </message>
+    <message>
+        <source>搜索文档</source>
+        <translation>Search documentation</translation>
+    </message>
+    <message>
+        <source>清除</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>找到 %1 个章节</source>
+        <translation>Sections found: %1</translation>
+    </message>
+    <message>
+        <source>没有找到匹配内容</source>
+        <translation>No matches found</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850PointFilterModel</name>
+    <message>
+        <source> 时钟异常</source>
+        <translation> Clock fault</translation>
+    </message>
+</context>
+<context>
+    <name>Iec61850ReportMapping</name>
+    <message>
+        <source>成员引用缺少 LN/FC/DO 结构</source>
+        <translation>Member reference is missing its LN/FC/DO structure</translation>
+    </message>
+    <message>
+        <source>品质/时标成员找不到所属数据对象的点</source>
+        <translation>The quality or timestamp member has no corresponding point for its data object</translation>
+    </message>
+    <message>
+        <source>SCL 中找不到该成员（可能是 SCD 版本与装置不一致）</source>
+        <translation>Member not found in SCL; the SCD may not match the device</translation>
+    </message>
+    <message>
+        <source>SCL 中找不到可对齐的成员属性</source>
+        <translation>No matching member attribute was found in SCL</translation>
+    </message>
+    <message>
+        <source>无法在 SCL 中对齐该成员</source>
+        <translation>Cannot match this member to the SCL model</translation>
+    </message>
+    <message>
+        <source>装置未提供可解码的品质或时标</source>
+        <translation>The device did not supply a decodable quality or timestamp</translation>
+    </message>
+    <message>
+        <source>结构未展开（包含数组或嵌套超出限制）</source>
+        <translation>Structure not expanded: contains arrays or exceeds the nesting limit</translation>
+    </message>
+    <message>
+        <source>结构与 SCL 不一致：期望 %1 项，收到 %2 项</source>
+        <translation>Structure differs from SCL: expected %1 fields, received %2</translation>
+    </message>
+    <message>
+        <source>第 %1 项类型与 SCL 不一致（%2）</source>
+        <translation>Type of field %1 differs from SCL (%2)</translation>
+    </message>
+    <message>
+        <source>第 %1 项值解码失败</source>
+        <translation>Could not decode the value of field %1</translation>
+    </message>
+    <message>
+        <source>第 %1 项不是 13 位品质</source>
+        <translation>Field %1 is not a 13-bit quality value</translation>
+    </message>
+    <message>
+        <source>第 %1 项不是 UTC 时标</source>
+        <translation>Field %1 is not a UTC timestamp</translation>
+    </message>
+    <message>
+        <source>未落地：%1</source>
+        <translation>Not applied: %1</translation>
+    </message>
+    <message>
+        <source>%1（结构体 %2 项）</source>
+        <translation>%1 (structure: %2 fields)</translation>
+    </message>
+    <message>
+        <source>品质/时标</source>
+        <translation>Quality / timestamp</translation>
     </message>
 </context>
 </TS>

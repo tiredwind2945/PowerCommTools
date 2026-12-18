@@ -88,6 +88,14 @@ void Iec103PageTest::opensWithoutSending()
 void Iec103PageTest::opensBundledGuide()
 {
     QQmlEngine engine;
+    auto *language = engine.singletonInstance<QObject *>("PowerComm.Services", "LanguageService");
+    QVERIFY(language);
+    const auto setLanguage = [language](const QString &locale) {
+        bool accepted = false;
+        return QMetaObject::invokeMethod(language, "setLanguage", Q_RETURN_ARG(bool, accepted),
+                                         Q_ARG(QString, locale)) && accepted;
+    };
+    QVERIFY(setLanguage(QStringLiteral("zh-CN")));
     QQmlComponent component(&engine,
         QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Iec103/Iec103GuideDialog.qml")));
     QQuickWindow window;
@@ -133,6 +141,17 @@ void Iec103PageTest::opensBundledGuide()
     QVERIFY(QMetaObject::invokeMethod(guide.data(), "selectChapter", 1));
     QVERIFY(body->property("text").toString().contains(QStringLiteral("启动模拟")));
     QTRY_COMPARE(figure->property("status").toInt(), 1);
+    QVERIFY(setLanguage(QStringLiteral("en")));
+    QTRY_COMPARE(guide->property("currentChapter").toMap().value(QStringLiteral("title")).toString(),
+                 QStringLiteral("Station Simulator"));
+    QTRY_COMPARE(figure->property("status").toInt(), 1);
+    QVERIFY(figure->property("source").toUrl().toString().contains(QStringLiteral("/images/en/")));
+    QVERIFY(search->setProperty("text", QStringLiteral("general interrogation")));
+    QTRY_VERIFY(directory->property("count").toInt() > 0);
+    QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
+    QTRY_VERIFY(body->property("selectedText").toString().contains(QStringLiteral("general interrogation"), Qt::CaseInsensitive));
+    QVERIFY(!body->property("text").toString().contains(QStringLiteral("简体中文")));
+    QVERIFY(setLanguage(QStringLiteral("zh-CN")));
     QVERIFY(QMetaObject::invokeMethod(guide.data(), "close"));
 }
 

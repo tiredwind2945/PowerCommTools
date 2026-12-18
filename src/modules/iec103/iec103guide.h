@@ -9,12 +9,8 @@ class Iec103Guide : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    Q_PROPERTY(QVariantList chapters READ chapters CONSTANT)
 
 public:
     explicit Iec103Guide(QObject *parent = nullptr);
-    QVariantList chapters() const { return m_chapters; }
-
-private:
-    QVariantList m_chapters;
+    Q_INVOKABLE QVariantList chaptersForLanguage(const QString &language) const;
 };

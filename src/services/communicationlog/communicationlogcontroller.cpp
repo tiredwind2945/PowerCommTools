@@ -238,7 +238,7 @@ void CommunicationLogController::updateRelatedFrameFilter()
 void CommunicationLogController::setProtocolDisplayName(const QString &name)
 {
     const QString normalized = name.trimmed().isEmpty()
-        ? QStringLiteral("通信监视") : name.trimmed();
+        ? tr("通信监视") : name.trimmed();
     if (m_protocolDisplayName == normalized)
         return;
     m_protocolDisplayName = normalized;

@@ -9,12 +9,8 @@ class ModbusGuide : public QObject
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
-    Q_PROPERTY(QVariantList chapters READ chapters CONSTANT)
 
 public:
     explicit ModbusGuide(QObject *parent = nullptr);
-    QVariantList chapters() const { return m_chapters; }
-
-private:
-    QVariantList m_chapters;
+    Q_INVOKABLE QVariantList chaptersForLanguage(const QString &language) const;
 };

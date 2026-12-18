@@ -147,7 +147,7 @@ Item {
                     spacing: 8
                     Label {
                         Layout.preferredWidth: advancedCa.labelWidth
-                        text: "公共地址长度"
+                        text: qsTr("公共地址长度")
                         color: Theme.secondaryText
                         font.pixelSize: Theme.fontSmall
                     }
@@ -160,7 +160,7 @@ Item {
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: "选择 1 字节时站地址为 0–254；255 为广播地址。"
+                    text: qsTr("选择 1 字节时站地址为 0–254；255 为广播地址。")
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap

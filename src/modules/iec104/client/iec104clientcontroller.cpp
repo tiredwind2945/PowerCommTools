@@ -1019,7 +1019,7 @@ bool Iec104ClientController::connectToServer(const QString &serverAddress,
     // 重连等待期间 Core 冻结长度；此时所选长度必然与当前长度一致。
     if (m_client.commonAddressSize() != m_commonAddressSize
         && !m_client.setCommonAddressSize(m_commonAddressSize)) {
-        setErrorText(QStringLiteral("无法设置公共地址长度，请断开连接后重试。"), false);
+        setErrorText(tr("无法设置公共地址长度，请断开连接后重试。"), false);
         return false;
     }
 
@@ -1117,9 +1117,9 @@ QString Iec104ClientController::applyConnectionOptions(int commonAddress,
     if (!Iec104Shared::isValidCommonAddress(commonAddress))
         return reject(tr("公共地址必须在 0–65535 之间。"));
     if (commonAddressSize != 1 && commonAddressSize != 2)
-        return reject(QStringLiteral("公共地址长度必须为 1 或 2 字节。"));
+        return reject(tr("公共地址长度必须为 1 或 2 字节。"));
     if (commonAddressSize == 1 && (commonAddress < 1 || commonAddress > 254))
-        return reject(QStringLiteral("1 字节公共地址的站地址必须为 1–254。"));
+        return reject(tr("1 字节公共地址的站地址必须为 1–254。"));
     const QString local = localAddress.trimmed();
     if (!local.isEmpty() && !Iec104Shared::parseRemoteAddress(local, nullptr))
         return reject(tr("本地 IP 无效；留空时由系统自动选择。"));

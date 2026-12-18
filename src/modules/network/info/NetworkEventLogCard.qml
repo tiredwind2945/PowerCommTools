@@ -105,7 +105,13 @@ Panel {
                     RowLayout {
                         anchors.fill: parent; spacing: 0
                         TableCell { text: eventRow.time; cellWidth: parent.width * .22 }
-                        TableCell { text: eventRow.level; cellWidth: parent.width * .11; color: eventRow.level === qsTr("警告") ? Theme.warning : Theme.primaryText }
+                        TableCell {
+                            // Retain the exported severity value; translate only its display.
+                            text: eventRow.level === "警告" ? qsTr("警告")
+                                  : eventRow.level === "信息" ? qsTr("信息") : eventRow.level
+                            cellWidth: parent.width * .11
+                            color: eventRow.level === "警告" ? Theme.warning : Theme.primaryText
+                        }
                         TableCell { text: eventRow.interfaceName; cellWidth: parent.width * .19 }
                         TableCell { text: eventRow.message; cellWidth: parent.width * .48 }
                     }

@@ -134,6 +134,8 @@ Iec61850ClientController::Iec61850ClientController(QObject *parent)
     connect(this, &Iec61850ClientController::filterChanged, this, updateControlContext);
     connect(this, &Iec61850ClientController::filterChanged, this, [this] { m_refreshOffset = 0; });
     connect(this, &Iec61850ClientController::selectionChanged, this, updateControlContext);
+    connect(this, &Iec61850ClientController::selectionChanged,
+            this, &Iec61850ClientController::accessPointOptionsChanged);
     connect(&m_client, &Iec61850Client::stateChanged, this, updateControlContext);
     m_pointFilter.setCategory(m_category);
     m_log.setProtocolDisplayName(tr("IEC 61850 客户端通信"));
@@ -593,6 +595,7 @@ bool Iec61850ClientController::eventFilter(QObject *watched, QEvent *event)
     if (watched == QCoreApplication::instance() && event->type() == QEvent::LanguageChange) {
         m_points.refreshTranslations();
         m_reports.refreshTranslations();
+        emit accessPointOptionsChanged();
         emit stateChanged();
         emit modelChanged();
     }
@@ -692,7 +695,7 @@ QStringList Iec61850ClientController::accessPointOptions() const
     for (const auto &option : options) {
         result.append(option.networkLeg.isEmpty()
             ? QStringLiteral("%1 · %2").arg(option.accessPoint, option.address)
-            : QStringLiteral("%1 · %2（%3 网）")
+            : tr("%1 · %2（%3 网）")
                   .arg(option.accessPoint, option.address, option.networkLeg));
     }
     return result;

@@ -1078,9 +1078,9 @@ QString Iec104ServerController::applyAdvancedSettings(const QString &listenAddre
     if (!Iec104Shared::isValidCommonAddress(commonAddress))
         return tr("公共地址必须在 0–65535 之间。");
     if (commonAddressSize != 1 && commonAddressSize != 2)
-        return QStringLiteral("公共地址长度必须为 1 或 2 字节。");
+        return tr("公共地址长度必须为 1 或 2 字节。");
     if (commonAddressSize == 1 && commonAddress > 254)
-        return QStringLiteral("1 字节公共地址的站地址必须为 0–254；255 为广播地址。");
+        return tr("1 字节公共地址的站地址必须为 0–254；255 为广播地址。");
     m_address = host.toString();
     m_ca = commonAddress;
     m_caSize = commonAddressSize;
