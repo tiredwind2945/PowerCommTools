@@ -1,212 +1,102 @@
-# IEC61850 客户端实现说明
+# IEC 61850 Client Implementation
 
-IEC61850 客户端是调试工具：加载 SCD/ICD/CID 或直接连接远端 IED，完成在线模型枚举、四遥
-读取、遥控/遥调、报告订阅与通信日志查看。协议栈来自 Core 的 Qt 6 `IEC61850Client`
-（MMS 单请求模型：同一时刻只有一个在途请求），本模块只做编排、展示模型与日志适配。
+**English** · [简体中文](iec61850client.zh-CN.md)
 
-独立程序 PowerComm61850 的标题栏提供文档中心，包含客户端、服务端、文件查看及 IEC 61850
-模型、FC、CDC、报告、控制和通信方式的简明速查；启动模式选择界面及进入各模式后均可打开。
-协议细节以适用的标准和现场装置文档为准；相关标准见 IEC 的 [SCL 配置描述（IEC 61850-6）](https://webstore.iec.ch/en/publication/103863)、
-[抽象通信服务（IEC 61850-7-2）](https://webstore.iec.ch/en/publication/66525) 和
-[公共数据类（IEC 61850-7-3）](https://webstore.iec.ch/en/publication/66526)。
+The diagnostics client loads SCD/ICD/CID or connects directly to a remote IED. It browses the live model, reads and tracks points, operates controls and setpoints, subscribes to reports, and displays communication logs. Core's Qt 6 `IEC61850Client` supplies the stack (MMS permits one in-flight request in this implementation). The product module orchestrates workflows, presentation models, and logging.
 
-## 目录与职责
+Standalone PowerComm61850's title-bar Documentation Center covers client, server, file viewing, and quick references for models, FC, CDC, reports, controls, and communication methods. It is available from the startup selector and all modes. Protocol details follow applicable standards and device documentation. See IEC [SCL configuration description (61850-6)](https://webstore.iec.ch/en/publication/103863), [abstract communication services (61850-7-2)](https://webstore.iec.ch/en/publication/66525), and [common data classes (61850-7-3)](https://webstore.iec.ch/en/publication/66526).
 
-- `src/modules/iec61850/common/`：两端共享的 IED/点表 Model、SCL 到四遥的分类规则
-  （`iec61850modelmapping`）与复用 QML 组件。
-- `src/modules/iec61850/client/`：`Iec61850ClientController`、报告 Model 与客户端页面。
-- 模块 CMake 目标：`powercommtools_iec61850common`、`powercommtools_iec61850client`。
+## Directory and responsibilities
 
-## 模型、域名与访问点
+- `src/modules/iec61850/common/`: shared IED/point models, mapping from SCL to four point categories (`iec61850modelmapping`), and reusable QML.
+- `src/modules/iec61850/client/`: `Iec61850ClientController`, report models, and client page.
+- CMake: `powercommtools_iec61850common` and `powercommtools_iec61850client`.
 
-- 遥信、遥测的对象详情面板可通过卡片标题旁的图标按钮收起或展开；面板展开时四遥页签右侧不显示额外按钮，
-  收起后该位置出现“展开详情”箭头图标（悬停提示），双击点表行会选中该行并展开详情。点表选择与读取行为保持不变。
+## Model, domains, and access points
 
-- 客户端同时允许最多 10 个已连接或正在连接的 IED。加载工程后点击 IED 列表切换设备，
-  再通过上方连接按钮连接当前设备；各会话独立保持点值、报告、控制状态和通信日志。
-  未加载工程时可直接连接远端 IED。
-  读取及在线枚举按会话独立进行；当前控制操作或预置未结束时拒绝切换。
-  更换工程模型前须断开所有会话，关闭页面时断开全部会话。工程模型复用已解析的数据，
-  不对每个 IED 重复解析文件。会话仅保留在本次运行中；现有地址、端口和网卡设置仍保存最后使用值。
+- Collapse or expand signal and measurement details using the header icon. The four point tabs get a restore arrow only when the details are collapsed. Double-clicking a table row selects it and shows details without changing read behavior.
+- Up to ten IEDs can be connected or connecting at once. With a model loaded, switch IEDs in the list and connect the selected one with the toolbar button. Sessions retain independent values, reports, control state, and logs. Direct connection works without a project. Reads and discovery run separately for each session; pending control or select operations block switching. Disconnect all sessions to replace the model; closing the page disconnects them. Parsed data is reused across IEDs. Sessions are not persisted, but last address, port, and local adapter settings are.
+- Point and RCB MMS domains use `LDevice@ldName` first, falling back to IED name + inst. Report definitions use their parsed AccessPoint; the lookup never borrows same-named definitions from another AccessPoint.
+- Point rows are identified by AccessPoint, domain, and reference. Online discovery sees the domain, not the access point, so a blank `accessPoint` is allowed when applying online data and does not distinguish between access points.
+- The table expands only the selected SCL AccessPoint. Addresses come from the SCL `Communication` section, with separate A/B choices and the first address as default. If the project lacks address information, all access points are expanded and de-duplicated by reference.
 
-- 点表与报告控制块的 MMS 域名都优先使用 `LDevice@ldName`，缺省为 `IED 名 + inst`。
-  报告定义用解析时记录的所属 AccessPoint 核对，不借用别的访问点的同名定义。
-- 点表行的身份是“AccessPoint + 域 + 引用”三元组：同名引用可能来自同一 IED 的多个 Server。
-  客户端在线侧只能看到域，因此回填时 `accessPoint` 允许为空（表示不区分访问点）。
-- 点表只展开当前选择的 SCL AccessPoint；可选地址来自 SCL `Communication` 节（A/B 网分别
-  作为可选项），默认第一项为主用地址。没有地址信息的工程展开全部访问点并按引用去重。
+## Online discovery and model consistency
 
-## 在线枚举与模型一致性
+After association, discover VMD, then domains, then variables within those domains. Comparing the project to the remote model only considers domains seen in this discovery. An AccessPoint subset is not a mismatch by itself. A mismatch blocks writes, controls and report operations. `modelMismatchDetail` shows both domain lists, domains missing online, and the matching point count; it distinguishes a wrong SCD from a wrong target without changing the gate. Failed discovery, an empty domain list, or any incomplete check also blocks modifying operations. Reconnect always compares against the original model rather than the trimmed display table. Connecting is blocked while loading a project.
 
-关联成功后按 VMD → 域 → 域内变量的顺序枚举。工程模型与远端的比对只在“本次枚举到的域”
-范围内进行：AccessPoint 子集不构成“远端模型与所选 IED 不匹配”。判定不匹配时禁止写入、
-遥控与报告控制，并在页面上提供差异摘要（`modelMismatchDetail`：两侧域清单、未在远端找到
-的域、匹配点数），便于区分 SCD 版本不符与连错装置；摘要只影响展示，判定条件不因此放宽。
-核验完成前（包括枚举失败或空域列表）同样禁止这些修改操作；每次重连从原始工程模型重新核验，
-不以已裁剪的展示表作为基线。加载工程期间拒绝连接。
+In direct online mode without an SCL model, the point and RCB lists are derived from discovery. Points have references but not descriptions, CDCs or basic types. RCBs come from `$RptEna` variables; `BR` and `RP` distinguish BRCB and URCB, but names do not define the dataset, trigger options, or RptID, which remain blank. Missing basic types block MMS writes and prompt for SCD/CID. Controls still require a manually selected value type.
 
-未加载工程模型（“直接连接远端 IED”）时，点表与报告控制块都直接来自在线枚举：点表只有
-引用，描述、CDC 与基本类型为空；报告控制块由 `$RptEna` 变量还原，`BR`/`RP` 变量组区分
-BRCB 与 URCB，数据集、触发选项与 RptID 无法从名称列表得到，保持为空而不推断。由于缺少
-基本类型，MMS 写入会被拒绝并提示加载 SCD/CID；遥控仍需手工指定控制值类型。
+With a model, engineering units use the SCL LN instance's `DOI/SDI units` (`SIUnit` and `multiplier`), shown in values and details, e.g. kV. Enum choices use ordinal-to-label definitions from `DataTypeTemplates/EnumType`, also used by the server simulator editor. Missing definitions leave units blank or allow ordinal input. Dbpos retains built-in intermediate, open, closed, and invalid options.
 
-加载工程模型时，遥测单位来自 SCL 的 LN 实例（`DOI/SDI units` 的 `SIUnit` + `multiplier`，
-组合如 "kV"），在当前值与详情里显示；枚举类点的可选值来自 `DataTypeTemplates/EnumType` 的
-`ord → 文本`，服务端模拟值编辑器据此给出下拉选项。SCL 未提供定义时不补造：单位留空、
-枚举按序号填写（Dbpos 保留内置“中间态/分/合/无效”）。
+## Reads and batch limits
 
-## 读取与批量上限
+- Single-point reads use `readVariable`; batch reads enqueue visible points in the current category and run sequentially.
+- The batch limit is 512: only one request can be in flight, and a very long queue makes the page busy. Automatic and manual batch reads share a cursor; requesting another batch reads the next segment. The status gives the starting point and number read. Category or filter changes reset the cursor.
+- A failed single read gives its reason; a batch gives success and failure counts, not a generic success message.
+- Transition count, latest transition time, and previous value update only if an existing valid value changes. First read and an unchanged value after reconnect do not count. Change roles notify only on actual transitions.
+- Auto-refresh attempts at one-second intervals only after model verification, skipping busy intervals. It resumes where the last batch ended until visible points are covered; filter or category changes restart it.
+- Report, control, and setpoint views temporarily pause auto-refresh without changing the saved preference. Unsubmitted automatic reads are dropped and success, failure and unread counts displayed. Manual reads continue.
+- Outside batch reading (auto-refresh off or paused), ten seconds without an incoming frame triggers a health read of one signal or measurement. Control and setpoint objects need not support Read, so are excluded. A timeout disconnects, preserves the snapshot and marks failure; without readable points, only TCP and association timeouts apply. Reconnection is manual. Report subscriptions may be restored if opted in.
+- Device quality and time come from the device's `q` and `t`; local read status and receive time describe only what the tool read and when the GUI received it. An undeclared attribute displays a dash, not good quality or a current timestamp.
+- Quality follows IEC 61850-7-3: good, invalid, questionable, reserved, plus test, blocked, substituted, old, inconsistent, inaccurate, failure, overflow, out of range, bad reference, oscillatory. Color uses numeric levels (1 good, 2 questionable/invalid, 3 test/blocked), independent of translated labels. Device times include the date in the local time zone and a warning for clock failure or unsynchronized time.
+- Model-declared `q`/`t` for the same data object and FC are read in order using their complete references; only declared attributes are read. Online display names cannot distinguish nested data objects from structured attributes reliably, so direct online mode does not guess those references. Extra reads can lengthen the actual refresh cycle.
+- The reference index locates value updates and AccessPoint/domain are checked; category totals are cached at load.
 
-- 单点读取走 `readVariable`；批量读取把当前分类的可见点入队并顺序执行。
-- 单次批量上限 512 点：Core 同一时刻只有一个在途请求，点数过多会让页面长时间忙碌；
-  自动刷新与手动批量读取共用同一个续读游标，超出上限时再次点击“批量读取”继续读下一段，
-  状态栏给出“本轮从第 N 个点读取 M 个”；分类或过滤变更后游标复位。
-- 读取结束语反映本轮结果：单点失败直接给出失败原因，批量失败给出成功/失败计数，
-  不再一律提示“读取完成”。
-- 点表按“已有有效值且本次值不同”累计变位次数、最近变位时间与上一次值：首次读到值、
-  断线重连后读到同一个值都不计为变位。变位角色只在真正变位时通知，避免批量刷新时每行多发通知。
-- 自动刷新固定 1 秒，仅在核验通过后启动，忙碌时跳过；每轮从上一轮末尾继续，最终覆盖
-  全部可见点，分类或过滤变更后重新开始。
-- 进入报告、遥控、遥调视图时自动刷新临时暂停（不改写用户保存的开关偏好），丢弃自动刷新中
-  尚未提交的排队读取，并报告成功、失败和未读取数量；用户手动发起的读取继续完成。
-- 不在批量读取时（关闭自动刷新或自动刷新已暂停），10 秒未接收报文会读取一个**遥信/遥测**
-  点作为健康探测；遥控与遥调对象不保证支持 Read，不参与探测。读取超时即断开，保留快照
-  并标记失败。没有可读点时仅依赖 TCP/关联超时。断线后须人工重连；报告可按用户选择恢复订阅。
-- 点表区分两种状态：**装置品质 / 装置时标**来自装置自身的 `q`、`t`；**本机读取 / 本地接收时间**
-  只表示本工具是否读到值、GUI 何时收到值。模型未声明 `q`/`t` 时两列显示“—”，不得推断为
-  品质良好或时间当前。
-- 装置品质按 IEC 61850-7-3 位定义展开（良好/无效/可疑/保留，加试验、封锁、取代、旧数据、
-  不一致、不精确、故障、溢出、越限、基准失效、抖动）；着色只用等级数值（1 良好、2 可疑或
-  无效、3 试验或封锁），不依赖本地化文本。装置时标按本机时区带日期显示，时钟故障或未对时
-  时追加告警标记。
-- 工程模型在同一数据对象和 FC 声明 `q`/`t` 时，读取使用模型给出的完整引用依次追加对应请求；
-  只声明其中一项时只追加一项。在线名称不能可靠区分结构属性与子数据对象，未加载工程模型时不猜测
-  `q`/`t` 引用。附加请求会延长大点表自动刷新的实际周期。
-- 点值更新通过引用索引定位并校验 AccessPoint/域，分类计数在模型加载时缓存。
+## Point-table interactions
 
-## 点表交互
+- Receiving a value in the current category and filter selects and scrolls to that row. Other values do not change the view. Signal 0/1 displays as `false`/`true`; other values and measurements retain their original representation across details, filters, and export.
+- Context actions copy the object reference or full row; details also provide copy. The current category and filter order export as UTF-8 BOM CSV with the full reference, value, device quality/time and clock state, local read result/time, transition count/time, and previous value.
+- Quality and source time have their own column filters, independent of local read status.
+- Column filters debounce input by 200 ms independently. IED switching applies workspace filters and report search immediately, including pending changes. Filter or row changes clear selection to prevent reuse of a stale row.
+- Control/setpoint pickers show search above 30 options or with a nonempty query. Search affects only that picker; data-tab column filters stay suspended on operation tabs and resume on return. Selection maps back to the original visible row.
+- The controller owns address, port, and local adapter. Connection Settings can change the latter two; default port is 102. Switching IED or AccessPoint restores its SCL address. Refreshing adapters falls back to automatic selection if the previous address disappeared. All three are saved with connection settings.
 
-- 收到当前分类且通过过滤的点值时，点表选中并滚动到对应行；其他分类及过滤掉的点不改变当前视图。
-  遥信的 0/1 显示为 `false`/`true`，其他值及遥测保留原值；详情、过滤和点表导出使用相同显示文本。
-- 点表支持右键“复制对象引用 / 复制整行”，详情面板提供复制按钮；导出的是当前分类、当前过滤
-  顺序的点表（UTF-8 BOM CSV），列含完整 MMS 引用、值、装置品质、装置时标、时标时钟状态、
-  本机读取结果、本地接收时间、变位次数、最近变位时间与上一次值，便于与后台或厂家逐行比对。
-- 装置品质与装置时标各支持列过滤（例如只看“可疑”或“时钟异常”），与本机读取状态分开判断。
-- 列过滤按 200 ms 防抖提交：同一列连续输入只触发最后一次，不同列各自保留待提交内容，
-  避免大点表逐字符全量重过滤。筛选条件和报告搜索属于当前工作区，切换 IED 时立即应用到
-  新会话，包括尚未提交的输入。
-- 点表过滤或行集合变化后清空原行选择，用户需重新选择，避免旧行号指向其他对象。
-- 遥控/遥调目标选择在对象超过 30 项或搜索词非空时提供关键字搜索，过滤只作用于选择列表；
-  数据页的列过滤在操作页暂不生效，返回数据页后恢复。选中项按过滤前的可见行下标定位。
-- 地址、端口与本地网卡由控制器持有；端口和网卡可在“连接设置”中调整，默认端口为 102。
-  切换 IED 或访问点会按 SCL 地址重置地址输入框；
-  重新扫描网卡后原地址不存在则回落到“自动选择出口网卡”。三项都随连接配置保存。
+## Controls and setpoints
 
-## 遥控与遥调
+- Online SBOw/SBO variables select direct, normal-security or enhanced-security control. Select and Operate share one `ControlCommand`; the selection remains valid for ten seconds.
+- `controlPreview()` returns wire value encoding, control mode, and origin (orCat=3; identifier `PowerCommTools`). Confirmation and submission share the source; invalid previews cannot be confirmed. Targets and model changes refresh the preview. Opening confirmation freezes parameters and context revision; `operateConfirmedPoint()` rechecks both and forces a new confirmation if changed.
+- After Operate is accepted, read the same object's `ST$...$stVal` if it exists in the table and report status update. If absent, do not guess a reference. Use report or manual verification. Request acceptance alone is not proof the switch moved.
+- Select Only shows Cancel Selection (`hasSelectedControl`). Cancel writes `$Cancel` with the same ctlVal and SelectMode as Select. Success clears local selection; failure preserves it for retry within ten seconds only. Only one selection is allowed, and changing object or value requires cancellation or expiry.
+- Setpoints accept scientific notation and more than six decimal places, validate the SCL basic type, and use Core's current signed/unsigned 32-bit integer limit or FLOAT32 encoding. Accepted MMS writes are read back, distinguishing match, mismatch (both values shown), and failed readback. Mapping supports `setVal`/`ctlVal` declared directly under a DO, structured members such as `Oper.ctlVal`, and writable AnalogueValue leaves `setVal.f`/`setVal.i`; simple prefix or suffix checks would omit valid points.
 
-- 遥控按在线变量探测 SBOw/SBO 决定控制模式（直接控制、普通安全、增强安全），Select 与
-  Operate 复用同一 `ControlCommand`；选择结果 10 秒内有效。
-- 提交前可通过 `controlPreview()` 获取实际下发的控制值编码、控制模式与来源
-  （orCat=3，标识 `PowerCommTools`）；确认对话框展示的内容与提交命令同源，预览无效时
-  不允许确认。页面在目标或模型改变时重算预览；打开确认框时冻结参数和上下文版本，
-  `operateConfirmedPoint()` 提交前再次核对，变化时要求重新确认。
-- Operate 受理后自动读取同一数据对象的 `ST$...$stVal`（点表里存在时）作为结果反馈，状态栏
-  给出“已受理，状态点已更新”；没有该状态点时不猜引用，按报告或人工确认。受理本身不等于
-  开关已动作，结论仍以状态点或报告为准。
-- “仅选择 Select”后出现“取消选择”按钮（`hasSelectedControl`）：向 `$Cancel` 写入与 Select
-  相同的 ctlVal 与 SelectMode；成功后本地选择状态清空，可重新选择。Cancel 提交或设备响应
-  失败时保留本次选择，10 秒有效期内可重试；超时后不能再重试。页面显示已选对象；同一时刻
-  只允许一个有效选择，切换对象或控制值前须先取消或等待超时。
-- 遥调输入支持科学计数法和超过六位的小数，按 SCL 基本类型校验数值范围，Core 当前的整数写入上限为有符号或无符号 32 位；
-  浮点按 FLOAT32 编码。MMS Write 受理后自动回读同一点，并区分回读一致、不一致和失败，
-  回读不一致时同时显示设定值与实际值。遥调点的判定兼容 `setVal`/`ctlVal` 的三种位置：
-  DO 下直接声明、`Oper.ctlVal` 这类结构成员，以及 `setVal` 本身是 AnalogueValue 结构时
-  实际可写的 `setVal.f` / `setVal.i`。只判断“以 setVal 结尾”会让结构体型设定值的装置
-  整类遥调点消失，只判断“以 setVal 开头”会漏掉 `Oper.ctlVal`。
+## Reports and communication logs
 
-## 报告与通信日志
+- The Documentation Center's client connection and report sections distinguish TCP reachability, MMS association, object reads, local subscription state, and report receipt. Opening help does not start a test.
+- Empty Report Entries distinguishes association in progress, no association, online verification pending or model mismatch, and no retained entries despite enabled operations. In the last case, check subscription results, triggers, and cleared history; absence is not evidence the device never sent anything.
+- Report Control Blocks and Report Entries tabs show total RCBs and entries for the active connection respectively. Tab switching preserves search and selection; entry scope is not filtered by the selected block.
+- With SCL, unverified and online-missing definitions are retained; extra live blocks are marked separately. Within the same AccessPoint's MMS domain, LN and `BR`/`RP` group, prefer a full original name; otherwise accept only canonical indexed instances under `RptEnabled.max` such as `Events01`. Do not index-match explicit `indexed="false"`, invalid declarations, conflicting ownership, or out-of-range instances. Enable subscriptions only for clearly matched instances with visible `$RptEna`. Direct online mode can subscribe to actually discovered RCBs.
+- Subscription and restoration use the full live instance reference, not the SCL base name. With shared `RptID`, show the latest time only when the block is identifiable; keep entries even when attribution is ambiguous.
+- Retain the latest 2,000 entries in arrival order, with device EntryTime (dash if absent), local receive time, member reference and value, ReasonForInclusion (data change, quality change, update, integrity, interrogation, application), SqNum and overflow. Clear/export CSV are available. Table and entries share applied values. A new association clears entries to prevent mixing sessions.
+- Absent/invalid references or decode failures remain visible with an unapplied reason. Decoded values are included even if the reference is omitted; never guess the target from order. Warn once per anonymous dataset or invalid reference. Core lacks inclusion member indices, and datasets or revision metadata may be omitted, so there is no positional fallback.
+- SCL defines point mapping (`common/iec61850reportmapping`):
+  - DA member: match the attribute by reference.
+  - `q` or `t`: update corresponding device quality/time for points belonging to the object without requiring a same-named row.
+  - DO structured member: align by SCL `DOType/DA` declaration order. A count/type mismatch, array, or unknown member prevents the entire structure being applied, with a reason and one event per member. Direct online browsing lacks structure definitions and likewise does not apply structures.
+  - Core's `ReportItem::elements` provides DFS-ordered leaf metadata (tags and decoded `Quality`/`UtcTime`), without expanding arrays. The product aligns via SCL without decoding quality bits again.
+- Filter report rows by reference/type/dataset/triggers. The source table stays unchanged and subscription and GI map from visible to source rows. Reselect if filter results change to avoid acting on stale rows.
+- Select one or all controllable filtered RCBs and serially enable or disable them in batches; selections hidden by filtering still participate. Each row shows pending, success or failure, including unfinished entries interrupted by disconnect. Hover a failure and retry it individually. Subscribed is the local operation outcome, not device-side `RptEna` readback.
+- Successful enabling or automatic restoration disables and saves auto-refresh for the current session; failure and cancellation leave it unchanged. The user can re-enable it. Manual reads and the first post-connection read remain available.
+- Restore subscriptions after reconnect is opt-in per address, port and project IED name (address and port only in direct mode, which cannot detect replacement hardware at the same address). Successful subscriptions are remembered, removed when cancelled, and restored in order after reconnect and model verification. Missing items are logged. Restoration does not run GI or guarantee recovery of missed reports; GI remains manual.
+- High-rate reports are aggregated per refresh window. Raw events use correlationId, released on completion/failure. Core fills RX invokeId and report mappings after parsing. Interleaved reports have independent IDs; COTP fragments retain complete frame linkage. Old report summaries are flushed before disconnect finishes.
+- Error events retain Core codes and context in the unified runtime log. Enable full MMS text logging explicitly; see [logging](logging.md#iec-61850-field-diagnostics).
 
-- 标题栏「文档中心」的“客户端连接与多 IED”“报告订阅与状态”分步说明如何区分 TCP 可达、MMS
-  关联、对象读取、本机订阅结果与报告到达。文档中心只提供说明，不发起检测。
-- “报告条目”为空时区分关联中、未关联、关联后模型尚未通过核验（与已知模型不一致分别提示），
-  以及可操作但没有保留条目。后者提示核对订阅结果、触发条件与是否清空过条目，不推断装置未发送。
-- 报告工作区分为“报告控制块”和“报告条目”页签，分别显示控制块总数和当前连接的条目数；
-  切换页签保留当前搜索和选择，条目范围不随选中的控制块变化。
-- 加载 SCL 后保留尚未核验或在线未找到的报告定义，并单独显示在线额外发现的控制块。
-  在相同 AccessPoint 对应的 MMS 域、逻辑节点和 `BR`/`RP` 组内，优先匹配完整原名；
-  其次仅接受落在 SCL `RptEnabled.max` 声明范围内的规范索引实例（例如 `Events01`、`Events02`），
-  显式 `indexed="false"`、无效索引声明、归属冲突和超出声明范围都不能通过索引匹配。
-  仅对本次枚举中可见 `$RptEna` 且已明确匹配的实例开放订阅；其余仅供排查。在未加载 SCL
-  的直接在线浏览模式中，仍可对实际发现的控制块订阅。
-- 订阅与重连恢复始终使用完整在线实例引用，不把实例回退成 SCL 基础名称。若多个实例共享
-  `RptID`，最后报告时间只显示在能够对应到具体实例的行上；无法区分时仍保留报告条目。
-- 报告条目表按到达顺序保留最近 2000 条，逐条给出装置 EntryTime（未上送时显示“—”）、本地
-  接收时间、成员引用、值、ReasonForInclusion（变位/品质变化/数据更新/周期/总召/应用触发）、
-  SqNum 与缓冲溢出标记；支持清空与导出 CSV。条目表与点表共用同一批值回填，不另建数据副本。
-  报告条目属于一次关联：新建连接时清空，避免上一台装置的 SOE 混入。
-  报告未提供成员引用、引用格式无效或成员值解码失败时，条目仍保留并显示未落地原因；
-  引用缺失时同时展示已解码值，不根据成员顺序猜测点表目标。同一匿名数据集或无效引用的
-  未落地事件只提示一次。当前 Core 不提供成员在数据集中的 inclusion 下标，且报告可能省略
-  数据集和配置版本，因此暂不支持按 SCL 数据集位置回填无引用的成员。
-- **成员到点表的映射由 SCL 决定**（`common/iec61850reportmapping`）：
-  - DA 级成员（引用带属性）按引用写对应点；
-  - `q`/`t` 成员不要求点表存在同名行，直接更新所属数据对象下所有点的装置品质/时标；
-  - DO 级成员（Dataset 常见写法，值是结构体）按 SCL 的 `DOType/DA` 声明顺序逐项对齐：
-    数量或类型与 SCL 不一致、含数组、或 SCL 里找不到该成员时，**整条不落地**并在条目表
-    标注“未落地：原因”，事件列表对同一成员只提示一次。
-  - 在线浏览（未加载 SCD）没有结构信息，结构体成员同样按未落地处理。
-- Core 的 `ReportItem::elements` 提供结构成员按 DFS 顺序的叶子元数据（tag 与已解码的
-  `Quality`/`UtcTime`），数组不展开；产品的对齐只依赖 SCL，不重复解码品质位。
-- 报告列表可按引用/类型/数据集/触发选项关键字过滤，过滤只收敛展示行，源表行数与目标解析
-  不受影响（订阅与 GI 按过滤后的可见行再映射回源行）。筛选导致行集合变化后需重新选择报告，
-  防止旧行号指向其他控制块。
-- 可操作的报告控制块支持勾选、全选当前可操作的筛选结果，以及串行批量启用和取消订阅；筛选外已勾选项仍参与批量操作。
-  每项显示操作中、成功或失败，连接中断时未完成项显示失败；失败原因可悬停查看并单独重试。“已订阅”是本机订阅结果，
-  未回读装置侧 `RptEna`。
-- 报告控制块启用成功后关闭当前会话的自动刷新并保存开关设置，重连自动恢复订阅成功时同样处理；
-  失败或取消订阅不改变自动刷新。用户仍可手动重新开启自动刷新，手动读取和连接后的首次读取不受影响。
-- “重连后恢复订阅”默认关闭，由用户对当前设备主动开启。配置按连接地址、端口和工程 IED 名称
-  隔离；在线浏览按地址和端口隔离，不能识别同一地址上更换的实体设备。开启后记录成功启用的
-  控制块，取消订阅后移除；重连及在线模型核验成功后顺序恢复，缺失项记录在通信事件中。
-  自动恢复不触发 GI，也不保证恢复断线期间的历史报告；GI 仍须手动触发。
-- 高频报告按刷新窗口聚合成一条事件；原始报文与事件通过 correlationId 关联，操作结束或
-  失败后释放编号。RX 由 Core 完成 invokeId/报告解析后回填：穿插于读取过程的报告使用
-  独立编号，COTP 分段保持完整帧对应关系。断开时先落地旧会话的报告摘要。
-- 错误事件保留 Core 错误码和上下文，并与普通通信事件一起写入统一运行日志。完整 MMS
-  文本报文日志可按 [日志系统](logging.md#iec61850-现场诊断) 显式启用。
+## Settings persistence
 
-## 配置持久化
+`protocols/iec61850/client` (`schemaVersion` 1) stores last address, port, egress adapter, and auto-refresh preference; saved values are validated again on read. See [settings persistence](settings.md).
 
-分组 `protocols/iec61850/client`（`schemaVersion` 1），保存最后一次使用的地址、端口、
-出口网卡与自动刷新开关；读取后仍按业务范围校验。详见 [设置持久化](settings.md)。
+## Tests
 
-## 测试
+- Target `iec61850clientcontrollertest`, CTest `iec61850clientcontroller`: in-memory MMS drives the real controller through connection, discovery, read/write, control timing, reports, model verification, AccessPoint selection, batch limits, settings, discovery failure gates, reconnect baseline, stale confirmation, tail coverage, idle loss, and report/read log attribution. It also covers structured setpoint classification, transition count, CSV export (BOM, header, rows, no-point reject), entry limits and reasons, and the value/q/t sequence, decoded quality bits, device time and alarms, and no requests for absent q/t.
+- `iec61850reportmappingtest` / CTest `iec61850reportmapping`: DA value, q/t assignment, nested DO/SDO structure, count/type mismatch, arrays, and unknown members.
+- Multiple 512-point sequential Debug batches take 40–62 seconds depending on machine load; the CTest timeout is 180 seconds. Tail coverage now asserts the 513th point by tracking accumulated reads, not quiet intervals on the wire.
+- `iec61850clientpagetest` / CTest `iec61850clientpage`: real QML category changes and model replacement at the same row index, live details without invalidating control confirmation, report table and export/copy/context actions, and disabled export when empty.
 
-测试目标 `iec61850clientcontrollertest`，CTest 用例 `iec61850clientcontroller`，使用
-内存中的 MMS 报文序列驱动真实 Controller，覆盖连接、枚举、读写、控制时序、报告、模型
-一致性、访问点选择、批量上限与配置持久化，以及浏览失败门禁、重连基线、确认失效、
-自动刷新尾部覆盖、空闲失联、报告与读取的日志归属；另覆盖结构体 `setVal` 的遥调分类、
-变位计数（首次读值不计）、点表 CSV 导出（BOM/表头/行数/无点拒绝）与报告条目上限和原因映射，
-以及“值 → q → t”三步读取（品质位展开、装置时标与时钟告警、无 q/t 时不追加请求）。
-目标 `iec61850reportmappingtest` / CTest `iec61850reportmapping` 单独验证报告成员的 SCL 对齐：
-DA 级值、q/t 归并、DO 级结构体（含 SDO 嵌套）、数量/类型不符、数组未展开与未知成员。
+Linux / Qt 6.10 / GCC `-O2` microbenchmark, 2026-10-03: same data and filter, one update per reference, median of three runs, with notification counts and final values checked. SCL parsing, transport, and QML rendering were excluded; this is not device throughput.
 
-该用例集含多轮 512 点顺序读取，Debug 下整体耗时随机器负载在 40–62 s 之间，CTest 超时设为
-180 s；尾部续读用例改为累积读取并断言第 513 个点出现，不再依赖“先安静再出现新字节”的时序。
-
-目标 `iec61850clientpagetest` / CTest `iec61850clientpage` 单独打开真实 QML 页面，验证
-切换分类、同下标替换工程时预览能刷新、值更新刷新详情但不使遥控确认失效，以及报告条目表、
-导出按钮、复制按钮与两套右键菜单确实存在且初始状态正确（无点时导出不可用）。
-
-2026-10-03 在 Linux / Qt 6.10 / GCC `-O2` 下进行点模型对照微基准：相同数据、相同过滤
-模型，每个引用更新一次，3 次取中位数，并检查通知条数和最终点值。结果仅测模型更新，
-不包含 SCD 解析、网络通信或 QML 绘制，不作为设备吞吐量指标。
-
-| 点数 | 修复前 | 引用索引后 |
+| Points | Before fix | With reference index |
 | --- | ---: | ---: |
 | 1,000 | 4.63 ms | 0.19 ms |
 | 5,000 | 107.15 ms | 1.37 ms |
 | 10,000 | 464.99 ms | 2.65 ms |
 
-每个客户端会话维护一个 MMS 关联；A/B 网通过明确选择切换，尚无自动重连功能。
-高频现场报告与长时间压力仍须真实设备验证。
+Each client session maintains one MMS association. A/B switching is explicit, and reconnect is manual. Sustained load and high-rate reporting still require real-device verification.

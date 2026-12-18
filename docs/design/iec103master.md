@@ -1,93 +1,95 @@
-# PowerComm103 使用手册
+# PowerComm103 User Guide
 
-PowerComm103 有两个独立窗口：**主站调试**主动通过串口查询一台 IEC 60870-5-103 装置，**装置模拟**在隔离台架上应答主站。主站不执行遥控、对时或定值写入，但**不是被动监听器**：点 **连接串口**后就会发送握手请求，链路就绪后自动轮询。第一次使用请按下面的隔离双端流程验证，不要用生产总线当测试回路。
+[简体中文](iec103master.zh-CN.md)
 
-## 快速开始
+PowerComm103 has two independent windows. **Master Diagnostics** actively queries one IEC 60870-5-103 device over a serial port. **Station Simulator** answers those queries on an isolated test bench. The master does not perform remote control, clock synchronization, or settings writes, but it is **not a passive monitor**: connecting the serial port sends a link initialization request, and polling begins automatically once the link is ready. For a first run, follow the isolated two-endpoint procedure below. Do not use a production bus as a test loop.
 
-[模式选择实际界面](../images/iec103/modes.png)
+## Quick Start
 
-### 先准备两个测试端点
+[Mode selector screenshot](../images/iec103/en/modes.png)
 
-使用一对已互通、且能被系统枚举的虚拟串口，或已搭好的隔离串口台架。下面用 **A** 和 **B** 代指这一对端点：A 给装置模拟，B 给主站。它们是两个不同的串口，不能两边都选同一个端口；也不要选接到现场设备的端口。下拉列表没有预期端口时，先确认系统识别了它，再点 **刷新**。
+### Prepare two connected test endpoints
 
-### 从启动到读出两类点
+Use a linked virtual serial pair that your OS can enumerate, or an established, isolated serial test bench. The steps refer to the two endpoints as **A** (simulator) and **B** (master). Use different ports for the two roles, and do not choose a port connected to field equipment. If a port is absent from the dropdown, check that the OS recognizes it, then select **Refresh**.
 
-1. 在工作台双击 **PowerComm103**，选择 **装置模拟 → 进入装置模拟**。选择端点 A。若使用虚拟串口，可用一组联调示例参数：**波特率** `9600`、**帧格式** `8-N-1`、**链路地址** `1`、**公共地址** `1`；另一端也用相同参数。这只是台架示例，不是现场装置的参数建议。
-2. 点 **启动模拟**。出现 **等待主站**正常：模拟端已经打开串口，但还没有和主站握手，它不会主动发送报文。
-3. 从模拟窗口标题栏点 **模式入口**，选择 **主站调试 → 进入主站调试**。此操作不会关闭模拟窗口。主站选择端点 B，核对四项参数均与模拟端一致，再点 **连接串口**。
-4. 等主站显示 **链路就绪**，点 **总召**。成功时 **通信诊断 → 总召**会显示 **已收到结束报文**。在 **遥信** 找 `FUN 160 / INF 16`，与模拟窗口的 **断路器位置**核对。再到 **遥测** 找 `FUN 160 / INF 32` 的第 `1` 个数值，与模拟端 「电流（归一化）」核对。**遥测来自二级轮询，不需要再点总召。**
-5. 回到模拟窗口，点击 **模拟合位**或 **模拟分位**使状态实际变化。主站 **SOE** 应新增一条 `160 / 16` 带时标的事件；点该行 **查看**可定位对应报文。试完在主站点 **断开串口**，再在模拟端点 **停止模拟**。
+### Start both roles and read the two point types
 
-标题栏 **模式入口**只返回模式选择。再进已经打开的模式会切回原窗，不会重复连接；关闭其中一端不会替你操作另一端。入口和两个模式窗口都可从标题栏 **查看文档**打开本手册。
+1. Double-click **PowerComm103** in the workbench and select **Station Simulator → Open Station Simulator**. Choose endpoint A. A virtual bench can use **9600 baud**, frame format **`8-N-1`**, **link address `1`**, and **common address `1`**. Configure the same parameters at both ends. These are bench examples, not field configuration recommendations.
+2. Start the simulator. A status of *waiting for master* is expected: the serial port is open, but link initialization has not completed. The simulator does not transmit unsolicited frames.
+3. Select **Select Mode** in the simulator title bar, then **Master Diagnostics → Open Master Diagnostics**. The simulator stays open. In the master window, select endpoint B, verify that all four settings match the simulator, and connect the serial port.
+4. Once the master indicates that the link is ready, start a general interrogation (GI). A successful run shows that the termination ASDU was received in the GI section of communication diagnostics. In **Indications**, find `FUN 160 / INF 16` and compare it with **Breaker position** in the simulator. In **Measurements**, find the first value of `FUN 160 / INF 32` and compare it with **Current (normalized)**. **Measurements come from class 2 polling; no additional GI is needed.**
+5. In the simulator, click **Set closed** or **Set open** to change the actual simulated state. The master's **SOE** view should show a new event for `160 / 16` with a device timestamp. Open the row's details to locate its frame. When finished, disconnect the master serial port, then stop the simulator.
 
-## 装置模拟
+**Select Mode** only returns to the mode selector. Reopening a mode that is already running brings back its existing window without creating another connection. Closing one endpoint does not act on the other. The documentation button in the selector and in both mode windows opens this guide.
 
-[装置模拟实际界面](../images/iec103/station.png)
+## Station Simulator
 
-模拟端仅用于隔离测试。不预选串口、不自动启动。选好测试端口并核对参数后，点击 **启动模拟**；收到匹配站址的主站请求才应答。显示 **已完成握手**只表示当前模拟会话完成过链路初始化，不证明主站现在仍在线。
+[Simulator screenshot](../images/iec103/en/station.png)
 
-| 要做什么 | 模拟端操作 | 主站从哪里核对 |
+The simulator is for isolated testing only. It does not select a port or start automatically. Choose a test port, verify its settings, and start the simulator. It answers matching master requests only. A completed handshake means link initialization took place in this simulator session; it does not prove the master is still online.
+
+| Check | Simulator action | Evidence in the master |
 | --- | --- | --- |
-| 设置初始断路器位置 | 启动前点 **模拟分位**或 **模拟合位**，不产生 SOE | **总召 → 遥信**，`160 / 16` 的当前状态 |
-| 验证带时标变位 | 启动后点 **模拟分位**或 **模拟合位**；实际变位会增加 **待轮询 SOE** | 一级数据轮询取走后，在 **SOE** 看事件和 **装置时标** |
-| 验证遥测更新 | 在 「电流（归一化）」 行点 **改值**，可先试 `0.5`，再改为 `0.25` | 等二级轮询，在 **遥测** 看 `160 / 32` 第 `1` 个 **原始值** 从 `0.5` 变为 `0.25` |
+| Initial breaker position | Before starting, click **Set open** or **Set closed**. This does not create an SOE. | Run a GI and check the current state of `160 / 16` in **Indications**. |
+| Timestamped state change | After starting, click **Set open** or **Set closed**. An actual change increases **Pending SOE**. | After class 1 polling retrieves the event, check the event and its device timestamp in **SOE**. |
+| Measurement updates | Click **Edit value** beside **Current (normalized)**. Set `0.5`, then `0.25`. | After class 2 polling, the first raw value of `160 / 32` should change from `0.5` to `0.25` in **Measurements**. |
 
-模拟器只有上述两个测试点。归一化值可输入 `-1` 到 `0.999755859375`，按 `1/4096` 的步进表示。SOE 队列最多 64 条；队列满时拒绝改位，不覆盖未取走的事件。**停止模拟**会释放串口并清空待发事件；它不会改写真实设备。模拟不支持批量装置、遥控、任意报文、录波或故障注入。
+The simulator has only these two test points. The normalized range is `-1` to `0.999755859375` in increments of `1/4096`. The SOE queue holds up to 64 events. If it fills, the simulator refuses further position changes instead of overwriting unpolled events. Stopping the simulator releases the serial port and clears pending events; it does not modify a real device. The simulator does not support multiple devices, remote control, arbitrary frames, disturbance records, or fault injection.
 
-## 故障排查
+## Troubleshooting
 
-[通信诊断实际界面](../images/iec103/diagnostics.png)
+[Communication diagnostics screenshot (Chinese UI)](../images/iec103/diagnostics.png)
 
-打开 **主站调试 → 通信诊断**，从左到右核对 **串口打开、链路握手、数据轮询、总召**，先看卡在哪一步，再查相应记录。打开诊断只查看，不会连接、触发总召或改变轮询。
+In **Master Diagnostics**, open communication diagnostics and check the stages from left to right: **serial port open → link initialization → data polling → GI**. Find the first stage that did not complete before checking its evidence. Opening diagnostics does not connect, start a GI, or change polling.
 
-| 看到什么 | 下一步看哪里 |
+| What you see | What to check |
 | --- | --- |
-| 端口不在列表，或 **串口打开**未完成 | 核对系统可见的测试端口，点 **刷新**。确认主从分别用了 A、B 两端、端口没被其他工具占用；查看 **最近异常记录**中的本地串口错误。 |
-| 串口已打开，但 **链路握手**未完成（未收到应答） | 先用 **通信日志**看有没有收到完整的 **FT1.2** 回包，再核对两端串口参数和站址。初始化使用 FC7，只复位帧计数位；不自动改用可能清除待发事件的 FC0。如果能收到链路状态但 FC7 未获确认，再核对装置手册是否支持 FC7。**单凭超时不能判定装置不支持、地址错误或线路故障。** |
-| 看到 **最近收到的不匹配地址** | 区分 **链路地址**与 ASDU **公共地址**，用提示中的「收到」「配置」和台架配置或装置手册核对。未观测到错误地址时，不把无应答解释为站址不匹配。 |
-| **数据轮询**显示 **已收到应答**，但表格没数据 | 对端可能返回「无数据」，仍是有效链路应答；在 **通信日志 → 协议报文**下的 **FT1.2** 核对接收帧。若是当前工具不识别的应用类型，可看原始报文，不会凭帧号生成点。已知模拟端的遥信先做 **总召**，遥测等二级轮询，SOE 需在运行中发生变位。 |
-| 总召超时，但轮询仍有应答 | 查总召请求以及是否有站址和扫描号都匹配的结束报文。链路 ACK 表示请求已应答，不代表总召完成；没有匹配结束不能说总召成功。 |
-| **校验失败**增加，或原始接收里只有零散字节 | 切到 **通信日志 → 协议报文**下的 **串口字节**看实际接收，再核对参数和隔离链路。半帧和粘包不是校验失败；计数只记录完整候选帧确实未通过校验的情况。 |
+| The port is missing, or the serial port could not be opened | Verify the OS can see the test port and click **Refresh**. Make sure the master and simulator use separate A/B endpoints and that neither is held by another tool. Check recent local serial errors. |
+| Port open, but no link initialization reply | In **Communication log**, look for a complete **FT1.2** reply. Verify both sets of serial parameters and both address settings. Startup uses FC7 to reset the frame count bit; it does not automatically fall back to FC0, which could clear pending events. If link status replies arrive but FC7 is not acknowledged, check the device manual for FC7 support. **A timeout alone does not establish unsupported behavior, a wrong address, or a line fault.** |
+| A recently received address does not match | Distinguish the link address from the ASDU common address. Compare the received and configured values with the bench settings or device manual. No reply, without an observed mismatch, is not proof of an address error. |
+| Data polling got a reply, but no points appear | A *no data* reply is still valid at the link layer. Check the received FT1.2 frame under the communication log's **Protocol frames** view. For unrecognized application types, inspect the raw frame; the tool does not synthesize points from frame IDs. With the built-in simulator, use GI for indications, class 2 polling for measurements, and an actual state change while running for SOE. |
+| GI times out while polling still receives replies | Check the GI request and whether a termination ASDU matches both the station address and scan number. A link-layer ACK does not prove that GI completed. |
+| Checksum failures increase, or raw receive data has only fragments | In **Communication log → Protocol frames**, inspect **Serial Bytes**, then check serial parameters and the isolated link. A partial frame or multiple frames in one read is not itself a checksum failure. The counter records complete candidate frames that fail validation. |
 
-「最近有效应答（本机时间）」不是装置时标；错误公共地址或无法采纳的应用报文不会刷新它。计数仅覆盖当前或最近一次连接尝试，断开后保留，下次尝试重新统计。观察到的地址差异不会被之后的超时覆盖。主站断开后停止轮询，不自动重连。
+The latest valid reply time is a **local** timestamp, not the device time. Application messages that cannot be accepted or carry a mismatched common address do not refresh it. Counters describe the current or last connection attempt, survive a disconnect, and reset at the next attempt. Later timeouts do not replace a previously observed address mismatch. Disconnecting stops polling; the master does not reconnect automatically.
 
-主站可识别基本 TI 1/2 带时标状态和 TI 3/9 测量，其他应用类型保留原始报文供核对。无广播、遥控、对时、录波或厂商私有数据解码。以上流程已在 Linux 隔离虚拟串口验证，不等于 Windows 实机、实物转换器或现场保护装置验收；接入台架实物前以装置手册和该环境的授权、验收要求为准。
+The master recognizes basic TI 1/2 timestamped state and TI 3/9 measurement ASDUs. It retains other application types as raw frames for inspection. It does not support broadcast, control, clock synchronization, disturbance records, or vendor-specific payload decoding. The above workflow was verified using an isolated virtual serial pair on Linux, not on native Windows with a physical adapter or a field protection relay. Follow the equipment manual and the applicable authorization and acceptance procedures before connecting physical test equipment.
 
-## CSV 点表
+## CSV Point Mapping
 
-### 复制这个模板，给测试点加名称和单位
+### Add names and units to the test points
 
-把以下内容保存成一个本地 `.csv` 文件，编码选 **UTF-8**（可带 BOM），使用英文逗号分隔。在主站点 **导入点表**并选择该文件。成功后显示「点表：文件名 · 点数」。
+Save the following as a local comma-separated `.csv` file in **UTF-8**, optionally with a BOM. Use the point-table import action in the master. A successful import displays the file name and point count.
 
 ```csv
-FUN,INF,组内序号,名称,倍率,单位
-160,16,,断路器位置,,
-160,32,1,电流（测试换算）,100,A
+fun,inf,channel,name,scale,unit
+160,16,,Breaker position,,
+160,32,1,Current (test scaling),100,A
 ```
 
-- 遥信用 **FUN + INF** 匹配，**组内序号**留空。遥测用 **FUN + INF + 组内序号**匹配，序号从 **1** 开始（允许 1–127）。FUN、INF 均为 **0–255 的十进制整数**。
-- **FUN、INF、名称**必填；倍率留空按 1 计算。也可用英文表头 `fun,inf,channel,name,scale,unit`。名称中含逗号时用双引号包住。
-- 测试行的倍率 100 仅用于演示：读到原值 `0.25` 时，**工程值**显示 `25 A`，不代表现场电流或装置实际倍率。点表只影响展示，不改原始值、报文地址或装置配置；未匹配点仍可按地址查看。
+- Indications match **FUN + INF**; leave the channel empty. Measurements match **FUN + INF + channel**; channel numbers run from **1 to 127**. FUN and INF are decimal integers **0–255**.
+- **FUN, INF, and name** are mandatory. An empty scale defaults to 1. The Chinese header shown in the [Chinese edition](iec103master.zh-CN.md) is also accepted. Quote names with commas using double quotes.
+- A scale of 100 is for demonstration only: a raw value of `0.25` displays as an engineering value of `25 A`. It is not a measured field current or the actual device's conversion ratio. Mappings affect display only, not raw data, addresses, or device settings. Unmatched points are still available by address.
 
-### 导入失败或导入后没有名字
+### Import fails or point names are missing
 
-单文件最多 **1 MiB、5,000 条映射**。如果提示记录或字段错误，按提示检查 UTF-8、分隔符、各行列数、名称、倍率和重复键；失败不会替换上一次有效点表。若导入成功仍不匹配，先核对 FUN/INF，再核对是否把遥测序号误写成 0，或给遥信填了序号。
+One file may contain up to **1 MiB and 5,000 mappings**. If a row or field fails validation, check UTF-8 encoding, the delimiter, field counts, names, scales, and duplicate keys. A failed import does not replace the last valid point table. If imported mappings do not match, check FUN and INF first, then check for a measurement channel of 0 or an indication with a channel set.
 
-切到不同串口或站址时会卸载旧点表；同一连接也可点 **卸载点表**。点表不跨程序重启保存。
+Switching serial port or station address unloads the old point table. You can also unload it explicitly on the same connection. The point table is not retained across application restarts.
 
-## 报文与 SOE
+## Frames and SOE
 
-[虚拟串口 SOE 对应接收帧](../images/iec103/evidence.png)
+[Matching a virtual-serial SOE to its receive frame (Chinese UI)](../images/iec103/evidence.png)
 
-### 从一条事件追到它的接收帧
+### Trace an event to its receive frame
 
-1. 在主站切到 **SOE**，按点位和 **接收时间**找事件。列表按接收顺序保留最近 **2,000** 条，最新在前。**装置时标**只表示装置发来的日内时间，不补日期；无效或缺失显示「—」。总召快照进入遥信状态，不当成新 SOE。
-2. 点该行 **查看**。工具根据当前会话和帧编号定位 **通信日志**里的同一条接收帧，不用相近时刻的报文凑匹配。详情可查看 **摘要**和 **原始报文**。如果提示暂不可查看，可检查是否 **暂停显示**；报文已经淘汰时不能再从该行恢复，别用旁边一条代替。
-3. 如需保留核对材料，在 **通信日志**设好筛选，使用 **导出报文…**。该方式导出当前筛选结果，导出前先确认所需记录仍在范围内；对外分享前核对地址、点名等现场信息。
+1. In the master, open **SOE** and find the event by point and **receive time**. The newest of the latest **2,000** received events appears first. The device timestamp contains the time of day sent by the device, with no inferred date. Invalid or absent timestamps display as “—”. A GI snapshot updates the indication state without creating a new SOE.
+2. Open the row's evidence. The tool locates the exact receive frame in **Communication log** by session and frame ID, not by a nearby timestamp. The frame details include a summary and the raw frame. If evidence is temporarily unavailable, check whether display is paused. An evicted frame cannot be recovered from the event row; do not substitute a neighboring frame.
+3. To retain evidence, set the relevant communication log filters and export the frames. Export includes only the current filtered results, so confirm the needed records are still present. Check addresses, point names, and other on-site details before sharing.
 
-### 两种报文视图
+### Two frame views
 
-如果日志收起了，先点 **展开日志**。在 **通信日志 → 协议报文**打开 **报文筛选**，从 **全部层级**选择 **FT1.2** 或 **串口字节**。
+If the log is collapsed, expand it. Open the protocol-frame filter in **Communication log** and select **FT1.2** or **Serial Bytes** from the protocol-level filter.
 
-- **FT1.2**：通过链路长度和校验的完整收发帧，能看控制域、链路地址及可识别的 ASDU 字段；链路校验通过不代表应用数据有效，也不代表命令或请求已被装置确认。单字符 E5 没有地址字段。
-- **串口字节**：原样记录接收时的字节块，一个块可能包含半帧、多帧或坏帧。需要排查无完整帧或校验问题时使用这层，不把字节块当做已解码报文。
+- **FT1.2:** complete frames that pass link-layer length and checksum validation, with control, link address, and recognized ASDU fields. Passing link validation does not establish application-data validity or show that the device acknowledged a command or request. The single-character `E5` ACK has no address field.
+- **Serial Bytes:** unmodified received chunks, which may contain partial frames, multiple frames, or invalid frames. Use this view when looking for incomplete traffic or checksum problems. A chunk is not a decoded frame.

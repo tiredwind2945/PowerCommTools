@@ -1,42 +1,37 @@
-# Modbus RTU 调试
+# Modbus RTU Master Diagnostics
 
-## 定位
+[简体中文](modbusrtu.zh-CN.md)
 
-当前实现是 Modbus RTU 主站调试页面，已接入串口传输和 PowerCommCore RTU 编解码能力。
-界面沿用 IEC104、IEC61850 客户端/服务端的 Theme、Panel、
-表格、状态胶囊和 `CommunicationLogPanel`，不建立新的视觉体系。
+## Scope
 
-## 主流程
+The RTU master page connects to the serial transport and the PowerCommCore RTU codec. It reuses the Theme, Panel, tables, status pills, and `CommunicationLogPanel` used by the IEC 104 and IEC 61850 tools.
 
-1. 在顶部串口栏选择端口、波特率和帧格式，并连接或断开串口。
-2. 在左侧请求列表中选择预设请求，或通过名称、地址筛选请求。
-3. 在中部编辑从站、功能码、起始地址、数量和写入值，发送单次请求；只有 03/04 读取请求可加入轮询。
-4. 在响应表查看原始值和按类型、字序、倍率解析的结果；在「详情」中查看协议地址、原始字节等信息。手动写请求需确认串口、从站、偏移和写入值。
-5. 在底部统一通信日志中联动查看事件与 RTU 原始帧。
+## Workflow
 
-请求选择、搜索、新建、删除、内置模板恢复、请求模板保存、连接状态、发送反馈和轮询开关均可交互。
-串口收发由同模块的传输适配器提供；真实完整响应到达前，响应表和通信日志保持空态，
-不使用样例数据伪装现场结果。请求和响应列表行支持键盘选择并提供无障碍名称。
+1. Use the top serial toolbar to select the port, baud rate, and frame format; connect or disconnect the port from the same toolbar.
+2. Select a built-in request on the left or filter requests by name or address.
+3. Edit the slave address, function, starting address, register count, and write values in the center, then send a single request. Only `03`/`04` reads may be added to polling.
+4. Compare raw and decoded results, with the selected type, byte/word order, and scale, in the response table. Open details to inspect the protocol address and raw bytes. A manual write requires confirmation of the serial port, slave, offset, and values.
+5. Use the shared communication log at the bottom to inspect related events and raw RTU frames.
 
-## 边界
+The request list supports selection, search, creation, deletion, restoration of built-in templates, and saving templates. The connection status, transmit feedback, and polling controls are live. The module's transport adapter handles serial I/O. There is no sample traffic presented as a real result: before a complete response arrives, the response table and communication log remain empty of response data. Request and response rows support keyboard selection and have accessible names.
 
-- 传输适配器负责系统串口枚举、配置和异步字节收发，不参与协议分帧；未发现串口时连接入口不可用。
-- 帧格式支持 `8-N-1`、`8-E-1`、`8-O-1` 和 `8-N-2`（无校验时的规范默认值）。
-  启用"RS-485 方向控制"后，传输适配器在发送前拉高 RTS、等待字节发完再释放，可用于外接方向控制
-  收发器的半双工总线；全双工链路或自带方向控制的转换器保持关闭。
-- 刷新串口后若已选端口消失，适配器回落到第一个可用端口，并在状态栏明确提示切换，不会静默换口。
-- `PowerComm::Modbus` 负责功能码 03/04/06/10 的请求编码、CRC16、响应校验以及半包/粘包重组；响应必须与完整请求匹配。
-- 写单个寄存器（06）只编码一个值，界面数量按报文归一化为 1 后回写，避免副标题和请求日志与实际帧不一致。
-- `ModbusRtuController` 负责单请求超时、请求/响应日志适配、点值展示和安全轮询编排；CRC 错误与异常响应会进入状态和统一日志。
-- 响应超时会清空上一轮的响应表与最近报文，避免旧结果被误读为本轮响应。
-- 自动轮询默认关闭，只允许显式加入的读请求；06/10 写请求不会被轮询定时器重复发送。
-- 地址可明确选择设备手册编号（`40001`/`30001` 基）或报文偏移（0 起），由共享逻辑转换。响应行保留实际协议地址；修改内置模板的设备或寄存器范围后，不沿用旧点名或倍率。
-- 串口参数（端口、波特率、帧格式）在首次成功连接后通过统一设置服务的 `protocols/modbus/rtu`
-  分组持久化，下次启动自动恢复。
-- QML 只处理布局、输入和轻量交互，不实现协议规则。
-- 正式接入大量请求或响应数据时，应将当前小规模样例列表替换为 C++ `QAbstractItemModel`。
+## Boundaries
 
-## 审核基准
+- The transport adapter enumerates and configures system serial ports and reads/writes bytes asynchronously; it does not assemble protocol frames. The connection control is unavailable when no port is found.
+- Supported frame formats: `8-N-1`, `8-E-1`, `8-O-1`, and `8-N-2` (the protocol's default when parity is not used). With RS-485 direction control enabled, the adapter asserts RTS before transmitting and releases it when transmission completes. Use this for half-duplex adapters that require external direction control. Leave it disabled for full-duplex links or adapters with automatic direction control.
+- If a refresh no longer finds the selected port, the adapter selects the first available port and reports the change in the status bar. It never switches silently.
+- `PowerComm::Modbus` handles functions `03`/`04`/`06`/`10`, request encoding, CRC16, response validation, and reassembly of split or coalesced data. A response must match the full request.
+- A single-register write (`06`) encodes one value and normalizes the quantity field to 1, so the UI summary and log agree with the actual frame.
+- `ModbusRtuController` handles per-request timeouts, request/response log integration, point display, and polling. CRC errors and exception responses appear in status and the shared log.
+- A response timeout clears the prior response table and latest frame so a previous result is not mistaken for the current response.
+- Automatic polling defaults to off and permits only explicitly added reads. The polling timer never repeats writes (`06`/`10`).
+- You can select manual numbering (based at `40001`/`30001`) or zero-based wire offsets; shared logic converts them. Response rows retain the actual protocol addresses. Changing a built-in template's device or register range does not carry over the old point names or scales.
+- After the first successful connection, serial parameters (port, baud, and frame format) are saved by the shared settings service in `protocols/modbus/rtu` and restored on the next launch.
+- QML handles layout, inputs, and lightweight interactions only, not protocol rules.
+- Before expanding to large request or response sets, replace the current small example lists with a C++ `QAbstractItemModel`.
 
-- 主工作区保留请求列表、请求编辑和响应表，详细信息按需展开，窄窗不挤占发送控件。
-- 底部使用现有通信日志组件，方向和状态必须同时有文字语义，不能只依赖颜色。
+## Review Criteria
+
+- Keep the request list, request editor, and response table in the main workspace. Details expand on demand, and narrow windows must leave send controls available.
+- Reuse the bottom communication log. Direction and status must use meaningful text, not color alone.

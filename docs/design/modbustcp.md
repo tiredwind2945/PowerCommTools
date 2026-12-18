@@ -1,17 +1,13 @@
-# Modbus TCP 主站调试
+# Modbus TCP Master Diagnostics
 
-在工作台打开 **PowerCommModbus → TCP 主站调试**。主站通过真实 TCP 连接使用
-PowerCommCore，支持 03/04 读寄存器、06/0x10 写寄存器；测试时可以连接本机设备模拟器。
+[简体中文](modbustcp.zh-CN.md)
 
-1. 填写目标地址、端口和单元标识。「连接」与「保存配置」一次性校验全部字段，失败不应用旧参数。
-2. 选择或新建请求，明确使用「设备手册编号」或「报文偏移」。例如保持寄存器的设备编号
-   `40001` 对应报文偏移 `0`；在报文偏移模式输入 `40001` 则保持原值。
-3. 选择数据类型（UInt16、Int16、UInt32、Int32、Float32），字序（ABCD、CDAB、BADC、DCBA）
-   和倍率。每两个连续寄存器解析为一个 32 位值，不足一组时留空。原始值始终单独显示。
-4. 「发送请求」直接使用当前可见表单；写请求另需核对实际目标、单元、偏移、数量和值。
-   「保存」保存请求模板，重新启动后仍可复用，不会发送报文。
-5. 「详情」可以查看事务、请求预览、实际 TX/RX 和异常，或开启当前 03/04 请求的循环读取。
-   写请求不会自动轮询。通信日志保留收发和异常记录。
+From the workbench, open **PowerCommModbus → TCP Master**. The master uses PowerCommCore over a real TCP connection and supports read functions `03` and `04` and write functions `06` and `0x10`. For an isolated test, connect it to the local device simulator.
 
-界面在窄窗优先保留请求和响应表，详情按需打开。没有实际响应时不会用演示值填表；
-预览和实际发送分开显示。请求超时、编码、事务 ID、匹配和重连由 Core 管理，主站不重实现协议栈。
+1. Fill in the server address, port, and unit ID. Both **Connect** and **Save Configuration** validate all three fields together. A failed validation does not reuse the previously valid parameters.
+2. Select or create a request. Choose explicitly between **device manual numbering** and **wire offset**. For example, holding-register number `40001` in the manual corresponds to wire offset `0`; entering `40001` in wire-offset mode sends that value unchanged.
+3. Select a data type (`UInt16`, `Int16`, `UInt32`, `Int32`, `Float32`), byte/word order (`ABCD`, `CDAB`, `BADC`, `DCBA`), and scale. Two consecutive registers decode to one 32-bit value. Any incomplete pair is left blank. Raw register values always display separately.
+4. **Send Request** uses the form as currently displayed. For a manual write, first verify the actual target, unit ID, offset, count, and values. **Save** retains the template across restarts and does not send a request.
+5. Open the details pane to inspect the transaction, request preview, actual TX/RX, or exceptions, or enable periodic reads of the current `03`/`04` request. Writes are never polled. The communication log retains TX, RX, and exception records.
+
+On narrow windows, the request and response tables take priority, and details open on demand. With no actual response, the UI does not populate the table with sample data. Preview and transmitted traffic are shown separately. PowerCommCore manages request timeouts, encoding, transaction IDs, response matching, and reconnection; the UI does not implement another protocol stack.

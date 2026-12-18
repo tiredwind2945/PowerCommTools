@@ -1,84 +1,86 @@
-# PowerCommModbus 使用手册
+# PowerCommModbus User Guide
 
-PowerCommModbus 提供 **TCP 主站**、**RTU 主站**和 **TCP 设备模拟**。主站是主动发送请求的调试工具，不是被动抓包；第一次使用建议先做本机只读试读，不接现场设备。可从标题栏 **查看文档**打开本手册。
+[简体中文](modbusguide.zh-CN.md)
 
-## 快速开始
+PowerCommModbus provides **TCP Master**, **RTU Master**, and **TCP Simulator**. The master sends real requests; it is not a passive packet capture tool. Start with a read-only trial on the local simulator, without connecting any field device. The documentation button in the title bar opens this guide.
 
-### 不接设备，先读出 230.5 V
+## Quick Start
 
-1. 在工作台双击 **PowerCommModbus**，选择 **TCP 设备模拟 → 进入设备模拟**。确认监听地址为 **仅本机 127.0.0.1**。新模板的默认 **端口**是 `1502`、**单元号**是 `1`；如果此前保存过其他参数，可在监听前改回这两个值。
-2. 查看 **电表点表**里的相电压。若曾改值，可在未监听时点 **恢复模板**，将电表值恢复到内置样例；不要打开 **电压每秒变化**，也不要勾选 **允许主站写模拟值**。点 **启动监听**，看到页签显示 **监听中**。
-3. 点 **用主站试读**。工具会切到 **TCP 主站**，预填刚才的本机地址、端口、单元号以及电压请求：功能码 `03`、**报文偏移** `0`、**数量** `2`、`Float32 ABCD`、倍率 `1`。**预填不会连接，也不会发送。**
-4. 依次点 **连接 → 发送请求**。在 **响应数据**查看两个原始寄存器，解析值应为 `230.5`，即内置相电压 **230.5 V**。如果主站已有普通连接，试读不会接管；先确认可以断开原连接，或结束上一次试读后再进。
-5. 回 **TCP 设备模拟**，在相电压那行点 **改值**，输入 `250.25` 并点 **应用**。切回 **TCP 主站**，再次点 **发送请求**，解析应变为 **250.25 V**。最后点 **退出试读**恢复原来的主站表单，再回模拟端点 **停止监听**。
+### Read 230.5 V without connecting a device
 
-切换顶部页签不会主动断开主站连接或停止模拟监听。**已连接**和**监听中**是各自的连接状态，不代表主站还在轮询。离开正在自动轮询的主站页签会关闭轮询；返回时有 **切换页签时已停止自动轮询** 的提示，不会自动恢复。
+1. Double-click **PowerCommModbus** in the workbench and choose **TCP Simulator → Open Simulator**. Verify it is bound to loopback only, **127.0.0.1**. A new template uses port `1502` and unit ID `1`. If previously saved settings differ, change them before listening.
+2. Check phase voltage in the meter point table. If any values were edited, use **Reset Template** while the simulator is stopped. Leave **Vary voltage every second** and **Allow the master to write simulated values** off. Start the listener and verify that the simulator tab indicates it is listening.
+3. Click **Test Read**. The tool switches to **TCP Master** and fills in the loopback address, port, unit ID, and voltage request: function `03`, **wire offset** `0`, **quantity** `2`, `Float32 ABCD`, scale `1`. **This does not connect or send anything.**
+4. Click **Connect**, then **Send Request**. In the response table, verify two raw registers decoding to `230.5`, the built-in phase voltage of **230.5 V**. Test Read does not take over an active master connection. Verify it can be disconnected first, or end an earlier test read before opening another one.
+5. Return to **TCP Simulator**, click **Edit value** on the phase-voltage row, enter `250.25`, and apply the change. In **TCP Master**, send again; the decoded value should read **250.25 V**. Select **End Test Read** to restore the original master form, then stop the simulator listener.
 
-## TCP 主站
+Changing tabs does not actively disconnect a master connection or stop the simulator listener. **Connected** and **Listening** are independent statuses, neither of which proves polling is active. Leaving a master tab stops its automatic polling. Returning shows a notice and does not resume polling automatically.
 
-[本机电表试读界面](../images/modbus/tcp.png)
+## TCP Master
 
-### 手动读一次寄存器
+[Local meter trial screenshot](../images/modbus/en/tcp.png)
 
-1. 确认退出临时试读，在 **服务器 IP**、**端口**、**单元标识**填写授权测试从站的实际参数。**连接**会校验整组参数；**保存配置**保存这组连接设置，不发送读取请求。
-2. 在 **请求列表**选已有请求，或点击 **新建请求**。**功能码**用 `03` 读保持寄存器、`04` 读输入寄存器；按设备点表填写 **起始地址**和**数量**。
-3. 按下表选对 **地址格式**，不要把手册编号直接当成报文偏移。手册有不同的编号规则时，以设备说明为准，先换成已确认的报文偏移再填写。
+### Read registers once
 
-| 已知地址 | 选择 | 输入 | 实际报文偏移 |
+1. Exit any temporary test read. Enter the authorized test slave's server IP, port, and unit ID. **Connect** validates these fields together. **Save Configuration** saves the connection settings without sending a request.
+2. Select an existing request or create a new one. Function `03` reads holding registers; `04` reads input registers. Set the start address and quantity from the device's point list.
+3. Choose the correct address format using the table below. Do not assume a manual's register number is the wire offset. When a manual uses a different numbering convention, confirm the offset from the equipment documentation before entering it.
+
+| Known address | Address format | Value entered | Actual wire offset |
 | --- | --- | --- | --- |
-| 保持寄存器手册编号 `40001`（功能码 `03`） | **设备手册编号** | `40001` | `0` |
-| 输入寄存器手册编号 `30002`（功能码 `04`） | **设备手册编号** | `30002` | `1` |
-| 已知设备使用报文偏移 `20` | **报文偏移** | `20` | `20` |
+| Holding-register number `40001` (function `03`) | Device manual number | `40001` | `0` |
+| Input-register number `30002` (function `04`) | Device manual number | `30002` | `1` |
+| Device uses wire offset `20` | Wire offset | `20` | `20` |
 
-4. 在 **解析**选择数据类型、字序和倍率，点 **发送请求**，看 **响应数据**。**保存**只保存当前请求模板，不发送；**发送请求**使用当前可见表单，不要求先保存模板。
+4. Select the data type, byte/word order, and scale in the decode settings. Click **Send Request** and inspect the response table. **Save** only stores the request template. **Send Request** uses the form on screen; saving first is not required.
 
-### 原始寄存器有值，怎样得到工程值
+### Convert registers to engineering values
 
-- `UInt16`、`Int16` 各用 **1** 个寄存器；`UInt32`、`Int32`、`Float32` 各用 **2** 个连续寄存器。**数量**填的是寄存器个数，不是最终值的个数；32 位值只剩一个寄存器时解析留空。
-- 字序按设备说明选：以两个寄存器中的四个线上字节 `A B C D` 为例，`ABCD` 原顺序，`CDAB` 交换两个寄存器，`BADC` 交换每个寄存器内的字节，`DCBA` 两者都交换。再对解析值应用**倍率**；原始字节不变。用已知期望值校验，不要把「数字看起来正常」当作字序正确。
-- **详情 → 事务详情与轮询**可看偏移、事务及 TX/RX。**未发送预览**不等于已发报文。常规连接中需要连续采样时，只对已核对的 `03/04` 开 **自动轮询**；切页关闭。临时试读仅用于手动读，不写入、不轮询。
-- 界面也支持 `06/0x10` 单次写寄存器，但不用于上面的试读；手动写入必须确认实际目标、单元标识、报文偏移和写入值，不能加入自动轮询。
+- `UInt16` and `Int16` each take **one register**. `UInt32`, `Int32`, and `Float32` each take **two consecutive registers**. The quantity field counts registers, not engineering values. An incomplete 32-bit pair is left blank.
+- For four bytes received as `A B C D`, `ABCD` preserves order, `CDAB` swaps the two words, `BADC` swaps bytes within each word, and `DCBA` does both. Use the device manual and verify with a known result; a plausible-looking number is not proof the order is correct. Scale applies to the decoded value without changing the raw bytes.
+- Open transaction details and polling to inspect the wire offset, transaction, and TX/RX. An unsent preview is not a transmitted request. In a regular connection, automatic polling is limited to verified `03`/`04` reads and stops when you switch tabs. Temporary Test Read allows only manual reads, not writes or polling.
+- The UI also provides single requests to write registers with `06`/`0x10`. These are not used in the trial. For an authorized manual write, confirm the actual target, unit ID, wire offset, and value. Writes cannot be added to polling.
 
-## RTU 主站
+## RTU Master
 
-[RTU 主站界面（未连接）](../images/modbus/rtu.png)
+[RTU master screenshot (disconnected; some controls are not yet localized)](../images/modbus/en/rtu.png)
 
-### 串口打开后再单次读
+### Open the port, then read once
 
-1. 进入 **RTU 主站**，在顶部选系统识别的 **串口**、**波特率**、**帧格式**，核对选中端口后点 **连接串口**。端口没出现先点 **刷新**；如果原端口消失，刷新后可能切到首个可用端口，连接前请重新核对。**串口 · 已连接**只表示本地串口已打开，不代表从站已响应。
-2. 按授权台架设备说明核对 **RS-485 方向控制**。使用自带方向控制的转换器或全双工链路时保持关闭；只有适配器明确需要由 RTS 控制半双工方向时才启用。
-3. 选已有请求或点 **新建请求**。填 **从站**（`1–247`）、**功能码** `03` 或 `04`、**地址口径**、**起始地址**和 **数量**。**设备手册编号**和 **报文偏移**的换算与 TCP 主站相同；此处 **从站** 是设备地址，不是串口号。
-4. 在 **解析**选择类型、字节序、倍率，再点 **发送**。16 位值的字节序选 `AB` 或 `BA`，32 位值按设备文档选 `ABCD` 等。**响应数据**和 **响应详情**用于核对原始值、解析结果和实际协议地址；窄窗点 **详情与轮询**查看。改了内置请求的设备或地址范围后，不应继续假定旧点名、旧倍率适用。
-5. **保存模板**保存请求供复用，不发送。需要自动读时，先把 `03/04` 请求 **添加到轮询**，再到 **轮询策略**开 **自动轮询**并选间隔。默认关闭，切走页签也会关闭；`06/10` 写入需手动确认，不会自动重复。
+1. In **RTU Master**, select a system serial port, baud rate, and frame format from the top toolbar. Verify the selected port and connect. If the port is absent, refresh the list. If the previous port disappeared, a refresh may select the first available port; check again before connecting. A connected serial port only means the local port opened, not that the slave replied.
+2. Confirm any RS-485 direction-control requirement with the authorized bench device documentation. Keep it disabled for full-duplex links or adapters with automatic direction control. Enable it only when the adapter explicitly requires RTS for half-duplex direction control.
+3. Select or create a request. Set the slave address (`1–247`), function `03` or `04`, address format, starting address, and quantity. Manual numbers and wire offsets convert in the same way as TCP. The slave address is the device address, not a serial port number.
+4. Select the data type, byte order, and scale, then send. For 16-bit values use `AB` or `BA`; for 32-bit values use the device's documented order, such as `ABCD`. Inspect the response table and details to verify raw values, decoded results, and actual protocol addresses. In a narrow window, open the combined details and polling pane. When changing the device or address range in a built-in request, do not assume the original labels or scales still apply.
+5. Saving a template does not send it. For periodic reads, explicitly add the `03`/`04` request to polling, then enable polling and set its interval. Polling defaults to off and stops when you leave the tab. Writes (`06`/`10`) require manual confirmation and are never repeated automatically.
 
-TCP 设备模拟不是 RTU 从站，不能拿它当作本页的串口对端。RTU 读数须由授权设备或独立台架从站应答；页面没收到真实响应时不会填入示例值。
+The local TCP simulator does not act as an RTU slave. An authorized device or an isolated serial-bench slave must generate the RTU reply. The response table never fills with sample values in the absence of an actual response.
 
-## TCP 设备模拟
+## TCP Simulator
 
-[本机电表模拟界面](../images/modbus/simulator.png)
+[Local meter simulator screenshot](../images/modbus/en/simulator.png)
 
-这是一个固定点位的本机电表，只监听 `127.0.0.1`。**启动监听**后才接受连接；**保存模板**只保存当前点值、端口和单元号，下次不会自动监听或启用写入、周期变化。**恢复模板**用于在未监听时恢复内置点值；**停止监听**会结束监听并停止电压变化。
+The simulator provides one local meter with a fixed point map. It listens only on `127.0.0.1` and accepts connections only after you start listening. **Save Template** records the current point values, port, and unit ID; it does not enable listening, writes, or periodic variation on the next launch. **Reset Template** restores the built-in values while the listener is stopped. Stopping the listener also stops periodic voltage variation.
 
-| 测试数据区 | 报文偏移 | 内容 |
+| Data area | Wire offset | Contents |
 | --- | --- | --- |
-| 保持寄存器 | `0–1` / `2–3` / `4` | 相电压、频率（均为 `Float32 ABCD`）、功率（`UInt16`） |
-| 输入寄存器 | `0–1` | 累计电量、环境温度，各占一个 `UInt16` |
-| 线圈／离散输入 | 各 `0–1` | 模拟继电器／告警与运行状态 |
+| Holding registers | `0–1` / `2–3` / `4` | Phase voltage and frequency (both `Float32 ABCD`), power (`UInt16`) |
+| Input registers | `0–1` | Cumulative energy and ambient temperature, one `UInt16` each |
+| Coils / discrete inputs | `0–1` in each area | Simulated relays / alarm and running status |
 
-测试某个读值时，在对应点行点 **改值 → 应用**，再从主站重读。**电压每秒变化**可模拟连续更新；手动改电压会停止这一变化。模拟器支持 `01/02/03/04` 读取；默认拒绝协议写入。只有启动前勾选 **允许主站写模拟值**才开放已配置模拟线圈和保持寄存器的写入，变更只作用于模拟数据。用内置主站的 `03/04` 已足够完成本手册的只读流程。
+To verify a reading, edit the appropriate simulated value, apply it, and repeat the read from the master. The voltage can vary once per second; changing voltage manually stops the variation. The simulator supports reads `01/02/03/04` and rejects writes by default. Enabling **Allow the master to write simulated values** before listening permits writes to configured simulated coils and holding registers only. Changes affect the simulator, not hardware. The built-in master's `03`/`04` reads suffice for the workflow in this guide.
 
-不支持外部网卡监听、RTU 从站、点表导入、多单元或故障注入。家庭或实验环境的本机测试不等同于 Windows 实物串口、真实从站或现场验收。
+External-interface listening, RTU slave mode, point-table import, multiple units, and fault injection are not supported. A loopback test is not an acceptance test on native Windows serial hardware, a real slave, or a field installation.
 
-## 故障排查
+## Troubleshooting
 
-先确认当前模式、实际目标和请求，再展开底部 **通信日志 → 协议报文**。按方向看已发送的 TX 和实际收到的 RX；用请求详情核对实际偏移、数量，别拿预览当发送成功。
+Verify the active mode, intended target, and request first. Open **Protocol frames** in the communication log, then compare actual TX and RX. Use the request details to verify the wire offset and quantity. An unsent preview does not confirm transmission.
 
-| 看到什么 | 先核对什么 |
+| What you see | What to check |
 | --- | --- |
-| 模拟器启动不了／TCP 连接超时 | 两个是不同环节：模拟页先确认 **监听中**，若端口被占用，换一个空闲本机端口。试读会自动带入新端口。主站 TCP 连接侧核对地址和端口；本机模拟器不接受其他电脑的连接。单元号在 TCP 连上后随 Modbus 请求发送，不决定 TCP 能否连通。 |
-| 点 **用主站试读**没有切换 | 查看模拟页提示：主站已有会话时不会自动改目标。确认可以结束原会话才能断开；之前在试读时则点 **退出试读**。试读预填后仍要手动 **连接** 和 **发送请求**。 |
-| TCP 已连接或串口已打开，但没有响应 | 确认确实发了请求，不是仅保存模板或看到预览。RTU 再核对串口、波特率、帧格式、从站和方向控制；**无响应不能单凭超时判断是线缆、设备还是参数错误**。 |
-| 模拟器返回 `0x02` 或 `0x0B` | 对内置模板，`0x02` 先查地址口径、数据区和数量是否超出已配置区间；`0x0B` 核对 TCP 主站 **单元标识**与模拟器 **单元号**。外部设备以它返回的异常记录及其手册为准。 |
-| RTU 显示 CRC 错误，或等待从站响应超时 | CRC 错误表示收到的候选报文未通过校验；超时表示没收到符合当前请求的有效应答，二者不是一回事。先查 **通信日志**和收发字节，不把上一轮结果当本轮响应。 |
-| 原始值有更新，但解析数值异常、空白或单位不合预期 | 按从站点表核对功能码、实际偏移、数据类型、连续寄存器数量、字序和倍率；以可复现的电压样例先验证同一套读数步骤。 |
-| 切回主站后数值不再自动刷新 | 找 **切换页签时已停止自动轮询**，确认连接仍在。需要时重新打开轮询；若只是做单次验证，手动发送即可。 |
+| The simulator cannot start, or the TCP connection times out | These are different stages. Verify the simulator is listening; if the port is occupied, choose a free local port. Test Read fills in that port automatically. On the master, verify the target address and port. A loopback-only simulator cannot accept clients on other computers. The unit ID is sent in a Modbus request after TCP connects and does not govern establishment of the TCP connection. |
+| **Test Read** does not switch tabs | Check the simulator notice. Test Read does not change the target of an existing session. Disconnect only when it is safe to end that session; for an existing trial, choose **End Test Read**. The prefilled form still requires a manual connect and send. |
+| TCP connected or serial port open, but no reply | Verify that a request was actually sent, not just saved or previewed. For RTU, verify the port, baud, frame format, slave address, and direction control. **A timeout alone cannot identify a cable, device, or configuration fault.** |
+| Simulator returns `0x02` or `0x0B` | For this fixed template, `0x02` warrants checking the address format, data area, and quantity against the configured range. For `0x0B`, compare the TCP Master unit ID with the simulator's. For other devices, use their reported exception and manuals. |
+| RTU shows a CRC error or times out waiting for a slave response | A CRC error means a candidate frame failed validation. Timeout means no valid response matching the current request arrived. Inspect the raw TX/RX and do not use the prior result as evidence for this request. |
+| Raw registers update, but decoded values are wrong, blank, or have unexpected units | Use the slave's point list to verify function, wire offset, type, consecutive register count, byte/word order, and scale. Run the repeatable voltage example first to validate the same reading process. |
+| Values no longer update automatically after returning to a master tab | Look for the notice that switching tabs stopped polling, and check that the connection is still up. Enable polling again if needed, or send manually for a single check. |

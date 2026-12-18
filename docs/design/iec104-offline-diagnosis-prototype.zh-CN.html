@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>IEC104 离线诊断页原型 · PowerCommTools</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --window-bg: #f3f8ff;
+    --nav-bg: #fbfdff;
+    --surface: #ffffff;
+    --surface-muted: #f7faff;
+    --surface-blue: #edf6ff;
+    --border: #dce8f7;
+    --divider: #e8f0fa;
+    --control-border: #bdcbdc;
+    --primary: #0b2d67;
+    --secondary: #5a739d;
+    --muted: #8ea3c4;
+    --accent: #1677ff;
+    --accent-dark: #0e56c8;
+    --accent-soft: #e8f2ff;
+    --success: #1c7a4b;
+    --success-soft: #e8f7ee;
+    --danger: #e13b52;
+    --danger-soft: #fdeef0;
+    --warn: #a86400;
+    --warn-soft: #fff6e5;
+  }
+  body {
+    font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: #e9f1fc; color: var(--primary);
+    padding: 24px 20px 48px; display: flex; flex-direction: column;
+    align-items: center; gap: 16px;
+  }
+  .shell {
+    width: 1320px; max-width: 100%; background: var(--window-bg);
+    border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+    box-shadow: 0 10px 30px rgba(11,45,103,.14);
+  }
+  /* 标题栏 */
+  .titlebar {
+    height: 44px; background: var(--surface); border-bottom: 1px solid var(--divider);
+    display: flex; align-items: center; padding: 0 14px; gap: 9px;
+  }
+  .titlebar .title { font-size: 14px; font-weight: 700; color: #0845a2; }
+  .titlebar .spacer { flex: 1; }
+  .win-btn {
+    width: 34px; height: 28px; border-radius: 7px; display: flex; align-items: center;
+    justify-content: center; color: var(--secondary); font-size: 13px;
+  }
+  .win-btn.close:hover { background: var(--danger-soft); color: var(--danger); }
+
+  /* 工作区页签 */
+  .tabs {
+    height: 40px; display: flex; align-items: flex-end; gap: 4px;
+    padding: 0 14px; background: var(--surface); border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    height: 32px; padding: 0 16px; border-radius: 8px 8px 0 0; font-size: 12.5px;
+    color: var(--secondary); display: flex; align-items: center; gap: 6px;
+  }
+  .tab.active {
+    background: var(--window-bg); border: 1px solid var(--border); border-bottom-color: transparent;
+    color: var(--accent-dark); font-weight: 700; position: relative; top: 1px;
+  }
+  .tab .new {
+    font-size: 9px; font-weight: 700; color: #fff; background: var(--accent);
+    border-radius: 3px; padding: 1px 4px;
+  }
+
+  .body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+
+  /* 页头 */
+  .pagehead {
+    display: flex; align-items: center; gap: 10px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
+  }
+  .pagehead h1 { font-size: 15px; font-weight: 700; }
+  .pagehead .sub { font-size: 11.5px; color: var(--muted); }
+  .pagehead .spacer { flex: 1; }
+  .btn {
+    height: 30px; padding: 0 12px; border-radius: 5px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--accent-dark); font-family: inherit;
+    font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn[disabled] { opacity: .45; }
+
+  /* 文档信息条 */
+  .docbar {
+    display: flex; align-items: stretch; gap: 0; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+  }
+  .docbar .file {
+    flex: 1.4; padding: 9px 14px; border-right: 1px solid var(--divider); min-width: 0;
+  }
+  .docbar .file .name {
+    font-size: 12.5px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .docbar .file .path {
+    font-size: 10.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; margin-top: 3px;
+  }
+  .metric {
+    flex: 1; padding: 9px 12px; border-right: 1px solid var(--divider); min-width: 0;
+  }
+  .metric:last-child { border-right: none; }
+  .metric .k { font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .metric .v {
+    font-size: 12px; font-weight: 700; margin-top: 3px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .metric .v.warn { color: var(--warn); }
+  .metric .v.mono { font-family: Consolas, monospace; font-size: 11px; }
+
+  /* 主区 */
+  .main { display: flex; gap: 10px; height: 486px; }
+  .panel {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .panel-head {
+    height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 10px;
+    border-bottom: 1px solid var(--divider); flex: none;
+  }
+  .panel-head .t { font-size: 12px; font-weight: 700; }
+  .panel-head .spacer { flex: 1; }
+  .panel-head .count {
+    font-size: 10.5px; color: var(--secondary); background: var(--surface-muted);
+    border: 1px solid var(--border); border-radius: 9px; padding: 1px 7px;
+  }
+
+  /* 连接列表 */
+  .connections { width: 312px; flex: none; }
+  .conn {
+    padding: 8px 10px; border-bottom: 1px solid var(--divider); display: flex;
+    flex-direction: column; gap: 4px; border-left: 3px solid transparent;
+  }
+  .conn.active { background: var(--surface-blue); border-left-color: var(--accent); }
+  .conn .line1 { display: flex; align-items: center; gap: 6px; }
+  .conn .ep { font-size: 11.5px; font-weight: 700; font-family: Consolas, monospace; }
+  .conn .arrow { color: var(--muted); font-size: 11px; }
+  .conn .gen {
+    font-size: 9.5px; color: var(--secondary); border: 1px solid var(--border);
+    border-radius: 3px; padding: 0 4px;
+  }
+  .conn .line2 { display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--secondary); }
+  .chip {
+    font-size: 9.5px; border-radius: 3px; padding: 0 4px; border: 1px solid transparent;
+  }
+  .chip.ok { color: var(--success); background: var(--success-soft); border-color: #c9ecd8; }
+  .chip.warn { color: var(--warn); background: var(--warn-soft); border-color: #f0dbb0; }
+  .chip.bad { color: var(--danger); background: var(--danger-soft); border-color: #f6c8cf; }
+  .chip.info { color: var(--secondary); background: var(--surface-muted); border-color: var(--border); }
+
+  /* 时间线 */
+  .timeline { flex: 1; min-width: 0; }
+  .filterbar {
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+    border-bottom: 1px solid var(--divider); flex-wrap: wrap; flex: none;
+  }
+  .search {
+    height: 26px; border: 1px solid var(--control-border); border-radius: 5px;
+    display: flex; align-items: center; padding: 0 8px; font-size: 11px;
+    color: var(--muted); background: var(--surface); min-width: 168px;
+  }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+  .seg span {
+    padding: 0 8px; height: 24px; display: flex; align-items: center;
+    font-size: 10.5px; color: var(--secondary); border-right: 1px solid var(--border);
+  }
+  .seg span:last-child { border-right: none; }
+  .seg span.on { background: var(--accent-soft); color: var(--accent-dark); font-weight: 700; }
+
+  .thead, .trow {
+    display: grid;
+    grid-template-columns: 96px 28px 24px 118px 74px 92px 1fr 62px;
+    align-items: center; gap: 0;
+  }
+  .thead {
+    height: 28px; background: var(--surface-muted); border-bottom: 1px solid var(--border);
+    font-size: 10px; color: var(--secondary); flex: none;
+  }
+  .thead span, .trow span { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rows { flex: 1; overflow: hidden; }
+  .trow { height: 26px; font-size: 11px; border-bottom: 1px solid var(--divider); }
+  .trow:nth-child(even) { background: #fafdff; }
+  .trow.sel { background: var(--accent-soft); }
+  .trow.abnormal { border-left: 3px solid var(--danger); }
+  .trow.abnormal span.warn-text { color: var(--danger); font-weight: 600; }
+  .trow .mono { font-family: Consolas, monospace; font-size: 10.5px; }
+  .trow .dir { font-weight: 700; text-align: center; padding: 0; }
+  .trow .dir.down { color: var(--accent); }
+  .trow .dir.up { color: var(--success); }
+  .trow .f { text-align: center; font-weight: 700; padding: 0; font-size: 10.5px; }
+  .trow .f.i { color: var(--primary); }
+  .trow .f.s { color: var(--secondary); }
+  .trow .f.u { color: var(--warn); }
+  .trow .pk { color: var(--accent-dark); text-decoration: underline dotted; }
+
+  /* 详情抽屉 */
+  .drawer {
+    border-top: 1px solid var(--border); background: var(--surface);
+    display: flex; gap: 0; height: 208px; flex: none; border-radius: 10px;
+    border: 1px solid var(--border); overflow: hidden;
+  }
+  .drawer .col { flex: 1; min-width: 0; padding: 8px 12px; border-right: 1px solid var(--divider); }
+  .drawer .col:last-child { border-right: none; flex: 1.25; }
+  .drawer h4 { font-size: 11px; color: var(--secondary); font-weight: 700; margin-bottom: 6px; }
+  .kv { display: flex; font-size: 11px; line-height: 1.9; gap: 8px; }
+  .kv .k { width: 66px; color: var(--muted); flex: none; }
+  .kv .v { color: var(--primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fields { font-size: 10.5px; }
+  .fields .fr { display: flex; gap: 8px; line-height: 1.85; }
+  .fields .fn { width: 84px; color: var(--muted); flex: none; }
+  .fields .fv { flex: 1; font-family: Consolas, monospace; }
+  .fields .fb { width: 62px; color: var(--muted); text-align: right; flex: none; font-size: 10px; }
+  .hex {
+    font-family: Consolas, monospace; font-size: 10.5px; line-height: 1.75;
+    color: var(--secondary); word-break: break-all;
+  }
+  .hex b { color: var(--primary); font-weight: 700; }
+  .hex mark { background: #fff2b8; color: var(--primary); border-radius: 2px; padding: 0 1px; }
+  .hex .off { color: var(--muted); margin-right: 8px; }
+
+  /* 状态视图 */
+  .state { height: 486px; display: flex; align-items: center; justify-content: center; }
+  .state .card { width: 460px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .state .icon {
+    width: 52px; height: 52px; border-radius: 50%; background: var(--accent-soft);
+    color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 22px;
+  }
+  .state h3 { font-size: 14px; }
+  .state p { font-size: 12px; color: var(--secondary); line-height: 1.8; }
+  .progress { width: 320px; height: 6px; border-radius: 3px; background: var(--surface-muted); border: 1px solid var(--border); overflow: hidden; }
+  .progress i { display: block; height: 100%; width: 46%; background: var(--accent); }
+
+  .hidden { display: none !important; }
+
+  /* 原型控制条与说明 */
+  .proto-bar {
+    width: 1320px; max-width: 100%; display: flex; align-items: center; gap: 8px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px;
+    font-size: 12px; color: var(--secondary); flex-wrap: wrap;
+  }
+  .proto-bar b { color: var(--primary); }
+  .proto-bar .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .note {
+    width: 1320px; max-width: 100%; background: #ffffffcc; border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 18px; font-size: 12.5px; line-height: 1.95; color: var(--secondary);
+  }
+  .note b { color: var(--primary); }
+  .note ol { margin: 4px 0 0 18px; }
+  .note li { margin-bottom: 3px; }
+</style>
+</head>
+<body>
+
+<div class="proto-bar">
+  <b>状态切换</b>
+  <button class="btn on" data-state="ready">已就绪</button>
+  <button class="btn" data-state="loading">加载中</button>
+  <button class="btn" data-state="failed">加载失败</button>
+  <button class="btn" data-state="empty">未打开</button>
+  <span style="color:var(--muted)">← 点一下看各状态的空/忙/错表现</span>
+</div>
+
+<div class="shell">
+  <div class="titlebar">
+    <span class="title">PowerComm · 电力通信调试工具</span>
+    <span class="spacer"></span>
+    <span class="win-btn">—</span>
+    <span class="win-btn">□</span>
+    <span class="win-btn close">✕</span>
+  </div>
+
+  <div class="tabs">
+    <div class="tab">客户端</div>
+    <div class="tab">服务端</div>
+    <div class="tab">通信日志</div>
+    <div class="tab active">离线诊断 <span class="new">新</span></div>
+  </div>
+
+  <div class="body">
+    <div class="pagehead">
+      <div>
+        <h1>离线诊断</h1>
+        <div class="sub">导入 PCAP / PCAPNG，离线查看连接、过程与异常依据 · 不连接设备</div>
+      </div>
+      <span class="spacer"></span>
+      <button class="btn primary">打开抓包…</button>
+      <button class="btn" id="btnReport">导出报告…</button>
+      <button class="btn" id="btnClose">关闭文档</button>
+    </div>
+
+    <!-- ===== 已就绪 ===== -->
+    <div id="viewReady">
+      <div class="docbar">
+        <div class="file">
+          <div class="name">capture-2404-20261026.pcapng</div>
+          <div class="path">D:\现场\莆田变\capture-2404-20261026.pcapng</div>
+        </div>
+        <div class="metric"><div class="k">大小 / 哈希</div><div class="v mono">18.4 MiB · 9f3c…a71b</div></div>
+        <div class="metric"><div class="k">接口</div><div class="v">2 个 · Ethernet</div></div>
+        <div class="metric"><div class="k">原始包 / 可分析</div><div class="v">42 318 / 42 190</div></div>
+        <div class="metric"><div class="k">时间范围</div><div class="v">10:24:31.882 – 10:31:07.204</div></div>
+        <div class="metric"><div class="k">证据限制</div><div class="v warn">128 包不支持</div></div>
+      </div>
+
+      <div class="main" style="margin-top:10px">
+        <div class="panel connections">
+          <div class="panel-head">
+            <span class="t">连接</span>
+            <span class="count">2</span>
+            <span class="spacer"></span>
+            <span style="font-size:10.5px;color:var(--muted)">按建链时间</span>
+          </div>
+          <div class="conn active">
+            <div class="line1">
+              <span class="ep">192.168.1.10:50771</span>
+              <span class="arrow">↔</span>
+              <span class="ep">192.168.1.20:2404</span>
+              <span class="gen">#1</span>
+            </div>
+            <div class="line2">
+              <span>1 842 帧</span><span>6m35s</span>
+              <span class="chip ok">完整握手</span>
+            </div>
+          </div>
+          <div class="conn">
+            <div class="line1">
+              <span class="ep">192.168.1.10:50773</span>
+              <span class="arrow">↔</span>
+              <span class="ep">192.168.1.20:2404</span>
+              <span class="gen">#2</span>
+            </div>
+            <div class="line2">
+              <span>96 帧</span><span>48s</span>
+              <span class="chip warn">中途开始</span>
+              <span class="chip warn">1 处缺口</span>
+            </div>
+          </div>
+          <div style="padding:8px 10px;font-size:10.5px;color:var(--muted);line-height:1.7">
+            未选中连接时不显示时间线；点连接可切换。
+          </div>
+        </div>
+
+        <div class="panel timeline">
+          <div class="filterbar">
+            <div class="search">搜索 IOA、点名、摘要…</div>
+            <div class="seg"><span class="on">全部</span><span>I</span><span>S</span><span>U</span></div>
+            <div class="seg"><span class="on">全部 COT</span><span>自发</span><span>总召</span><span>命令</span></div>
+            <div class="seg"><span>全部</span><span class="on">仅异常</span></div>
+            <span style="flex:1"></span>
+            <span style="font-size:10.5px;color:var(--muted)">1 842 帧 · 已筛选 1 842</span>
+          </div>
+          <div class="thead">
+            <span>时间</span><span style="text-align:center">方向</span><span style="text-align:center">帧</span>
+            <span>类型（TI）</span><span>COT</span><span>IOA</span><span>摘要</span><span>包号</span>
+          </div>
+          <div class="rows" id="rows">
+            <div class="trow"><span class="mono">10:24:31.882</span><span class="dir down">↓</span><span class="f i">I</span><span>M_SP_TB_1</span><span>自发</span><span class="mono">0x006001</span><span>合 · 质量 0x00</span><span class="pk mono">#1042</span></div>
+            <div class="trow"><span class="mono">10:24:31.901</span><span class="dir up">↑</span><span class="f s">S</span><span>—</span><span>—</span><span>—</span><span>接收确认 N(R)=13</span><span class="pk mono">#1045</span></div>
+            <div class="trow"><span class="mono">10:24:32.004</span><span class="dir down">↓</span><span class="f i">I</span><span>M_ME_TF_1</span><span>周期</span><span class="mono">0x004001</span><span>220.4 kV · 质量 0x00</span><span class="pk mono">#1048</span></div>
+            <div class="trow"><span class="mono">10:24:32.118</span><span class="dir down">↓</span><span class="f i">I</span><span>M_DP_TB_1</span><span>自发</span><span class="mono">0x005002</span><span>不确定 · 质量 0x00</span><span class="pk mono">#1051</span></div>
+            <div class="trow"><span class="mono">10:24:33.207</span><span class="dir down">↓</span><span class="f i">I</span><span>M_SP_TB_1</span><span>自发</span><span class="mono">0x006002</span><span>分 · 质量 0x00</span><span class="pk mono">#1057</span></div>
+            <div class="trow"><span class="mono">10:24:34.010</span><span class="dir up">↑</span><span class="f i">I</span><span>C_IC_NA_1</span><span>激活</span><span class="mono">0x000000</span><span>站总召 QOI=20</span><span class="pk mono">#1060</span></div>
+            <div class="trow"><span class="mono">10:24:34.028</span><span class="dir down">↓</span><span class="f i">I</span><span>C_IC_NA_1</span><span>激活确认</span><span class="mono">0x000000</span><span>站总召确认</span><span class="pk mono">#1063</span></div>
+            <div class="trow abnormal"><span class="mono">10:24:34.115</span><span class="dir down">↓</span><span class="f i">I</span><span>M_SP_TB_1</span><span>响应站召唤</span><span class="mono">0x006001</span><span class="warn-text">合 · 质量 0x80 IV 无效</span><span class="pk mono">#1066</span></div>
+            <div class="trow"><span class="mono">10:24:35.882</span><span class="dir down">↓</span><span class="f u">U</span><span>STARTDT act</span><span>—</span><span>—</span><span>启动数据传输</span><span class="pk mono">#1071</span></div>
+            <div class="trow abnormal"><span class="mono">10:24:47.204</span><span class="dir up">↑</span><span class="f i">I</span><span>C_IC_NA_1</span><span>激活</span><span class="mono">0x000000</span><span class="warn-text">疑似确认缺失 · 首帧后 13.1s 无过程</span><span class="pk mono">#1090</span></div>
+            <div class="trow"><span class="mono">10:24:48.004</span><span class="dir down">↓</span><span class="f s">S</span><span>—</span><span>—</span><span>—</span><span>接收确认 N(R)=37</span><span class="pk mono">#1099</span></div>
+            <div class="trow"><span class="mono">10:25:02.110</span><span class="dir down">↓</span><span class="f u">U</span><span>TESTFR act</span><span>—</span><span>—</span><span>链路测试</span><span class="pk mono">#1120</span></div>
+            <div class="trow"><span class="mono">10:25:02.128</span><span class="dir up">↑</span><span class="f u">U</span><span>TESTFR con</span><span>—</span><span>—</span><span>测试确认</span><span class="pk mono">#1121</span></div>
+            <div class="trow"><span class="mono">10:31:07.204</span><span class="dir up">↑</span><span class="f u">U</span><span>STOPDT act</span><span>—</span><span>—</span><span>停止数据传输</span><span class="pk mono">#1842</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer" style="margin-top:10px">
+        <div class="col">
+          <h4>报文</h4>
+          <div class="kv"><span class="k">方向</span><span class="v">子站 → 主站（↓ #1042）</span></div>
+          <div class="kv"><span class="k">时间</span><span class="v">10:24:31.882（抓包时标）</span></div>
+          <div class="kv"><span class="k">流偏移</span><span class="v">1 234 字节 · 来源 #1042–#1043</span></div>
+          <div class="kv"><span class="k">N(S)/N(R)</span><span class="v">12 / 7</span></div>
+          <div class="kv"><span class="k">原始包</span><span class="v" style="color:var(--accent-dark)">#1042、#1043（点击定位）</span></div>
+        </div>
+        <div class="col">
+          <h4>ASDU 字段（字节偏移可回指）</h4>
+          <div class="fields">
+            <div class="fr"><span class="fn">TypeID</span><span class="fv">30 M_SP_TB_1</span><span class="fb">6 / 1</span></div>
+            <div class="fr"><span class="fn">COT</span><span class="fv">3 自发</span><span class="fb">8 / 2</span></div>
+            <div class="fr"><span class="fn">公共地址</span><span class="fv">1</span><span class="fb">10 / 2</span></div>
+            <div class="fr"><span class="fn">IOA</span><span class="fv">0x006001</span><span class="fb">12 / 3</span></div>
+            <div class="fr"><span class="fn">值 / 品质</span><span class="fv">1（合） · 0x00</span><span class="fb">15 / 2</span></div>
+            <div class="fr"><span class="fn">时标</span><span class="fv">CP56Time2a 10:24:31.882</span><span class="fb">17 / 7</span></div>
+          </div>
+        </div>
+        <div class="col">
+          <h4>原始字节（高亮为当前字段）</h4>
+          <div class="hex">
+            <div><span class="off">0000</span>68 1B <b>0C 00</b> <b>07 00</b> <mark>1E 01 03 00 01 00</mark> 01 60 00 01 00 82 3B 12 0A 1A 0A 1A</div>
+            <div style="margin-top:6px;color:var(--muted);font-size:10px">
+              APCI 6 字节 + ASDU 21 字节；高亮段 = TypeID…IOA
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 加载中 ===== -->
+    <div id="viewLoading" class="state hidden">
+      <div class="card">
+        <div class="icon">↻</div>
+        <h3>正在解析 capture-2404-20261026.pcapng…</h3>
+        <p>读取容器 → 网络解码 → TCP 重组 → APDU 分帧。当前文件已有离线文档保留，取消不会影响它。</p>
+        <div class="progress"><i></i></div>
+        <div style="font-size:11px;color:var(--muted)">已读 19 412 / 42 318 包 · 用时 3.1s</div>
+        <button class="btn">取消</button>
+      </div>
+    </div>
+
+    <!-- ===== 加载失败 ===== -->
+    <div id="viewFailed" class="state hidden">
+      <div class="card">
+        <div class="icon" style="background:var(--danger-soft);color:var(--danger)">!</div>
+        <h3>无法解析该文件</h3>
+        <p>文件在读取过程中被改写，无法保证哈希与解析针对同一份内容。已保留之前的离线文档，未发布混合版本的结果。</p>
+        <div style="display:flex;gap:8px">
+          <button class="btn primary">重试</button>
+          <button class="btn">换个文件…</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 未打开 ===== -->
+    <div id="viewEmpty" class="state hidden">
+      <div class="card">
+        <div class="icon">⇩</div>
+        <h3>还没有打开抓包文件</h3>
+        <p>支持 PCAP / PCAPNG（Ethernet、VLAN、Linux cooked、Raw IP；IPv4/IPv6 非分片 TCP）。<br>
+           也可以继续用通信日志页查看 JSON / JSONL 录制。</p>
+        <button class="btn primary">打开抓包…</button>
+        <div style="font-size:11px;color:var(--muted);margin-top:6px">
+          单文件 ≤ 128 MiB、≤ 20 万包；本页不改变在线连接与录制。
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <b>布局与交互说明（评审要点）</b>
+  <ol>
+    <li><b>页签位置</b>：作为 104 工作区第 4 个页签「离线诊断」，与客户端 / 服务端 / 通信日志并列；复用现成的日志筛选与报文详情语义，不新造一套。</li>
+    <li><b>文档信息条</b>：路径、大小、SHA-256、接口、原始包/可分析包、时间范围、证据限制。哈希与解析针对同一份冻结输入；「不支持」的包计入第 6 格而不是静默丢掉。</li>
+    <li><b>连接列表在左</b>：按建链时间排列，显示四元组、帧数、时长与状态标签（完整握手 / 中途开始 / 缺口 / 重同步）。同一四元组重连另起一代（#2）。</li>
+    <li><b>时间线在右</b>：时间、方向、帧类型、TI 名称、COT、IOA、摘要、包号。异常行左侧红条 + 红色摘要，不靠颜色单独表意；点击包号可跳原始包。</li>
+    <li><b>详情抽屉常驻底部</b>：报文身份 + ASDU 字段（带字节偏移）+ 原始字节高亮。三栏信息固定，不弹窗打断浏览。</li>
+    <li><b>四种状态都画了</b>：未打开（说明范围与上限）、加载中（可取消、旧文档保留）、失败（明确“被改写/混合版本”这类原因）、就绪。加载期间切页签不影响在线连接与录制。</li>
+    <li><b>未做的部分</b>：实时抓包（第三阶段）、多文件合并、IP 分片重组、TLS 解密；报告导出只包含本页可见范围 + 显式选择的原始包。</li>
+  </ol>
+</div>
+
+<script>
+  const views = {
+    ready: document.getElementById('viewReady'),
+    loading: document.getElementById('viewLoading'),
+    failed: document.getElementById('viewFailed'),
+    empty: document.getElementById('viewEmpty')
+  };
+  document.querySelectorAll('.proto-bar .btn').forEach(button => {
+    button.addEventListener('click', () => {
+      document.querySelectorAll('.proto-bar .btn').forEach(b => b.classList.remove('on'));
+      button.classList.add('on');
+      const target = button.dataset.state;
+      Object.entries(views).forEach(([key, node]) => {
+        node.classList.toggle('hidden', key !== target);
+      });
+      // 未就绪状态不提供报告/关闭入口，避免出现“没有文档却能导出”。
+      const hasDoc = target === 'ready' || target === 'loading';
+      document.getElementById('btnReport').toggleAttribute('disabled', !hasDoc);
+      document.getElementById('btnClose').toggleAttribute('disabled', !hasDoc);
+    });
+  });
+
+  document.querySelectorAll('.trow').forEach(row => {
+    row.addEventListener('click', () => {
+      document.querySelectorAll('.trow').forEach(r => r.classList.remove('sel'));
+      row.classList.add('sel');
+    });
+  });
+  document.querySelectorAll('.conn').forEach(conn => {
+    conn.addEventListener('click', () => {
+      document.querySelectorAll('.conn').forEach(c => c.classList.remove('active'));
+      conn.classList.add('active');
+    });
+  });
+</script>
+</body>
+</html>

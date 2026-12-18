@@ -1,238 +1,142 @@
-# 日志系统
+# Logging
 
-PowerCommTools 同时保留进程运行日志和结构化通信日志，两者用途不同。
+[简体中文](logging.zh-CN.md)
 
-## 进程运行日志
+PowerCommTools maintains separate process logs and structured communication logs.
 
-GUI 主进程在创建 QML Engine 前安装 `PowerComm::Logging::LogManager`。它接管 Qt、
-PowerCommCore 和 PowerCommTools 的 Qt 分类日志，通过有界后台队列写盘。正常退出时，QML
-Engine 和协议 Controller 先析构，日志管理器随后排空已受理记录。
+## Process Logs
 
-默认日志根目录是 `QStandardPaths::AppLocalDataLocation/logs`：
+The GUI process installs `PowerComm::Logging::LogManager` before creating the QML engine. It takes over the Qt categories from Qt, PowerCommCore, and PowerCommTools and writes to disk through a bounded background queue. On normal exit, the QML engine and protocol controllers are destroyed first, and then the log manager drains accepted records.
 
-- Windows：`%LOCALAPPDATA%/PowerComm/PowerCommTools/logs`；
-- Linux：通常是 `~/.local/share/PowerComm/PowerCommTools/logs`。
+The default log root is `QStandardPaths::AppLocalDataLocation/logs`:
 
-PowerCommTools 当前没有持久工程概念，因此全部进程日志使用该全局目录，不设置平台日志上下文，
-也不会在 SCD、点表、COMTRADE 或其他打开文件旁创建 `logs`。协议连接和文件会话是运行期身份，
-需要时应作为日志内容或结构化通信日志字段记录，而不是作为持久化目录边界。
+- Windows: `%LOCALAPPDATA%/PowerComm/PowerCommTools/logs`
+- Linux: typically `~/.local/share/PowerComm/PowerCommTools/logs`
 
-普通日志写入 `system/YYYYMMDD.log`。平台默认把单文件限制为 20 MiB，并保留 `.1`、`.2`
-两个轮转文件。应用每次启动时还会清理历史文件：
+There is no persistent project in PowerCommTools. All process logs use the global directory; the application sets no platform log context and creates no `logs` directory alongside SCD, point-table, COMTRADE, or other opened files. Protocol connections and file sessions are runtime identities. Represent them in log content or structured fields where appropriate, not as persistent directory boundaries.
 
-| 目录 | 最长保留 | 目录容量上限 |
+Ordinary logs go to `system/YYYYMMDD.log`. The platform limits each file to 20 MiB by default and retains two rotations, `.1` and `.2`. The application also purges historical logs at startup:
+
+| Directory | Maximum retention | Directory size limit |
 | --- | ---: | ---: |
-| `system` | 30 天 | 200 MiB |
-| `communication` | 7 天 | 500 MiB |
-| `performance` | 7 天 | 200 MiB |
+| `system` | 30 days | 200 MiB |
+| `communication` | 7 days | 500 MiB |
+| `performance` | 7 days | 200 MiB |
 
-清理只识别按平台日期规则命名的 `.log` 及其数字轮转文件；目录中的其他文件和符号链接不会删除。
-超过期限的日志先删除，仍超过容量时再从最早日期开始删除。清理发生在日志管理器启动前，避免与
-当前进程的后台写入竞争。
-异常终止或断电可能丢失尚未写盘的尾部。
+Cleanup recognizes only date-named `.log` files and their numbered rotations. It leaves other files and symbolic links alone. It deletes expired logs first, then removes the oldest files if the directory is still over its size limit. Cleanup runs before the log manager starts to avoid racing with background writes from the current process. An abnormal exit or power loss can lose records that have not reached disk.
 
-IEC61850 管理员辅助进程不单独安装日志管理器。辅助进程错误通过 IPC 返回 GUI 主进程，避免
-日志落入管理员账户的应用数据目录。
+The IEC 61850 privileged helper does not install its own log manager. It reports errors over IPC to the GUI, avoiding a separate log directory under the administrator account.
 
-## 分类和默认过滤
+## Categories and Default Filtering
 
-当前路由识别 PowerCommCore 的 `powercomm.import`、`powercomm.validate`、
-`powercomm.comm`、`powercomm.sim`、`powercomm.file`，以及产品的 `powercommtools.*`。
-`powercomm.comm.packet.104`、`powercomm.comm.packet.103` 和
-`powercomm.comm.packet.mms` 已登记为通信报文分类；`powercomm.performance.*` 与
-`powercommtools.performance.*` 已登记为性能分类。
+Routing recognizes `powercomm.import`, `powercomm.validate`, `powercomm.comm`, `powercomm.sim`, and `powercomm.file` from PowerCommCore, plus `powercommtools.*` from the product. The packet categories are `powercomm.comm.packet.104`, `powercomm.comm.packet.103`, and `powercomm.comm.packet.mms`. Performance categories are `powercomm.performance.*` and `powercommtools.performance.*`.
 
-所有构建默认关闭高频报文和性能分类，避免无保留期限时持续占用磁盘；Release 还默认关闭
-Debug。需要现场诊断时，通过 Qt 原生 `QT_LOGGING_RULES` 显式覆盖。例如 Windows
-PowerShell 中只开启 IEC104 报文：
+All builds disable high-frequency packet and performance categories by default to limit sustained disk use; Release builds also disable debug logging. For troubleshooting, override these defaults with Qt's `QT_LOGGING_RULES`. This PowerShell example enables IEC 104 packet logs only:
 
 ```powershell
 $env:QT_LOGGING_RULES="*.debug=false;powercomm.comm.packet.*=false;powercomm.comm.packet.104=true"
 ```
 
-设置环境变量后重新启动应用。报文写入
-`communication/YYYYMMDD_104.log`。当前报文文件来自 Core 的文本日志，不携带产品通信日志
-模型中的会话、端点、关联编号和结构化字段，因此不能替代通信日志导出。
+Restart the application after setting the variable. Packets are recorded in `communication/YYYYMMDD_104.log`. These are Core text logs: they lack the product communication log model's session, endpoint, correlation, and structured fields. They do not replace a communication log export.
 
-## 结构化通信日志
+## Structured Communication Logs
 
-`src/services/communicationlog` 继续保存当前协议 Controller 的事件和原始报文记录，负责：
+`src/services/communicationlog` retains events and raw frames supplied by the current protocol controller. It provides:
 
-- 通道、会话、方向、级别和协议字段筛选；
-- 事件与报文关联；
-- 完整十六进制、ASCII 和解析详情；
-- 页面内有界缓存、暂停显示、复制、清空、当前筛选结果导出和现场快照；
-- 底栏“命中数 / 缓冲区总数”、异常快速定位（上一个/下一个 warning 或 error 事件）、
-  原始报文截断提示和相邻帧单调时间差；
-- 右上角可把整张卡片折叠到标题行高度，采集、缓存、筛选和选中记录都不受影响；
-  整页铺满展示的场景（日志分析页、离线日志窗口）不提供该入口。
+- Filtering by channel, session, direction, severity, and protocol fields.
+- Correlation between events and frames.
+- Full hexadecimal, ASCII, and decoded detail views.
+- Bounded in-page buffers, display pause, copy, clear, filtered export, and communication snapshots.
+- Match count versus total buffer count, previous/next warning-or-error navigation, frame truncation warnings, and monotonic intervals between neighboring frames.
+- A top-right control that collapses the entire card to its title row without affecting collection, buffering, filters, or selection. Full-page log analysis and offline log windows do not offer this control.
 
-事件栏前置“仅看异常”和“最近异常”；级别、分类放在“筛选…”中，生效条件显示在列表上方。
-“仅看异常”同时显示 warning/error，并替代具体级别筛选；选择具体级别或重置筛选会退出该模式。
-“最近异常”按当前通道/会话的已显示缓存定位最新一条 warning/error，命中时清除事件侧搜索、
-级别、分类和关联条件并展开详情，保留来源范围、报文侧搜索/方向条件及暂停状态；没有命中时
-保留当前筛选和选择，并提示已显示缓存的范围及待刷新记录。暂停期间不会为定位而强制刷新。
-报文空态分别说明关联范围缺失、待刷新和筛选无匹配；只有没有保留报文且没有这些限制时，
-才使用协议页面提供的当前状态提示。缓存为空不代表设备未发送或协议未采集。
+The event panel puts **Exceptions only** and **Latest exception** up front. Severity and categories are under **Filter…**, and active filters appear over the list. **Exceptions only** shows both warnings and errors and replaces a specific severity filter. Setting a severity or resetting filters exits this mode.
 
-接入方可通过 `sessionGroupId`、`sessionGroupLabel` 和 `sessionLabel` 提供连接尝试分组。
-存在分组记录时显示连接组选择器，组与通道、会话共同限定事件和报文；更换组会清除单次会话选择。
-最近异常也遵守当前组，重置筛选会清除组条件。选项从已显示的保留缓存产生，未刷新或已淘汰的
-记录不形成额外分组目录；选定组随导出筛选上下文保存。
-“清除事件筛选”会一并清除公共的组、通道和会话条件，保留报文侧独立搜索、方向等条件。
+**Latest exception** finds the newest warning or error in the displayed cache for the current channel and session. A match clears event-side search, severity, category, and correlation filters and opens the details. It preserves the source scope, frame-side search and direction filters, and pause status. With no match, the existing filters and selection remain, and the UI explains the range of the displayed cache and any pending records. It does not force a display refresh while paused.
 
-事件和报文的新增计数分别确认：用户向上滚动、展开历史事件或切换到未显示的列表时，
-保留该列表的新增提示；跟随到最新记录或主动跳到最新后再确认，尚未刷新的批次不提前确认。
-相邻帧时间差以当前筛选结果中的上一条可见报文为准，筛选或缓存裁剪后同步更新。
-只有时间来源和单调时基相同的记录才计算间隔；详情显示时间来源，不能把相邻帧间隔当作
-请求响应耗时。接入方未提供单调时间时使用 GUI 接收时的观察时间，并明确标注受界面调度影响。
+An empty frame list distinguishes missing correlation scope, pending display refresh, and no filter matches. Only when no frames are retained and none of these restrictions apply does it show the protocol page's current status message. An empty buffer does not establish that a device transmitted nothing or that the protocol captured nothing.
 
-全局搜索同时替换事件和报文的查询，两侧当前生效条件分别显示并可清除；关联导航造成两侧
-搜索不同时，输入框明确提示。异常定位在窄面板自动切换到事件页，到达边界与没有异常使用
-不同提示。事件详情可复制完整记录，包括端点、关联号、原始详情、时间来源和请求元数据。
-事件搜索同时匹配元数据的字段名和值，包括嵌套对象、列表、数字与布尔值；使用不区分大小写的
-普通关键词，仍与通道、会话、级别等筛选条件共同生效。报文侧继续按原有报文字段搜索。
-事件详情中的结构化请求参数和错误上下文以 JSON 显示，保留 0、false 和空对象；错误域、错误码
-仅在来源提供时显示。完整记录复制与 JSON 导出保留这些元数据及其类型。
+Integrations can group connection attempts through `sessionGroupId`, `sessionGroupLabel`, and `sessionLabel`. A selector appears when retained records have group data. The group, channel, and session constrain both event and frame views. Changing the group clears the individual session selection. Exception navigation respects the current group; resetting filters clears it. Group choices are derived from the displayed cache: pending and evicted records are not indexed separately. The selected group is retained with the export's filter context. Clearing event filters also clears shared group, channel, and session filters, while keeping independent frame filters such as search and direction.
 
-### 连续录制
+New event and frame counts are acknowledged independently. Scrolling back, expanding an older event, or switching away from one of the lists preserves that list's indicator. Following or jumping to the newest records acknowledges the indicator, but pending batches are not acknowledged early. An adjacent-frame interval uses the preceding visible frame in the current filter and updates as filters or cache trimming change. The interval is computed only when the records share the same timestamp source and monotonic clock. The detail view shows the timestamp source; an adjacent-frame interval is not a request-response duration. If the integration supplies no monotonic timestamp, GUI receive time is used and identified as an observation subject to UI scheduling.
 
-“导出… → 开始连续录制”把控制器**已受理的每条事件和报文**追加写入磁盘，用于长时间值守与间歇故障复现：
+Global search replaces both event and frame queries. Each view shows its own effective query, which can be cleared separately. If correlation navigation makes the two queries differ, the search box explains this. On narrow layouts, exception navigation switches to the event tab automatically. Reaching the beginning or end and finding no exceptions use different messages. An event's full record can be copied with endpoint, correlation, raw detail, time source, and request metadata.
 
-- 录制目录取“导出默认目录”，未设置时写入应用数据目录下的 `communicationlog/recordings`；
-  每次录制新建 `rec-YYYYMMDD-HHmmss` 会话子目录，目录内为 `part-0001.jsonl` 滚动分卷和
-  `session.json` 摘要（协议、起止时间、分卷数、行数、丢弃数与字节数）。
-- 每行一条 JSON：`{"kind":"event|frame","record":{…}}`，记录体与 JSON 导出 v2 的字段完全一致，
-  含 UTC 与单调时间来源、关联号、原始报文十六进制。
-- 不受界面保留上限、暂停显示、自动跟随和筛选条件影响；录制的是控制器受理的全部记录，
-  不是当前可见记录。
-- 写盘在独立线程执行，调用线程只做 JSON 编码并入队（上限 100000 行）；队列满或磁盘不可写时
-  丢弃新行并计数，不会阻塞协议回调或界面。界面状态栏显示“录制中 N 条”，有丢弃时同时显示数量；
-  停止后状态行给出分卷数、记录数与写入错误。
-- 分卷阈值默认 16 MiB，经统一 Settings Service 的 `communicationlog/recordingPartBytes`
-  调整（64 KiB–1 GiB）。录制文件是协议层 JSON Lines，不是 PCAP/PCAPNG，仍不能替代链路层抓包。
-- 写盘或刷新失败后立即停止写入并撤下“录制中”，持续显示录制错误；后续通信不清除该提示。
-  失败当前行、尚未写入的队列以及停止前送达的后续记录均计入丢弃。停止后保留计数和失败原因，
-  成功开始新录制才复位。摘要使用原子写入，增加 `finished`、`error`，便于识别未完成或失败的采集。
-  写入失败时尽力将当前分卷截回最后成功的完整行；恢复失败会另行提示尾部可能不完整，读取器仍严格校验文件。
+Event search matches metadata names and values, including nested objects, lists, numbers, and booleans. Case-insensitive plain keywords combine with the channel, session, and severity filters. Frame searches still use the original frame fields. Structured request arguments and error context are shown as JSON in event details, preserving zero, false, and empty objects. Error domain and code are shown only when supplied by the source. Full-record copy and JSON export retain metadata and value types.
 
-### 离线打开与复盘
+### Continuous Recording
 
-通信日志面板的“更多操作 → 打开离线日志…”打开独立查看窗口，支持本产品 v2 JSON 导出、
-单个 JSONL 分卷，或录制目录中的 `session.json`。选择摘要时按分卷编号读取其旁边的全部分卷，
-目录可整体转交到另一台机器，不使用摘要中的旧绝对路径定位文件。ZIP 诊断包需要先解压，
-再打开其中的通信快照或录制摘要。
+The continuous recording command under **Export…** writes every event and frame accepted by the controller to disk for extended observation and investigation of intermittent failures.
 
-读取在后台执行，成功后整体替换离线文档；读取中禁用重复打开，损坏文件、非法版本、重复编号、
-缺失分卷或末尾不完整 JSONL 行均明确报错并保留已有文档。离线会话复用筛选、异常定位、
-关联导航、字节与字段详情和导出，不替换在线缓存，不改变连接或连续录制。导入后保留全部记录，
-不会再次受在线缓存条数偏好裁剪。
+- Recordings use the default export directory, or `communicationlog/recordings` in the application data directory if none is set. Each recording creates a `rec-YYYYMMDD-HHmmss` subdirectory with rolling parts such as `part-0001.jsonl` and a `session.json` summary. The summary records protocol, start and end times, part and line counts, dropped records, and size in bytes.
+- Each line contains one JSON object, `{"kind":"event|frame","record":{…}}`. Record fields match JSON export v2, including UTC and monotonic time sources, correlation IDs, and full frame hex.
+- Display retention limits, pause, auto-follow, and filters do not limit recording. It records all accepted records, not just the visible ones.
+- A dedicated thread writes the files. The caller only encodes JSON and enqueues up to 100000 lines. A full queue or an unwritable disk drops and counts new lines instead of blocking protocol callbacks or the UI. The status shows the number written while recording and any drops. After stopping, it shows part count, record count, and any write error.
+- The default part size is 16 MiB. Use the shared Settings Service key `communicationlog/recordingPartBytes` to adjust it within 64 KiB–1 GiB. These files are protocol-layer JSON Lines, not PCAP/PCAPNG or replacements for link-layer captures.
+- A write or flush error stops writing immediately and removes the active-recording status. The error remains visible even if communication continues. The current failed line, remaining queued lines, and lines delivered before shutdown completes count as dropped. Preserve the count and failure reason until another recording starts successfully. The atomic summary includes `finished` and `error` to identify incomplete or failed sessions. On write failure the recorder attempts to truncate the current part to its last complete line. If truncation fails, it warns about an incomplete tail; the reader still validates the file strictly.
 
-“来源与范围”保留原导出上下文或录制摘要，包括省略、清空、丢弃、失败状态和未完成标记。
-重导出时原上下文保存在 `sourceContext` 中；查看器自身的零省略计数不表示原采集完整。
-离线窗口直接汇总已知的录制结束状态、丢弃、错误、源缓存省略与清空数量和筛选范围；信息
-缺失时不推断采集完整，原始上下文仍可在“来源与范围”中查看。
-默认总输入上限 128 MiB、20 万条记录、4096 个分卷，单个 JSONL 行最多 16 MiB；超限整体拒绝，
-不会只导入前半份。超限时可选择“分段打开分卷”打开 JSONL，每段最多 500 条和 16 MiB，
-以完整行作为边界，并可切换上一段、下一段；每段独立加载，筛选、关联和导出仅覆盖当前段。
-分卷本身不包含整段录制的摘要，不能据此判断整段录制完整；建议录制结束后再查看，避免正在
-写入的文件改变或出现未完成的尾行。单条记录超过 16 MiB 时仍无法读取。分段来源和字节范围
-随重导出保留。第一阶段不读取 PCAP/PCAPNG，也不重新解码协议字节。
-读取过程中或切换分段时发现文件大小、修改时间变化，会报错并保留当前已打开的内容；应停止
-录制后重新分段打开。该检查不能识别刻意保留相同大小和修改时间的文件替换。
+### Offline Review
 
-### 现场快照与导出范围
+Use the communication log's **More actions → Open offline log…** to open the independent viewer. It accepts the product's v2 JSON exports, individual JSONL parts, or a recording directory's `session.json`. Opening the summary loads adjacent parts in sequence. You can transfer the entire directory to another machine because it never uses old absolute paths from the summary to locate parts. Extract a ZIP diagnostic bundle before opening its communication snapshot or recording summary.
 
-普通“导出事件/报文”在打开保存对话框前冻结**当前筛选下已显示的记录**；后续新流量、清空、
-筛选变化和选择保存路径所用的时间不改变这份数据。暂停期间尚未刷新的记录不进入普通导出。
-写盘失败保留冻结数据，可从“重试上次导出”选择新路径；新流量不会清除保存失败提示。
+Files load in the background. A successful load replaces the offline document as one operation, and repeat opens are disabled while loading. A damaged file, invalid version, duplicate part number, missing part, or incomplete trailing JSONL line produces an error and preserves the already-open document. The offline viewer reuses filters, exception navigation, correlations, byte and field details, and exports. It neither replaces the live buffer nor changes connections or recording. It retains all imported records without applying the live cache limit again.
 
-“通信快照”立即冻结当前日志控制器已收到的**全部保留记录和待刷新记录**，同时包含事件与报文，
-不受搜索或会话筛选影响，不改变通信、暂停或列表状态。确认框说明捕获时间、记录数、会话范围、
-已省略及已清空数量，包含会话身份不明的记录时也会提示。保存对话框关闭或保存失败后保留原快照，
-可通过底栏“继续保存”或导出菜单重试；可明确确认放弃，或放弃并重新捕获。
-离线日志存在未保存快照时，须先保存或放弃后才能打开其他文件；快照仅保存在当前会话的内存中。
-保存成功后可通过底栏“打开快照”在离线查看器中打开，也可从导出菜单再次保存或打开。
-快照边界是日志控制器已收到的记录，不包括仍在协议线程或 Qt 回调队列中的数据。
-通信快照 JSON 写盘前按实际编码大小和记录数检查离线查看器的默认上限；超限不覆盖目标文件，
-保留冻结数据并提示缩小缓存范围后重新捕获。编码和写盘仍在后台线程完成。
+**Source and scope** preserves the original export context or recording summary, including omission, clear, and drop counts, failure state, and incomplete markers. A re-export stores that context in `sourceContext`; a zero omission count in the viewer does not mean the original capture was complete. The viewer summarizes known completion state, drops, errors, source cache omissions and clears, and filter scope. Missing information never implies a complete capture. The original context remains in **Source and scope**.
 
-面板仍使用有界缓存：事件默认最多 1000 条、超限裁剪至 900 条，报文默认最多 500 条、
-超限裁剪至 450 条；两种记录各有 500 条待刷新队列。保留上限可在“更多操作 → 日志设置…”
-中调整（200–20000），降低上限会立即裁剪已缓存记录，设置经统一 Settings Service 保存在
-`communicationlog` 分组。暂停显示和停止自动跟随均不能防止后续采集淘汰旧记录。
-现场快照不会恢复此前已省略或清空的内容，也不等于连续磁盘录制。
+The default input limits are 128 MiB, 200,000 records, and 4096 parts, with a maximum of 16 MiB per JSONL line. Oversized sets are rejected as a whole, not partially imported. To inspect an oversized individual JSONL part, open it in segments of at most 500 records and 16 MiB, bounded by complete lines. You can move to the previous or next segment. Each loads separately, and filter, correlation, and export cover only the current segment. A part lacks the whole recording's summary and does not demonstrate completeness. Prefer opening a file after recording ends to avoid concurrent changes or an unfinished final line. Individual records over 16 MiB are still unsupported. Re-export retains the segment source and byte range. This implementation does not read PCAP/PCAPNG or re-decode protocol bytes.
 
-界面导出的 JSON 使用 `schema: powercomm.communication-log`、`version: 2` 对象容器，
-包含 `kind`（`events`、`frames` 或 `snapshot`）、`context`、`events` 与 `frames`。
-相较旧版顶层记录数组，接收方需读取相应的 `events` / `frames` 数组。`context` 保存冻结
-时间、范围、暂停状态、筛选条件、保留/待刷新数量、队列省略/容量裁剪/历史清空计数，以及
-本次导出记录的首末序号。关联筛选另外保存实际限定的协议、通道、会话和记录编号集合，
-不依赖另一份导出才能解释范围。记录分别保留 UTC 的 `timestampSource`、单调时间的
-`monotonicSource` 和 `monotonicClock`；一项缺失时由 GUI 补值，不冒充另一项的采集来源。
-64 位序号和计数使用十进制字符串，避免 JSON 消费端精度丢失。TXT 包含同一份范围信息、可读摘要及完整结构化
-记录。两种格式都明确说明它们来自有限缓存，不能仅凭文件缺少某条报文断言该报文没有发生。
+If the file's size or modification time changes during a load or segment transition, the viewer reports an error and preserves the current content. Stop the recording before reopening in segments. This check cannot detect a replacement deliberately made with the same size and modification time.
 
-从报文定位关联事件会清除事件侧的搜索、级别和分类条件，并按报文的协议、通道、会话及
-关联号限定结果；缺少身份或关联号时保留原筛选并提示原因。
-IEC104 客户端的总召失败保留请求所属会话与端点；服务端记录连接数上限拒绝和 I 帧 T1
-确认超时，后者保留会话、超时参数及是否保留连接的信息。尚未建立连接的拒绝记录不生成会话号。
+### Communication Snapshots and Export Scope
 
-进程日志不直接进入 `CommunicationLogPanel`，高频报文也不会通过平台的普通日志通知刷新 UI。
-若后续提供运行日志页面，应单独消费 `LogManager::messageLogged`，不得把纯文本通知转换成伪造
-的协议记录。
+Ordinary event/frame export freezes **the currently displayed records under the active filters** before showing a save dialog. Later traffic, clearing, filter edits, and time spent selecting a destination do not change frozen data. Pending paused records are not included. A write failure keeps the frozen data so the last export can be retried at a new destination. New traffic does not clear a save error.
 
-## 用户诊断入口
+A **communication snapshot** freezes **all retained and pending records currently accepted by the controller**, including both events and frames. It ignores search and session filters and does not alter communication, pause, or the list state. Confirmation shows the capture time, record count, session scope, and omitted and cleared counts. It also flags records with an unknown session. Canceling the save dialog or a save error preserves the original snapshot. Use the footer's resume-save action or the export menu to retry, or explicitly discard or recapture it.
 
-完整工具集的设置页与协议独立程序标题栏的设置弹窗都提供“打开日志目录”和“导出诊断包”。
-日志设置中的导出默认目录同时作为普通导出与现场快照保存对话框的起始位置，未设置时交给系统默认。
-诊断包是标准 ZIP 文件，基础内容为
-`diagnostics.txt` + `logs/system|communication|performance/<按日期命名的日志>`，
-即保留上述三个目录的层级；`diagnostics.txt` 附带应用版本、Qt 版本、操作系统和导出时间摘要。
-独立 PowerComm104 还显式提供客户端与服务端的通信日志，诊断包附带每端当前保留和待刷新
-记录的 v2 JSON 快照，以及存在时的最近一次连续录制；无需停止连接或录制。清单记录快照范围、
-录制状态、冻结时的文件边界和未纳入的字节；活动 JSONL 只保存冻结边界内的完整行。
-录制摘要取自录制器的内存值快照，清单标明其来源，避免读取活动摘要文件妨碍停止录制时的原子更新；
-摘要写盘失败时仍可随包保存最终错误和现存分卷。
-录制和进程日志在后台复制、打包，源控制器关闭不影响已冻结任务。超出大小或文件数量限制、
-源文件无法读取或文件不安全时明确失败，不静默漏掉整份录制。其他入口未提供通信控制器时仍保存基础内容。
-诊断包最多包含 16 个通信来源、256 个文件，单文件 64 MiB、总量 256 MiB；单份录制还遵守
-离线读取的 128 MiB、20 万条记录及单行 16 MiB 上限，摘要最多 1 MiB。
-多连接场景下来源可能超过 16 个：导出不因此失败，优先收录有记录（含待刷新队列）的连接，
-再用空连接补足名额；有记录的来源仍超过 16 个时按调用方顺序保留前 16 个，未收录的来源写入清单
-`communicationSources.skipped`，已收录快照的 `sourceIndex` 与之一一对应，不静默丢弃证据。
-清单中每个来源的 `protocol` 使用来源显示名（客户端连接附带连接名），便于区分同一协议的多条连接；
-托管连接的日志组标识（`sessionGroupId`）带稳定连接 id，合并多份日志时组编号不会互相冲突。
-它不包含 QSettings、点表、已打开文档或文件分析结果。由于平台写盘是异步的，导出期间仍在队列中的
-最新少量记录可能不会进入本次诊断包。
+An offline log with an unsaved snapshot must be saved or discarded before opening another file. The snapshot is only held in memory for the current session. After saving, open it in the offline viewer from the footer or save/open it again from the export menu. The capture boundary is the set already accepted by the log controller, not events still queued in the protocol thread or Qt callbacks. Before writing snapshot JSON, the exporter checks the actual encoded size and count against the offline viewer's default limits. If exceeded, it does not overwrite the target, keeps the frozen data, and asks you to reduce the cache scope and recapture. Encoding and writing occur in the background.
 
-如果以后引入具有清单、根目录和明确打开/关闭生命周期的可保存诊断工作区，可再由产品显式把
-该根目录传给 `setContextDirectory()`；普通文件标签页和临时协议连接仍不能充当工程上下文。
+The default bounded cache holds up to 1000 events, trimming to 900 on overflow, and up to 500 frames, trimming to 450. Each also has a 500-record pending queue. The log settings under **More actions** allow retention between 200 and 20000. Lowering the limit trims the existing cache immediately and stores the limit in the shared Settings Service's `communicationlog` group. Pausing display or stopping auto-follow does not prevent eviction. Snapshots cannot restore records that were already omitted or cleared and are not a substitute for continuous disk recording.
 
-## IEC61850 现场诊断
+JSON exports are objects with `schema: powercomm.communication-log`, `version: 2`, `kind` (`events`, `frames`, or `snapshot`), `context`, `events`, and `frames`. Unlike the older top-level record array, consumers must read the appropriate `events` or `frames` array. The `context` records freeze time and scope, pause state, filters, retained and pending counts, queue omissions, capacity trims, clears, and the first and last record numbers. Correlation filters additionally save the actual protocol, channel, session, and matched record set so the scope is interpretable without another export. Records retain UTC `timestampSource` and monotonic `monotonicSource` and `monotonicClock` separately. When one is missing, the GUI fills it in rather than claiming the other as its source. Store 64-bit sequence numbers and counts as decimal strings to avoid consumer precision loss. TXT includes the same scope information, a readable summary, and complete structured records. Both formats identify their finite-cache source; an absent frame is not proof that it never occurred.
 
-IEC61850 两端的通信事件写入 `powercomm.comm`；错误包含 Core 错误码与上下文，客户端
-包含会话、通道、远端和操作编号。辅助 IP 错误由 GUI 收取 IPC 结果并持久记录。
+Navigating from a frame to a correlated event clears event-side search, severity, and category and limits results to the frame's protocol, channel, session, and correlation ID. If either identity or correlation is missing, the current filters remain and the UI gives a reason. IEC 104 client interrogation failures preserve request session and endpoint. The server records connection-limit rejections and I-frame T1 acknowledgment timeouts. A timeout includes session, timeout parameters, and whether the connection was retained. A rejection before session establishment has no session ID.
 
-要保留完整 MMS 帧，在启动前设置：
+Process logs do not feed `CommunicationLogPanel` directly, and high-frequency frames do not update the UI from the platform's ordinary log notifications. If a separate runtime log page is introduced, consume `LogManager::messageLogged` independently. Never turn plain text notifications into fabricated protocol records.
+
+## User Diagnostics
+
+Settings in the full suite and the title-bar settings dialog in standalone protocol tools offer **Open log directory** and **Export diagnostic bundle**. The default export directory is also the initial location for both ordinary exports and snapshots. If unset, use the system default.
+
+A bundle is a standard ZIP containing `diagnostics.txt` and date-named logs under `logs/system`, `logs/communication`, and `logs/performance`, preserving the hierarchy. `diagnostics.txt` includes app and Qt versions, OS, and export time. Standalone PowerComm104 supplies client and server communication logs explicitly: the bundle adds v2 JSON snapshots of retained and pending data for each side, plus the latest continuous recording if available. No connection or recording needs to stop. The manifest identifies snapshot scope, recording state, frozen file boundaries, and bytes left out. An active JSONL part contributes only complete lines within the frozen boundary.
+
+The recording summary is a snapshot of the recorder's in-memory values; the manifest identifies that source. This avoids reading an active summary and interfering with the recorder's atomic update at stop. If the summary write failed, the bundle can still hold the final error and existing parts. File copies and ZIP generation run in the background; closing the source controller does not alter a frozen job. A size or file-count violation, unsafe file, or read failure is reported explicitly rather than silently dropping an entire recording. Entry points without a communication controller still produce the base content.
+
+Bundles allow up to 16 communication sources and 256 files, with 64 MiB per file and 256 MiB total. Each recording must also satisfy offline limits of 128 MiB, 200,000 records, 16 MiB per line, and 1 MiB for its summary. If there are more than 16 sources, the export still runs. It prioritizes connections with retained or pending data, then fills available slots with empty connections. If more than 16 are nonempty, the first 16 in caller order are included. Omitted sources are listed under `communicationSources.skipped`; the collected snapshots have corresponding `sourceIndex` entries. Evidence is not silently omitted.
+
+A source's `protocol` uses the source display name, including connection names for clients, to distinguish multiple connections for one protocol. A managed connection's `sessionGroupId` embeds a stable connection ID to avoid collisions when logs are combined. The bundle does not include QSettings, point tables, opened documents, or file analysis results. Because platform writes are asynchronous, recent queued process records may not appear in the bundle.
+
+If a persistable diagnostic workspace is introduced with a manifest, root directory, and explicit open/close lifecycle, the product may pass its root to `setContextDirectory()`. Ordinary document tabs and temporary protocol connections are not project contexts.
+
+## IEC 61850 Field Diagnostics
+
+Both IEC 61850 roles write communication events to `powercomm.comm`. Errors carry Core codes and context; client records include session, channel, remote peer, and operation ID. The GUI persists auxiliary-IP errors received via IPC.
+
+To retain full MMS frames, set the following before launch:
 
 ```bash
 QT_LOGGING_RULES='*.debug=false;powercomm.comm.packet.*=false;powercomm.comm.packet.mms=true' ./powercomm61850
 ```
 
-PowerShell 使用同一规则设置 `$env:QT_LOGGING_RULES`。报文写入
-`communication/YYYYMMDD_mms.log`，包含完整 TPKT 十六进制、方向；客户端带远端，
-libiec61850 服务端带 IED/AccessPoint。服务端该观察点没有 association 身份，不代表能按
-客户端拆分每一帧。页面预览仍有界，截断和遗漏不等于协议丢包；完整现场证据应及时导出。
+PowerShell uses the same rules in `$env:QT_LOGGING_RULES`. Packet logs go to `communication/YYYYMMDD_mms.log` and contain full TPKT hexadecimal and direction. Client records include the remote peer, while libiec61850 server records include IED/AccessPoint. The server's observation point does not include an association ID, so it does not identify a client for every raw frame. The display preview remains bounded: truncation or omission is not protocol loss. Export complete evidence promptly.
 
-| 症状 | 定位顺序 |
+| Symptom | What to check |
 | --- | --- |
-| 无法关联 | 查看 error 事件与 Core errorCode/context；核对本机出口、地址端口、COTP/ACSE 响应与超时 |
-| TCP 在但装置不回答 | 查 HEALTH/READ 超时；客户端超时断开后保留最后快照，人工重连 |
-| 写入/遥控被拒绝 | 先确认远端浏览完成及工程核验通过，再核对控制对象、编码和 SBO 模式 |
-| 报告与回读值不同 | 分别查看 REPORT 与 READ 编号；报告异步到达，不能用到达顺序代替装置时间 |
-| 多客户端事件看似串线 | 连接/报告事件用 associationId；原始帧身份未知时结合 IED/AP 及外部抓包定位 |
-| 辅助 IP 配置/清理失败 | 查看退出码、DAD、回读或回滚错误，以及仍待恢复的地址；不要反复覆盖恢复记录 |
-| 大工程刷新不完整 | 自动刷新分轮覆盖全部可见点；手动单轮上限 512，可过滤缩小范围 |
+| Cannot associate | Review error events and Core errorCode/context, then verify the local interface, endpoint, COTP/ACSE responses, and timeouts. |
+| TCP is connected but the device does not answer | Inspect HEALTH/READ timeouts. The client retains its last snapshot after a timeout disconnect; reconnect manually. |
+| Write or control rejected | Confirm remote browsing completed and engineering verification passed, then check the control object, encoding, and SBO mode. |
+| Reports differ from readback values | Inspect REPORT and READ identifiers independently. Reports arrive asynchronously; arrival order does not replace device time. |
+| Multi-client events appear mixed | Use associationId for connection and report events. When raw-frame identity is unknown, correlate IED/AP and external captures. |
+| Auxiliary-IP setup or cleanup fails | Inspect exit code, DAD, readback or rollback errors, and addresses still pending restoration. Do not repeatedly overwrite the recovery record. |
+| Large model does not refresh all at once | Automatic refresh covers visible points in batches. A manual batch is limited to 512; filter the list to narrow it. |
 
-点表读取状态和本地接收时间不等同于设备 q/t；相邻帧时间差也不等同于请求响应耗时。
+Point reading state and local receive time do not represent device q/t. Adjacent-frame intervals do not represent request-response duration.

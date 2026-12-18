@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>IEC104 离线诊断页原型 · PowerCommTools</title>
+<title>IEC 104 Offline Diagnostics Prototype · PowerCommTools</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   :root {
@@ -38,7 +38,7 @@
     border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
     box-shadow: 0 10px 30px rgba(11,45,103,.14);
   }
-  /* 标题栏 */
+  /* Title bar */
   .titlebar {
     height: 44px; background: var(--surface); border-bottom: 1px solid var(--divider);
     display: flex; align-items: center; padding: 0 14px; gap: 9px;
@@ -51,7 +51,7 @@
   }
   .win-btn.close:hover { background: var(--danger-soft); color: var(--danger); }
 
-  /* 工作区页签 */
+  /* Workspace tabs */
   .tabs {
     height: 40px; display: flex; align-items: flex-end; gap: 4px;
     padding: 0 14px; background: var(--surface); border-bottom: 1px solid var(--border);
@@ -71,7 +71,7 @@
 
   .body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
 
-  /* 页头 */
+  /* Page header */
   .pagehead {
     display: flex; align-items: center; gap: 10px; background: var(--surface);
     border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
@@ -87,7 +87,7 @@
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn[disabled] { opacity: .45; }
 
-  /* 文档信息条 */
+  /* Document summary bar */
   .docbar {
     display: flex; align-items: stretch; gap: 0; background: var(--surface);
     border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
@@ -114,7 +114,7 @@
   .metric .v.warn { color: var(--warn); }
   .metric .v.mono { font-family: Consolas, monospace; font-size: 11px; }
 
-  /* 主区 */
+  /* Main area */
   .main { display: flex; gap: 10px; height: 486px; }
   .panel {
     background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
@@ -131,7 +131,7 @@
     border: 1px solid var(--border); border-radius: 9px; padding: 1px 7px;
   }
 
-  /* 连接列表 */
+  /* Connection list */
   .connections { width: 312px; flex: none; }
   .conn {
     padding: 8px 10px; border-bottom: 1px solid var(--divider); display: flex;
@@ -154,7 +154,7 @@
   .chip.bad { color: var(--danger); background: var(--danger-soft); border-color: #f6c8cf; }
   .chip.info { color: var(--secondary); background: var(--surface-muted); border-color: var(--border); }
 
-  /* 时间线 */
+  /* Timeline */
   .timeline { flex: 1; min-width: 0; }
   .filterbar {
     display: flex; align-items: center; gap: 6px; padding: 6px 8px;
@@ -199,7 +199,7 @@
   .trow .f.u { color: var(--warn); }
   .trow .pk { color: var(--accent-dark); text-decoration: underline dotted; }
 
-  /* 详情抽屉 */
+  /* Details drawer */
   .drawer {
     border-top: 1px solid var(--border); background: var(--surface);
     display: flex; gap: 0; height: 208px; flex: none; border-radius: 10px;
@@ -224,7 +224,7 @@
   .hex mark { background: #fff2b8; color: var(--primary); border-radius: 2px; padding: 0 1px; }
   .hex .off { color: var(--muted); margin-right: 8px; }
 
-  /* 状态视图 */
+  /* State views */
   .state { height: 486px; display: flex; align-items: center; justify-content: center; }
   .state .card { width: 460px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
   .state .icon {
@@ -238,7 +238,7 @@
 
   .hidden { display: none !important; }
 
-  /* 原型控制条与说明 */
+  /* Prototype controls and notes */
   .proto-bar {
     width: 1320px; max-width: 100%; display: flex; align-items: center; gap: 8px;
     background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 8px 14px;
@@ -258,17 +258,17 @@
 <body>
 
 <div class="proto-bar">
-  <b>状态切换</b>
-  <button class="btn on" data-state="ready">已就绪</button>
-  <button class="btn" data-state="loading">加载中</button>
-  <button class="btn" data-state="failed">加载失败</button>
-  <button class="btn" data-state="empty">未打开</button>
-  <span style="color:var(--muted)">← 点一下看各状态的空/忙/错表现</span>
+  <b>Preview state</b>
+  <button class="btn on" data-state="ready">Ready</button>
+  <button class="btn" data-state="loading">Loading</button>
+  <button class="btn" data-state="failed">Load failed</button>
+  <button class="btn" data-state="empty">No file</button>
+  <span style="color:var(--muted)">← Click to preview empty, loading and error states</span>
 </div>
 
 <div class="shell">
   <div class="titlebar">
-    <span class="title">PowerComm · 电力通信调试工具</span>
+    <span class="title">PowerComm · Power Communication Tools</span>
     <span class="spacer"></span>
     <span class="win-btn">—</span>
     <span class="win-btn">□</span>
@@ -276,45 +276,45 @@
   </div>
 
   <div class="tabs">
-    <div class="tab">客户端</div>
-    <div class="tab">服务端</div>
-    <div class="tab">通信日志</div>
-    <div class="tab active">离线诊断 <span class="new">新</span></div>
+    <div class="tab">Client</div>
+    <div class="tab">Server</div>
+    <div class="tab">Communication Log</div>
+    <div class="tab active">Offline Diagnostics <span class="new">New</span></div>
   </div>
 
   <div class="body">
     <div class="pagehead">
       <div>
-        <h1>离线诊断</h1>
-        <div class="sub">导入 PCAP / PCAPNG，离线查看连接、过程与异常依据 · 不连接设备</div>
+        <h1>Offline Diagnostics</h1>
+        <div class="sub">Import PCAP / PCAPNG to review connections, exchanges and evidence offline without connecting to a device.</div>
       </div>
       <span class="spacer"></span>
-      <button class="btn primary">打开抓包…</button>
-      <button class="btn" id="btnReport">导出报告…</button>
-      <button class="btn" id="btnClose">关闭文档</button>
+      <button class="btn primary">Open Capture…</button>
+      <button class="btn" id="btnReport">Export Report…</button>
+      <button class="btn" id="btnClose">Close File</button>
     </div>
 
-    <!-- ===== 已就绪 ===== -->
+    <!-- ===== Ready ===== -->
     <div id="viewReady">
       <div class="docbar">
         <div class="file">
           <div class="name">capture-2404-20261026.pcapng</div>
-          <div class="path">D:\现场\莆田变\capture-2404-20261026.pcapng</div>
+          <div class="path">D:\Field\Putian Substation\capture-2404-20261026.pcapng</div>
         </div>
-        <div class="metric"><div class="k">大小 / 哈希</div><div class="v mono">18.4 MiB · 9f3c…a71b</div></div>
-        <div class="metric"><div class="k">接口</div><div class="v">2 个 · Ethernet</div></div>
-        <div class="metric"><div class="k">原始包 / 可分析</div><div class="v">42 318 / 42 190</div></div>
-        <div class="metric"><div class="k">时间范围</div><div class="v">10:24:31.882 – 10:31:07.204</div></div>
-        <div class="metric"><div class="k">证据限制</div><div class="v warn">128 包不支持</div></div>
+        <div class="metric"><div class="k">Size / hash</div><div class="v mono">18.4 MiB · 9f3c…a71b</div></div>
+        <div class="metric"><div class="k">Interfaces</div><div class="v">2 · Ethernet</div></div>
+        <div class="metric"><div class="k">Raw / analyzable</div><div class="v">42 318 / 42 190</div></div>
+        <div class="metric"><div class="k">Time range</div><div class="v">10:24:31.882 – 10:31:07.204</div></div>
+        <div class="metric"><div class="k">Evidence limits</div><div class="v warn">128 unsupported packets</div></div>
       </div>
 
       <div class="main" style="margin-top:10px">
         <div class="panel connections">
           <div class="panel-head">
-            <span class="t">连接</span>
+            <span class="t">Connections</span>
             <span class="count">2</span>
             <span class="spacer"></span>
-            <span style="font-size:10.5px;color:var(--muted)">按建链时间</span>
+            <span style="font-size:10.5px;color:var(--muted)">By connection time</span>
           </div>
           <div class="conn active">
             <div class="line1">
@@ -324,8 +324,8 @@
               <span class="gen">#1</span>
             </div>
             <div class="line2">
-              <span>1 842 帧</span><span>6m35s</span>
-              <span class="chip ok">完整握手</span>
+              <span>1,842 frames</span><span>6m35s</span>
+              <span class="chip ok">Full handshake</span>
             </div>
           </div>
           <div class="conn">
@@ -336,115 +336,115 @@
               <span class="gen">#2</span>
             </div>
             <div class="line2">
-              <span>96 帧</span><span>48s</span>
-              <span class="chip warn">中途开始</span>
-              <span class="chip warn">1 处缺口</span>
+              <span>96 frames</span><span>48s</span>
+              <span class="chip warn">Mid-session capture</span>
+              <span class="chip warn">1 gap</span>
             </div>
           </div>
           <div style="padding:8px 10px;font-size:10.5px;color:var(--muted);line-height:1.7">
-            未选中连接时不显示时间线；点连接可切换。
+            The timeline requires a selected connection. Click a connection to switch.
           </div>
         </div>
 
         <div class="panel timeline">
           <div class="filterbar">
-            <div class="search">搜索 IOA、点名、摘要…</div>
-            <div class="seg"><span class="on">全部</span><span>I</span><span>S</span><span>U</span></div>
-            <div class="seg"><span class="on">全部 COT</span><span>自发</span><span>总召</span><span>命令</span></div>
-            <div class="seg"><span>全部</span><span class="on">仅异常</span></div>
+            <div class="search">Search IOA, point name or summary…</div>
+            <div class="seg"><span class="on">All</span><span>I</span><span>S</span><span>U</span></div>
+            <div class="seg"><span class="on">All COT</span><span>Spontaneous</span><span>Interrogation</span><span>Command</span></div>
+            <div class="seg"><span>All</span><span class="on">Issues only</span></div>
             <span style="flex:1"></span>
-            <span style="font-size:10.5px;color:var(--muted)">1 842 帧 · 已筛选 1 842</span>
+            <span style="font-size:10.5px;color:var(--muted)">1,842 frames · 1,842 filtered</span>
           </div>
           <div class="thead">
-            <span>时间</span><span style="text-align:center">方向</span><span style="text-align:center">帧</span>
-            <span>类型（TI）</span><span>COT</span><span>IOA</span><span>摘要</span><span>包号</span>
+            <span>Time</span><span style="text-align:center">Direction</span><span style="text-align:center">Frame</span>
+            <span>Type (TI)</span><span>COT</span><span>IOA</span><span>Summary</span><span>Packet</span>
           </div>
           <div class="rows" id="rows">
-            <div class="trow"><span class="mono">10:24:31.882</span><span class="dir down">↓</span><span class="f i">I</span><span>M_SP_TB_1</span><span>自发</span><span class="mono">0x006001</span><span>合 · 质量 0x00</span><span class="pk mono">#1042</span></div>
-            <div class="trow"><span class="mono">10:24:31.901</span><span class="dir up">↑</span><span class="f s">S</span><span>—</span><span>—</span><span>—</span><span>接收确认 N(R)=13</span><span class="pk mono">#1045</span></div>
-            <div class="trow"><span class="mono">10:24:32.004</span><span class="dir down">↓</span><span class="f i">I</span><span>M_ME_TF_1</span><span>周期</span><span class="mono">0x004001</span><span>220.4 kV · 质量 0x00</span><span class="pk mono">#1048</span></div>
-            <div class="trow"><span class="mono">10:24:32.118</span><span class="dir down">↓</span><span class="f i">I</span><span>M_DP_TB_1</span><span>自发</span><span class="mono">0x005002</span><span>不确定 · 质量 0x00</span><span class="pk mono">#1051</span></div>
-            <div class="trow"><span class="mono">10:24:33.207</span><span class="dir down">↓</span><span class="f i">I</span><span>M_SP_TB_1</span><span>自发</span><span class="mono">0x006002</span><span>分 · 质量 0x00</span><span class="pk mono">#1057</span></div>
-            <div class="trow"><span class="mono">10:24:34.010</span><span class="dir up">↑</span><span class="f i">I</span><span>C_IC_NA_1</span><span>激活</span><span class="mono">0x000000</span><span>站总召 QOI=20</span><span class="pk mono">#1060</span></div>
-            <div class="trow"><span class="mono">10:24:34.028</span><span class="dir down">↓</span><span class="f i">I</span><span>C_IC_NA_1</span><span>激活确认</span><span class="mono">0x000000</span><span>站总召确认</span><span class="pk mono">#1063</span></div>
-            <div class="trow abnormal"><span class="mono">10:24:34.115</span><span class="dir down">↓</span><span class="f i">I</span><span>M_SP_TB_1</span><span>响应站召唤</span><span class="mono">0x006001</span><span class="warn-text">合 · 质量 0x80 IV 无效</span><span class="pk mono">#1066</span></div>
-            <div class="trow"><span class="mono">10:24:35.882</span><span class="dir down">↓</span><span class="f u">U</span><span>STARTDT act</span><span>—</span><span>—</span><span>启动数据传输</span><span class="pk mono">#1071</span></div>
-            <div class="trow abnormal"><span class="mono">10:24:47.204</span><span class="dir up">↑</span><span class="f i">I</span><span>C_IC_NA_1</span><span>激活</span><span class="mono">0x000000</span><span class="warn-text">疑似确认缺失 · 首帧后 13.1s 无过程</span><span class="pk mono">#1090</span></div>
-            <div class="trow"><span class="mono">10:24:48.004</span><span class="dir down">↓</span><span class="f s">S</span><span>—</span><span>—</span><span>—</span><span>接收确认 N(R)=37</span><span class="pk mono">#1099</span></div>
-            <div class="trow"><span class="mono">10:25:02.110</span><span class="dir down">↓</span><span class="f u">U</span><span>TESTFR act</span><span>—</span><span>—</span><span>链路测试</span><span class="pk mono">#1120</span></div>
-            <div class="trow"><span class="mono">10:25:02.128</span><span class="dir up">↑</span><span class="f u">U</span><span>TESTFR con</span><span>—</span><span>—</span><span>测试确认</span><span class="pk mono">#1121</span></div>
-            <div class="trow"><span class="mono">10:31:07.204</span><span class="dir up">↑</span><span class="f u">U</span><span>STOPDT act</span><span>—</span><span>—</span><span>停止数据传输</span><span class="pk mono">#1842</span></div>
+            <div class="trow"><span class="mono">10:24:31.882</span><span class="dir down">↓</span><span class="f i">I</span><span>M_SP_TB_1</span><span>Spontaneous</span><span class="mono">0x006001</span><span>Closed · Quality 0x00</span><span class="pk mono">#1042</span></div>
+            <div class="trow"><span class="mono">10:24:31.901</span><span class="dir up">↑</span><span class="f s">S</span><span>—</span><span>—</span><span>—</span><span>Acknowledgment N(R)=13</span><span class="pk mono">#1045</span></div>
+            <div class="trow"><span class="mono">10:24:32.004</span><span class="dir down">↓</span><span class="f i">I</span><span>M_ME_TF_1</span><span>Cyclic</span><span class="mono">0x004001</span><span>220.4 kV · Quality 0x00</span><span class="pk mono">#1048</span></div>
+            <div class="trow"><span class="mono">10:24:32.118</span><span class="dir down">↓</span><span class="f i">I</span><span>M_DP_TB_1</span><span>Spontaneous</span><span class="mono">0x005002</span><span>Indeterminate · Quality 0x00</span><span class="pk mono">#1051</span></div>
+            <div class="trow"><span class="mono">10:24:33.207</span><span class="dir down">↓</span><span class="f i">I</span><span>M_SP_TB_1</span><span>Spontaneous</span><span class="mono">0x006002</span><span>Open · Quality 0x00</span><span class="pk mono">#1057</span></div>
+            <div class="trow"><span class="mono">10:24:34.010</span><span class="dir up">↑</span><span class="f i">I</span><span>C_IC_NA_1</span><span>Activation</span><span class="mono">0x000000</span><span>Station interrogation QOI=20</span><span class="pk mono">#1060</span></div>
+            <div class="trow"><span class="mono">10:24:34.028</span><span class="dir down">↓</span><span class="f i">I</span><span>C_IC_NA_1</span><span>Activation confirmation</span><span class="mono">0x000000</span><span>Station interrogation confirmed</span><span class="pk mono">#1063</span></div>
+            <div class="trow abnormal"><span class="mono">10:24:34.115</span><span class="dir down">↓</span><span class="f i">I</span><span>M_SP_TB_1</span><span>Interrogated by station</span><span class="mono">0x006001</span><span class="warn-text">Closed · Quality 0x80 (IV, invalid)</span><span class="pk mono">#1066</span></div>
+            <div class="trow"><span class="mono">10:24:35.882</span><span class="dir down">↓</span><span class="f u">U</span><span>STARTDT act</span><span>—</span><span>—</span><span>Start data transfer</span><span class="pk mono">#1071</span></div>
+            <div class="trow abnormal"><span class="mono">10:24:47.204</span><span class="dir up">↑</span><span class="f i">I</span><span>C_IC_NA_1</span><span>Activation</span><span class="mono">0x000000</span><span class="warn-text">Possible missing confirmation · no exchange for 13.1s after the first frame</span><span class="pk mono">#1090</span></div>
+            <div class="trow"><span class="mono">10:24:48.004</span><span class="dir down">↓</span><span class="f s">S</span><span>—</span><span>—</span><span>—</span><span>Acknowledgment N(R)=37</span><span class="pk mono">#1099</span></div>
+            <div class="trow"><span class="mono">10:25:02.110</span><span class="dir down">↓</span><span class="f u">U</span><span>TESTFR act</span><span>—</span><span>—</span><span>Link test</span><span class="pk mono">#1120</span></div>
+            <div class="trow"><span class="mono">10:25:02.128</span><span class="dir up">↑</span><span class="f u">U</span><span>TESTFR con</span><span>—</span><span>—</span><span>Test confirmation</span><span class="pk mono">#1121</span></div>
+            <div class="trow"><span class="mono">10:31:07.204</span><span class="dir up">↑</span><span class="f u">U</span><span>STOPDT act</span><span>—</span><span>—</span><span>Stop data transfer</span><span class="pk mono">#1842</span></div>
           </div>
         </div>
       </div>
 
       <div class="drawer" style="margin-top:10px">
         <div class="col">
-          <h4>报文</h4>
-          <div class="kv"><span class="k">方向</span><span class="v">子站 → 主站（↓ #1042）</span></div>
-          <div class="kv"><span class="k">时间</span><span class="v">10:24:31.882（抓包时标）</span></div>
-          <div class="kv"><span class="k">流偏移</span><span class="v">1 234 字节 · 来源 #1042–#1043</span></div>
+          <h4>Frame</h4>
+          <div class="kv"><span class="k">Direction</span><span class="v">Outstation → master (↓ #1042)</span></div>
+          <div class="kv"><span class="k">Time</span><span class="v">10:24:31.882 (capture timestamp)</span></div>
+          <div class="kv"><span class="k">Stream offset</span><span class="v">1,234 bytes · from #1042–#1043</span></div>
           <div class="kv"><span class="k">N(S)/N(R)</span><span class="v">12 / 7</span></div>
-          <div class="kv"><span class="k">原始包</span><span class="v" style="color:var(--accent-dark)">#1042、#1043（点击定位）</span></div>
+          <div class="kv"><span class="k">Raw packets</span><span class="v" style="color:var(--accent-dark)">#1042, #1043 (click to jump)</span></div>
         </div>
         <div class="col">
-          <h4>ASDU 字段（字节偏移可回指）</h4>
+          <h4>ASDU fields (with byte offsets)</h4>
           <div class="fields">
             <div class="fr"><span class="fn">TypeID</span><span class="fv">30 M_SP_TB_1</span><span class="fb">6 / 1</span></div>
-            <div class="fr"><span class="fn">COT</span><span class="fv">3 自发</span><span class="fb">8 / 2</span></div>
-            <div class="fr"><span class="fn">公共地址</span><span class="fv">1</span><span class="fb">10 / 2</span></div>
+            <div class="fr"><span class="fn">COT</span><span class="fv">3 Spontaneous</span><span class="fb">8 / 2</span></div>
+            <div class="fr"><span class="fn">Common address</span><span class="fv">1</span><span class="fb">10 / 2</span></div>
             <div class="fr"><span class="fn">IOA</span><span class="fv">0x006001</span><span class="fb">12 / 3</span></div>
-            <div class="fr"><span class="fn">值 / 品质</span><span class="fv">1（合） · 0x00</span><span class="fb">15 / 2</span></div>
-            <div class="fr"><span class="fn">时标</span><span class="fv">CP56Time2a 10:24:31.882</span><span class="fb">17 / 7</span></div>
+            <div class="fr"><span class="fn">Value / quality</span><span class="fv">1 (Closed) · 0x00</span><span class="fb">15 / 2</span></div>
+            <div class="fr"><span class="fn">Timestamp</span><span class="fv">CP56Time2a 10:24:31.882</span><span class="fb">17 / 7</span></div>
           </div>
         </div>
         <div class="col">
-          <h4>原始字节（高亮为当前字段）</h4>
+          <h4>Raw bytes (selected field highlighted)</h4>
           <div class="hex">
             <div><span class="off">0000</span>68 1B <b>0C 00</b> <b>07 00</b> <mark>1E 01 03 00 01 00</mark> 01 60 00 01 00 82 3B 12 0A 1A 0A 1A</div>
             <div style="margin-top:6px;color:var(--muted);font-size:10px">
-              APCI 6 字节 + ASDU 21 字节；高亮段 = TypeID…IOA
+              APCI 6 bytes + ASDU 21 bytes; highlight = TypeID…IOA
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- ===== 加载中 ===== -->
+    <!-- ===== Loading ===== -->
     <div id="viewLoading" class="state hidden">
       <div class="card">
         <div class="icon">↻</div>
-        <h3>正在解析 capture-2404-20261026.pcapng…</h3>
-        <p>读取容器 → 网络解码 → TCP 重组 → APDU 分帧。当前文件已有离线文档保留，取消不会影响它。</p>
+        <h3>Parsing capture-2404-20261026.pcapng…</h3>
+        <p>Read container → decode network → reassemble TCP → extract APDUs. Canceling leaves the existing offline file open.</p>
         <div class="progress"><i></i></div>
-        <div style="font-size:11px;color:var(--muted)">已读 19 412 / 42 318 包 · 用时 3.1s</div>
-        <button class="btn">取消</button>
+        <div style="font-size:11px;color:var(--muted)">Read 19,412 / 42,318 packets · elapsed 3.1s</div>
+        <button class="btn">Cancel</button>
       </div>
     </div>
 
-    <!-- ===== 加载失败 ===== -->
+    <!-- ===== Load failed ===== -->
     <div id="viewFailed" class="state hidden">
       <div class="card">
         <div class="icon" style="background:var(--danger-soft);color:var(--danger)">!</div>
-        <h3>无法解析该文件</h3>
-        <p>文件在读取过程中被改写，无法保证哈希与解析针对同一份内容。已保留之前的离线文档，未发布混合版本的结果。</p>
+        <h3>Could Not Parse This File</h3>
+        <p>The file changed while reading. The hash and parse may no longer describe the same content. The previous offline file is still open; no mixed results were displayed.</p>
         <div style="display:flex;gap:8px">
-          <button class="btn primary">重试</button>
-          <button class="btn">换个文件…</button>
+          <button class="btn primary">Retry</button>
+          <button class="btn">Choose Another File…</button>
         </div>
       </div>
     </div>
 
-    <!-- ===== 未打开 ===== -->
+    <!-- ===== No file ===== -->
     <div id="viewEmpty" class="state hidden">
       <div class="card">
         <div class="icon">⇩</div>
-        <h3>还没有打开抓包文件</h3>
-        <p>支持 PCAP / PCAPNG（Ethernet、VLAN、Linux cooked、Raw IP；IPv4/IPv6 非分片 TCP）。<br>
-           也可以继续用通信日志页查看 JSON / JSONL 录制。</p>
-        <button class="btn primary">打开抓包…</button>
+        <h3>No Capture File Open</h3>
+        <p>Supports PCAP / PCAPNG (Ethernet, VLAN, Linux cooked and raw IP; non-fragmented IPv4/IPv6 TCP).<br>
+           Use Communication Log to inspect JSON / JSONL recordings.</p>
+        <button class="btn primary">Open Capture…</button>
         <div style="font-size:11px;color:var(--muted);margin-top:6px">
-          单文件 ≤ 128 MiB、≤ 20 万包；本页不改变在线连接与录制。
+          Up to 128 MiB and 200,000 packets per file. This page does not change live connections or recordings.
         </div>
       </div>
     </div>
@@ -452,15 +452,15 @@
 </div>
 
 <div class="note">
-  <b>布局与交互说明（评审要点）</b>
+  <b>Layout and Interaction Review</b>
   <ol>
-    <li><b>页签位置</b>：作为 104 工作区第 4 个页签「离线诊断」，与客户端 / 服务端 / 通信日志并列；复用现成的日志筛选与报文详情语义，不新造一套。</li>
-    <li><b>文档信息条</b>：路径、大小、SHA-256、接口、原始包/可分析包、时间范围、证据限制。哈希与解析针对同一份冻结输入；「不支持」的包计入第 6 格而不是静默丢掉。</li>
-    <li><b>连接列表在左</b>：按建链时间排列，显示四元组、帧数、时长与状态标签（完整握手 / 中途开始 / 缺口 / 重同步）。同一四元组重连另起一代（#2）。</li>
-    <li><b>时间线在右</b>：时间、方向、帧类型、TI 名称、COT、IOA、摘要、包号。异常行左侧红条 + 红色摘要，不靠颜色单独表意；点击包号可跳原始包。</li>
-    <li><b>详情抽屉常驻底部</b>：报文身份 + ASDU 字段（带字节偏移）+ 原始字节高亮。三栏信息固定，不弹窗打断浏览。</li>
-    <li><b>四种状态都画了</b>：未打开（说明范围与上限）、加载中（可取消、旧文档保留）、失败（明确“被改写/混合版本”这类原因）、就绪。加载期间切页签不影响在线连接与录制。</li>
-    <li><b>未做的部分</b>：实时抓包（第三阶段）、多文件合并、IP 分片重组、TLS 解密；报告导出只包含本页可见范围 + 显式选择的原始包。</li>
+    <li><b>Tab placement:</b> Offline Diagnostics is the fourth IEC 104 workspace tab alongside Client, Server and Communication Log, using the existing filtering and frame-details patterns.</li>
+    <li><b>Document summary:</b> Path, size, SHA-256, interfaces, raw/analyzable packet counts, time range and evidence limits. The hash and parser use the same frozen input; unsupported packets count toward the sixth field instead of being silently dropped.</li>
+    <li><b>Connection list:</b> The left pane sorts by connection time and shows endpoints, frame count, duration and status (full handshake, mid-session capture, gap or resync). A reconnect with the same four-tuple gets a new instance (#2).</li>
+    <li><b>Timeline:</b> The right pane shows time, direction, frame type, TI, COT, IOA, summary and packet ID. A red marker and explanatory text flag issues without relying on color alone. Click a packet ID to jump to the raw packet.</li>
+    <li><b>Persistent bottom drawer:</b> Three fixed columns show frame identity, ASDU fields with byte offsets, and highlighted raw bytes without interrupting browsing.</li>
+    <li><b>Four preview states:</b> No file (supported formats and limits), Loading (cancelable; retains previous file), Failed (specific errors such as changed input), and Ready. Switching tabs while loading never interrupts live connections or recordings.</li>
+    <li><b>Out of scope:</b> Live capture (phase three), merging files, IP fragment reassembly and TLS decryption. Export covers the visible range and explicitly selected raw packets only.</li>
   </ol>
 </div>
 
@@ -479,7 +479,7 @@
       Object.entries(views).forEach(([key, node]) => {
         node.classList.toggle('hidden', key !== target);
       });
-      // 未就绪状态不提供报告/关闭入口，避免出现“没有文档却能导出”。
+      // Disable report and close actions when no document is ready.
       const hasDoc = target === 'ready' || target === 'loading';
       document.getElementById('btnReport').toggleAttribute('disabled', !hasDoc);
       document.getElementById('btnClose').toggleAttribute('disabled', !hasDoc);

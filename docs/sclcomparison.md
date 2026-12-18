@@ -1,8 +1,10 @@
-# 文件浏览：SCL 版本对比
+# File Browser: Compare SCL Revisions
 
-1. 在独立「文件浏览」窗口中打开两个 SCL 文件（SCD、ICD、CID 或 SSD）。
-2. 在旧版标签上点「版本对比」，确认旧/新方向后点「比较」。使用已经载入的快照；外部软件更改文件后，先在文件浏览中重新加载两份文件。
-3. 查看新增、删除、变更或「标识重复，未配对」。可通过「定位旧版本 / 定位新版本」返回相应标签页的模型树节点。数据属性定位到其所属数据对象。检测到同一身份重复时不会猜测配对或定位。没有一侧的新增/删除结果，不能定位到不存在的对象。
-4. 对比不写入或覆盖任何文件，也不连接设备。
+**English** · [简体中文](sclcomparison.zh-CN.md)
 
-范围：IED、访问点、本机浏览器已解析的通信网段及 IP／掩码／网关／MAC，数据对象及属性（引用、FC、数据类型、CDC、单位、说明、枚举等），数据集成员及个数，报告名称、类型、RptID、数据集、触发选项、可选字段、缓冲时间、完整性周期、配置修订及实例数/索引配置。改名显示为删除与新增；不按 XML 行号配对。同一个数据集的 FCDA 顺序属于报告语义，成员和计数未变、顺序发生调整时会单独标明；其他仅 XML 对象排列发生变化时不报差异。对比不替代 SCL 校验或运行中 IED 核对。
+1. Open two SCL files (SCD, ICD, CID, or SSD) in the standalone File Browser.
+2. In the older revision's tab, choose **Compare Versions**, verify which file is old and which is new, then choose **Compare**. Comparison uses the loaded snapshots. If another program modifies either file, reload both files first.
+3. Review added, removed, changed, and duplicate identities that could not be matched. Use the old or new revision's locate action to jump to the corresponding model-tree node. An attribute resolves to its containing data object. Duplicate identities are neither matched nor located by guesswork; an addition or removal cannot be located on a side where the object does not exist.
+4. Comparison does not write or overwrite files and does not connect to devices.
+
+Scope: IEDs; access points; parsed communication subnets and IP addresses, masks, gateways, and MAC addresses; data objects and attributes (reference, FC, type, CDC, unit, description, enums); datasets and their members and counts; and report names, types, RptID, datasets, triggers, optional fields, buffer times, integrity periods, configuration revisions, and instance and indexing settings. A rename appears as a removal and an addition, not a match based on XML line numbers. FCDA order within a dataset affects reporting semantics; a reorder is called out even if membership and counts stay the same. Other XML-only ordering differences are ignored. Comparison does not replace SCL validation or verification against a running IED.

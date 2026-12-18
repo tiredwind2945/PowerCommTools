@@ -1,21 +1,23 @@
-# PowerComm104 现场验收清单
+# PowerComm104 Field Acceptance Checklist
 
-用于验收交接，不是已知缺陷表。以 `80ecc79` 为文档核对基线；下表未在本轮现场执行。优先使用合成点表、脱敏离线日志和既有验收记录；需要通信的项目仅在获批的隔离测试环境内进行。
+[简体中文](iec104-field-checklist.zh-CN.md)
 
-## 当前实现与本地回归入口
+Use this checklist for acceptance and handoff, not as a list of known defects. The documentation was checked against `80ecc79`; the items below were not executed on site in this round. Prefer synthetic point lists, sanitized offline logs and existing acceptance records. Where communication is needed, use an approved, isolated test environment.
 
-[IEC104 模块说明](iec104.md) 已描述变位/SOE 历史、遥脉（累计量）、服务端网关批量模拟和按会话排查。对应测试有[遥信历史](../tests/iec104client/tstiec104eventhistory.cpp)、[客户端诊断](../tests/iec104client/tstiec104triage.cpp)、[服务端诊断](../tests/iec104server/tstiec104servertriage.cpp)和[批量模拟](../tests/iec104server/tstiec104serversimulation.cpp)。这些是可复核的实现与测试入口，不代表目标构建已在现场通过。
+## Implementation and Local Regression Tests
 
-## 待验收
+The [IEC 104 module guide](iec104.md) covers indication changes/SOE history, counters (integrated totals), bulk gateway simulation, and per-session troubleshooting. See tests for [indication history](../tests/iec104client/tstiec104eventhistory.cpp), [client troubleshooting](../tests/iec104client/tstiec104triage.cpp), [server troubleshooting](../tests/iec104server/tstiec104servertriage.cpp), and [bulk simulation](../tests/iec104server/tstiec104serversimulation.cpp). These are reproducible implementation and test references, not evidence that the target build passed field acceptance.
 
-| 条件 | 应看到什么 | 建议保留的证据 |
+## Acceptance Pending
+
+| Scenario | Expected behavior | Evidence to retain |
 |---|---|---|
-| 同一点有总召快照、正常变位及带时标的自发记录 | 区分总召与变位，最新值不能替代历史。核对来源时标和本机处理顺序，不把无来源时标的数据当 SOE | 同一 IOA、COT、变化前后值、来源时标与历史导出 |
-| 参照记录含累计量 TI 15/16/37 | 进入遥脉页而非遥测；按有符号计数核对。若点表没有名称，应显示未命名，不自行匹配 | 脱敏报文、IOA、计数与对应界面行 |
-| 客户端无足够报文，或先完成 STARTDT 再掉线 | 证据不足不报正常；后者应识别为会话中断，不能反推从未确认 STARTDT。控制类问题另核对相应确认与原因 | 单次会话的事件、关联帧、当时排查结论 |
-| 两条会话一正常、一无业务上送 | 切换至异常会话后，只以该会话的业务帧为证；其它会话流量、总连接数和控制帧不能替代 | 以同一观察时段分别导出的两份会话记录 |
-| 在隔离模拟服务端使用已知小点表和固定批量参数 | 核对模拟点的条数、变化幅度及接收证据；区分本地值已更新与对端收到。停止模拟后不应继续产生新的模拟批次 | 参数、点表规模、前后对照、收端日志与时标 |
+| One point has a GI snapshot, an ordinary change, and a timestamped spontaneous record | Distinguish GI from changes; the latest value does not replace history. Check source timestamps and local processing order; do not treat untimestamped data as SOE. | Same IOA and COT, before/after values, source timestamp, and history export |
+| Reference data includes counters TI 15/16/37 | These belong under Counters, not Measurements. Check signed values. If the point list has no name, display the point as unnamed rather than guessing. | Sanitized frame, IOA, signed count, and matching UI row |
+| Client lacks evidence, or STARTDT succeeded before a link dropped | Insufficient evidence is not a normal result. A link lost after STARTDT was confirmed must not be treated as an unconfirmed handshake. Check command confirmations and causes separately. | Events, linked frames and troubleshooting result from the same session |
+| One session is healthy and another shows no outbound application data | When selecting the affected session, use only its application frames. Other sessions, aggregate connections and link control frames are not substitutes. | Separate exports of both sessions for the same time range |
+| Isolated simulator uses a known small list and fixed bulk settings | Check number of changed values, variation and receiver evidence. Distinguish local value updates from peer receipt. Stopping must prevent new simulation rounds. | Settings, list size, before/after comparison, receiver logs and timestamps |
 
-**边界：**遥信历史在内存中按连接有界保存，程序退出不保留；交接前导出并记录有无淘汰。离线通信日志和证据包是应用层记录，不等于含 TCP/链路层头的 PCAP。
+**Limits:** Indication history is bounded per connection in memory and is not kept after exit. Export before handoff and record any evictions. Offline logs and evidence bundles are application-layer records, not PCAPs containing TCP or link-layer headers.
 
-**签收记录：**填产品版本及提交 SHA（或安装包校验和）、对端型号/固件、点表版本、样本时段、具体会话、证据文件与结论。按项标为「通过 / 不通过 / 未验证」，不以“已连通”替代整表验收。
+**Sign-off:** Record the version and commit SHA (or package digest), peer model/firmware, point-list revision, observation period, session, evidence files, and result. Mark each item Pass, Fail, or Not Verified; a working connection does not pass the whole checklist.

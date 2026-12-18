@@ -1,30 +1,35 @@
-# 文档索引
+# Documentation
 
-- [六个工具使用指南（中文）](wiki/Home-zh-CN.md) · [English user guide](wiki/Home.md)
-- [项目架构](../ARCHITECTURE.md)
-- [开发约束](../AGENTS.md)
-- [构建说明](build.md)
-- [日志系统](logging.md)
-- [设置持久化](settings.md)
-- [界面语言与翻译](internationalization.md)
-- [网络工具实现说明](networktools.md)
-- [IEC104 模块](iec104.md)
-- [PowerComm103 串口主站诊断](design/iec103master.md)
-- [PowerComm104 现场验收清单](iec104-field-checklist.md)
-- [PowerComm104 通信诊断后续需求](design/iec104diagnosticrequirements.md)
-- [IEC61850 客户端实现说明](iec61850client.md)
-- [IEC61850 服务端实现说明](iec61850server.md)
-- [PowerComm61850 现场验收清单](iec61850-field-checklist.md)
-- [通用通信信息输出窗口需求设计](design/communicationlogrequirements.md)
-- [PowerCommModbus 使用说明](design/modbusguide.md)
-- [Modbus RTU 调试](design/modbusrtu.md)
-- [Modbus TCP 调试](design/modbustcp.md)
-- [Modbus TCP 本机设备模拟](design/modbustcpsimulator.md)
-- [文件浏览：SCL 版本对比](sclcomparison.md)
-- [文件解析模块需求与审核结论](design/文件解析模块_需求设计_v2.md)
-- [主题按钮网页原型](design/theme-button-prototype.html)
-- [界面设计验证记录](designqa.md)
-- [网络检测需求](design/network/networkdiagnosticsrequirements.md)
-- [网卡、IP 与路由需求](design/network/networkinforequirements.md)
+**English** · [简体中文](README.zh-CN.md)
 
-模块设计文档应随对应功能落地，不提前创建空白设计层。
+Start with the [six-tool user guide and workbench recording](wiki/Home.md), or use the guides below for a specific job.
+
+## Build and setup
+
+- [Build and package PowerCommTools](build.md)
+- [Settings and persistence](settings.md) · [UI language and localization](internationalization.md)
+- [Project architecture (Chinese)](../ARCHITECTURE.md) · [Development rules (Chinese)](../AGENTS.md)
+
+## Protocol tools
+
+| Tool | Guides |
+| --- | --- |
+| PowerComm104 | [IEC 104 client and simulator](iec104.md) · [Field acceptance checklist](iec104-field-checklist.md) |
+| PowerComm61850 | [MMS client](iec61850client.md) · [Server simulator](iec61850server.md) · [Field acceptance checklist](iec61850-field-checklist.md) |
+| PowerCommModbus | [User guide](design/modbusguide.md) · [TCP master](design/modbustcp.md) · [RTU master](design/modbusrtu.md) · [Loopback TCP simulator](design/modbustcpsimulator.md) |
+| PowerComm103 | [Serial master and relay simulator](design/iec103master.md) |
+
+## Engineering and troubleshooting
+
+- [Network diagnostics](networktools.md) · [SCL revision comparison](sclcomparison.md)
+- [Application logs, protocol captures, and diagnostic bundles](logging.md)
+
+## Design and verification
+
+These pages distinguish implemented behavior from requirements, prototypes, and earlier validation records.
+
+- [Communication-log requirements](design/communicationlogrequirements.md) · [IEC 104 diagnostic requirements](design/iec104diagnosticrequirements.md)
+- [File analysis requirements and review](design/fileanalysisrequirements.md)
+- [Network diagnostics requirements](design/network/networkdiagnosticsrequirements.md) · [Network adapter, IP, and route requirements](design/network/networkinforequirements.md)
+- [UI design verification](designqa.md)
+- Interactive prototypes: [IEC 104 quick troubleshooting](design/iec104-quick-triage-prototype.html) · [IEC 104 offline diagnosis](design/iec104-offline-diagnosis-prototype.html) · [IEC 104 point table](design/iec104-pointtable-field-prototype.html) · [Theme button](design/theme-button-prototype.html)

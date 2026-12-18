@@ -1,22 +1,24 @@
-# Modbus TCP 设备模拟（本机）
+# Modbus TCP Simulator (Loopback Only)
 
-从工作台启动 **PowerCommModbus**，选择 **TCP 设备模拟**。设备尚未到场时，可以用同一程序的 **TCP 主站** 验证点位读值、地址换算和典型异常。三个模式可从程序顶部切换。切换不主动断开主站连接，也不停止模拟器监听，运行状态在对应页签显示。离开开启了自动轮询的主站页签时会关闭轮询，返回时有提示，不会自动恢复。
+[简体中文](modbustcpsimulator.zh-CN.md)
 
-1. 用默认地址 `127.0.0.1:1502`、单元号 `1` 启动监听。点「用主站试读」会切到主站并预填本机参数和电压读请求。仍须手动连接、发送；不会动已有连接或已保存模板。「退出试读」结束临时会话并恢复原请求。
-2. 试读预填功能码 `03`、报文偏移 `0`、数量 2、Float32 ABCD，内置电表初始值为 `230.5 V`。也可退出试读后手动填写这些参数。
-3. 回模拟器点击相电压的「改值」，再次读取即可看到新值。「电压每秒变化」是可选的简单变化来源；手动改电压会停止变化，停止监听也会停止变化。
-4. 用普通 TCP 主站请求读未配置的区间，例如保持寄存器偏移 `20`，返回 `0x02` 并在通信日志保留功能码、单元号、实际偏移和报文。
-5. 「保存模板」保存电表当前值、端口和单元号，下次启动恢复，但不会自动监听、启用写入或开始周期变化。
+Open **PowerCommModbus → TCP Simulator** from the workbench. Before equipment is available, use the same application's **TCP Master** to verify values, address conversion, and typical exceptions. The three modes are available from the top tabs. Changing tabs does not disconnect a master connection or stop the simulator listener. Leaving a master tab stops active polling; returning shows a notice and does not restart it.
 
-| 表 | 报文偏移 | 值或格式 |
+1. Start listening on the default `127.0.0.1:1502`, with unit ID `1`. **Test Read** switches to the master and fills in the local target and voltage request. Connect and send manually; prefilling never takes over an existing connection or changes a saved template. **End Test Read** ends the temporary session and restores the original request.
+2. Test Read fills in function `03`, wire offset `0`, quantity 2, and Float32 ABCD. The built-in meter starts at `230.5 V`. You can also end the trial and enter these settings manually.
+3. Return to the simulator and click **Edit value** beside phase voltage. Read again to see the new value. The optional voltage variation updates once per second. Editing the voltage manually or stopping the listener stops the variation.
+4. Reading an unconfigured holding-register range such as offset `20` from the ordinary TCP Master returns `0x02`. Look in the communication log for the function, unit ID, actual offset, and frame.
+5. **Save Template** retains meter values, port, and unit ID for the next launch. It does not start listening, enable writes, or start periodic variation on launch.
+
+| Table | Wire offset | Value or format |
 | --- | --- | --- |
-| 保持寄存器 | 0–1 | 相电压，Float32 ABCD |
-| 保持寄存器 | 2–3 | 频率，Float32 ABCD |
-| 保持寄存器 | 4 | 功率，UInt16 |
-| 输入寄存器 | 0–1 | 累计电量、环境温度，各 1 个 UInt16 |
-| 线圈 | 0–1 | 两个模拟继电器，0/1 |
-| 离散输入 | 0–1 | 告警、设备运行，0/1 |
+| Holding registers | 0–1 | Phase voltage, Float32 ABCD |
+| Holding registers | 2–3 | Frequency, Float32 ABCD |
+| Holding registers | 4 | Power, UInt16 |
+| Input registers | 0–1 | Cumulative energy and ambient temperature, one UInt16 each |
+| Coils | 0–1 | Two simulated relays, 0/1 |
+| Discrete inputs | 0–1 | Alarm and running status, 0/1 |
 
-读功能码：`01/02/03/04`。默认拒绝主站写入。仅在启动前显式勾选「允许主站写模拟值」，才接受 `05/06/0F/10` 对已配置模拟线圈、保持寄存器的写入；越界写入不改变任何值。单元号不匹配返回目标单元未配置的 `0x0B`。日志里的 TX 代表响应交给本机 TCP 套接字，不证明对端已经消费。
+Read functions: `01/02/03/04`. Master writes are rejected by default. Only selecting **Allow the master to write simulated values** before starting enables functions `05/06/0F/10` on the configured simulated coils and holding registers. Out-of-range writes leave all values unchanged. A unit ID mismatch returns `0x0B` (target unit not configured). A TX entry means the response was handed to the local TCP socket, not that the peer consumed it.
 
-本版是固定点位的单电表模板；不支持外部网卡监听、RTU 从站、虚拟串口、点表导入、多单元、故障注入或等效现场验收。
+This build provides a fixed map for a single simulated meter. It does not support listening on external interfaces, acting as an RTU slave, virtual serial ports, point-table import, multiple units, or fault injection. It is not a substitute for field acceptance.

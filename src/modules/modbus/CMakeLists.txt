@@ -8,7 +8,8 @@ target_link_libraries(powercommtools_modbus
 )
 qt_extract_metatypes(powercommtools_modbus)
 
-set(_modbus_guide "${PROJECT_SOURCE_DIR}/docs/design/modbusguide.md")
+# Keep the existing Chinese in-app handbook independent of the default web document.
+set(_modbus_guide "${PROJECT_SOURCE_DIR}/docs/design/modbusguide.zh-CN.md")
 set_source_files_properties("${_modbus_guide}" PROPERTIES QT_RESOURCE_ALIAS docs/modbusguide.md)
 set(_modbus_guide_images)
 foreach(_image IN ITEMS tcp.png rtu.png simulator.png)

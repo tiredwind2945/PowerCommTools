@@ -1,5 +1,7 @@
 # PowerCommTools 文件解析模块需求设计文档 V2.0
 
+[English](fileanalysisrequirements.md) · **简体中文**
+
 > 适用项目：PowerCommTools  
 > 技术栈建议：Qt 6 + QML + C++  
 > 模块定位：电力标准化文件解析、浏览、校验、转换与点表映射  

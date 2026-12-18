@@ -1,77 +1,46 @@
-# 网络检测实现说明
+# Network diagnostics implementation
 
-网络工具入口使用“检测设置 / 检测结果 / 详细检测日志 / 常用协议端口”四区页面。
-需求来源为 [网络检测需求](design/network/networkdiagnosticsrequirements.md)，视觉参考位于
-`docs/images/network/`。入口页、子页面与后台实现统一位于 `src/modules/network/`。
+[简体中文](networktools.zh-CN.md)
 
-## 执行与数据契约
+The diagnostics page has four areas: **Test Settings**, **Test Results**, **Detailed Test Log**, and **Common Ports**. See the [network diagnostics requirements](design/network/networkdiagnosticsrequirements.md) for the design and [the visual reference](design/network/networkdiagnosticsprototype.png). The entry point, pages, and backend are in `src/modules/network/`.
 
-- NetworkDiagnosticsController 负责 Idle / Running / Stopping 状态、输入校验与联合任务。
-- NetworkProbeAdapter 负责异步 DNS、单次系统 Ping、TCP Socket、源地址绑定、超时和取消。
-  TCP 明确禁用代理，连接建立后立即断开，不进行应用协议握手。
-- Ping 与 TCP 独立发起。TCP 默认每批一次；在高级选项明确勾选「TCP 复测」后，
-  对同一固定 IP 和端口在每次完成 5 秒后再检测一次，直到停止或离开页面。
-  不扫描、多目标轮询或执行协议握手。TCP 复测偏好不持久化；从路由/网卡页带入时重置。
-  复测过程中若显式绑定的源地址变得不可用或不再唯一，停止 TCP 复测而不是换网卡继续。
-  有限 Ping 按次数执行，连续 Ping 在单次完成后间隔约 1 秒继续，直到停止。
-- DetectionResultModel 使用 QAbstractListModel，保留最多 1000 条结果，状态使用
-  Running / Success / Failed / Cancelled 业务值。清空不取消当前任务。
-- 日志最多保留 5000 行，每次接收的消息也有大小限制；可复制、清空或原子保存为 UTF-8 文件。
-- 源地址来自已启用且链路正常的网卡，涵盖多个 IPv4 / IPv6 地址；开始前重新检查源地址有效性。
-- 切换离开页面时取消检测；销毁对象时取消 DNS、Socket 和子进程。
-- 预设使用仅修改端口；内置六项，允许运行期新增，上限 100 项。
-- 显式保存配置经 SettingsService 统一使用 QSettings 的 `tools/network/diagnostics` 版本化
-  分组，并兼容迁移旧 `networkDiagnostics` 分组；恢复不存在的源地址时回退自动。
-  日志与结果不写入配置。
+## Execution and data contract
 
-## 趋势与检测证据
+- `NetworkDiagnosticsController` owns the Idle / Running / Stopping state machine, validates inputs, and coordinates the two probe types.
+- `NetworkProbeAdapter` handles asynchronous DNS, one-shot system Ping, TCP sockets, source-address binding, timeouts, and cancellation. TCP probes explicitly bypass proxies and close immediately after connecting, without an application-protocol handshake.
+- Ping and TCP run independently. TCP runs once per batch by default. Explicitly enabling **Repeat TCP** in the advanced options repeats the test against the same fixed IP and port, five seconds after each completion, until the user stops or leaves the page. It does not scan, poll multiple targets, or perform a protocol handshake. The repeat option is not persistent and resets when invoked from the adapter or route page. If the explicitly bound source address becomes unavailable or ambiguous, repeat TCP stops rather than silently switching adapters. Finite Ping runs for the requested count; continuous Ping waits about one second after each probe before continuing until stopped.
+- `DetectionResultModel` uses `QAbstractListModel`, retains up to 1,000 results, and uses the state values Running / Success / Failed / Cancelled. Clearing results does not cancel the current task.
+- The log retains up to 5,000 lines and caps incoming message sizes. It can be copied, cleared, or saved atomically as UTF-8.
+- Available source addresses come from enabled adapters with an active link and may include multiple IPv4 or IPv6 addresses. The selected address is revalidated before the test.
+- Leaving the page cancels the test. Object destruction cancels pending DNS, sockets, and subprocesses.
+- Applying a preset only changes the port. Six are built in, and users can add presets at runtime, up to 100.
+- Explicitly saved settings use the versioned QSettings group `tools/network/diagnostics` through `SettingsService`; the legacy `networkDiagnostics` group can be migrated. A missing saved source address falls back to automatic selection. Logs and results are not stored in settings.
 
-- 连续 Ping / TCP 复测分别展示最近 5 / 15 分钟的成功数、总数、成功率、成功样本的平均及最高延时。
-  以本批次在采样时的单调时间统计；少于一窗时只统计已观察部分。取消不纳入分母，缺失延时不记零。
-- 探测失败区间开始于超时、TCP 拒绝或 Echo 不可达样本，以其后第一个成功样本标注恢复；实际故障起止未知。
-  无成功样本时标「未观测到恢复」。DNS、系统权限、源绑定及无法归类的失败保留原始原因和类别但不进入区间。
-  趋势的成功率是总体检测成功率，不称为丢包率或协议掉线。
-- 停止或完成后点「导出证据」，把最近一批原子保存为版本化 JSON。文件含目标、参数、起止、请求源地址、已带入的
-  匹配路由/ARP 快照、逐样本解析目标 IP、成功 TCP 实测本地 IP 和地址所属网卡、失败原因、趋势和原始应用日志。
-  不改系统路由、并不验证物理出口；本地保存不会发送到第三方。
-- 导出独立保留最近 1800 个完成/取消样本、256 KiB UTF-8 原始应用日志、每种方法最近 128 段已恢复区间及未恢复区间。
-  导出包含淘汰数量；趋势落在已截断窗口时明确标记。清空界面日志不影响当批导出，清空结果或启动下一批会替换旧证据。
-  表格仍保留最近 1000 条（包括历史各批），不是证据导出的来源。应用日志不等同于网络抓包或现场验收。
+## Trends and diagnostic evidence
 
-## 平台与边界
+- Continuous Ping and repeated TCP each show success counts, totals, success rates, and mean and maximum latency of successful samples over the last 5 and 15 minutes. Windows use the batch's monotonic sample times and report only the observed portion of a short run. Cancelled probes are excluded from the denominator; absent latencies are not counted as zero.
+- Observed failure intervals start at a timeout, TCP refusal, or unreachable Echo sample. The first subsequent success marks observed recovery; the actual start and end of the outage are unknown. If no success follows, the interval is marked **No recovery observed**. DNS, permission, source-binding, and unclassified errors retain their raw reason and category but are not used to define these intervals. The trend is a probe success rate, not packet loss or a protocol outage rate.
+- After stopping or completing a batch, **Export Evidence** atomically saves it as versioned JSON. It includes the target, parameters, start and end times, requested source address, related route and ARP snapshots if supplied, each sample's resolved target IP, the measured local IP and owning adapter of successful TCP connections, failure reasons, trends, and raw application logs. This neither changes system routing nor verifies the physical egress path. Saving the file does not send it to a third party.
+- The evidence buffer separately retains the latest 1,800 completed or cancelled samples, 256 KiB of UTF-8 application logs, and each probe method's latest 128 recovered intervals and any unrecovered interval. It reports evictions and marks a trend based on a truncated window. Clearing on-screen logs does not affect the current batch evidence; clearing results or starting another batch replaces it. The table still keeps the latest 1,000 rows across batches and is not the source of the exported evidence. Application logs are not a packet capture or field acceptance evidence.
 
-PowerCommCore 当前已验证的 Qt 6 子集只包含 Common、DataModel 与 IEC104，且未找到
-可直接复用的通用 Ping / TCP Probe 接口；当前网络工具仍通过独立 Adapter 使用系统
-诊断能力，不在产品层复制协议实现。
+## Platforms and limitations
 
-Windows 系统 Ping 输出按 OEM 编码解码，Echo 回复依据 TTL 与延时字段识别，
-避免把 destination unreachable 误判为成功；Linux 子进程固定 LC_ALL=C。
-未知平台错误保留原始日志，不推断“整个目标离线”。IPv6 需要系统 ping 支持。
-日志中的原始输出作为进一步诊断依据，系统输出格式变更仍需适配。
+The Qt 6 PowerCommCore subset verified at the time of this design covered Common, DataModel, and IEC104. No reusable general Ping or TCP Probe API was identified, so this module uses its own adapter for platform diagnostics without reimplementing protocol stacks in the product layer.
 
-Ping 与 TCP 合并为网络检测页，可独立或同时勾选，切换页签不会重置检测类型；
-网卡/路由表保留为独立页。
+On Windows, system Ping output is decoded with the OEM code page. Echo replies are identified by TTL and latency fields to avoid mistaking a destination-unreachable message for success. Linux Ping subprocesses use `LC_ALL=C`. Unknown platform errors preserve the raw output rather than declaring the entire target offline. IPv6 requires system Ping support. Changes in platform output formats may require adapter updates.
 
-## 验证范围
+Ping and TCP share a page; either or both can be selected, and switching tabs does not reset the probe types. Adapter and route information has a separate page.
 
-仅构建 networkdiagnostichelperstest，运行 CTest 用例 networkdiagnostichelpers。
-覆盖联合回环检测、源地址绑定、停止、重复启动、预设仅填值、结果容量与清空、TCP 复测成功/拒绝/恢复/停止、滚动窗口及保留上限和本地 JSON 证据，
-以及真实 QML 页面加载。独立 UI 测试在 1400×850 和 900×680 页面区域捕获截图；
-较小页面使用滚动保证可访问性。未构建或运行主程序，未进行 Linux 现场验证及 8 小时实测。
+## Verification scope
 
-## 网卡 / IP / 路由页
+This record covers building `networkdiagnostichelperstest` and running the `networkdiagnostichelpers` CTest case. Coverage includes combined loopback probes, source-address binding, stop and repeated start, presets that only fill the port, result limits and clearing, repeated TCP success/refusal/recovery/stop, rolling windows, retention limits, local JSON evidence, and actual QML loading. Standalone UI tests captured page regions of 1400×850 and 900×680. Smaller page sizes use scrolling to keep controls accessible. This verification did not build or run the host application or include Linux field or an eight-hour endurance test.
 
-网络工具顶部按网络检测、网卡 / IP / 路由和 ARP 分页；当前网卡页实现
-需求文档中的 P0 能力及部分 P1/P2 能力：
+## Adapters / IP / Routes
 
-- `NetworkInfoProvider` 在后台读取系统网卡和 IPv4 路由，Windows 使用 IP Helper API，
-  Linux 使用 `QNetworkInterface`、`/proc/net/route` 及可用的 sysfs 信息。单项读取失败
-  以部分错误呈现，不清空已经取得的数据。
-- 网卡、路由和页面事件分别由 `QAbstractListModel` 保存。刷新时保留仍存在的网卡选择，
-  路由表可按接口筛选，并按目标网络、网关或接口名称搜索。
-- 目标 IPv4 查询执行最长前缀匹配，同前缀按 Metric 选择，返回匹配网络、下一跳、
-  出口网卡和源 IP；无匹配路由、无源地址和非法 IPv4 均显示明确错误。
-- 网卡详情支持复制关键字段，并可携带源 IP 切换至网络检测页，预选 Ping 或 TCP 检测类型。禁用、未连接或
-  没有 IPv4 地址的网卡不允许发起指定源地址检测。
-- 网络摘要只声明“未检测到明显冲突”，并提示无默认路由、默认出口不可用或多默认路由。
-  网络信息可导出为 JSON/TXT；页面事件最多保留 1000 条。
+Network Tools includes **Network Diagnostics**, **Adapters / IP / Routes**, and **ARP** tabs. The adapter page implements the P0 requirements and some P1/P2 features:
+
+- `NetworkInfoProvider` reads interfaces and IPv4 routes in the background. Windows uses IP Helper API; Linux uses `QNetworkInterface`, `/proc/net/route`, and available sysfs data. Partial failures are reported without clearing data already obtained.
+- Adapters, routes, and page events use independent `QAbstractListModel` models. Refresh keeps the selected adapter if it still exists. Routes can be filtered by interface and searched by destination network, gateway, or interface name.
+- IPv4 lookup applies longest-prefix matching, using metric to resolve equal prefixes. Results include the matched network, next hop, egress interface, and source address. No matching route, no source address, and invalid IPv4 input are distinct errors.
+- The details panel supports copying key fields and opening Network Diagnostics with the source IP and Ping or TCP preselected. Disabled or disconnected interfaces, or interfaces without IPv4, cannot be used for a source-bound test from this page.
+- The network summary claims only that no obvious conflict was detected. It flags missing default routes, unavailable default egress, and multiple default routes. Network information can be exported as JSON or text; the event log retains up to 1,000 entries.

@@ -12,7 +12,8 @@ target_link_libraries(powercommtools_iec103
 )
 qt_extract_metatypes(powercommtools_iec103)
 
-set(_iec103_guide "${PROJECT_SOURCE_DIR}/docs/design/iec103master.md")
+# Keep the existing Chinese in-app handbook independent of the default web document.
+set(_iec103_guide "${PROJECT_SOURCE_DIR}/docs/design/iec103master.zh-CN.md")
 set_source_files_properties("${_iec103_guide}" PROPERTIES QT_RESOURCE_ALIAS docs/iec103master.md)
 set(_iec103_guide_images)
 foreach(_image IN ITEMS modes.png station.png diagnostics.png evidence.png)

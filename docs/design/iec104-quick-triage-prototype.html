@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>IEC104 快速排查原型 · PowerCommTools</title>
+<title>IEC 104 Quick Triage Prototype · PowerCommTools</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   :root {
@@ -29,7 +29,7 @@
     color: var(--success); background: var(--success-soft); border: 1px solid var(--success-border);
     border-radius: 4px; padding: 1px 6px; white-space: nowrap;
   }
-  /* 手动查看：去掉绿色，避免与"自动判定"混淆 */
+  /* Manual view uses no green, so it cannot be mistaken for automatic diagnosis. */
   .scnbar .auto.manual {
     color: var(--secondary); background: var(--surface-muted); border-color: var(--border);
     font-weight: 600;
@@ -112,7 +112,7 @@
   .step.fail .st { color: var(--danger); font-weight: 700; }
   .step.skip { opacity: .5; }
   .step.fail::after {
-    content: "问题在这里"; position: absolute; right: 8px; top: -9px; font-size: 9.5px;
+    content: "Issue here"; position: absolute; right: 8px; top: -9px; font-size: 9.5px;
     font-weight: 700; color: #fff; background: var(--danger); border-radius: 3px; padding: 1px 5px;
   }
 
@@ -132,7 +132,7 @@
   .ev.miss .txt { color: var(--danger); }
   .ev .link { color: var(--accent-dark); font-size: 11px; text-decoration: underline dotted; cursor: pointer; }
 
-  /* 附加检查块 */
+  /* Supplementary checks */
   .extra { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
   .extra-head { height: 30px; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-bottom: 1px solid var(--divider); font-size: 11.5px; font-weight: 700; }
   .extra-head .spacer { flex: 1; }
@@ -179,540 +179,540 @@
 
 <div class="card">
   <div class="head">
-    <span class="t">快速排查</span>
-    <span class="meta">客户端 · 192.168.1.20:2404 · 公共地址 1 · 仅当前会话</span>
+    <span class="t">Quick Triage</span>
+    <span class="meta">Client · 192.168.1.20:2404 · Common address 1 · Current session only</span>
     <span class="spacer"></span>
-    <button class="btn">重新检查</button>
-    <button class="btn">导出证据</button>
-    <button class="btn primary">返回工作区</button>
+    <button class="btn">Recheck</button>
+    <button class="btn">Export Evidence</button>
+    <button class="btn primary">Back to Workspace</button>
   </div>
   <div class="body" id="body"></div>
   <div class="foot">
-    <span id="boundary">证据范围：协议日志（本方视角）</span>
+    <span id="boundary">Evidence: protocol log (local view)</span>
     <span class="spacer"></span>
-    <span>结论仅基于已观测证据；未见响应 ≠ 对端未发送</span>
+    <span>Conclusions use observed evidence only. No response seen does not mean none was sent.</span>
   </div>
 </div>
 
 <div class="note">
-  <b>17 个场景共用一套骨架</b>
+  <b>One Layout for 17 Scenarios</b>
   <ol>
-    <li><b>顶部一行</b>：左侧「自动判定」+ 大场景下拉，右侧只放当前类别的小场景。默认进入不要求用户先分类——系统按五步状态直接给出结论，下拉只是"看其它情况"的旁路。</li>
-    <li><b>自动判定与手动查看严格区分</b>：一旦手动切换，绿色标签立刻变成灰色「手动查看」，并显示黄色提示条 + 「回到自动判定：XXX」按钮（按钮上带真正的判定结果）。真实实现里，手动切换后必须<b>按该情况的规则重新判定</b>并标注"成立 / 不成立"，不能拿自动判定的证据去套别的结论。</li>
-    <li><b>五步主干</b>：TCP 建立 → STARTDT → 总召请求 → 总召过程 → 数据更新。连不上、传不了、总召没反应都落在这条线上。</li>
-    <li><b>三条分支</b>：抖动（反复断链）、完整性（收到多少 / 点表多少 / 有没有结束帧）、正确性（质量位、值、时标、命令应答）。只在检出时出现，不常驻。</li>
-    <li><b>每屏固定五段</b>：结论 → 已排除 → 五步/断链 → 证据 → 证据边界。位置固定，学一次就够。</li>
-    <li><b>能定论与不能定论分开写</b>：变位不上送、主站不显示、t1/t2/t3 不匹配这几条，界面上明确写“只能证明我们没收到”，并给出取得证据的动作。</li>
-    <li><b>不堆界面</b>：17 个场景里，右栏、独立诊断列表、多标签页一个都没有。附加检查块最多出现一个。</li>
+    <li><b>Single toolbar:</b> Automatic diagnosis and a category selector on the left; only scenarios in that category on the right. Five stages produce the default diagnosis without requiring users to classify it first. The selector previews alternatives.</li>
+    <li><b>Distinguish automatic from manual:</b> Manual selection replaces the green badge with a gray badge, shows an amber notice and offers a button back to the actual automatic result. The implementation must <b>reevaluate the selected scenario</b> and mark it supported or unsupported rather than reuse evidence for another conclusion.</li>
+    <li><b>Five stages:</b> TCP connect → STARTDT → interrogation request → interrogation response → data updates. Connection, transfer and unanswered interrogation issues fit here.</li>
+    <li><b>Three branches:</b> link instability, completeness (received versus listed points and end frame), and correctness (quality, values, timestamps and command replies). Show only when detected.</li>
+    <li><b>Five fixed sections:</b> conclusion, exclusions, stages/disconnections, evidence, and scope. Users learn the layout once.</li>
+    <li><b>Separate facts from inference:</b> Missing changes, absent master-side display and timer mismatches indicate limits of local receipt or visibility. Suggest how to obtain more evidence.</li>
+    <li><b>Keep it compact:</b> No right column, separate issue list or extra tabs across the 17 scenarios; show at most one additional diagnostic block.</li>
   </ol>
   <br>
-  <b>本轮新增的 5 条（按现场频率排序）</b>
+  <b>Five New Examples in This Review (Most Common First)</b>
   <ol>
-    <li><b>我一连主站就断</b>：装置只允许一个主站连接，本工具把后台挤掉——现场最容易背锅的场景。</li>
-    <li><b>数据全无效</b>：总召完整但 100% IV/NT，问题在装置侧采集/通道，不在通信。</li>
-    <li><b>总召中断</b>：与"部分数据"分开——没有 COT 10 就是中断，结论完全不同。</li>
-    <li><b>遥控回读未变</b>：协议肯定确认但机构没动，最高频的"遥控失败"其实是这个。</li>
-    <li><b>时标不刷新</b>：报文在送、数据是旧的，按网络查永远查不出来。</li>
+    <li><b>Connecting displaces the master:</b> The device allows one master, so this tool displaces the upstream connection.</li>
+    <li><b>All data invalid:</b> Interrogation finishes with 100% IV/NT; check device-side acquisition or the channel.</li>
+    <li><b>Interrupted interrogation:</b> Distinguish this from a completed but partial result; COT 10 was not observed.</li>
+    <li><b>Feedback unchanged:</b> A positive protocol confirmation does not prove movement of the mechanism.</li>
+    <li><b>Stale timestamp:</b> Frames keep arriving with old data; investigate data freshness rather than the network.</li>
   </ol>
 </div>
 
 <script>
-const STEP_NAMES = ['TCP 建立', 'STARTDT', '总召请求', '总召过程', '数据更新'];
+const STEP_NAMES = ['TCP Connect', 'STARTDT', 'Interrogation Request', 'Interrogation Response', 'Data Updates'];
 
 const GROUPS = [
-  { key: 'A', label: '连不上（TCP 层）', items: ['tcp-refused', 'tcp-timeout'] },
-  { key: 'B', label: '连上了但没通（STARTDT / 总召 / 链路）', items: ['startdt', 'gi-none', 'gi-aborted', 'heartbeat', 'drop-loop', 'master-kicked'] },
-  { key: 'C', label: '有数据但不对（质量 / 完整性 / 新鲜度）', items: ['gi-partial', 'all-invalid', 'no-spontaneous', 'stale-data'] },
-  { key: 'D', label: '值或时间不对', items: ['wrong-value', 'soe-time'] },
-  { key: 'E', label: '命令不成功（遥控 / 遥调）', items: ['command-fail', 'command-no-effect'] },
-  { key: 'F', label: '主站看不到点位', items: ['master-no-points'] }
+  { key: 'A', label: 'Cannot connect (TCP)', items: ['tcp-refused', 'tcp-timeout'] },
+  { key: 'B', label: 'Connected but not exchanging data (STARTDT / interrogation / link)', items: ['startdt', 'gi-none', 'gi-aborted', 'heartbeat', 'drop-loop', 'master-kicked'] },
+  { key: 'C', label: 'Data quality, completeness or freshness', items: ['gi-partial', 'all-invalid', 'no-spontaneous', 'stale-data'] },
+  { key: 'D', label: 'Value or timestamp mismatch', items: ['wrong-value', 'soe-time'] },
+  { key: 'E', label: 'Unsuccessful command (control / setpoint)', items: ['command-fail', 'command-no-effect'] },
+  { key: 'F', label: 'Points missing on master', items: ['master-no-points'] }
 ];
 
 const SCENARIOS = {
   'tcp-refused': {
-    tab: 'TCP 被拒绝',
+    tab: 'TCP refused',
     level: 'bad',
-    where: '卡在第 1 步 · TCP 建立',
-    headline: '对方主动拒绝了连接（收到 RST）',
-    why: '目标 IP 可路由，但 <b>192.168.1.20:2404</b> 回了 RST。这不是超时，是明确拒绝——端口上没有 104 服务在监听，或对端在握手阶段就关闭了连接。',
+    where: 'Stopped at stage 1 · TCP connect',
+    headline: 'Connection refused (RST received)',
+    why: 'The target IP is routable, but <b>192.168.1.20:2404</b> returned RST. This is a refusal, not a timeout: the IEC 104 service may not be listening or the peer closed during the handshake.',
     actions: [
-      '确认装置 104 服务已启用，端口确实是 2404（部分现场用 2405 或经网关映射）。',
-      '在本机 <b>telnet 192.168.1.20 2404</b> 复测；同样被拒说明问题不在本工具。',
-      '装置若限制主站 IP，确认本机地址已加入白名单。'
+      'Verify the IEC 104 service is enabled and uses port 2404; some installations use 2405 or a gateway mapping.',
+      'Retest locally with <b>telnet 192.168.1.20 2404</b>; a repeat refusal is not specific to this tool.',
+      'If the device restricts master IPs, verify that the local address is allowed.'
     ],
-    ruled: [['本机网络栈正常', 'ok'], ['目标 IP 可路由', 'ok'], ['端口拒绝连接', 'bad']],
-    steps: [['fail', '被拒绝（RST）'], ['skip', '未开始'], ['skip', '未开始'], ['skip', '未开始'], ['skip', '未开始']],
+    ruled: [['Local network stack OK', 'ok'], ['Target IP is routable', 'ok'], ['Port refused connection', 'bad']],
+    steps: [['fail', 'Refused (RST)'], ['skip', 'Not started'], ['skip', 'Not started'], ['skip', 'Not started'], ['skip', 'Not started']],
     evidence: [
-      ['10:23:01.226', 'up', 'TCP', '连接请求 → 192.168.1.20:2404', ['应用层', ''], '查看'],
-      ['10:23:01.227', 'down', 'TCP', '连接被对方复位（RST），连接阶段结束', ['应用层', ''], '查看', true]
+      ['10:23:01.226', 'up', 'TCP', 'Connect request → 192.168.1.20:2404', ['Application layer', ''], 'View'],
+      ['10:23:01.227', 'down', 'TCP', 'Peer reset connection (RST); connect attempt ended', ['Application layer', ''], 'View', true]
     ],
-    boundary: '证据为应用层错误码，未抓包；如需证明对端未监听，请两端同时抓包。'
+    boundary: 'Only an application-layer error is available. Capture both ends to determine whether the peer was listening.'
   },
 
   'tcp-timeout': {
-    tab: 'TCP 无响应',
+    tab: 'No TCP response',
     level: 'bad',
-    where: '卡在第 1 步 · TCP 建立',
-    headline: '连接请求没有任何回应（超时）',
-    why: '3 次连接请求（1s / 2s / 4s 重试）均无响应，也没收到 RST。典型是网络不通或防火墙静默丢弃——<b>“没理”和“拒绝”是两回事</b>，处理方向不同。',
+    where: 'Stopped at stage 1 · TCP connect',
+    headline: 'No reply to TCP connection request (timeout)',
+    why: 'Three connection attempts (1s / 2s / 4s retries) got no response or reset. An unreachable path or silent firewall drop is plausible. <b>A timeout is not a refusal.</b>',
     actions: [
-      '先 ping 目标 IP，确认三层可达；不通就看路由与网段。',
-      'telnet 2404 复测：ICMP 通而端口不通，通常是防火墙或装置未监听。',
-      '多网卡现场确认绑定了正确网卡；可在高级设置里显式指定本地 IP 再试。'
+      'Ping the target; if it is unreachable, check routing and subnet settings.',
+      'Retest TCP port 2404. ICMP working with no TCP response can indicate filtering or no listener.',
+      'On a multi-adapter host, verify the adapter. Set the local IP explicitly in Advanced Settings and retry.'
     ],
-    ruled: [['本机已选路', 'ok'], ['ICMP 未验证', 'warn'], ['TCP 无响应', 'bad']],
-    steps: [['fail', '无响应（超时）'], ['skip', '未开始'], ['skip', '未开始'], ['skip', '未开始'], ['skip', '未开始']],
+    ruled: [['Local route selected', 'ok'], ['ICMP unchecked', 'warn'], ['No TCP response', 'bad']],
+    steps: [['fail', 'No response (timeout)'], ['skip', 'Not started'], ['skip', 'Not started'], ['skip', 'Not started'], ['skip', 'Not started']],
     evidence: [
-      ['10:23:01.226', 'up', 'TCP', '连接请求 → 192.168.1.20:2404', ['应用层', ''], '查看'],
-      ['10:23:02.230', 'up', 'TCP', '第 2 次重试，仍无响应', ['应用层', ''], '查看'],
-      ['10:23:04.232', 'up', 'TCP', '第 3 次重试，仍无响应（累计 4s）', ['应用层', ''], '查看', true]
+      ['10:23:01.226', 'up', 'TCP', 'Connect request → 192.168.1.20:2404', ['Application layer', ''], 'View'],
+      ['10:23:02.230', 'up', 'TCP', 'Second retry, still no response', ['Application layer', ''], 'View'],
+      ['10:23:04.232', 'up', 'TCP', 'Third retry, still no response (4s cumulative)', ['Application layer', ''], 'View', true]
     ],
-    boundary: '无抓包时无法区分“防火墙丢弃”与“路由黑洞”，建议在装置侧抓包确认 SYN 是否到达。'
+    boundary: 'Without a capture, a firewall drop and a routing black hole cannot be distinguished. Capture at the device to check SYN arrival.'
   },
 
   'startdt': {
-    tab: 'STARTDT 无确认',
+    tab: 'STARTDT not acknowledged',
     level: 'bad',
-    where: '卡在第 2 步 · STARTDT',
-    headline: 'TCP 已建立，但启动数据传输没有被确认',
-    why: '发出 <b>STARTDT act</b> 后没有收到 <b>STARTDT con</b>，17 秒后对端直接断开（FIN）。端口上有服务在应答 TCP，但它不按 104 规则回应——常见于端口被别的服务占用，或中间有协议网关。',
+    where: 'Stopped at stage 2 · STARTDT',
+    headline: 'TCP connected, but data transfer was not acknowledged',
+    why: 'No <b>STARTDT con</b> followed <b>STARTDT act</b>; the peer sent FIN 17 seconds later. A service accepted TCP but did not respond as IEC 104, possibly because it is a different service or a gateway.',
     actions: [
-      '确认连的是装置 104 端口，而不是同机上的 Web / 维护端口。',
-      '让对端配合抓包，确认 STARTDT act 是否到达装置。',
-      '若中间有网关 / 串口服务器，确认它原样透传 104，而不是只转发 TCP。'
+      'Verify the IEC 104 port rather than a Web or maintenance port on the same host.',
+      'Capture at the peer to check whether STARTDT act arrives.',
+      'Verify that a gateway or serial server passes IEC 104 transparently rather than merely bridging TCP.'
     ],
-    ruled: [['TCP 三次握手完成', 'ok'], ['对端端口有服务', 'ok'], ['STARTDT 无确认', 'bad']],
-    steps: [['done', '已建立'], ['fail', '无确认，17s 后断开'], ['skip', '未开始'], ['skip', '未开始'], ['skip', '未开始']],
+    ruled: [['TCP handshake complete', 'ok'], ['Peer port has a service', 'ok'], ['STARTDT not acknowledged', 'bad']],
+    steps: [['done', 'Connected'], ['fail', 'No confirmation; closed after 17s'], ['skip', 'Not started'], ['skip', 'Not started'], ['skip', 'Not started']],
     evidence: [
-      ['10:23:02.001', 'up', 'U', 'STARTDT act（启动数据传输请求）', ['协议日志', ''], '查看报文'],
-      ['10:23:02.001', 'down', '—', '未收到 STARTDT con（按 T1 重试 2 次）', ['缺失', 'bad'], '查看', true],
-      ['10:23:17.002', 'down', 'TCP', '对端断开（FIN），连接阶段结束', ['应用层', ''], '查看']
+      ['10:23:02.001', 'up', 'U', 'STARTDT act (request to start data transfer)', ['Protocol log', ''], 'View Frame'],
+      ['10:23:02.001', 'down', '—', 'No STARTDT con after two T1 retries', ['Missing', 'bad'], 'View', true],
+      ['10:23:17.002', 'down', 'TCP', 'Peer disconnected (FIN); connection ended', ['Application layer', ''], 'View']
     ],
-    boundary: '证据等级：协议日志（本方视角）。对端是否收到 act 需要抓包确认。'
+    boundary: 'Evidence is the local protocol log. Capture at the peer to determine if act arrived.'
   },
 
   'gi-none': {
-    tab: '总召没反应',
+    tab: 'No interrogation reply',
     level: 'bad',
-    where: '卡在第 3–4 步 · 总召',
-    headline: '总召请求发出后，装置没有任何应答',
-    why: '请求 <b>C_IC_NA_1 · COT 6 · CA 1</b> 已发出，15 秒内没有激活确认、没有过程数据、也没有激活终止；同时 TESTFR 正常往返，说明<b>连接是活的，是装置不理这次请求</b>。最常见原因是公共地址不一致：装置按自身 CA 过滤，CA 对不上就整帧丢弃。',
+    where: 'Stopped at stages 3–4 · Interrogation',
+    headline: 'No device reply to interrogation',
+    why: 'After <b>C_IC_NA_1 · COT 6 · CA 1</b>, no activation confirmation, data or activation termination arrived within 15 seconds. TESTFR still succeeded, so <b>the connection is live but the request is unanswered</b>. A common-address mismatch may cause the device to discard the ASDU.',
     actions: [
-      '核对装置“主站地址 / 公共地址”，把本工具的高级设置 CA 改成一致后重连再总召。',
-      '若装置支持广播地址，可临时用 CA=255 发一次总召；能收到数据就确认是 CA 问题。',
-      '仍无应答时让对端抓包：请求到达但无响应，问题在装置侧参数或通道未投入。'
+      'Compare the configured device master/common address; set the corresponding CA in Advanced Settings, reconnect and retry.',
+      'Where broadcast addressing is supported and approved for testing, try one interrogation with CA=255. A reply suggests the individual CA is the issue.',
+      'If no reply arrives, capture at the peer; a received but unanswered request points to device settings or an inactive channel.'
     ],
-    ruled: [['TCP 连接正常', 'ok'], ['STARTDT 已确认', 'ok'], ['链路测试正常', 'ok'], ['总召无任何应答', 'bad']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出（CA=1）'], ['fail', '15s 无应答'], ['skip', '未开始']],
+    ruled: [['TCP connected', 'ok'], ['STARTDT acknowledged', 'ok'], ['Link test OK', 'ok'], ['No interrogation reply', 'bad']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', 'Sent (CA=1)'], ['fail', 'No reply in 15s'], ['skip', 'Not started']],
     evidence: [
-      ['10:23:03.003', 'up', 'I', '站总召请求 · C_IC_NA_1 · COT 6 激活 · CA 1 · QOI 20', ['协议日志', ''], '查看报文'],
-      ['10:23:03.010', 'down', '—', '无激活确认（期望 COT 7）', ['缺失', 'bad'], '查看', true],
-      ['10:23:03.520', 'down', '—', '无过程数据（期望 COT 20）', ['缺失', 'bad'], '查看', true],
-      ['10:23:12.116', 'up', 'U', 'TESTFR act → con，链路仍然正常', ['正常', 'ok'], '查看报文']
+      ['10:23:03.003', 'up', 'I', 'Station interrogation · C_IC_NA_1 · COT 6 activation · CA 1 · QOI 20', ['Protocol log', ''], 'View Frame'],
+      ['10:23:03.010', 'down', '—', 'No activation confirmation (expected COT 7)', ['Missing', 'bad'], 'View', true],
+      ['10:23:03.520', 'down', '—', 'No interrogation data (expected COT 20)', ['Missing', 'bad'], 'View', true],
+      ['10:23:12.116', 'up', 'U', 'TESTFR act → con; link still alive', ['OK', 'ok'], 'View Frame']
     ],
-    boundary: '“未见响应”只证明本方没收到；装置是否收到请求需对端抓包才能定论。'
+    boundary: 'No reply observed proves only non-receipt locally, not whether the request reached the device.'
   },
 
   'gi-aborted': {
-    tab: '总召中断',
+    tab: 'Interrupted interrogation',
     level: 'bad',
-    where: '卡在第 4 步 · 总召过程',
-    headline: '总召收到一半就停了，没有结束帧',
-    why: '收到激活确认（COT 7）和 642 点过程数据（COT 20），随后过程帧停止，<b>始终没有 COT 10 激活终止</b>。这和“装置认为完成”是两回事——总召在装置侧没走完，常见于装置采集忙、通道中断或本方 t1 到期。',
+    where: 'Stopped at stage 4 · Interrogation response',
+    headline: 'Interrogation stopped mid-response without an end frame',
+    why: 'Activation confirmation (COT 7) and 642 points (COT 20) arrived before frames stopped. <b>No COT 10 activation termination was observed.</b> This is not a completed response; common causes include busy acquisition, channel interruption or local t1 expiry.',
     actions: [
-      '先等满超时窗口再判断（大站全量总召可能几十秒），不要 8 秒就下结论。',
-      '看这段时间有没有 TESTFR 失败或断链——链路抖动会让总召半途而废。',
-      '若装置支持分组总召（QOI 1–16），分 16 组逐组发起，避免一次全量超时。'
+      'Allow the full timeout window. A large station may take tens of seconds; do not conclude after 8 seconds.',
+      'Look for TESTFR failures or disconnects in the same window; instability can interrupt interrogation.',
+      'If group interrogation is supported (groups 1–16), test one group at a time rather than timing out on the full set.'
     ],
-    ruled: [['TCP / STARTDT 正常', 'ok'], ['请求已确认（COT 7）', 'ok'], ['无激活终止（COT 10）', 'bad'], ['过程帧在 8s 处停止', 'warn']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['fail', '642 点后中断'], ['skip', '未开始']],
+    ruled: [['TCP / STARTDT OK', 'ok'], ['Request confirmed (COT 7)', 'ok'], ['No activation termination (COT 10)', 'bad'], ['Data frames stopped at 8s', 'warn']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', 'Sent'], ['fail', 'Stopped after 642 points'], ['skip', 'Not started']],
     extra: { kind: 'completeness', ended: false },
     evidence: [
-      ['10:23:03.003', 'up', 'I', '总召请求 QOI 20 · CA 1', ['协议日志', ''], '查看报文'],
-      ['10:23:03.020', 'down', 'I', '激活确认 COT 7', ['肯定', 'ok'], '查看报文'],
-      ['10:23:11.204', 'down', 'I', '最后一帧过程数据 · IOA 0x0040B2', ['协议日志', ''], '查看报文'],
-      ['10:23:26.220', 'down', '—', '未收到 COT 10 激活终止（已等 23s）', ['缺失', 'bad'], '查看', true]
+      ['10:23:03.003', 'up', 'I', 'Interrogation request QOI 20 · CA 1', ['Protocol log', ''], 'View Frame'],
+      ['10:23:03.020', 'down', 'I', 'Activation confirmation COT 7', ['Positive', 'ok'], 'View Frame'],
+      ['10:23:11.204', 'down', 'I', 'Last interrogation data frame · IOA 0x0040B2', ['Protocol log', ''], 'View Frame'],
+      ['10:23:26.220', 'down', '—', 'No COT 10 activation termination after 23s', ['Missing', 'bad'], 'View', true]
     ],
-    boundary: '“没有结束帧”只对本方观察成立；装置侧是否已完成总召需看装置日志或对端抓包。'
+    boundary: 'No end frame was observed locally. Check device logs or capture at the peer to determine what happened there.'
   },
 
   'heartbeat': {
-    tab: '只有心跳没数据',
+    tab: 'Heartbeats, no data',
     level: 'warn',
-    where: '卡在第 5 步 · 数据更新',
-    headline: '链路正常，但已经 4 分 12 秒没有业务数据',
-    why: '连接、STARTDT、TESTFR 全部正常，<b>本会话累计业务数据 0 条</b>。“有心跳”只能证明链路活着，不能证明装置在送数据——多数情况是没发起总召，或装置侧没有配置上送点。',
+    where: 'Stopped at stage 5 · Data updates',
+    headline: 'Link alive, but no application data for 4m 12s',
+    why: 'TCP, STARTDT and TESTFR work, but <b>this session has no application data</b>. Heartbeats prove link activity, not device data. Interrogation may not have been sent, or device reporting may not be configured.',
     actions: [
-      '先手动发起一次总召：<b>有过程数据</b> → 问题在装置上送配置；<b>没有</b> → 按“总召没反应”排查。',
-      '确认装置侧该通道已投入运行，而不是停在调试态。',
-      '点表未导入时数据仍会到，但看不到点名；先导入点表再核对。'
+      'Run interrogation once: <b>data received</b> → review reporting settings; <b>none received</b> → follow the unanswered-interrogation checks.',
+      'Verify that the device channel is enabled, not left in commissioning mode.',
+      'Frames can arrive without an imported table, but point names will be missing. Import the table and compare.'
     ],
-    ruled: [['TCP 连接正常', 'ok'], ['STARTDT 已确认', 'ok'], ['链路测试正常', 'ok'], ['无业务数据', 'warn']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '未发起'], ['skip', '—'], ['fail', '4 分 12 秒无数据']],
+    ruled: [['TCP connected', 'ok'], ['STARTDT acknowledged', 'ok'], ['Link test OK', 'ok'], ['No application data', 'warn']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', 'Not requested'], ['skip', '—'], ['fail', 'No data for 4m 12s']],
     evidence: [
-      ['10:19:15.002', 'down', 'I', '最后一次业务数据 · M_SP_TB_1 · 距今 4 分 12 秒', ['协议日志', ''], '查看报文'],
-      ['10:23:12.116', 'up', 'U', 'TESTFR act → con（30s 周期，正常）', ['正常', 'ok'], '查看报文'],
-      ['—', 'dot', 'I', '本会话累计业务数据 0 条，总召从未发起', ['本机', 'warn'], '去总召', true]
+      ['10:19:15.002', 'down', 'I', 'Last application frame · M_SP_TB_1 · 4m 12s ago', ['Protocol log', ''], 'View Frame'],
+      ['10:23:12.116', 'up', 'U', 'TESTFR act → con (healthy 30s interval)', ['OK', 'ok'], 'View Frame'],
+      ['—', 'dot', 'I', 'No application data and no interrogation requested this session', ['Local', 'warn'], 'Interrogate', true]
     ],
-    boundary: '“有心跳无数据”只说明没有业务帧，不能据此判断装置故障。'
+    boundary: 'Heartbeats without data only show that no application frames arrived, not that the device is faulty.'
   },
 
   'drop-loop': {
-    tab: '连上又断',
+    tab: 'Repeated disconnects',
     level: 'bad',
-    where: '反复断链（不落在单一步骤）',
-    headline: '每次连上 4–12 秒就被断开，共 3 次',
-    why: '三次会话都完成了 TCP 握手与 STARTDT，但都在收到第一批总召数据后断开，<b>总召三次都没走到 COT 10 结束</b>。断链前最后交互都是 I 帧，之后没有捕获到 FIN/RST → 更像链路中断或对端静默释放。同时符合“本方 t1 到期后对端回收”的特征。',
+    where: 'Repeated disconnects (multiple stages)',
+    headline: 'Three connections each dropped after 4–12 seconds',
+    why: 'All three sessions completed TCP and STARTDT, then disconnected after the first interrogation burst. <b>None reached COT 10.</b> I frames were last seen and no FIN/RST was captured, which is consistent with link interruption, silent peer cleanup or local t1 expiry.',
     actions: [
-      '核对两侧 T1（常见 15s）与 k/w：先按 k=12、w=8、t1=15s 的保守值试一次。',
-      '断链时两端同时抓包，确认是否有 RST/FIN 到达——这是区分“对端关闭”与“链路中断”的唯一证据。',
-      '若装置侧限制最大未确认帧数，与本机 k 值对齐。'
+      'Compare T1 (often 15s) and k/w on both ends. As a test, use k=12, w=8 and t1=15s.',
+      'Capture both ends during the drop to see whether an RST/FIN arrived and distinguish peer closure from path interruption.',
+      'If the device limits outstanding frames, align that setting with local k.'
     ],
-    ruled: [['TCP 握手正常', 'ok'], ['STARTDT 均确认', 'ok'], ['总召三次未完成', 'warn']],
-    steps: [['done', '已建立 ×3'], ['done', '已确认 ×3'], ['done', '已发出 ×3'], ['fail', '三次都未结束'], ['skip', '未开始']],
+    ruled: [['TCP handshakes OK', 'ok'], ['All STARTDT replies received', 'ok'], ['Interrogation incomplete all three times', 'warn']],
+    steps: [['done', 'Connected ×3'], ['done', 'Confirmed ×3'], ['done', 'Sent ×3'], ['fail', 'No completion in three tries'], ['skip', 'Not started']],
     extra: { kind: 'reconnect' },
     evidence: [
-      ['10:23:04.118', 'down', 'I', '第 1 次断链前最后一帧 · COT 20 过程数据', ['协议日志', ''], '查看报文'],
-      ['10:23:16.220', 'down', 'I', '第 2 次断链前最后一帧 · 序号 N(S)=7', ['协议日志', ''], '查看报文'],
-      ['10:23:28.004', 'down', '—', '第 3 次断链：无 FIN/RST 到达记录', ['缺失', 'bad'], '查看', true]
+      ['10:23:04.118', 'down', 'I', 'Last frame before drop 1 · COT 20 data', ['Protocol log', ''], 'View Frame'],
+      ['10:23:16.220', 'down', 'I', 'Last frame before drop 2 · N(S)=7', ['Protocol log', ''], 'View Frame'],
+      ['10:23:28.004', 'down', '—', 'Drop 3: no FIN/RST arrival recorded', ['Missing', 'bad'], 'View', true]
     ],
-    boundary: '对端 t1/t2/t3 与 k/w 无法直接观测，“疑似确认超时”属推断，请以两侧参数核对为准。'
+    boundary: 'Peer t1/t2/t3 and k/w are not visible locally. An acknowledgment timeout is inferred; compare settings on both ends.'
   },
 
   'master-kicked': {
-    tab: '我一连主站就断',
+    tab: 'Connecting displaces master',
     level: 'warn',
-    where: '连接被占用 / 顶替（不落在步骤内）',
-    headline: '本工具连上后，原主站的连接被断开了',
-    why: '装置只允许一个主站连接（或最大连接数已满）。本工具完成 STARTDT 后，装置释放了原主站连接；反过来也可能是本工具被顶掉。现场表现就是<b>“我一连，后台就断”</b>——这不是装置故障，是端口被抢。',
+    where: 'Connection slot taken (outside the stage sequence)',
+    headline: 'The original master disconnected after this tool connected',
+    why: 'The device allows one master, or its connection limit was reached. After this tool completed STARTDT, the device released the original master. The reverse is also possible. <b>One connection displacing another</b> reflects a slot limit rather than a confirmed device fault.',
     actions: [
-      '确认后台主站是否必须在线：调试应在停役或检修窗口做，或先申请退出。',
-      '若装置支持多连接，确认最大连接数与当前占用数（有的装置是 1，有的是 4）。',
-      '改用服务端模式在本机模拟，完全不占用装置端口。',
-      '连上后尽快完成核对并主动断开，减少占用时间。'
+      'Check whether the upstream master must stay online. Work in an approved maintenance window or obtain permission before disconnecting it.',
+      'If multiple sessions are supported, compare the advertised cap and the current count (some devices allow 1, others 4).',
+      'Use the local server simulator to avoid occupying the device port.',
+      'Complete the check promptly and disconnect to free the slot.'
     ],
-    ruled: [['本工具连接成功', 'ok'], ['原主站连接被释放', 'warn'], ['装置限单连接', 'warn']],
-    steps: [['done', '已建立'], ['done', '已确认（随后可能被踢）'], ['done', '已发出'], ['done', '已完成'], ['done', '正常']],
+    ruled: [['Tool connected', 'ok'], ['Original master disconnected', 'warn'], ['Device allows one connection', 'warn']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed; may be displaced later'], ['done', 'Sent'], ['done', 'Complete'], ['done', 'OK']],
     extra: { kind: 'conns' },
     evidence: [
-      ['10:20:11.004', 'down', 'TCP', '原主站（192.168.1.50）建立连接并 STARTDT', ['应用层', ''], '查看'],
-      ['10:23:02.001', 'up', 'TCP', '本工具（192.168.1.10）建立连接', ['应用层', ''], '查看'],
-      ['10:23:02.118', 'down', 'TCP', '原主站连接被 RST（装置侧释放）', ['应用层', 'bad'], '查看', true]
+      ['10:20:11.004', 'down', 'TCP', 'Original master (192.168.1.50) connected and completed STARTDT', ['Application layer', ''], 'View'],
+      ['10:23:02.001', 'up', 'TCP', 'This tool (192.168.1.10) connected', ['Application layer', ''], 'View'],
+      ['10:23:02.118', 'down', 'TCP', 'Original master reset (device released connection)', ['Application layer', 'bad'], 'View', true]
     ],
-    boundary: '装置侧连接数策略不可见；请与运行人员确认是否允许临时并发连接。'
+    boundary: 'Connection-slot policy is not visible. Ask the operator whether temporary concurrent connections are allowed.'
   },
 
   'gi-partial': {
-    tab: '总召部分数据',
+    tab: 'Partial interrogation',
     level: 'warn',
-    where: '卡在第 4 步 · 总召过程',
-    headline: '总召结束，但只收到 1187 / 1290 点',
-    why: '收到了激活确认（COT 7）、过程数据（COT 20）和**激活终止（COT 10）**，装置认为总召已完成。缺失的 103 点本次从未出现，且集中在遥测段——更像装置配置与本站点表不一致，而不是链路丢帧（丢帧会表现为序号缺口，本次没有）。',
+    where: 'Stopped at stage 4 · Interrogation response',
+    headline: 'Interrogation ended with only 1187 / 1290 points',
+    why: 'Activation confirmation (COT 7), data (COT 20) and <b>activation termination (COT 10)</b> arrived, so the device marked the interrogation complete. The 103 missing points are clustered among measurements. With no sequence gap, a point-table mismatch is more likely than frame loss.',
     actions: [
-      '点「查看缺失点」导出清单，与装置实际配置逐段比对。',
-      '装置可能只响应 QOI=20 的部分组：改用分组总召（QOI 1–16）逐组试一次。',
-      '若缺失点集中在同一 IOA 段，检查点表分段规则与装置地址规划是否一致。'
+      'Export the missing points and compare address ranges with the device configuration.',
+      'The device may respond with only some groups to QOI=20. Try each configured interrogation group (1–16).',
+      'If missing points cluster in one IOA range, compare the table ranges with the device address plan.'
     ],
-    ruled: [['TCP / STARTDT 正常', 'ok'], ['总召请求已确认', 'ok'], ['无序号缺口', 'ok'], ['与点表差异 103 点', 'bad']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['fail', '1187 / 1290'], ['done', '—']],
+    ruled: [['TCP / STARTDT OK', 'ok'], ['Interrogation confirmed', 'ok'], ['No sequence gap', 'ok'], ['103 points differ from point table', 'bad']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', 'Sent'], ['fail', '1187 / 1290'], ['done', '—']],
     extra: { kind: 'completeness' },
     evidence: [
-      ['10:23:03.003', 'up', 'I', '总召请求 QOI 20 · CA 1', ['协议日志', ''], '查看报文'],
-      ['10:23:09.882', 'down', 'I', 'COT 20 过程数据：遥测段首帧（IOA 0x004001）', ['协议日志', ''], '查看报文'],
-      ['10:23:15.004', 'down', 'I', 'COT 10 激活终止：装置认为已完成', ['协议日志', ''], '查看报文']
+      ['10:23:03.003', 'up', 'I', 'Interrogation request QOI 20 · CA 1', ['Protocol log', ''], 'View Frame'],
+      ['10:23:09.882', 'down', 'I', 'COT 20 data: first measurement frame (IOA 0x004001)', ['Protocol log', ''], 'View Frame'],
+      ['10:23:15.004', 'down', 'I', 'COT 10 activation termination: device marked complete', ['Protocol log', ''], 'View Frame']
     ],
-    boundary: '结论基于本方点表；点表本身也可能不全，缺失清单需与装置侧核对后才能定责。'
+    boundary: 'The local point table may be incomplete. Verify the list against the device before attributing fault.'
   },
 
   'all-invalid': {
-    tab: '数据全无效',
+    tab: 'All data invalid',
     level: 'warn',
-    where: '数据核对（质量位）',
-    headline: '数据都到了，但全部是无效或非当前值',
-    why: '1290 个点全部收到，但质量位全是 <b>IV（无效）</b> 或 <b>NT（非当前值）</b>，有效点为 0。链路与总召都正常，说明<b>装置侧采集或通道没投入</b>，不是通信问题。',
+    where: 'Data check (quality flags)',
+    headline: 'All received points are invalid or not topical',
+    why: 'All 1290 points arrived with <b>IV (invalid)</b> or <b>NT (not topical)</b>; none are valid. The link and interrogation work, so look at <b>device acquisition and channel activation</b> rather than transport.',
     actions: [
-      '确认装置侧该通道是否投入运行，是否停在检修/调试态。',
-      '看装置本地是否显示这些点有效；装置自己也是 IV 就不是主站侧问题。',
-      '刚上电时等采集完成再总召一次，别急着判故障。',
-      '导出 IV/NT 清单交装置侧，按采集单元定位。'
+      'Check whether the device channel is in service or still in maintenance/commissioning mode.',
+      'Check the same points on the device. If they are already IV there, the master is not the source of the flag.',
+      'Just after power-up, allow acquisition to finish before retrying interrogation.',
+      'Export the IV/NT list for the device engineer and check it by acquisition unit.'
     ],
-    ruled: [['总召完整（1290 点）', 'ok'], ['有效点 0 个', 'bad'], ['链路正常', 'ok']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '1290 点'], ['done', '周期上送']],
+    ruled: [['Complete interrogation (1290 points)', 'ok'], ['0 valid points', 'bad'], ['Link OK', 'ok']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', 'Sent'], ['done', '1290 points'], ['done', 'Cyclic reporting']],
     extra: { kind: 'quality' },
     evidence: [
-      ['10:24:31.882', 'down', 'I', 'M_ME_TF_1 · IOA 0x004001 · 220.4 · 质量 0x80 IV', ['无效', 'bad'], '查看报文'],
-      ['10:24:32.004', 'down', 'I', 'M_SP_TB_1 · IOA 0x006001 · 合 · 质量 0x40 NT', ['非当前', 'warn'], '查看报文'],
-      ['10:24:32.100', 'dot', '—', '统计：IV 1186 · NT 104 · 有效 0', ['本机', 'warn'], '导出清单']
+      ['10:24:31.882', 'down', 'I', 'M_ME_TF_1 · IOA 0x004001 · 220.4 · Quality 0x80 IV', ['Invalid', 'bad'], 'View Frame'],
+      ['10:24:32.004', 'down', 'I', 'M_SP_TB_1 · IOA 0x006001 · Closed · Quality 0x40 NT', ['Not topical', 'warn'], 'View Frame'],
+      ['10:24:32.100', 'dot', '—', 'Totals: IV 1186 · NT 104 · Valid 0', ['Local', 'warn'], 'Export List']
     ],
-    boundary: '质量位由装置给出；本工具只如实呈现，无法判断采集内部原因。'
+    boundary: 'Flags are reported by the device. The tool displays them but cannot identify an internal acquisition fault.'
   },
 
   'no-spontaneous': {
-    tab: '变位不上送',
+    tab: 'No spontaneous changes',
     level: 'warn',
-    where: '第 4 → 5 步之间',
-    headline: '总召正常，但 60 秒内没有任何自发上送',
-    why: '总召数据完整，说明采集与链路正常；但观察窗内没有 <b>COT = 3 的自发报文</b>。这只能证明“我们没收到”，<b>不能证明装置没发</b>——需要现场配合变位或对端抓包。',
+    where: 'Between stages 4 and 5',
+    headline: 'Interrogation worked, but no spontaneous frames arrived in 60s',
+    why: 'The interrogation data is complete, but no <b>spontaneous COT 3 frame</b> arrived in the observation window. This proves local non-receipt, <b>not that the device sent nothing</b>. Correlate with an approved field change or a capture at the peer.',
     actions: [
-      '请现场对某台断路器实际变位（或让装置侧触发 SOE），再观察同一 60 秒窗口。',
-      '变位同时两端抓包：抓包有 COT 3 而本工具没收到 → 检查 CA 过滤 / 是否被 ACD 抑制。',
-      '确认装置侧“变化上送”已投入，而不是只开了总召。'
+      'Ask the site team for an approved breaker state change or test SOE, then monitor the same 60s window.',
+      'Capture both ends during the change. If COT 3 is visible in the capture but missing in the tool, check CA filtering or possible ACD suppression.',
+      'Make sure the device has change reporting enabled as well as interrogation.'
     ],
-    ruled: [['总召数据完整', 'ok'], ['未观察到 COT 3', 'warn'], ['无抓包证据', 'warn']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '1187 点'], ['fail', '60s 无 COT 3']],
+    ruled: [['Complete interrogation data', 'ok'], ['No COT 3 observed', 'warn'], ['No packet capture', 'warn']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', 'Sent'], ['done', '1187 points'], ['fail', 'No COT 3 in 60s']],
     extra: { kind: 'pin-watch', changes: 0 },
     evidence: [
-      ['10:23:20.118', 'down', 'I', '总召结束，随后进入静默', ['协议日志', ''], '查看报文'],
-      ['10:24:20.118', 'down', '—', '观察窗 60s 内无 COT 3 自发帧', ['缺失', 'bad'], '查看', true]
+      ['10:23:20.118', 'down', 'I', 'Interrogation ended, then no updates', ['Protocol log', ''], 'View Frame'],
+      ['10:24:20.118', 'down', '—', 'No spontaneous COT 3 in the 60s window', ['Missing', 'bad'], 'View', true]
     ],
-    boundary: '“未见响应 ≠ 对端未发送”：需对端抓包或现场变位记录才能定论。'
+    boundary: 'No response seen does not mean none was sent. Use a peer capture or field event record.'
   },
 
   'stale-data': {
-    tab: '时标不刷新',
+    tab: 'Stale timestamps',
     level: 'warn',
-    where: '数据核对（新鲜度）',
-    headline: '报文按周期到达，但时标一动不动',
-    why: '连续 3 个周期（10s / 20s / 30s）收到的 <b>CP56Time2a 都是 10:05:31.882</b>，值也完全相同。说明装置数据库没有刷新，把同一个缓存值反复上送——<b>链路没问题，是数据本身是旧的</b>。',
+    where: 'Data check (freshness)',
+    headline: 'Cyclic frames arrive, but the timestamp does not advance',
+    why: 'Three cycles (10s / 20s / 30s) carried the same value and <b>CP56Time2a 10:05:31.882</b>. The device appears to be reporting a cached value: <b>frames arrive, but the data is stale</b>.',
     actions: [
-      '连续看两三个周期的同一帧，对比时标是否推进（本页可直接盯点）。',
-      '确认装置采集是否卡死：装置重启采集/重启装置后再看。',
-      '若只有部分点这样，按采集单元/装置分组定位，而不是查网络。'
+      'Compare the timestamp on the same point for two or three cycles using the point watch.',
+      'Ask the site team to check for stalled acquisition and retest after an approved acquisition or device restart.',
+      'If only some points are stale, group them by acquisition unit or device instead of checking the network.'
     ],
-    ruled: [['周期帧正常到达', 'ok'], ['时标未推进', 'bad'], ['链路正常', 'ok']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '已结束'], ['done', '周期上送']],
+    ruled: [['Cyclic frames arriving', 'ok'], ['Timestamp did not advance', 'bad'], ['Link OK', 'ok']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', 'Sent'], ['done', 'Ended'], ['done', 'Cyclic reporting']],
     extra: { kind: 'pin-stale' },
     evidence: [
-      ['10:24:30.004', 'down', 'I', 'M_ME_TF_1 · 220.4 · CP56Time2a 10:05:31.882', ['时标未变', 'warn'], '查看报文'],
-      ['10:24:40.004', 'down', 'I', 'M_ME_TF_1 · 220.4 · CP56Time2a 10:05:31.882', ['时标未变', 'warn'], '查看报文'],
-      ['10:24:50.004', 'down', 'I', 'M_ME_TF_1 · 220.4 · CP56Time2a 10:05:31.882', ['时标未变', 'bad'], '查看报文', true]
+      ['10:24:30.004', 'down', 'I', 'M_ME_TF_1 · 220.4 · CP56Time2a 10:05:31.882', ['Timestamp unchanged', 'warn'], 'View Frame'],
+      ['10:24:40.004', 'down', 'I', 'M_ME_TF_1 · 220.4 · CP56Time2a 10:05:31.882', ['Timestamp unchanged', 'warn'], 'View Frame'],
+      ['10:24:50.004', 'down', 'I', 'M_ME_TF_1 · 220.4 · CP56Time2a 10:05:31.882', ['Timestamp unchanged', 'bad'], 'View Frame', true]
     ],
-    boundary: '时标由装置给出；"未刷新"只能说明装置送的是同一个时标，不能说明其采集完全停止。'
+    boundary: 'The device sets the timestamp. A repeated timestamp does not prove acquisition has stopped completely.'
   },
 
   'wrong-value': {
-    tab: '值不对',
+    tab: 'Value mismatch',
     level: 'warn',
-    where: '数据核对（不落在链路步骤）',
-    headline: '遥测显示 510.0，原始报文是 51.0',
-    why: '解析值与报文一致（<b>51.0</b>），界面显示 <b>510.0</b> 是因为点表“变比/系数”为 10 并启用了换算。若该点现场量程系数实为 1，则是点表配置错误，不是通信问题。',
+    where: 'Data check (outside the link stages)',
+    headline: 'Measurement shows 510.0, while the frame contains 51.0',
+    why: 'The parsed value matches the frame (<b>51.0</b>). Display scaling applies the point-table factor of 10, showing <b>510.0</b>. If the field ratio is actually 1, correct the point-table factor rather than the link.',
     actions: [
-      '在点详情里核对“点表变比”，以及“是否已用于显示换算”。',
-      '关掉“按点表变比换算”对比读数：一致则问题在点表系数。',
-      '与主站显示值比对，确认哪一侧的系数正确。'
+      'Check the point-table ratio and whether the UI applied it to display values.',
+      'Compare with point-table scaling disabled. If values match, check the configured factor.',
+      'Compare the master display and determine which side uses the correct factor.'
     ],
-    ruled: [['报文解析正确', 'ok'], ['显示值受变比影响', 'warn'], ['链路正常', 'ok']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '已完成'], ['done', '正常']],
+    ruled: [['Frame parsed correctly', 'ok'], ['Scaling affects display', 'warn'], ['Link OK', 'ok']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', 'Sent'], ['done', 'Complete'], ['done', 'OK']],
     extra: { kind: 'pin-value' },
     evidence: [
-      ['10:24:31.882', 'down', 'I', 'M_ME_TF_1 · IOA 0x004001 · 原始 0x 00 00 4C 42', ['协议日志', ''], '查看报文'],
-      ['10:24:31.882', 'dot', '—', '解析 51.0 × 变比 10 = 显示 510.0', ['本机', 'warn'], '点详情']
+      ['10:24:31.882', 'down', 'I', 'M_ME_TF_1 · IOA 0x004001 · Raw 0x 00 00 4C 42', ['Protocol log', ''], 'View Frame'],
+      ['10:24:31.882', 'dot', '—', 'Parsed 51.0 × factor 10 = displayed 510.0', ['Local', 'warn'], 'Point Details']
     ],
-    boundary: '变比来自点表；本工具无法判断现场真实量程，需与装置/主站系数核对。'
+    boundary: 'The ratio comes from the point table. Compare actual scaling with the device and master.'
   },
 
   'soe-time': {
-    tab: 'SOE 时间错',
+    tab: 'SOE timestamp mismatch',
     level: 'warn',
-    where: '数据核对（时标）',
-    headline: 'SOE 时标比实际时间慢整 1 小时',
-    why: '报文时标为 <b>CP56Time2a 09:24:31.882</b>（装置提供），与本机接收时间差 <b>3600.000s</b>，分秒完全一致——典型的时区或设备时钟问题，不是传输延迟（延迟不会恰好整小时）。',
+    where: 'Data check (timestamp)',
+    headline: 'SOE timestamp is one hour behind',
+    why: 'The device timestamp is <b>CP56Time2a 09:24:31.882</b>, exactly <b>3600.000s</b> before local receipt. Matching minutes and seconds point to clock or time-zone settings rather than transport latency.',
     actions: [
-      '检查装置时钟与时区：是否按 UTC 存储、按本地时间上送。',
-      '用本工具发一次时钟同步（对时）后再观察。',
-      '若装置只用 CP24Time2a，注意它不含日期与小时，界面会按“无日期/小时”渲染。'
+      'Check device clock and time zone, including whether it stores UTC and reports local time.',
+      'If permitted, perform a clock synchronization and observe again.',
+      'CP24Time2a lacks date and hour fields; the UI indicates those are absent.'
     ],
-    ruled: [['时标由装置提供', 'ok'], ['差值恰为整小时', 'warn'], ['传输延迟已排除', 'ok']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '已完成'], ['done', '正常']],
+    ruled: [['Device-provided timestamp', 'ok'], ['Exact one-hour difference', 'warn'], ['Transport delay ruled out', 'ok']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', 'Sent'], ['done', 'Complete'], ['done', 'OK']],
     extra: { kind: 'pin-soe' },
     evidence: [
-      ['10:24:31.882', 'down', 'I', 'M_SP_TB_1 · CP56Time2a 09:24:31.882', ['协议日志', ''], '查看报文'],
-      ['10:24:31.884', 'dot', '—', '本机接收 10:24:31.884 · 差值 3600.000s', ['本机', 'warn'], '详情']
+      ['10:24:31.882', 'down', 'I', 'M_SP_TB_1 · CP56Time2a 09:24:31.882', ['Protocol log', ''], 'View Frame'],
+      ['10:24:31.884', 'dot', '—', 'Local receipt 10:24:31.884 · Difference 3600.000s', ['Local', 'warn'], 'Details']
     ],
-    boundary: '时区解释依赖装置实现；本工具按本地时区渲染，UTC 上送需在装置侧确认。'
+    boundary: 'Time zone depends on device behavior. The tool renders local time; verify UTC reporting on the device.'
   },
 
   'command-fail': {
-    tab: '遥控失败',
+    tab: 'Control rejected',
     level: 'bad',
-    where: '数据核对（命令）',
-    headline: '遥控执行被拒绝（否定确认）',
-    why: '选择阶段正常（COT 7 肯定确认），执行阶段返回 <b>否定确认（COT 47）</b>，PCS=3 表示命令因闭锁 / 远方就地 / 参数不匹配被拒。具体原因需装置侧给出解释码。',
+    where: 'Data check (command)',
+    headline: 'Control execution was rejected (negative confirmation)',
+    why: 'Selection received positive COT 7; execute returned a <b>negative response (COT 47)</b>. In this example, PCS=3 points to possible interlock, local/remote state or a parameter mismatch. Verify the device-specific reason code.',
     actions: [
-      '确认装置是否处于“远方”位置，有无检修压板 / 闭锁。',
-      '核对遥控点地址与控制类型（单点/双点、直接/选择执行）。',
-      '让装置侧提供否定原因，或对照装置说明书解释 PCS 码。'
+      'Check the remote/local position, maintenance blocks and interlocks.',
+      'Check the control address and type (single/double point, direct/select-before-operate).',
+      'Ask for the rejection reason or consult the device manual for the PCS code.'
     ],
-    ruled: [['选择成功', 'ok'], ['执行被拒', 'bad'], ['链路正常', 'ok']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '—'], ['done', '—'], ['done', '正常']],
+    ruled: [['Select succeeded', 'ok'], ['Execute rejected', 'bad'], ['Link OK', 'ok']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', '—'], ['done', '—'], ['done', 'OK']],
     extra: { kind: 'chain' },
     evidence: [
-      ['10:25:10.001', 'up', 'I', '遥控选择 C_SC_NA_1 · IOA 0x006001 · S/E=1', ['协议日志', ''], '查看报文'],
-      ['10:25:10.028', 'down', 'I', '选择确认 COT 7（肯定）', ['肯定', 'ok'], '查看报文'],
-      ['10:25:11.204', 'up', 'I', '遥控执行 C_SC_NA_1 · S/E=0', ['协议日志', ''], '查看报文'],
-      ['10:25:11.226', 'down', 'I', '执行确认 COT 47（否定）· PCS=3 闭锁', ['否定', 'bad'], '查看报文']
+      ['10:25:10.001', 'up', 'I', 'Select C_SC_NA_1 · IOA 0x006001 · S/E=1', ['Protocol log', ''], 'View Frame'],
+      ['10:25:10.028', 'down', 'I', 'Select confirmation COT 7 (positive)', ['Positive', 'ok'], 'View Frame'],
+      ['10:25:11.204', 'up', 'I', 'Execute C_SC_NA_1 · S/E=0', ['Protocol log', ''], 'View Frame'],
+      ['10:25:11.226', 'down', 'I', 'Execute response COT 47 (negative) · PCS=3 interlock', ['Negative', 'bad'], 'View Frame']
     ],
-    boundary: 'PCS 否定原因码的具体含义由装置实现决定，标准只定义类别。'
+    boundary: 'The exact PCS rejection code depends on the device implementation; consult its documentation.'
   },
 
   'command-no-effect': {
-    tab: '遥控回读未变',
+    tab: 'Control feedback unchanged',
     level: 'bad',
-    where: '数据核对（命令结果）',
-    headline: '遥控协议成功，但对应遥信没有变位',
-    why: '选择与执行都收到<b>肯定确认（COT 7 / COT 10）</b>，但 10 秒内对应遥信（0x006001）没有变位，也没有 COT 3 自发帧。协议层已经通了，<b>问题在一次设备、机构或就地位置</b>。',
+    where: 'Data check (command outcome)',
+    headline: 'Protocol confirmed the command, but the indication did not change',
+    why: 'Select and execute received <b>positive replies (COT 7 / COT 10)</b>, but indication 0x006001 and spontaneous COT 3 did not change within 10s. Check <b>the primary equipment, mechanism and local/remote state</b>.',
     actions: [
-      '现场确认机构是否动作（就地/远方把手、储能、机械闭锁）。',
-      '核对回读点是否配错（同一 IOA 的另一路，或用了不带时标的旧点）。',
-      '确认装置是否需要"执行后回读确认"配置，才会上送变化。'
+      'Have authorized site staff check the mechanism, local/remote switch, energy storage and interlocks.',
+      'Check the feedback mapping: a different channel at the same IOA or an old untimestamped point may be configured.',
+      'Check whether the device requires post-execute feedback confirmation before it reports changes.'
     ],
-    ruled: [['选择肯定确认', 'ok'], ['执行肯定确认', 'ok'], ['回读未变位', 'bad']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '—'], ['done', '—'], ['fail', '10s 内回读未变']],
+    ruled: [['Positive select confirmation', 'ok'], ['Positive execute confirmation', 'ok'], ['Feedback unchanged', 'bad']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', '—'], ['done', '—'], ['fail', 'No feedback change within 10s']],
     extra: { kind: 'chain', readback: true },
     evidence: [
-      ['10:25:10.001', 'up', 'I', '遥控选择 · IOA 0x006001 · S/E=1', ['协议日志', ''], '查看报文'],
-      ['10:25:10.028', 'down', 'I', '执行确认 COT 10（肯定终止）', ['肯定', 'ok'], '查看报文'],
-      ['10:25:20.028', 'down', '—', '10s 内无 COT 3 变位，回读仍为"分"', ['缺失', 'bad'], '查看', true]
+      ['10:25:10.001', 'up', 'I', 'Select · IOA 0x006001 · S/E=1', ['Protocol log', ''], 'View Frame'],
+      ['10:25:10.028', 'down', 'I', 'Execute response COT 10 (positive termination)', ['Positive', 'ok'], 'View Frame'],
+      ['10:25:20.028', 'down', '—', 'No COT 3 change within 10s; feedback still Open', ['Missing', 'bad'], 'View', true]
     ],
-    boundary: '协议确认不等于一次设备动作；机构状态需现场确认，本工具只能证明"没收到变位"。'
+    boundary: 'A protocol confirmation does not prove equipment movement. Confirm the mechanism on site; the tool only shows that no change was received.'
   },
 
   'master-no-points': {
-    tab: '主站不显示点位',
+    tab: 'Master does not display points',
     level: 'warn',
-    where: '数据核对（映射）',
-    headline: '本工具解析正常，主站却不显示这些点位',
-    why: '我方收到的 <b>CA / IOA / TypeID</b> 与点表映射一致，报文解析无异常。差异只能出在主站点表或主站侧过滤——这部分不在本工具的证据范围内。',
+    where: 'Data check (mapping)',
+    headline: 'Points parse correctly here but are missing in the master',
+    why: 'Observed <b>CA / IOA / TypeID</b> match the local point mapping and parse correctly. Check the master point table or its filters; these are not visible to the tool.',
     actions: [
-      '导出“点位映射清单”（CA / IOA / TI / 名称），交给主站工程师比对。',
-      '核对主站点表是否包含这些 IOA 与类型。',
-      '确认主站没有按 CA 或点号范围过滤。'
+      'Export the point mapping (CA / IOA / TI / name) for the master engineer to compare.',
+      'Check that the master table contains these IOAs and types.',
+      'Check for master-side filters by CA or point range.'
     ],
-    ruled: [['报文解析正确', 'ok'], ['点表映射一致', 'ok'], ['主站侧不可见', 'warn']],
-    steps: [['done', '已建立'], ['done', '已确认'], ['done', '已发出'], ['done', '已完成'], ['done', '正常']],
+    ruled: [['Frame parsed correctly', 'ok'], ['Point mapping matches', 'ok'], ['Not visible on master', 'warn']],
+    steps: [['done', 'Connected'], ['done', 'Confirmed'], ['done', 'Sent'], ['done', 'Complete'], ['done', 'OK']],
     extra: { kind: 'mapping' },
     evidence: [
-      ['10:24:31.882', 'down', 'I', 'M_SP_TB_1 · CA 1 · IOA 0x006001 · 合', ['协议日志', ''], '查看报文'],
-      ['10:24:32.004', 'down', 'I', 'M_ME_TF_1 · CA 1 · IOA 0x004001 · 220.4', ['协议日志', ''], '查看报文']
+      ['10:24:31.882', 'down', 'I', 'M_SP_TB_1 · CA 1 · IOA 0x006001 · Closed', ['Protocol log', ''], 'View Frame'],
+      ['10:24:32.004', 'down', 'I', 'M_ME_TF_1 · CA 1 · IOA 0x004001 · 220.4', ['Protocol log', ''], 'View Frame']
     ],
-    boundary: '主站内部映射不可见；清单只证明“我方发出并正确解析”的内容。'
+    boundary: 'Internal master mapping is not visible. The list only describes what this side sent or parsed.'
   }
 };
 
 const EXTRAS = {
   reconnect() {
     const rows = [
-      ['10:23:00.004', '4s', '无 FIN/RST 记录', 'COT 20 过程数据 N(S)=3'],
-      ['10:23:14.118', '12s', '收到 RST', 'N(S)=7 之后无确认'],
-      ['10:23:26.220', '6s', '无 FIN/RST 记录', 'COT 20 过程数据 N(S)=2']
+      ['10:23:00.004', '4s', 'No FIN/RST recorded', 'COT 20 data N(S)=3'],
+      ['10:23:14.118', '12s', 'Received RST', 'No acknowledgment after N(S)=7'],
+      ['10:23:26.220', '6s', 'No FIN/RST recorded', 'COT 20 data N(S)=2']
     ].map(([tm, dur, how, last]) => `
       <div class="droprow">
         <span class="tm">${tm}</span>
         <span><span class="barwrap" style="display:inline-block;width:88px;vertical-align:middle"><i class="warn" style="width:${parseInt(dur) / 12 * 100}%"></i></span>
-          <span style="margin-left:6px">存活 ${dur}</span></span>
-        <span style="color:${how.startsWith('收到') ? 'var(--danger)' : 'var(--muted)'}">${how}</span>
+          <span style="margin-left:6px">Up for ${dur}</span></span>
+        <span style="color:${how.startsWith('Received') ? 'var(--danger)' : 'var(--muted)'}">${how}</span>
         <span style="color:var(--secondary)">${last}</span>
       </div>`).join('');
-    return { title: '断链记录（3 次）', hint: '按建链顺序', body: rows };
+    return { title: 'Disconnect History (3 Drops)', hint: 'By connection time', body: rows };
   },
   completeness(cfg) {
     const ended = !cfg || cfg.ended !== false;
     const received = ended ? 1187 : 642;
     const percent = ended ? 92 : 50;
     return {
-      title: '总召完整性',
-      hint: `点表 1290 点 · 收到 ${received} 点`,
+      title: 'Interrogation Completeness',
+      hint: `1,290 expected · ${received} received`,
       body: `
         <div style="display:flex;align-items:center;gap:10px">
           <span class="barwrap" style="flex:1"><i class="${ended ? '' : 'warn'}" style="width:${percent}%"></i></span>
-          <span style="color:var(--warn);font-weight:700">${ended ? '缺 103 点（8.0%）' : `停在 ${received} 点（${100 - percent}%）`}</span>
+          <span style="color:var(--warn);font-weight:700">${ended ? '103 missing (8.0%)' : `Stopped at ${received} points (${100 - percent}%)`}</span>
         </div>
         <div style="margin-top:8px;color:var(--secondary);line-height:1.9">
           ${ended
-            ? `缺失集中在遥测段，示例：<span class="mono">0x004003</span> 主变油温、
-               <span class="mono">0x004004</span> 绕组温度、<span class="mono">0x004011</span> 有功功率。
-               <br>已收到 <b>COT 10 激活终止</b>：装置认为总召已完成，因此更可能是配置差异而不是丢帧。`
-            : `过程帧在 <b>10:23:11.204</b> 后停止，最后一点 <span class="mono">0x0040B2</span>；
-               <br><b>没有 COT 10 激活终止</b>：装置侧总召没有走完，先按“中断”处理，不要当配置差异。`}
+            ? `Missing measurements include<span class="mono">0x004003</span> transformer oil temperature,
+               <span class="mono">0x004004</span> winding temperature,<span class="mono">0x004011</span> and active power.
+               <br><b>COT 10 activation termination</b> arrived. The device considers the interrogation complete; check configuration before assuming frame loss.`
+            : `Data frames stopped after <b>10:23:11.204</b>; the last point was <span class="mono">0x0040B2</span>；
+               <br><b>No COT 10 activation termination</b>: treat it as interrupted first, not as a configuration mismatch.`}
         </div>
-        <div style="margin-top:6px"><span class="link" style="color:var(--accent-dark);text-decoration:underline dotted">${ended ? '查看完整缺失清单（103 行）' : '查看中断前最后 3 帧'}</span></div>`
+        <div style="margin-top:6px"><span class="link" style="color:var(--accent-dark);text-decoration:underline dotted">${ended ? 'View all 103 missing points' : 'View the last 3 frames before interruption'}</span></div>`
     };
   },
   'pin-watch'(cfg) {
     return {
-      title: '盯住一个点',
-      hint: '60 秒观察窗',
+      title: 'Watch One Point',
+      hint: '60-second window',
       body: `
-        <div class="kv"><span class="k">点位</span><span class="v mono">0x006001 · 断路器位置 · 遥信</span></div>
-        <div class="kv"><span class="k">观察窗</span><span class="v">60s · 收到总召值 1 次 · 自发 COT 3 <b style="color:var(--danger)">0 次</b></span></div>
-        <div class="kv"><span class="k">当前值</span><span class="v">合（来自总召 COT 20，时标 10:23:18.204）</span></div>`
+        <div class="kv"><span class="k">Point</span><span class="v mono">0x006001 · Breaker position · indication</span></div>
+        <div class="kv"><span class="k">Window</span><span class="v">60s · one interrogation value · spontaneous COT 3: <b style="color:var(--danger)">0</b></span></div>
+        <div class="kv"><span class="k">Current value</span><span class="v">Closed (from COT 20, timestamp 10:23:18.204)</span></div>`
     };
   },
   'pin-value'() {
     return {
-      title: '盯住一个点',
-      hint: '原始报文 ↔ 解析 ↔ 显示',
+      title: 'Watch One Point',
+      hint: 'Raw frame ↔ parsed ↔ displayed',
       body: `
-        <div class="kv"><span class="k">点位</span><span class="v mono">0x004001 · 主变温度 · 遥测</span></div>
-        <div class="kv"><span class="k">原始字节</span><span class="v mono">0x 00 00 4C 42（短浮点）</span></div>
-        <div class="kv"><span class="k">解析值</span><span class="v mono">51.0</span></div>
-        <div class="kv"><span class="k">显示值</span><span class="v mono" style="color:var(--warn);font-weight:700">510.0（× 变比 10）</span></div>
-        <div class="kv"><span class="k">时标</span><span class="v">CP56Time2a 10:24:31.882（装置提供）</span></div>`
+        <div class="kv"><span class="k">Point</span><span class="v mono">0x004001 · Transformer temperature · measurement</span></div>
+        <div class="kv"><span class="k">Raw bytes</span><span class="v mono">0x 00 00 4C 42 (short float)</span></div>
+        <div class="kv"><span class="k">Parsed</span><span class="v mono">51.0</span></div>
+        <div class="kv"><span class="k">Displayed</span><span class="v mono" style="color:var(--warn);font-weight:700">510.0 (× factor 10)</span></div>
+        <div class="kv"><span class="k">Timestamp</span><span class="v">CP56Time2a 10:24:31.882 (from device)</span></div>`
     };
   },
   'pin-soe'() {
     return {
-      title: '盯住一个点',
-      hint: '时标核对',
+      title: 'Watch One Point',
+      hint: 'Timestamp comparison',
       body: `
-        <div class="kv"><span class="k">点位</span><span class="v mono">0x006001 · 断路器位置 · 遥信（带时标）</span></div>
-        <div class="kv"><span class="k">装置时标</span><span class="v mono">CP56Time2a 09:24:31.882</span></div>
-        <div class="kv"><span class="k">本机接收</span><span class="v mono">10:24:31.884</span></div>
-        <div class="kv"><span class="k">差值</span><span class="v" style="color:var(--warn);font-weight:700">3600.002s（整 1 小时）</span></div>
-        <div class="kv"><span class="k">时标类型</span><span class="v">CP56Time2a（含日期与时区位，装置提供）</span></div>`
+        <div class="kv"><span class="k">Point</span><span class="v mono">0x006001 · Breaker position · timestamped indication</span></div>
+        <div class="kv"><span class="k">Device timestamp</span><span class="v mono">CP56Time2a 09:24:31.882</span></div>
+        <div class="kv"><span class="k">Local receipt</span><span class="v mono">10:24:31.884</span></div>
+        <div class="kv"><span class="k">Difference</span><span class="v" style="color:var(--warn);font-weight:700">3600.002s (one hour)</span></div>
+        <div class="kv"><span class="k">Timestamp type</span><span class="v">CP56Time2a (date and device-provided time information)</span></div>`
     };
   },
   chain(cfg) {
     const readback = cfg && cfg.readback === true;
     const steps = readback
-      ? [['选择 act', ''], ['选择 con COT 7 肯定', 'ok'], ['执行 act', ''],
-         ['执行 con COT 10 肯定', 'ok'], ['回读变位', 'bad']]
-      : [['选择 act', ''], ['选择 con COT 7 肯定', 'ok'], ['执行 act', ''],
-         ['执行 con COT 47 否定', 'bad']];
+      ? [['Select act', ''], ['Select con COT 7 positive', 'ok'], ['Execute act', ''],
+         ['Execute con COT 10 positive', 'ok'], ['Feedback change', 'bad']]
+      : [['Select act', ''], ['Select con COT 7 positive', 'ok'], ['Execute act', ''],
+         ['Execute con COT 47 negative', 'bad']];
     const nodes = steps.map(([t, k], i) =>
       `<span class="node ${k}">${t}</span>${i < steps.length - 1 ? '<span class="arrow">→</span>' : ''}`).join('');
     return {
-      title: '命令应答链',
-      hint: readback ? '协议成功，回读未变' : '选择 / 执行 / 撤销',
+      title: 'Command Response Chain',
+      hint: readback ? 'Protocol confirmed; feedback unchanged' : 'Select / execute / cancel',
       body: `<div class="chain">${nodes}</div>
         <div style="margin-top:8px;color:var(--secondary)">${readback
-          ? '执行已肯定确认，但对应遥信 <b>10 秒内没有变位</b>，也没有 COT 3 自发帧。协议层正常，需现场确认机构与就地位置。'
-          : '否定确认 <b>PCS=3</b>：命令因闭锁 / 远方就地 / 参数不匹配被拒。撤销未发生（执行已终止）。'}</div>`
+          ? 'Execute was positively confirmed, but the indication <b>did not change within 10s</b> and no spontaneous COT 3 arrived. Verify the equipment position on site.'
+          : 'Negative response, <b>PCS=3</b>: check interlock, local/remote state or parameters. No cancellation was sent because execution had terminated.'}</div>`
     };
   },
 
   quality() {
     return {
-      title: '质量位统计',
-      hint: '本次总召 1290 点',
+      title: 'Quality Flags',
+      hint: '1,290 interrogated points',
       body: `
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <span class="chip bad">IV 无效 1186</span>
-          <span class="chip warn">NT 非当前 104</span>
-          <span class="chip ok">有效 0</span>
+          <span class="chip bad">IV invalid 1186</span>
+          <span class="chip warn">NT not topical 104</span>
+          <span class="chip ok">Valid 0</span>
         </div>
         <div style="margin-top:8px;color:var(--secondary);line-height:1.9">
-          遥信 1290 点中 <b>IV/NT 占 100%</b>；时标均为装置上电时刻 09:58:12。
-          <br>链路与总召都正常，这说明装置侧<b>采集或通道未投入</b>，不是通信问题。
+          <b>100% of 1,290 indications have IV/NT</b>; every timestamp matches device startup at 09:58:12.
+          <br>The link and interrogation work. Check whether the device-side <b>acquisition or channel is active</b>.
         </div>`
     };
   },
 
   conns() {
     const rows = [
-      ['10:20:11.004', '192.168.1.50:51020', '原主站', '建立连接', 'ok'],
-      ['10:23:02.001', '192.168.1.10:50771', '本工具', '建立连接 + STARTDT', 'ok'],
-      ['10:23:02.118', '192.168.1.50:51020', '原主站', '被 RST（装置侧释放）', 'bad']
+      ['10:20:11.004', '192.168.1.50:51020', 'Original master', 'Connected', 'ok'],
+      ['10:23:02.001', '192.168.1.10:50771', 'This tool', 'Connected + STARTDT', 'ok'],
+      ['10:23:02.118', '192.168.1.50:51020', 'Original master', 'Reset by device', 'bad']
     ].map(([tm, ep, who, what, kind]) => `
       <div class="droprow">
         <span class="tm">${tm}</span>
@@ -721,42 +721,42 @@ const EXTRAS = {
         <span style="color:${kind === 'bad' ? 'var(--danger)' : 'var(--secondary)'}">${what}</span>
       </div>`).join('');
     return {
-      title: '同端口的连接时间线',
-      hint: '装置只允许 1 个主站连接',
+      title: 'Connection Timeline for the Same Port',
+      hint: 'Device allows one master connection',
       body: rows
     };
   },
 
   'pin-stale'() {
     return {
-      title: '盯住一个点',
-      hint: '连续 3 个周期',
+      title: 'Watch One Point',
+      hint: 'Three consecutive cycles',
       body: `
-        <div class="kv"><span class="k">点位</span><span class="v mono">0x004001 · 主变温度 · 遥测</span></div>
-        <div class="kv"><span class="k">周期</span><span class="v">10s（COT 1 周期上送）</span></div>
-        <div class="kv"><span class="k">时标</span><span class="v mono">10:05:31.882 / 10:05:31.882 / 10:05:31.882</span></div>
-        <div class="kv"><span class="k">值</span><span class="v mono">220.4 / 220.4 / 220.4</span></div>
-        <div class="kv"><span class="k">判断</span><span class="v" style="color:var(--warn);font-weight:700">报文在送，数据未刷新</span></div>`
+        <div class="kv"><span class="k">Point</span><span class="v mono">0x004001 · Transformer temperature · measurement</span></div>
+        <div class="kv"><span class="k">Cycle</span><span class="v">10s (COT 1 cyclic reporting)</span></div>
+        <div class="kv"><span class="k">Timestamp</span><span class="v mono">10:05:31.882 / 10:05:31.882 / 10:05:31.882</span></div>
+        <div class="kv"><span class="k">Value</span><span class="v mono">220.4 / 220.4 / 220.4</span></div>
+        <div class="kv"><span class="k">Assessment</span><span class="v" style="color:var(--warn);font-weight:700">Frames arrive, but data is stale</span></div>`
     };
   },
   mapping() {
     return {
-      title: '点位映射清单',
-      hint: '可直接导出给主站比对',
+      title: 'Point Mapping',
+      hint: 'Export to compare with the master',
       body: `
         <table class="map">
-          <tr><th>CA</th><th>IOA</th><th>TypeID</th><th>点表名称</th><th>本次解析</th></tr>
-          <tr><td class="mono">1</td><td class="mono">0x006001</td><td class="mono">30</td><td>断路器位置</td><td>合</td></tr>
-          <tr><td class="mono">1</td><td class="mono">0x004001</td><td class="mono">36</td><td>主变温度</td><td>220.4</td></tr>
-          <tr><td class="mono">1</td><td class="mono">0x005002</td><td class="mono">31</td><td>刀闸位置</td><td>不确定</td></tr>
+          <tr><th>CA</th><th>IOA</th><th>TypeID</th><th>Point name</th><th>Decoded</th></tr>
+          <tr><td class="mono">1</td><td class="mono">0x006001</td><td class="mono">30</td><td>Breaker position</td><td>Closed</td></tr>
+          <tr><td class="mono">1</td><td class="mono">0x004001</td><td class="mono">36</td><td>Transformer temperature</td><td>220.4</td></tr>
+          <tr><td class="mono">1</td><td class="mono">0x005002</td><td class="mono">31</td><td>Disconnector position</td><td>Indeterminate</td></tr>
         </table>`
     };
   }
 };
 
-// mode 决定顶部标签的含义：
-//   auto   = 正在看本次会话的自动判定结果（绿色标签）
-//   manual = 用户手动挑了别的情况，此时不能再宣称"自动判定"（灰色标签 + 提示条 + 一键返回）
+// mode controls the meaning of the badge:
+//   auto   = this session's automatic diagnosis (green badge)
+//   manual = manually selected scenario (gray badge, notice and return action)
 const state = { current: 'tcp-refused', autoKey: 'tcp-refused', mode: 'auto' };
 
 function chip(text, kind) {
@@ -797,50 +797,50 @@ function render() {
 
   document.getElementById('body').innerHTML = `
     ${state.mode === 'manual' ? `<div class="notice">
-      <b>以下是手动选择的情况</b>，不是本次会话的自动判定结果（自动判定：${SCENARIOS[state.autoKey].tab}）。
-      若现场与这里不符，请点「回到自动判定」。
+      <b>This scenario was selected manually.</b> Automatic diagnosis: ${SCENARIOS[state.autoKey].tab}.
+      If this does not match what you observed, choose Back to Automatic Diagnosis.
     </div>` : ''}
     <div class="verdict ${s.level === 'warn' ? 'warn' : s.level === 'ok' ? 'ok' : ''}">
       <div class="where">${s.where}</div>
       <h2>${s.headline}</h2>
       <div class="why">${s.why}</div>
-      <div class="act"><span class="k">建议按顺序做</span><ol>${actions}</ol></div>
+      <div class="act"><span class="k">Recommended Steps</span><ol>${actions}</ol></div>
     </div>
-    <div class="ruled"><span>已排除</span>${ruled}</div>
+    <div class="ruled"><span>Ruled Out</span>${ruled}</div>
     <div class="steps">${rows}</div>
     ${extra}
     <div class="panel">
-      <div class="panel-head">证据（${s.evidence.length} 条）<span class="spacer"></span>
-        <span class="hint">点「查看」定位到该帧原始报文</span></div>
+      <div class="panel-head">Evidence (${s.evidence.length})<span class="spacer"></span>
+        <span class="hint">Choose View to locate the raw frame</span></div>
       ${evidence}
     </div>`;
 
-  document.getElementById('boundary').textContent = '证据范围：' + s.boundary;
+  document.getElementById('boundary').textContent = 'Evidence scope:' + s.boundary;
 }
 
 function renderSelector() {
   const bar = document.getElementById('scnbar');
-  // 大场景由当前小场景反推，所以默认进入时不需要用户先做分类。
+  // Infer the category from the active scenario; users need not classify it first.
   const group = GROUPS.find(g => g.items.includes(state.current)) || GROUPS[0];
   const options = GROUPS.map(g =>
     `<option value="${g.key}"${g.key === group.key ? ' selected' : ''}>${g.label}</option>`).join('');
   const chips = group.items.map(key =>
     `<button class="scn${key === state.current ? ' on' : ''}" data-key="${key}">${SCENARIOS[key].tab}</button>`).join('');
 
-  // 标签必须如实反映"正在看的是不是自动判定结果"：
-  // 手动切换后不能继续挂着绿色标签，同时把真正的自动判定结果保留在按钮上，
-  // 让用户随时知道"系统原本认为是什么"。
+  // The badge must indicate whether the current view is the automatic result:
+  // Remove the green badge after manual selection and keep the actual result on the return button,
+  // so it remains visible.
   const badge = state.mode === 'auto'
-    ? `<span class="auto" title="由五步状态自动判定，不需要先选类别">● 自动判定</span>`
-    : `<span class="auto manual" title="当前不是自动判定结果">手动查看</span>
-       <button class="back" id="backAuto">回到自动判定：${SCENARIOS[state.autoKey].tab}</button>`;
+    ? `<span class="auto" title="Diagnosed from the five stages without selecting a category">● Automatic Diagnosis</span>`
+    : `<span class="auto manual" title="This is not the automatic diagnosis">Manual View</span>
+       <button class="back" id="backAuto">Back to Automatic:${SCENARIOS[state.autoKey].tab}</button>`;
 
   bar.innerHTML = `
     ${badge}
-    <select id="groupSelect" aria-label="大场景类别">${options}</select>
+    <select id="groupSelect" aria-label="Scenario category">${options}</select>
     <div class="chips">${chips}</div>
     <span class="spacer"></span>
-    <span class="hint">共 ${Object.keys(SCENARIOS).length} 种情况 · 下拉可看其它类别</span>`;
+    <span class="hint">${Object.keys(SCENARIOS).length} scenarios · use the selector to browse categories</span>`;
 
   bar.querySelector('#groupSelect').addEventListener('change', event => {
     const target = GROUPS.find(g => g.key === event.target.value);

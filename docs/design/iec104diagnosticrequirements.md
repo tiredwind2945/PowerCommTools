@@ -1,253 +1,205 @@
-# PowerComm104 通信诊断后续需求说明
+# PowerComm104 Communication Diagnostics Roadmap
 
-> 版本：V1.0 需求稿
+[简体中文](iec104diagnosticrequirements.zh-CN.md)
+
+> V1.0 requirements draft · 2026-10-26
 >
-> 日期：2026-10-26
+> Audience: commissioning engineers, product, development, and test teams.
 >
-> 适用对象：现场调试、产品、开发和测试人员
->
-> 实施基线：第一阶段源码与相关测试已完成，后续阶段尚未实现
+> Implementation baseline: phase 1 source and related tests are complete. The later phases are not delivered.
 
-## 1 目标与分期
+## 1. Goals and phases
 
-后续建设的目标是让现场人员拿到抓包文件后，能够定位 IEC104 通信停在哪一步、查看异常依据，
-并把原始证据交给其他人员复核。优先完成外部抓包的离线分析，再提供可选的实时网卡采集。
+Given a capture file, a commissioning engineer should be able to determine where IEC 104 communication stalled, inspect evidence for each finding, and hand the originals to another reviewer. Offline analysis of external captures comes first, followed by optional live interface capture.
 
-本需求沿用本次 PowerComm104 诊断评审的分期；与历史
-[通用通信信息输出窗口需求](communicationlogrequirements.md)的阶段编号分别管理。
-实现时遵循 [项目架构](../../ARCHITECTURE.md)，本文不改变现有模块边界。
+Phase numbers in this roadmap are independent of the older [shared communication log requirements](communicationlogrequirements.md). Follow [Architecture](../../ARCHITECTURE.md); this roadmap does not change module boundaries.
 
-| 阶段 | 交付范围 | 状态 |
+| Phase | Deliverables | Status |
 | --- | --- | --- |
-| 第一阶段 | 录制失败状态修复、JSON/JSONL 独立离线查看、通信证据与环境信息统一诊断包 | 源码与相关测试已完成 |
-| 第二阶段 | PCAP/PCAPNG 导入、连接分流、TCP 重组、IEC104 解码、过程时间线和诊断报告 | 本需求的优先实施范围 |
-| 第三阶段 | 可选实时抓包、网卡和目标过滤、循环文件、故障前后证据保留、Wireshark 联动 | 第二阶段之后实施 |
+| 1 | Reliable recording failure state, standalone offline JSON/JSONL review, diagnostics bundle for communication evidence and environment metadata | Source and related tests complete |
+| 2 | PCAP/PCAPNG import, flow separation, TCP reassembly, IEC 104 decoding, exchange timeline, diagnosis report | Priority scope |
+| 3 | Optional live capture, interface and target filters, rotating files, evidence retention before and after failures, Wireshark integration | After phase 2 |
 
-第一阶段的格式、录制边界和使用入口见 [日志系统](../logging.md)。第二阶段继续兼容这些文件，
-不把现有 JSON/JSONL 迁移为抓包文件，也不替换在线协议连接和连续录制。
+See [Logging](../logging.md) for phase 1 formats, recording limits, and entry points. Phase 2 continues to read these files and neither converts existing JSON/JSONL into packet captures nor replaces live protocol connections or continuous recording.
 
-> 实施进展（2026-10-26）：Core 已新增 `PowerComm::Capture`（链路/IP/TCP 解码与 TCP 载荷重组，
-> 见 `powercommframework/core/ARCHITECTURE.md` §4.4）与 `PowerComm::Iec104::ApduSplitter`
-> （按序字节流切分 APDU 并复用 `describeFrame`，含包来源映射与对齐丢弃标记，见 §4.5）。
-> 离线文档、连接时间线与诊断报告（Tools 侧）尚未实现，第二阶段仍在进行中。
+> Status on 2026-10-26: Core has `PowerComm::Capture` for link/IP/TCP decoding and TCP payload reassembly (see `powercommframework/core/ARCHITECTURE.md` §4.4), and `PowerComm::Iec104::ApduSplitter` for splitting an ordered byte stream into APDUs and calling `describeFrame`, with packet provenance and alignment discard markers (§4.5). Offline documents, flow timelines, and diagnostic reports in Tools are not implemented. Phase 2 remains in progress.
 
-## 2 证据类型与诊断边界
+## 2. Evidence types and diagnostic limits
 
-| 证据类型 | 可以观察的内容 | 必须保留的限制 |
+| Evidence | What it shows | Limits |
 | --- | --- | --- |
-| 应用 APDU 日志 | 协议栈提供的收发 APDU、104 字段、应用事件和请求关联 | TX 观察不证明已发送到网卡；缺少真实 TCP 分段、ACK、窗口等信息 |
-| 外部或本机真实抓包 | 采集位置可见的网络包、TCP 标志、序号、窗口和载荷 | 单点观察、过滤、截断及采集遗漏可能影响结论 |
-| 从抓包派生的 APDU | TCP 重组后完整的 104 报文与过程关联 | 必须能追溯原始包；派生报文不能替代原始包 |
-| APDU 转换生成的抓包 | 供外部工具浏览应用报文的转换结果 | 补充的网络头与 TCP 序号属于合成内容，不能用于网络故障判定 |
+| Application APDU log | TX/RX APDUs from the stack, IEC 104 fields, application events, and request associations | TX observation does not prove transmission through an interface. Actual TCP segmentation, ACKs and windows are not available. |
+| External or local real capture | Network packets, TCP flags, sequence numbers, windows and payloads visible at the capture point | Single-sided visibility, filters, truncation and capture gaps may affect findings. |
+| APDU derived from a capture | A complete IEC 104 frame and exchange context after reassembly | Must link to original packets; a derived frame does not replace them. |
+| Capture generated from APDUs | A converted file for browsing application frames in other tools | Added network headers and TCP sequence numbers are synthetic and cannot establish network behavior. |
 
-PCAP 文件保存格式与数据采集来源分别记录。不能仅因文件扩展名是 `.pcap` 或 `.pcapng` 就称其为真实抓包。
-Wireshark 的 `text2pcap` 支持添加合成网络头，这类转换与真实网卡采集应明确区分。
-参见 [text2pcap 官方说明](https://www.wireshark.org/docs/man-pages/text2pcap.html)。
+Record container format separately from acquisition provenance. A `.pcap` or `.pcapng` extension does not make a file a real capture. Wireshark’s [`text2pcap`](https://www.wireshark.org/docs/man-pages/text2pcap.html) can generate synthetic headers; distinguish converted data from interface capture.
 
-诊断结果至少区分“已观察到”“疑似异常”“证据不足”“不支持分析”。
-报告必须列出支撑结论的包号、APDU、时间范围及规则；不能仅凭未见响应就断言远端未发送或设备故障。
-TCP 重传与序号异常属于对抓包的分析结果，不能直接等同于物理网络丢包。
-参见 [Wireshark TCP 分析说明](https://www.wireshark.org/docs/wsug_html_chunked/ChAdvTCPAnalysis.html)。
+Findings must distinguish at least **observed**, **suspected anomaly**, **insufficient evidence**, and **unsupported**. Include supporting packet IDs, APDUs, time ranges and rule references. Failure to observe a response does not prove the peer failed to send one or that the device is faulty. TCP retransmission and sequence findings from a capture do not establish physical packet loss. See [Wireshark TCP analysis](https://www.wireshark.org/docs/wsug_html_chunked/ChAdvTCPAnalysis.html).
 
-## 3 现场场景
+## 3. Field scenarios
 
-| 场景 | 用户应能得到的结果 |
+| Scenario | What the user should see |
 | --- | --- |
-| TCP 连不上 | 查看 SYN、SYN/ACK、ACK、RST 等已捕获证据，区分拒绝连接与当前观察范围内未见响应 |
-| 连接存在但没有业务数据 | 分别查看 TCP、STARTDT、总召、最近业务数据及 TESTFR，定位停滞阶段 |
-| 总召不完整 | 展示请求、确认、过程信息和结束，列出缺失步骤、否定确认或文件边界限制 |
-| 遥控或遥调失败 | 关联预置、执行、撤销及响应，定位 CA、IOA、类型、S/E、PN/TEST 与耗时 |
-| 偶发超时或断链 | 关联 TCP 和 104 时间线，定位 RST/FIN、疑似重传、零窗口及最后一个有效 APDU |
-| 点值、品质或时标异常 | 从解析字段定位 APDU，再定位组成该 APDU 的原始网络包和字节范围 |
-| 只有心跳仍显示正常 | 单独显示链路活动、数据传输状态、总召结果及业务数据新鲜度，避免用累计收发量判定业务正常 |
-| 故障难以复现 | 循环采集，触发后保留可用的故障前后片段并导出证据 |
+| TCP will not connect | Captured SYN, SYN/ACK, ACK, RST evidence, distinguishing refusal from no reply observed in the capture window |
+| Connection but no application data | Separate TCP, STARTDT, general interrogation (GI), latest data and TESTFR stages |
+| Incomplete GI | Request, confirmation, data and termination; show missing stages, negative confirmation, or capture-boundary limits |
+| Command or setpoint failure | Correlate select, execute, cancel and replies; identify CA, IOA, type, S/E, PN/TEST and elapsed time |
+| Intermittent timeout or disconnect | Aligned TCP and IEC 104 timelines with RST/FIN, suspected retransmissions, zero windows and last valid APDU |
+| Unexpected value, quality or timestamp | Navigate from decoded field to APDU, then to contributing packets and byte ranges |
+| Heartbeats only, but apparently healthy | Separate link activity, data transmission state, GI outcome and freshness; do not declare application data healthy from aggregate counts |
+| Hard-to-reproduce failure | Rotate files, retain available windows before and after a trigger, and export evidence |
 
-协议确认表示协议处理阶段，不能自动表述为一次设备实际动作完成。多请求无法唯一匹配时，展示关联歧义。
+Protocol acknowledgment is a protocol-stage observation, not proof of physical execution. Show ambiguity when multiple requests cannot be matched uniquely.
 
-## 4 第二阶段 离线抓包分析
+## 4. Phase 2: Offline capture analysis
 
-### 4.1 入口与文档生命周期
+### 4.1 Entry and document lifecycle
 
-| 编号 | 必交需求 |
+| ID | Required behavior |
 | --- | --- |
-| OFF-01 | 独立 PowerComm104 增加离线分析启动模式，无需启动客户端、监听服务或连接设备即可打开文件。客户端和服务端模式仍可通过独立离线窗口使用该能力，不改变当前运行模式。 |
-| OFF-02 | 支持本地 PCAP、PCAPNG；原 JSON、JSONL 和 session.json 入口继续可用。按文件内容识别格式，并报告扩展名与内容不符。首版不读取压缩抓包和远程 URL。 |
-| OFF-03 | 显示文件路径、大小、SHA-256、解析器版本、接口、原始包数、可分析包数、时间范围及证据限制。哈希与解析必须针对同一份冻结输入，不能分别读取不同版本的源文件。相同输入、参数及规则版本产生相同 APDU 和诊断结论。 |
-| OFF-04 | 读取、网络解析、重组、104 解码和报告生成在后台执行，展示进度并支持取消。加载失败或取消保留当前离线文档；成功后整体提交新结果。 |
-| OFF-05 | 重复打开、重试、切换页面、关闭窗口和程序退出有明确生命周期。已关闭或被新任务取代的结果不得回写页面；离线操作不得改变在线连接、在线日志及录制状态。 |
+| OFF-01 | Add a standalone PowerComm104 offline mode that opens files without starting a client, listener or device connection. Client and server modes can also open an independent offline window without changing mode. |
+| OFF-02 | Support local PCAP and PCAPNG; retain the JSON, JSONL and session.json entries. Identify by content and report extension mismatches. The first release excludes compressed captures and remote URLs. |
+| OFF-03 | Show path, size, SHA-256, parser version, interfaces, original and analyzable packet counts, time range and evidence limits. Hash and parse the same frozen input, not separate versions of the source. Identical input, options and rule version produce identical APDUs and findings. |
+| OFF-04 | Read, parse network layers, reassemble, decode IEC 104, and generate reports in the background with progress and cancel. Failure or cancellation preserves the existing document; success replaces it atomically. |
+| OFF-05 | Define lifecycle for reopen, retry, navigation, window close and shutdown. Closed or superseded tasks must not publish results. Offline actions do not modify online connections, logs or recording state. |
 
-首版同一查看窗口只维护一个已发布的离线文档；多文件合并与多个抓包对时不进入本阶段。
-关闭加载中的窗口应取消该任务并释放后台资源，不能等待 GUI 回调形成阻塞。
-对外部正在追加或被替换的文件，先形成独立、不可变的输入快照再计算哈希与解析；
-冻结期间发现源内容变化而无法保证一致时明确失败或重试，不发布混合版本的结果。
+The first release publishes one offline document per window; merging captures and cross-file clock alignment are out of scope. Closing while loading cancels and releases background resources without waiting on a GUI callback. Snapshot files that may be appended to or replaced before hashing and parsing. If consistency cannot be guaranteed during snapshotting, fail or retry explicitly; never publish mixed versions.
 
-### 4.2 容器与网络层支持范围
+### 4.2 Container and network-layer support
 
-复用 Core 的 `PowerComm::Data::CaptureParser` 读取容器。它当前提供 PCAP/PCAPNG 接口、原始包和时标，
-不提供网络解码或 TCP 重组；`PowerComm::Iec104::describeFrame()` 可复用来解码一条完整 APDU。
+Reuse Core's `PowerComm::Data::CaptureParser` for interfaces, original packets and timestamps in PCAP/PCAPNG. It does not perform decoding or TCP reassembly. Reuse `PowerComm::Iec104::describeFrame()` for a complete APDU.
 
-| 对象 | 第二阶段支持要求 |
+| Item | Phase 2 requirements |
 | --- | --- |
-| PCAP | 大小端、微秒和纳秒时间精度；保留 captured length 与 original length |
-| PCAPNG | 多 section、多接口、不同链路类型与时标精度；无时间戳的包仍可浏览，但不计算该包的时间间隔 |
-| 链路层 | Ethernet、VLAN、Raw IP、Linux cooked v1/v2；逐接口声明支持状态 |
-| 网络层 | IPv4、IPv6 的非分片 TCP；IPv6 扩展头须有边界校验，不支持的头明确标记 |
-| IP 分片 | 首版不承诺 IP 分片重组；相关包保留可见并标记不支持，不作为完整 TCP 载荷交给上层 |
-| 其他链路和协议 | 保留原始包及不支持原因，不伪装成已分析的 IEC104 流量 |
-| TLS 或其他加密载荷 | 可以展示可识别的连接信息；不承诺解密或恢复加密后的 IEC104 APDU |
+| PCAP | Both endiannesses and microsecond/nanosecond timestamps; retain captured length and original length. |
+| PCAPNG | Multiple sections and interfaces, varying link types and timestamp precision. Browse packets without timestamps, but do not calculate intervals for them. |
+| Link layer | Ethernet, VLAN, Raw IP, Linux cooked v1/v2; show support status per interface. |
+| Network layer | Unfragmented TCP over IPv4 or IPv6. Check IPv6 extension header boundaries; identify unsupported headers. |
+| IP fragmentation | No IP fragment reassembly in the first release. Show and mark unsupported packets; do not pass them as complete TCP payloads. |
+| Other links or protocols | Retain originals and explain lack of support; do not label unsupported traffic as analyzed IEC 104. |
+| TLS/other encrypted data | Show recognizable connection metadata; do not promise decryption or recovery of encrypted APDUs. |
 
-默认识别 TCP 2404 端口，并允许用户指定其他端口或对选定连接执行“按 IEC104 分析”。
-不能把所有 TCP 流量或任何包含 `0x68` 的字节串都直接判为 IEC104。
+Default to TCP port 2404. Allow other ports or explicitly analyzing a selected flow as IEC 104. TCP traffic, or an occurrence of `0x68`, does not automatically identify that protocol.
 
-### 4.3 连接隔离与 TCP 重组
+### 4.3 Flow isolation and TCP reassembly
 
-| 编号 | 必交需求 |
+| ID | Required behavior |
 | --- | --- |
-| TCP-01 | 按网络端点、连接代次和方向隔离重组状态，处理同一四元组重新连接。不同采集接口的流量默认分开，未经证明不合并多接口观察。 |
-| TCP-02 | 正确处理 APDU 跨多个 TCP 段、一个段包含多个 APDU、乱序、重复段、相同内容重传及 32 位 TCP 序号回绕。重传不得产生重复 APDU。 |
-| TCP-03 | 对缺口、截断包、冲突重叠、缓存超限及中途开始捕获给出明确状态。未经证实的缺失字节不得补零、跳过后拼接或冒充完整报文。 |
-| TCP-04 | 保留原始段，不用重组后的字节覆盖原始包。一个 APDU 关联一个或多个原始包、方向与载荷字节范围；重复或重传证据可继续追溯。 |
-| TCP-05 | 分别保存 TCP 序号/ACK 与 IEC104 N(S)/N(R)，明确它们属于不同协议层。疑似重传、乱序、零窗口等规则带版本与依据。 |
-| TCP-06 | 未捕获握手时标记连接起点未知；角色无法判断时显示端点 A/B。FIN、RST、截断文件及捕获结束分别处理，不自动生成不存在的连接关闭报文。 |
+| TCP-01 | Isolate reassembly by endpoints, connection generation and direction, including reconnections reusing the same 4-tuple. Keep interfaces separate unless there is evidence supporting a merge. |
+| TCP-02 | Handle APDUs spanning segments, segments containing multiple APDUs, out-of-order or duplicate segments, identical retransmissions, and 32-bit sequence wrap. Do not duplicate APDUs on retransmission. |
+| TCP-03 | Explicitly report gaps, truncation, conflicting overlap, memory limits and captures starting midstream. Do not zero-fill unknown bytes, skip across holes and join, or present an incomplete frame as whole. |
+| TCP-04 | Preserve raw packets, not their reassembled replacements. Link each APDU to one or more packets, payload ranges and direction; retain duplicate and retransmission provenance. |
+| TCP-05 | Record TCP sequence/ACK and IEC 104 N(S)/N(R) separately and label their layers. Version and explain rules for possible retransmissions, disorder and zero windows. |
+| TCP-06 | Without a captured handshake, mark the start unknown; if direction roles are unknown, show endpoints A/B. Distinguish FIN, RST, truncated files and capture end without inventing a close packet. |
 
-重组输出的完整 APDU 才交给 104 解码器。TCP 载荷不天然等于一条应用报文，捕获缺失也可能使重组无法完成。
-参见 [Wireshark 重组说明](https://www.wireshark.org/docs/wsug_html_chunked/ChAdvReassemblySection.html)。
+Only pass complete reassembled APDUs to the decoder. A TCP payload need not equal one application frame, and missing capture data can prevent reassembly. See [Wireshark reassembly](https://www.wireshark.org/docs/wsug_html_chunked/ChAdvReassemblySection.html).
 
-### 4.4 IEC104 解码与过程时间线
+### 4.4 IEC 104 decoding and exchange timeline
 
-| 编号 | 必交需求 |
+| ID | Required behavior |
 | --- | --- |
-| IEC-01 | 复用 Core 解析 I/S/U、N(S)/N(R)、Type ID、COT、CA、OA、IOA、PN/TEST、值、品质与时标。未知 ASDU 类型保留已验证头部和原始字节，明确未支持的载荷。 |
-| IEC-02 | 按连接生成 TCP 建连、STARTDT、STOPDT、TESTFR、总召、对时、命令和断链时间线。缺少前置报文或跨捕获边界时保留不完整状态。 |
-| IEC-03 | 总召、命令与对时按协议字段和可判定的会话顺序关联。并发请求、重复请求或证据缺失导致歧义时，不根据时间接近或文案猜测唯一关联。 |
-| IEC-04 | 异常摘要支持否定确认、序号异常、疑似确认缺失、未完成过程、无有效业务数据和解析失败；每项可定位对应证据。 |
-| IEC-05 | 离线超时判断必须列出阈值来源。未提供现场 T1/T2/T3、k/w 等配置时，不把分析默认值表述为设备实际配置；只在观察窗口足够且时间可比较时判断超时。 |
-| IEC-06 | 时间列表可按连接、端点、时间范围、I/S/U、类型、COT、CA、IOA 及异常类别筛选；支持事件到 APDU、APDU 到原始包双向定位。 |
+| IEC-01 | Reuse Core for I/S/U, N(S)/N(R), Type ID, COT, CA, OA, IOA, PN/TEST, values, quality and timestamps. For an unknown ASDU, keep verified headers and original bytes and mark the unsupported payload. |
+| IEC-02 | For each flow, show TCP setup, STARTDT, STOPDT, TESTFR, GI, clock synchronization, commands and disconnection. Mark missing prerequisites and capture-boundary cases incomplete. |
+| IEC-03 | Match GI, commands and synchronization using protocol fields and unambiguous session order. Do not infer unique matches from timing or labels where concurrent or repeated requests or missing evidence make them ambiguous. |
+| IEC-04 | Summarize negative confirmations, sequence errors, suspected missing acknowledgments, unfinished procedures, no valid application data, and parsing failures. Each item links to evidence. |
+| IEC-05 | Report the threshold source for offline timeout findings. If site T1/T2/T3 or k/w are not provided, do not claim defaults match the device. Compare elapsed time only within a sufficient, clock-comparable window. |
+| IEC-06 | Filter the timeline by flow, endpoint, time, I/S/U, type, COT, CA, IOA and anomaly type. Navigate between events and APDUs, and between APDUs and original packets. |
 
-展示“未见确认”“观察窗口不足”和“超过用户阈值”时采用不同状态。
-APDU 跨段的起始与完成包时间分别保留；缺少时标或时钟来源不明时不制造精确耗时。
-不同接口或应用日志与抓包之间的时间相关性只能作为辅助线索，不能充当已证明的请求关联。
+Distinguish “no confirmation observed,” “insufficient observation time,” and “user threshold exceeded.” For segmented APDUs, retain start and completion packet times. Do not invent precision when timestamps are absent or the clock source is unknown. Correlating times across interfaces or between application logs and captures is a clue, not proof of request association.
 
-### 4.5 故障排查结果与交接报告
+### 4.5 Troubleshooting results and handoff report
 
-在线故障排查页同步调整为按当前连接代次展示 TCP、STARTDT、总召、最近业务数据、TESTFR 和最近异常。
-累计收发条数仅作为统计；只有 TESTFR 或历史数据不能将当前业务状态标为正常。
-业务新鲜度阈值允许配置，未配置或场景不适用时显示未评估。
+Update live troubleshooting to show TCP, STARTDT, GI, latest application data, TESTFR and latest anomaly for the current connection generation. Cumulative counts are statistics only; heartbeats and old data alone do not prove current application health. Allow a configurable freshness threshold; if unset or inapplicable, show not evaluated.
 
-离线报告支持 JSON 和可读 TXT，包含来源文件哈希、过滤范围、分析参数、规则版本、连接摘要、过程结果、
-异常依据、包号及 APDU 引用、未支持项目和证据不完整情况。通过已有诊断包服务显式加入报告与用户选择的原始抓包，
-不自动收集目录内其他文件。导出原始包子集时保留相应接口和时标信息，清单记录原包号映射及省略范围。
+Export offline results as JSON and readable TXT: source hash, filter scope, options, rule versions, session and exchange summaries, anomaly rationale, packet and APDU references, unsupported data, and evidence gaps. Use the existing diagnostics bundle service to add the report and explicitly selected captures, not other files in the folder. Packet subset export preserves interface and time information; the manifest lists original number mappings and omissions.
 
-原始抓包默认只读；报告与派生文件采用新路径和原子保存。取消、写盘失败或目标不可写时保留原有目标文件。
-超出诊断包容量时明确提示单独交付原始抓包，不静默裁切源文件或绕过现有上限。
+Treat originals as read-only. Save reports and derived files atomically to a new path, preserving earlier target output on cancellation, write failure or non-writable destination. If a capture exceeds bundle capacity, prompt users to hand it off separately rather than truncating it silently or bypassing limits.
 
-## 5 第三阶段 可选实时抓包
+## 5. Phase 3: Optional live capture
 
-### 5.1 采集与界面
+### 5.1 Capture and UI
 
-| 编号 | 必交需求 |
+| ID | Required behavior |
 | --- | --- |
-| CAP-01 | 列出采集后端、网卡标识、名称、地址和链路类型；用户显式选择网卡与目标，开始前展示有效过滤条件及保存位置。无权限、后端缺失或无可用接口时明确说明。 |
-| CAP-02 | 默认围绕用户指定主机和 TCP 端口构建过滤，可编辑高级过滤；端口不限制为 2404。过滤无效不得悄悄退回采集全部流量。 |
-| CAP-03 | 提供开始、停止、实际采集状态、时长、已写字节、包数、丢弃数和失败原因。后端不提供的指标显示未知，不能显示为零。暂停列表显示不停止采集。 |
-| CAP-04 | 采用 PCAPNG 落盘并提供有界循环文件，记录接口、时标来源、过滤、截断长度、起止时间、后端版本和停止原因。 |
-| CAP-05 | 支持手动保留及显式启用的异常触发保留。触发后锁定可用的前窗口文件，继续采集后窗口；已锁定证据不得被循环覆盖。 |
-| CAP-06 | 磁盘满、权限撤销、接口消失、进程异常或停止失败时撤下“采集中”，保存已完成文件并持续显示错误。开始、停止、重试和退出均可重复安全执行。 |
-| CAP-07 | 采集任务独立于 IEC104 连接。开始/停止抓包、切换页面和读取已完成分卷不改变协议连接与业务操作。程序退出需明确结束本应用拥有的采集任务。 |
-| CAP-08 | 提供“在 Wireshark 中打开”及导出证据入口。未安装 Wireshark 时仍能完成采集和保存；活动文件以已完成分卷或冻结副本供分析。 |
+| CAP-01 | List the backend, interface ID, name, addresses and link type. Require an explicit choice of interface and target; show the effective filter and destination before starting. Explain permission, backend and interface failures. |
+| CAP-02 | Default to the user-selected host and TCP port, with editable advanced filtering. Ports are not restricted to 2404. Invalid filters must not silently fall back to unrestricted capture. |
+| CAP-03 | Support start/stop and show actual capture state, duration, bytes written, packets, drops and failure reason. Unsupported metrics are unknown, not zero. Pausing display does not stop capture. |
+| CAP-04 | Write PCAPNG in bounded rotating files with interface, timestamp source, filter, truncation length, start/end times, backend version and stop reason. |
+| CAP-05 | Support manual retention and explicitly enabled error triggers. Protect available pre-trigger files and capture the post-trigger window. Rotation must not overwrite protected evidence. |
+| CAP-06 | On disk full, permission loss, interface loss, process failure or stop failure, clear the active state, preserve completed files and keep the error visible. Start, stop, retry and exit must be safe to repeat. |
+| CAP-07 | Capture lifecycle is independent of IEC 104 connections. Capturing, navigating, or reading closed segments does not change protocol connections or operations. On application exit, end its own capture tasks explicitly. |
+| CAP-08 | Provide Open in Wireshark and evidence export. Capture and saving work without Wireshark; analyze active output using closed segments or frozen copies. |
 
-故障触发首版包括手动触发、当前会话异常断开、Core 提供的超时事件及连续录制失败事件。
-每种自动触发可单独启用，设置冷却时间并记录触发来源；不通过轮询 UI 文本决定是否触发。
-采集失败本身保留已有证据并标记中止，不能承诺继续获得故障后窗口。
+Initial triggers are manual, abnormal disconnection of the current session, Core timeout events and recording failure events. Enable each automatic trigger separately, configure a cooldown, and record the source. Do not poll UI display text for triggers. Preserve existing evidence and mark capture aborted if it fails; do not promise a post-trigger window.
 
-循环文件容量决定实际可保留的前窗口。界面同时显示请求窗口与实际覆盖范围；采集刚开始或高流量覆盖了旧分卷时，
-明确报告不足的前窗口，不能承诺固定时长一定完整。前后窗口文件允许包含边界外少量包，清单须说明实际范围。
+Rotation capacity limits the pre-trigger window. Show the requested and actual time coverage. Early capture or traffic overwriting older segments may shorten the pre-window, so report what is missing rather than promising a fixed span. The saved files may contain some boundary-adjacent packets; the manifest must show actual coverage.
 
-### 5.2 后端与部署
+### 5.2 Backend and deployment
 
-首版优先评估调用用户已安装的 `dumpcap`，用独立进程承担网卡采集，Tools 负责任务、状态和文件编排。
-它提供采集过滤、PCAPNG 和循环文件能力，具体参数及版本兼容性纳入后端适配测试。
-参见 [dumpcap 官方说明](https://www.wireshark.org/docs/man-pages/dumpcap.html)。
+Initially evaluate the user's installed [`dumpcap`](https://www.wireshark.org/docs/man-pages/dumpcap.html) as a separate interface capture process. Tools manages lifecycle, status and files. Verify compatibility for options and versions supporting capture filters, PCAPNG and file rotation.
 
-调用外部程序使用明确程序路径和参数列表，不经 shell 拼接过滤表达式或文件名。
-仅终止本应用创建并确认归属的进程；权限处理局限于采集后端，不要求整个 GUI 以管理员身份运行。
-Windows 和 Linux 分别验收依赖、接口枚举与权限路径，后端缺失不能影响已有协议调试和离线分析。
+Invoke the exact executable path with argument lists, not shell concatenation of paths or filters. Stop only processes created and verified as owned by this application. Keep permissions local to the capture backend, not the entire administrator GUI. Verify dependency, interface and privilege behavior separately on Windows and Linux; a missing backend must not affect protocol work or offline analysis.
 
-首版不自动安装或随包分发 Npcap。后续如分发驱动或第三方采集程序，须先核验相应许可并记录来源、版本与许可证；
-Npcap 的再分发有独立许可要求，参见 [官方再分发说明](https://npcap.com/oem/redist)。
+Do not automatically install or bundle Npcap initially. Validate licensing and record origin, version and license before redistributing a driver or third-party capture application. See [Npcap redistribution](https://npcap.com/oem/redist).
 
-## 6 资源上限与响应要求
+## 6. Limits and responsiveness requirements
 
-以下为后续实施的初始验收基线，不代表当前已有 PCAP 分析或实时采集能力。
+These are initial acceptance baselines, not a statement that PCAP analysis or live capture is currently available.
 
-| 项目 | 初始要求 |
+| Resource | Initial requirement |
 | --- | --- |
-| 单次离线输入 | 不超过 128 MiB、20 万个原始包、4096 个接口，沿用当前 Core 容器读取上限 |
-| 连接与派生结果 | 最多 4096 个连接代次、20 万条派生 APDU；异常结果也需有界并报告省略数量 |
-| 重组工作缓存 | 单方向连接最多 4 MiB，所有连接合计最多 64 MiB；未完成段、空洞及元数据均计入预算 |
-| 超限行为 | 明确失败或发布显式标为不完整的结果；不把只分析的前半份表述为整个文件的正常结果 |
-| GUI 响应 | 长任务期间可刷新进度与取消；不得在 GUI 线程执行文件解析、TCP 重组或大量报告编码 |
-| 取消 | 发出取消后 1 秒内有状态反馈并停止继续扩张结果；后台释放有明确结束信号，旧任务不提交结果 |
-| 性能样例 | 在记录型号的 4 核、8 GiB、SSD 基准机上，发布构建分析上限样例不超过 60 秒、进程内存增量不超过 1 GiB；记录输入构成与实测值 |
-| 循环采集默认值 | 每卷达到 60 MiB 或 10 万包任一阈值即轮转，最多 16 卷；受保护证据另设 1 GiB 上限，采集文件总预算默认 2 GiB，停止或提示清理时不得删除已保护证据 |
-| 故障窗口默认值 | 请求保留故障前 5 分钟、后 60 秒，可配置；实际覆盖受流量和循环容量限制 |
+| One offline file | Up to 128 MiB, 200,000 original packets and 4,096 interfaces, matching Core container limits |
+| Connections and results | Up to 4,096 connection generations and 200,000 derived APDUs; anomalies must also be bounded, with omissions reported |
+| Reassembly memory | Up to 4 MiB per single direction on one connection, 64 MiB total; include incomplete fragments, holes and metadata |
+| Exceeding limits | Fail explicitly or publish results marked incomplete; do not report partial analysis as success for the whole file |
+| GUI response | Show progress and allow cancellation; no parsing, reassembly, or large report serialization on the GUI thread |
+| Cancellation | Acknowledge within 1 second and stop growing output; signal completion of thread cleanup and block stale results |
+| Benchmark | On a recorded 4-core, 8 GiB, SSD reference machine, a release build must analyze a maximum-size sample in 60 seconds or less with at most 1 GiB incremental memory; record input and measured results |
+| Default rotation | Rotate at 60 MiB or 100,000 packets, whichever comes first, up to 16 segments. Protected evidence has a separate 1 GiB cap and total default capture budget is 2 GiB; stopping or requesting cleanup must not delete protected evidence. |
+| Default failure window | Request 5 minutes before and 60 seconds after a trigger, configurable. Traffic and rotation capacity limit actual coverage. |
 
-轮转阈值须为包边界及容器头留余量，单卷实际字节数和包数均须满足离线输入上限；
-默认分卷还应满足诊断包单文件 64 MiB 上限，不因小包密集而生成超过 20 万包的自有分卷。
-循环分卷间连续 TCP 流的分析由后续有界流式接口承接；
-在该能力完成前，对单卷中途开始及结束的连接标记不完整，不承诺合并整个循环目录。
-原有诊断 ZIP 的文件数量、单文件和总容量上限继续适用，见 [日志系统](../logging.md)。
+Leave rotation headroom for packet boundaries and container headers, meeting both offline byte and packet limits. Default segments should also fit the diagnostics bundle 64 MiB per-file cap; dense small packets must not generate segments over 200,000 packets. Continuous TCP flow analysis across segments needs a later bounded streaming interface. Until then, connections beginning or ending within a segment are incomplete, without promising whole-directory reassembly. Existing diagnostics ZIP file count, per-file and total limits still apply; see [Logging](../logging.md).
 
-## 7 实现边界与前置能力
+## 7. Responsibilities and prerequisites
 
-| 所属 | 职责 |
+| Component | Responsibility |
 | --- | --- |
-| PowerCommCore Data | PCAP/PCAPNG 容器读取、格式和边界校验、接口与原始包；不依赖 IEC104 模块 |
-| PowerCommCore 通信公共能力 | 网络层解析、TCP 重组、完整 APDU 切分、104 解码及可复用过程诊断规则 |
-| Tools IEC104 模块 | 文件和采集用例编排、诊断参数、连接列表、时间线、报告展示和产品状态 |
-| Tools 通信日志服务 | 复用事件/报文/字段 Model、筛选与导出；仅消费适配后的结构化记录，不解析网络或协议字节 |
-| Tools 应用诊断服务 | 接收显式提供的报告、原始证据引用及值快照，按既有容量边界生成诊断包 |
+| PowerCommCore Data | PCAP/PCAPNG read, format and bounds validation, interfaces and original packets, with no IEC 104 dependency |
+| PowerCommCore shared communication | Network parsing, TCP reassembly, APDU splitting and decoding, and reusable IEC 104 exchange rules |
+| Tools IEC 104 module | File and capture workflows, analysis parameters, connection list, timeline, report UI, and product state |
+| Tools communication logging | Reuse event/frame/field models, filtering and export. Consume adapted records without decoding network or protocol bytes. |
+| Tools diagnostics service | Accept explicitly supplied reports, original evidence references and value snapshots, within the current bundle limits |
 
-第二阶段前先补齐 Core 的网络解码与 TCP 重组公共接口，并为读取、重组和分析提供有界资源、进度及可取消契约。
-当前 `CaptureParser::parse()` 是同步整文件接口，不能把后台调用后丢弃结果当成已支持及时取消。
-Core 新能力先完成 Qt 6 独立构建与回归，再接入 Tools；禁止在 Tools 复制协议栈、TCP 重组器或抓包解析器。
+Before phase 2, complete Core's public network decoding and TCP reassembly APIs and provide bounded, cancellable reading, reassembly and analysis with progress reporting. `CaptureParser::parse()` currently reads an entire file synchronously; ignoring a late background result is not prompt cancellation. Build and regress new Core functionality independently under Qt 6 before integrating it. Do not duplicate protocol stacks, TCP reassembly, or capture parser logic in Tools.
 
-具体 Core 公共目标与目录在实现设计中明确；Data 容器层不得反向依赖 IEC104。
-跨线程仅传递值对象或明确的只读句柄，后台线程不访问 QML。大量包与字段由 C++ Model 保存，
-公共业务规则不持续堆入 Controller，配置复用统一 Settings Service。
-实际新增模块职责、接口或运行流程时同步更新架构与专题文档，不能用本文覆盖架构约束。
+Specify public targets and directories in implementation design. Data containers must not depend on IEC 104. Pass only value types or clear read-only handles between threads; worker threads do not touch QML. Large data sets use C++ models, shared business rules do not pile up in controllers, and configuration uses the Settings Service. Update architecture and specialty documentation when implementation changes ownership, interfaces or lifecycle; this roadmap does not override architecture.
 
-## 8 验收用例
+## 8. Acceptance tests
 
-| 编号 | 输入或操作 | 通过标准 |
+| ID | Input or action | Pass criteria |
 | --- | --- | --- |
-| A-01 | PCAP 大小端及微秒/纳秒；PCAPNG 多接口、多 section、无时间戳包 | 接口、包长、精确时间来源正确；不支持项目明确展示 |
-| A-02 | 非法头、损坏块长、截断文件、超限、非本地 URL，以及读取中追加或替换文件 | 无崩溃，明确错误，已有离线文档保持；成功结果的 SHA-256 与实际解析字节一致，不发布混合版本或伪完整结果 |
-| A-03 | 一个 APDU 拆成多段；一个 TCP 段含多个 APDU | APDU 数量和字节与独立预期一致，能追溯所有贡献包 |
-| A-04 | 乱序、重复、相同重传、TCP 序号回绕 | 重组结果正确，不重复生成 APDU，不跨方向拼接 |
-| A-05 | 缺口、冲突重叠、截断包、中途开始、同四元组重连 | 缺失和冲突可见，不拼出虚假 APDU，不混合连接代次 |
-| A-06 | VLAN、IPv4/IPv6、Linux cooked、不支持链路和 IP 分片 | 与支持矩阵一致，不支持输入不被计入已完成的协议过程 |
-| A-07 | 正常及异常 STARTDT、TESTFR、总召、对时、预置/执行/撤销 | 展示实际步骤及否定/缺失/歧义证据，不将协议确认称为设备动作成功 |
-| A-08 | 只有心跳、旧会话流量、新会话无业务数据 | 不因累计量大于零就判定当前业务正常，时限与判断依据可见 |
-| A-09 | 加载中取消、重复打开、失败重试、切页和关闭 | GUI 保持响应，旧任务不回写，当前文档和在线通信不被破坏 |
-| A-10 | 报告导出、包子集导出、磁盘不可写、超出 ZIP 容量 | 来源及原包号可追溯；写失败保留旧文件；无静默丢弃原始证据 |
-| A-11 | Wireshark 互操作及固定预期样例 | 真实抓包可打开；APDU 字节与独立样例一致，诊断差异有可解释原因 |
-| A-12 | 实时开始/停止/重试，后端缺失、权限不足、接口消失、磁盘满 | 状态与实际采集一致，错误持续可见，不改变 IEC104 连接 |
-| A-13 | 大包与密集小包分别触发轮转、循环覆盖、手动及自动触发、保护区容量耗尽 | 自有分卷满足字节与包数上限，可由离线入口读取；已保护文件不被覆盖，实际前后窗口和遗漏可见，总占用遵守预算 |
-| A-14 | Windows 与 Linux，Wireshark 已安装和未安装 | 依赖和权限行为可解释，离线分析不依赖 Wireshark 安装 |
+| A-01 | PCAP endianness and microseconds/nanoseconds; PCAPNG sections, interfaces and timestamp-free packets | Accurate interface, lengths and time sources; unsupported items explicitly marked |
+| A-02 | Invalid headers/blocks, truncation, limits, non-local URLs, source changes during reads | Clear error and no crash; keep existing document. Successful SHA-256 matches parsed bytes, with no mixed-version or falsely complete results. |
+| A-03 | APDU split into segments; multiple APDUs in one segment | Expected independent byte and frame counts and recovery of contributing packets |
+| A-04 | Disorder, duplicates, identical retransmissions and sequence wrap | Correct reassembly, no duplicate APDUs or cross-direction joins |
+| A-05 | Gaps, conflicting overlap, truncation, midstream capture and reused 4-tuples | Gaps and conflicts visible, no invented APDUs or generation mixing |
+| A-06 | VLAN, IPv4/IPv6, Linux cooked, unsupported links, IP fragments | Support matrix observed and unsupported evidence excluded from completed protocol exchanges |
+| A-07 | Normal and abnormal STARTDT, TESTFR, GI, clock synchronization, select/execute/cancel | Show actual stages and negative, missing or ambiguous evidence; protocol acknowledgment is not actual device operation |
+| A-08 | Heartbeats only, old-session data, and no application data in a new session | A nonzero total does not pass current health; thresholds and rationale are visible |
+| A-09 | Cancel, reopen, retry after failure, navigate and close during loading | Responsive GUI, no stale writes, existing document and live connection preserved |
+| A-10 | Report and packet subset export, unwritable disk and ZIP limit | Original source and packet numbers traceable, old files preserved on error, never silently drop original evidence |
+| A-11 | Wireshark interoperability and golden fixtures | Real captures open; APDU bytes match independent fixtures and differences are explainable |
+| A-12 | Live start/stop/retry, absent backend, no privileges, interface loss and disk full | Actual state reflected, durable errors, and unchanged IEC 104 connection |
+| A-13 | Rotate with large packets and dense small packets, overwrite, manual and automatic triggers, protected budget exhausted | Output segments obey byte and packet limits and open in offline reader; preserved evidence not overwritten; actual before/after coverage and omissions shown; total budget enforced |
+| A-14 | Windows and Linux with and without Wireshark | Dependencies and permissions behave explainably; offline analysis does not depend on Wireshark installation |
 
-Core 的容器、网络解码、重组和过程规则采用可重复的自动化测试；Tools 覆盖异步生命周期、Model、筛选、导出和 QML 入口。
-实时采集另提供可重复的本机 TCP 流量集成测试，现场抓包与人工 Wireshark 核验只作补充。
-性能验收记录硬件、系统、发布构建配置、样例规模、耗时、峰值内存和取消耗时，不用编译成功代替功能测试。
+Core tests cover repeatable container reading, network decoding, reassembly and exchange rules. Tools tests cover asynchronous lifecycle, models, filters, exports and QML entry points. Add a repeatable localhost TCP integration test for live capture; field captures and manual Wireshark checks are supplementary. Performance verification records hardware, OS, release settings, fixture size, elapsed time, peak memory and cancellation timing. A successful build is not a functional test.
 
-## 9 暂不纳入范围
+## 9. Out of scope for the first release
 
-首版不实现报文重放、自动向现场设备下发命令、修改抓包载荷、网络故障注入、完整符合性认证、
-通用 Wireshark 替代品、TLS 解密及跨站点多文件自动对时。
+No frame replay, automated commands to field devices, capture payload modification, network fault injection, full protocol conformance certification, general-purpose Wireshark replacement, TLS decryption, or cross-site multi-file automatic clock alignment.
 
-APDU 转换生成 PCAP/PCAPNG 暂列独立备选需求，不作为第二、第三阶段的必交项。
-若后续实施，入口、文件内元数据和报告必须显著标记“由应用 APDU 转换生成”，保留原序号与时间来源，
-并禁止对合成 TCP 头输出真实重传、RTT、窗口或网络丢包结论。生成格式通过 Wireshark 互操作后再确定。
+Converting APDUs into PCAP/PCAPNG is a separate optional requirement, not part of phases 2 or 3. If added later, label the entry point, file metadata and report clearly as “generated from application APDUs.” Preserve original ordering and time sources; do not report synthetic TCP headers as real retransmissions, RTT, windows or network loss. Determine the output format after Wireshark interoperability tests.
 
-第二阶段完成的判据是无需连接设备即可导入真实抓包，正确重组并解释支持范围内的 104 过程，
-能交付可追溯的诊断报告。第三阶段在此基础上完成可选采集与有界证据保留，两阶段分别验收。
+Phase 2 is complete when a real capture can be imported without connecting to a device, supported IEC 104 exchanges can be correctly reassembled and interpreted, and a traceable report can be handed off. Phase 3 adds optional capture and bounded retention, with separate acceptance for each phase.

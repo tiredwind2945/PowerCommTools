@@ -1,739 +1,211 @@
-# PowerCommTools 通用通信信息输出窗口需求设计
+# Shared Communication Log Requirements
+
+[简体中文](communicationlogrequirements.zh-CN.md)
+
+> V0.4 · 2026-09-08. Approved decisions and the linked layout are implemented. The shared panel supports IEC 104 client/server and IEC 61850 client/server. Later protocol examples specify extension points, not delivery promises. The sections below retain both the original design and later implementation notes; §0.1 supersedes the historical tabbed layout.
+
+## 0. Approved decisions
+
+Keep events and frames independent. Use linked columns at wide sizes and a view switch at narrow sizes. Allow channel and session filtering without mixing clients. Provide raw bytes and parsed details, bidirectional navigation through explicit correlation identities, and a display pause that keeps collection running with added/omitted counts. Include PCAP and PCAPNG export where the records actually contain complete frames and valid link information. The protocol caller supplies a preview limit; there is no implicit 256 B or 512 B default. Bookmarks, annotations, and comparison are outside this round.
+
+### 0.1. Linked layout selected on 2026-09-08
+
+- Show events on the left and frames on the right. Shared search updates both but uses their own matching rules; events do not parse hex. Event controls include Exceptions Only, Latest Exception, severity and category; frame controls include direction, layer, and function. Filters apply immediately, remain visible, and dismiss via their trigger, outside click, or Esc.
+- Event selection can enter linked mode by adapter-provided `correlationId` first or explicit `relatedFrameIds`, restricted by protocol, channel, and supplied session. Do not guess from time or text. Default browsing shows all frames. Linked mode with no usable event explains why it is empty. **View All Frames** leaves linked mode; **Reset Filters** also clears the association. Switching events updates frames; a new event must not invalidate a still-visible frame selection. Clearing events clears stale association results. Later evidence navigation behavior is detailed in §16.3.
+- Selectors adapt as sources appear or disappear. Hide single-channel filtering; the host page already identifies role and protocol. Only show active channel, group, or session scope in the title. When viewing mixed sources, each row identifies peer, session, and any necessary channel. Use stable filter keys and adapter display labels, falling back to the key when unspecified.
+- IEC 104 client/server keep the existing Troubleshooting and Fullscreen/Restore controls. The movable troubleshooting window leaves the point table, parameters, and logs usable. Fullscreen is visual-only and mutually exclusive with troubleshooting. Both preserve browsing state. The host may supply a connection-stage summary; the panel does not derive connection status from raw bytes or strings. See [IEC 104](../iec104.md#communication-logs-and-lifecycle).
+- When height reaches 520 px, the approved design supports local details below each column; use a dialog for restricted height. Below 980 px width, use the event/frame switch without replacing the model or selection. At 1440 × 720, the expanded design uses a 60 px title bar, 58 px scope/search/export bar, 56 px column header, 36 px table header, and 37 px rows. Suggested detail starts are about 504 px for events and 382 px for frames; titles and body are 24 px and 15 px. Compact mode has separate sizing.
+- Frame details use Summary / Raw Frame / Context. Keep structured fields in context; distinguish unparsed data from a parsing error. Do not invent fields. Copy remains in details; export and clear go in the toolbar. Show a clearable association label. The saved export type is captured when the dialog opens, not when the focus later changes. Export the current filtered results; Clear removes all retained and pending entries of its record type.
+- **More Actions → Current Connection Status** shows the host summary on demand. **Log Settings** adjusts visible retention and the starting directory of export/snapshot dialogs without changing export scope or format. Decreasing retention clips the existing UI buffer immediately.
+- Follow latest by default. Browsing history pauses the relevant list; Restore Follow enables both sides and a hidden narrow-mode list catches up when displayed. Pause Display is a separate state and does not stop collection. The footer distinguishes pending and unread counts, queue drops and buffer evictions, and retains errors until dismissed or a subsequent operation succeeds. Display state never means a protocol is connected or capturing.
+- Keep the panel protocol-neutral: the adapter supplies records and labels. This layout change adds no parser, protocol integration, or correlation producer.
+
+## 1. Background and goals
+
+PointMatchGuide separated connection, association, command, data, and warning summaries from high-rate RX/TX frames. Reuse that pattern in one responsive QML component for accurate multi-protocol, channel, and session attribution, quick movement between an event and its original frame, and bounded memory during sustained input. PowerCommCore remains the protocol and decoding authority.
+
+## 2. Scope
+
+The first shared component covers separate event/frame browsing, scoped filters, text and hex searches, follow and pause controls, one or multiple selection, copy/clear/export, raw/parsed details, explicit correlation, and bounded C++ models with batching and omission counts. The original foundation did not modify existing IEC 104 Client components; subsequent integration is recorded in §16. It does not implement protocol codecs, promiscuous-mode drivers, OS capture permissions, long-term logging, automatic diagnosis, team collaboration, or new protocol handlers. Unsupported adapters in examples test extensibility only.
+
+## 3. Prototypes
+
+Current implementation, with sample data: [linked columns](../images/communicationlog/linked.png) and [compact lower panel](../images/communicationlog/compact.png). Verification is documented in [UI design QA](../designqa.md).
+
+- [Events prototype](../images/communicationlog/prototype-events.png): separate summaries; time, severity, category, source, and summary; search, filter, copy, clear, and follow.
+- [Frames prototype](../images/communicationlog/prototype-frames.png): textual and color RX/TX, monospace hex, IEC 104 I/S/U example, summary, size, filters, copy, export, and clear.
+- [PointMatchGuide comparison](../images/communicationlog/prototype-comparison.png): the older tab arrangement demonstrates separation and compact rows, adding scope/filters/diagnostic layers; different data makes this a structural reference, not a pixel comparison.
+
+## 4. Information architecture
+
+Provide scope, pause/follow, search, and filters at the top; event and frame views with time, direction/severity, type, summary, source, and association state; expandable structured/raw details; and a footer with observed/displayed/added/omitted counts, throughput, and buffer use. When space is limited, let users open details via a row action or double-click without losing main-list operations.
+
+## 5. Shared record contracts
+
+### 5.1. Communication events
+
+| Field | Requirement and meaning |
+| --- | --- |
+| `sequence`, `observedAtUtc` | Required: per-source monotonic sequence and observation UTC, rendered in local time. |
+| `monotonicOffset` | Recommended: compute adjacent intervals independent of clock correction. |
+| `protocol`, `channelId`, `sessionId` | Stable protocol and channel/instance IDs; session required where applicable (TCP, MMS association, or subscription instance). |
+| `localEndpoint`, `remoteEndpoint` | Recommended: local IP:port/interface/protocol address; remote IP:port, MAC, IED, or protocol address. |
+| `severity`, `categoryKey`, `categoryLabel`, `summary` | Required: Trace/Debug/Info/Warning/Error, stable category key, localized label, one-line summary. |
+| `detail`, `correlationId`, `relatedFrameIds`, `metadata` | Optional details, recommended exchange identity, optional frame sequences, and adapter-owned structured fields. |
 
-> 文档状态：第 0 节决策已确认，公共底座及联动布局已实施\
-> 版本：V0.4\
-> 日期：2026-09-08\
-> 适用范围：IEC104、IEC61850 及后续接入协议的通信事件与报文预览\
-> 当前交付状态：公共组件采用事件/报文联动双栏，IEC104 服务端与客户端及 IEC61850 Server 已接入。
+### 5.2. Protocol frames
 
-## 0. 人工审核入口
+| Field | Requirement and meaning |
+| --- | --- |
+| `sequence`, `observedAtUtc`, `monotonicOffset` | Required per-source sequence and capture UTC displayed with at least millisecond precision; optional monotonic delta input. |
+| `protocol`, `channelId`, `sessionId` | Required protocol/channel; session is required for multi-connection or multi-association data. |
+| `direction`, `layerKey`, `functionKey`, `functionLabel`, `summary` | Required RX/TX/Unknown, layer, stable function key, readable title, and brief summary. |
+| `originalByteCount`, `previewBytes`, `fullDataAvailable` | Required actual size, bounded previews, and complete-bytes availability flag. |
+| `correlationId`, `parseState`, `parseError` | Recommended exchange identifier; required unparsed/parsing/parsed/failed/unsupported state; structured reason when failed. |
 
-请优先确认下列产品决策。未确认项不得在后续实现中自行扩大范围。
+The detail model supplies field trees and byte spans on demand; never duplicate them across QML delegates.
 
-*   [x] 通信事件与协议报文保持独立；2026-09-08 选择第三版联动方案，宽屏改为左右双栏，窄屏保留切换入口。
+## 6. Protocol adapter examples
 
-*   [x] 是否同意增加通道和会话范围选择，服务端多客户端日志不得混在一起。
+| Protocol | Scope / layers | Filters and detail examples |
+| --- | --- | --- |
+| IEC 104 | Client connection or server peer; TCP, APCI, ASDU | I/S/U, Type ID, COT; send/receive sequence, CA, IOA, quality, timestamp. |
+| IEC 61850 MMS | IED, AccessPoint, association; TPKT, COTP, Session, ACSE, MMS | Associate, Read, Write, Report, Control; Invoke ID, Object Reference, service errors, report fields. |
+| GOOSE | Interface, publisher, APPID; Ethernet, VLAN, GOOSE | State changes, retransmission, timeout, parsing failure; MAC, VLAN, APPID, GoCBRef, StNum, SqNum, TTL. |
+| IEC 103 | Link, common and device addresses; FT1.2, ASDU | Link control, interrogation, indications/measurements; control field, function type, information number, COT. |
+| Other | Adapter-supplied | Retain raw bytes and metadata. |
+
+## 7. Functional requirements
+
+| ID | Priority | Requirement |
+| --- | --- | --- |
+| CLG-001 | P0 | Show host protocol/role and active channel, connection group, and session scope. |
+| CLG-002 | P0 | Servers support an all-session view and individual peers. |
+| CLG-003 | P0 | Each row remains correctly attributed after filtering. |
+| CLG-004 | P1 | Preserve independent filters/scroll position by scope (see current limitation in §16.2). |
+| CLG-010 | P0 | Events show time, severity, category, summary, and source. |
+| CLG-011 | P0 | Warning/Error use text or icons, not color alone. |
+| CLG-012 | P0 | Log start, milestones, and finish/failure for interrogation, control, association, etc. |
+| CLG-013 | P1 | Support Exceptions Only and Latest Exception. |
+| CLG-014 | P1 | Event details include associated-frame entry points where known. |
+| CLG-020 | P0 | Frames show time, direction, layer, function summary, and original length. |
+| CLG-021 | P0 | Explicitly flag preview truncation alongside original length. |
+| CLG-022 | P0 | Show all bytes available for the selected frame. |
+| CLG-023 | P0 | Filter by direction, layer, and message type. |
+| CLG-024 | P1 | Show adjacent-frame timing deltas. |
+| CLG-025 | P1 | Wrap or horizontally scroll long raw dumps. |
+| CLG-030 | P0 | Search event times, summaries, endpoints, sessions, and protocol fields. |
+| CLG-031 | P0 | Search frame summary, type, and hex bytes. |
+| CLG-032 | P0 | Hex search ignores case and whitespace: `68 04` equals `6804`. |
+| CLG-033 | P0 | Apply search and all active filters using AND. |
+| CLG-034 | P1 | Reset filters in one action; show match and total counts. |
+| CLG-035 | P2 | Saved filter presets can follow the first release. |
+| CLG-040 | P0 | Follow automatically only at the bottom. |
+| CLG-041 | P0 | Scrolling up pauses follow and shows N new rows. |
+| CLG-042 | P0 | Pause Display does not stop communication. |
+| CLG-043 | P0 | Paused buffers stay bounded and count omissions. |
+| CLG-044 | P1 | Resume in batches without blocking the GUI. |
+| CLG-050 | P0 | Use stable explicit `correlationId` for a procedure. |
+| CLG-051 | P0 | From an event, find its first or all related frames. |
+| CLG-052 | P0 | From a frame, return to its event or summary. |
+| CLG-053 | P0 | Show field name, value, meaning, and validity. |
+| CLG-054 | P1 | Highlight a selected field's corresponding bytes. |
+| CLG-055 | P1 | Retain original bytes and show failure reason/location where available. |
+| CLG-060 | P0 | Copy selected rows; if none, disable or explicitly offer current filtered records. |
+| CLG-061 | P0 | Multi-row copy follows display order. |
+| CLG-062 | P0 | Clearing the view does not stop communication. |
+| CLG-063 | P0 | Late batches cannot reinsert cleared rows. |
+| CLG-064 | P0 | Atomic text/JSON writes, with explicit errors on failure. |
+| CLG-065 | P1 | PCAP/PCAPNG require complete link-layer frames. |
+| CLG-066 | P1 | State whether an export covers a filtered view, the buffer, or the persistent log. |
 
-*   [x] 是否同意使用下方或右侧详情区展示完整原始帧和结构化解析结果。
+Automatically select the only active session; with several, display all with source labels. Keep disconnected sessions selectable until their retained history clears and label them disconnected. Aggregate routine high-frequency data into procedure start/count/end summaries. Debounce search by 150–250 ms; do not copy or scan large byte sets on each keystroke. If actual capture can be stopped, name and scope that action separately from display pause. Never invent missing associations. Exports may contain addresses, point values, operator actions, and project identifiers; show scope and never automatically share/upload. Show filtered/retained/pending/omitted counts, optional RX/TX byte throughput, and pause/follow state persistently; omission counts stay visible until acknowledged or cleared.
 
-*   [x] 是否同意事件与报文通过关联编号相互定位。
+## 8. Structured details
 
-*   [x] “暂停显示”时是否继续后台采集，并在恢复时显示新增和省略数量。
+Present fields, hex (offsets/full available bytes/ASCII/highlights), and context (channel, session, endpoints, time, identity and linked records). An unselected view names its purpose. Request full bytes/parse only on selection; keep list scrolling responsive while loading. Cancel or discard stale parse results when selection changes. Workers do not directly manipulate QML/GUI objects.
 
-*   [x] 是否需要第一阶段直接支持 PCAP/PCAPNG 导出。
+## 9. Cache and performance
 
-*   [ ] 单帧界面预览上限采用 256 B、512 B，还是由协议模块配置。
+| Setting | Initial design value |
+| --- | --- |
+| Event retention | 1,000; clip to 900 when exceeding. |
+| Frame display retention | 500 most recent. |
+| Pending frame queue | 500; evict oldest previews and count omissions. |
+| Inserts per batch | At most 64; one layout/scroll update. |
+| Refresh cadence | About 100 ms, subject to platform tests. |
+| Preview bytes | Explicit caller choice; no list preview if unset, full details remain available. |
 
-*   [ ] 是否需要书签、备注和多帧对比等第二阶段能力。
+These values are test baselines, not protocol semantics. Future shared settings must avoid per-page incompatibility. Use C++ `QAbstractListModel` subclasses and bounded input queues; do raw conversion and expensive parsing off the GUI thread. Models consume structured adapter data rather than accessing protocol stacks. Cancel staged batches on clear, close, and channel destruction. Use wide unsigned cumulative counters.
 
-审核执行结论：前六项纳入公共底座；单帧预览上限由调用协议模块显式配置，在作出最终产品决策前不设置隐含默认值；书签、备注和多帧对比不进入本轮实施。
+## 10. QML and C++ boundaries
 
-***
+`PowerCommCore → Adapter / Controller → EventModel / FrameModel / DetailModel → CommunicationLogPanel.qml`. Core handles wire I/O, state machines, codecs, field definitions, parser output, and reusable error classification. The C++ application manages lifecycle, cache, batches, proxies, correlation, on-demand loading, exports, errors, and settings. QML renders responsive layouts, lightweight selection/filter/follow state, actions/errors, and forwards commands. Never reimplement ASDU, MMS, or GOOSE parsing in QML delegates, controllers, or view models.
 
-## 0.1 已选联动方案（2026-09-08）
+## 11. Visual design and accessibility
 
-此节覆盖下文历史原型的双标签布局描述，其余采集、缓存、导出和协议边界不变。
+Use shared Theme colors, borders, and corners. Proposed minimum body font is 11 px and key summaries 12 px, subject to global typography. Use monospace with platform fallback for hex and offsets. Convey severity, direction, and protocol with labels as well as color. Aim for ≥30 px filter targets with hover, pressed, and focus states. Keyboard access covers tabs, filters, select, copy, clear, and details. Suggested shortcuts: Ctrl+F, Ctrl+C, Esc, F3. Provide reduced-motion behavior; motion is never the only cue. Keep primary actions reachable with zoom/narrow windows; secondary filters can move under More Filters.
 
-- 宽屏左侧通信事件、右侧协议报文并排。顶部统一搜索，同时更新事件文本和报文搜索条件；保留各自匹配规则，不在事件中解析十六进制。左栏标题同行放“仅看异常”“最近异常”和“筛选”入口，级别与分类在入口旁的筛选面板中设置，生效条件保留可见；报文方向、层级与功能筛选放在“协议报文”标题栏的筛选面板中。选择立即生效，点击入口、面板外或按 Esc 收起面板。
-- 单击事件进入联动模式。根据适配器提供的 correlationId 或 relatedFrameIds 定位；关联号优先，并限制在事件所属协议、通道及已提供的会话范围内。不通过时间相近或解析文本猜测关联。
-- 无选中事件或无关联信息时，联动栏为空并说明原因；“查看全部报文”退出联动，保留普通筛选。“重置筛选”清除包括关联在内的筛选条件。
-- 未选中事件时默认浏览全部报文。关联模式下切换事件自动刷新右栏，新增事件不应清除仍然可见的报文选择；清空事件后不遗留旧事件的关联结果。
-- 通道只有一个时隐藏其筛选。协议名和客户端/服务端角色由所属页面表达，标题不再重复；标题只在实际筛选生效时提示当前通道、连接组或会话条件，单一来源且未筛选时该范围由同屏“通信对象”选择器表达，标题留空。会话选项优先展示对端和会话 ID；查看全部通道或全部会话且来源可能混杂时，每条事件与报文都显示对端、会话及必要的通道标识。分类、层级和功能显示适配器标签，提交稳定键值作为筛选条件；没有标签时回退为键值。
-- 范围选择器按当前选项和筛选条件直接决定显示，支持运行中从空/单来源变为多来源，以及清空后再次出现。IEC104 两端在工具栏提供「问题排查」入口与全屏/恢复图标按钮：问题排查打开可拖出主窗口的独立结论窗口，页面其余部分（点表、参数、日志）保持可用；全屏只改变版面且与窗口互斥。两者都保留日志浏览状态，协议页面可提供当前连接阶段摘要，公共面板仅展示，不从报文或日志文本推断连接结果。具体阶段契约见 [IEC104 模块](../iec104.md#通信日志与生命周期)。
-- 高度达到 520px 时可显示左右各自的底部详情；低高度使用详情弹窗，不以固定列表最小高度挤出底栏。宽度低于 980px 时切换事件/报文，保留同一模型与选择。
-- 展开状态按已选第 3 版布局：60px 标题栏、58px 通信对象/搜索/导出栏、56px 分栏标题、36px 表头、37px 数据行。左右详情独立设定高度，事件详情约从 504px 开始，报文详情约从 382px 开始（1440 × 720 视口）。标题 24px、正文 15px，紧凑模式独立使用较小尺寸。
-- 详情按标签和值排列。报文使用“摘要／原始报文／上下文”页签，结构化字段在上下文中保留；未解析与解析失败明确区分，不虚构协议字段。
-- 顶部提供统一“导出…”入口，菜单选择事件或报文；清空操作集中在顶部更多菜单，复制入口保留在详情区，事件与报文筛选分别放在各自列表标题栏的筛选面板中。关联条件以可点击清除的描边标签展示，详情底部保留“查看全部报文”。复制、导出和清空按记录类型命名。导出固定在打开对话框时的类型，不随之后切换焦点改变；导出当前筛选结果，清空该类型所有保留及待刷新记录。
-- 当前连接阶段与摘要通过“更多操作 → 当前连接状态”按需查看，不在日志列表上方增加常驻状态行。
-- 保留条数与导出默认目录通过“更多操作 → 日志设置…”调整：降低保留上限立即裁剪已缓存记录，只影响界面缓存；导出默认目录作为普通导出与现场快照保存对话框的起始位置，不改变导出范围与格式约定。
-- 默认自动跟随最新事件与报文；查看历史时暂停相应列表的跟随，“恢复跟随”重新启用两侧跟随，窄屏隐藏的列表在切换到该页后追上。暂停显示仍需单独恢复，且不停止协议采集。
-- 底栏固定统计、提示和跟随状态的位置；暂停时显示待刷新数量，查看历史或关闭跟随时显示未查看数量，并区分队列丢弃和缓存淘汰。错误保留至用户关闭或后续操作成功处理；完整提示可通过悬浮查看。公共组件只知道显示状态，不将跟随状态冒充协议已连接或正在采集。
-- UI 不写死 IEC104、MMS 或客户端/服务端业务；各协议模块提供记录和展示名称。本次改版不新增协议接入、解析器或真实关联数据来源。
+## 12. Empty and failure states
 
-## 1. 背景与目标
+Cover not started, started with no input, no filter matches, multiple sources, disconnected retained history, paused new data, queue overflow/evictions, truncation, unavailable raw data, parsing progress/failure/unsupported, export success/cancellation/permission or write failures, and repeated open/close or page navigation.
 
-PointMatchGuide 的 IEC104 客户端、IEC104 服务端及 IEC61850 工具已经采用“通信事件 / 报文日志”分离展示：
+## 13. Acceptance criteria
 
-*   通信事件用于连接、关联、命令、数据变化和异常等业务摘要；
+- **Core interaction:** no runtime QML warnings on open/close/reopen; independent filtering, selecting, copying and clearing; view switching preserves selection/filter state; no cross-session mix; reading history is not pulled to the bottom; accurate pause/add/drop counts, smooth catch-up, explicit truncation/drop/eviction, no stale rows after Clear, and text/JSON scope matches selection.
+- **IEC 104:** connection, STARTDT, TESTFR, interrogation, data, and disconnect events; correct I/S/U filtering; I-frame Type ID, COT, CA and IOA from Core; start/ack/data/finish use the same correlation when known; shared UI for client and server.
+- **Performance:** bounded models, accurate omissions and responsive UI during 10,000-preview bursts; no cloning frame buffers or GUI-thread protocol parsing; no per-frame layout while hidden; batch catch-up on show; no callbacks to destroyed pages/channels.
+- **Accessibility:** keyboard-only navigation and controls, visible focus and textual labels, no persistent clipping, and full access at 1600×1000, 1280×720, and the agreed minimum.
 
-*   报文日志用于展示 RX/TX 原始帧，避免高频十六进制内容淹没业务过程；
+## 14. Delivery phases
 
-*   两类列表均采用有界缓存，并提供复制、筛选、导出和清空等操作。
+1. Shared wide/narrow views, record contracts, bounded C++ models, scope and protocol filters, follow/pause/counts, full raw details, copy/clear/text/JSON, conditional PCAP/PCAPNG.
+2. Field trees and byte spans, event/frame navigation, issue navigation, server multi-client validation, and IEC 104 Client integration as a distinct later change.
+3. Additional adapters (MMS, GOOSE, IEC 103), filter presets, bookmarks/notes/comparison, and tuning with actual representative traffic.
 
-PowerCommTools 需要一套符合当前 QML 设计体系、可被多个协议工具复用的信息输出窗口。该窗口不仅要满足 IEC104 Client 的基本查看需求，还应避免未来 IEC104 Server、IEC61850 MMS、GOOSE、IEC103 或其他协议接入时重新实现一套相似界面。
+## 15. Product decisions
 
-本需求的目标是：
+| ID | Decision |
+| --- | --- |
+| D-01 | Per-view details below the list in the design, a dialog when short; §16.3 documents event inline details later implemented. |
+| D-02 | No default 256 B or 512 B cap; caller specifies preview limit. |
+| D-03 | Proposed display limit 500; persistent logging is separate; decision pending in the original plan. |
+| D-04 | Confirmed: pause only display; retain bounded collection and count omitted rows. |
+| D-05 | Confirmed: TXT/JSON and conditional PCAP/PCAPNG. |
+| D-06 | Confirmed detail entry first; protocol fields come from adapters, not the foundation. |
+| D-07 | Suggest default-static, brief changes only; pending. |
+| D-08 | Revisit bookmarks and notes in phase three. |
 
-1.  建立统一、清晰、可扩展的通信信息浏览体验。
+## 16. Implementation status
 
-2.  在多协议、多通道、多会话场景中准确界定每条信息的来源。
+The reusable `CommunicationLogPanel.qml` uses bounded C++ lists for records and fields. Adapter-driven filters support channel/session scope, separate event/frame conditions, hex, multi-select, and correlation. Batch insertion is incremental until filtering or capacity cropping requires a reset, protecting position, focus and selection. Follow/pause/omissions, latest exception, hit/retained counts, and adjacent monotonic intervals are implemented. The controller supplies an enqueue monotonic offset when the adapter lacks `monotonicOffsetUs`; compare times only when their sources/time bases are comparable. Raw details support wrap/scroll and show retained versus original byte counts.
 
-3.  支持从业务事件快速定位到关联报文及解析字段。
+TXT, JSON, PCAP and PCAPNG exports require the appropriate context. PCAP/PCAPNG options appear only when every selected visible frame is complete and has a valid link type; PCAP requires a single link type. The exporter validates again. `CommunicationLogExporter` holds translatable messages; the controller snapshots/validates/reports, `CommunicationLogExportCoordinator` encodes and writes off-thread, and `communicationlogcopytext.h` shares clipboard and hex/ASCII formatting.
 
-4.  在高频通信和长时间运行时保持 GUI 响应，且不无限增长内存。
+IEC 104 client buffers events/errors and RX/TX observations separately. MMS uses association-attempt sessions and correlation for association, browse, read, write, commands, report control and GI. The server correlates GI start/finish; when exactly one association is active, observations can be assigned to it. MMS bulk reads aggregate start/summary but preserve individual failures; client reports aggregate by reportId in one-second windows with item count, latest SqNum and overflow indicators. Server capture preview omissions produce periodic warnings.
 
-5.  协议解析继续由 PowerCommCore 提供，QML 不复制协议规则。
+### 16.1. Core evidence limits
 
-## 2. 范围
+Core `FrameObservation` supplies IEC 104 frame classes and the available Type ID, COT, CA, IOA and parsed fields. Preserve validated headers and unknown information elements without saying fully parsed. MMS server provides `TrafficFrameFunction` / `TrafficFramePreview`; the client has only `mms` / `raw` in this scope. Because preview lacks association identity, leave the server session blank when several are active. `parseError` currently lacks failed-byte offsets; byte spans and failure position cannot be supplied by inventing them.
 
-### 2.1 本期范围
+### 16.2. Shared state (CLG-004)
 
-*   通信事件与原始报文分栏或分标签展示；
+The IEC 104 page and the analysis view share one `CommunicationLogController` session, so filters, selections, pause and follow state are synchronized, not separately retained by scope. Preserve adapter-provided `sourceText`, `fields`, `observedAtUtc`, and `monotonicOffsetUs` where supplied; otherwise do not infer the source or fields. Enqueue UTC is a fallback, not adapter capture time. Searchable Core fields include names, values and descriptions. No single-frame list hex is generated while `previewByteLimit` is unset.
 
-*   通道、会话、方向、级别、协议层和消息类型筛选；
+### 16.3. Evidence navigation
 
-*   关键字与十六进制搜索；
+Event details expand directly below the selected row, use a continuous marker, and expose Related Frames and Same-session Context only where identities support them. No unsupported waiting-window evidence is manufactured. Navigation from event to frames preserves public scope and event filters but resets frame-specific search/direction/layer/function; narrow view switches to frames and wide view keeps details visible. Follow pauses on that frame list. From frame to event, clear event and public filters, then constrain by the frame's protocol/channel/session/correlation if known; otherwise retain the prior filters. Association is explicit; nearby UTC only chooses the scroll target among retained rows within a known session (tie: earlier row). Missing identity or evicted evidence must not widen to global search. Show mode and empty reason, and let users return to all frames or jump back to newest. Track unread counts independently for both lists; hidden or paused rows are not pre-acknowledged.
 
-*   自动跟随、暂停显示、新消息提示和限流提示；
+IEC 104 uses Core exchange identity, explicit client request IDs for actual TX and confidently matched RX, and `operationId` to group multi-step operations. Server commands/interrogations carry exchange IDs. Do not give every frame during commandBusy a shared ID or assume the next transmit is a confirmation. Repeated requests, late echoes, and Core observation limits may keep raw frames/context without association. Legacy structured input without an exchange ID may backfill only corresponding request RX by protocol/channel/session/exact bytes, including pending rows. Invalid frames/causes cannot inherit a command identity. `frameAssociationNote` explains these limits; zero associated TX/RX is not proof no traffic occurred. The IEC 104 manual connection and its auto-retries share a connection group, each attempt has a separate session/sequence. New manual connects create another group. Group switching clears an attempt filter. Modbus TCP connect and RTU open start new log sessions; a failed attempt has no established identity.
 
-*   单条选择、多条选择、复制、清空与导出；
+### 16.4. Reviewable snapshots and exports
 
-*   完整原始帧与结构化解析详情；
+A snapshot freezes all retained and pending records, while ordinary export freezes currently displayed filtered results, before the save dialog. Explain mixed-session scope and bounded history. Failed writes preserve the frozen result for retry; cancelling a snapshot save leaves it available and new capture requires confirmation before discarding it. Successful saves can open offline, after checking record count and JSON size limits. Later traffic does not alter the snapshot or hide a failed-save warning. JSON v2 preserves exact scope, filters, pending/omitted/cleared counts and first/last sequences; TXT retains scope and complete records. See [Logging](../logging.md). A bounded snapshot cannot recover evictions or prove continuous recording; an observed TX does not prove delivery.
 
-*   事件和报文关联定位；
+Details distinguish context and evidence, placing session/correlation below the title. Context includes both endpoints, request parameters/states and error source; evidence includes TX, RX, parsing, connection state and evidence scope. Stack rather than drop fields at narrow sizes; show Not Recorded per missing value; preserve error code 0. Metadata keys such as `failureStage`, `requestParameters`, `requestState`, `errorSource`, `connectionState`, and `errorCode` are producer facts. A connection state is a historical snapshot and cannot be backfilled with the current status. Suppress raw detail only if it exactly repeats the summary. Count parsed/error/unknown associated RX separately and exclude TX. Associated RX does not prove a valid protocol response. The preview lists the first three associated TX layers/IDs. Full evidence stays under Related Frames. Counts use retained records independent of search; pending and clipped history are flagged when present.
 
-*   有界 C++ Model、批量刷新和丢弃计数；
+IEC 104 server GI events use Core `interrogationEvent`: received, accepted, submission progress/completion, rejected, timed out, interrupted. The `GI-session-requestID` identity retains peer, CA/QOI/COT/TEST/PN, snapshot count and monotonic timing. `submissionProgress` is submitted/planned ASDU count, including ack/end, not transmitted frames; show it only once the plan exists. `pointCount` and `elapsedMs` describe the snapshot size and elapsed time. Backfill the request only by session/bytes and never associate responses by time alone. Avoid duplicate legacy completion text for structured GI; nonstructured operations such as counter interrogation continue on their existing path. Rebuild Core and its application consumers. Ordinary service events retain listening endpoint/state without inventing a peer. Expansion pauses event follow, uses internal scrolling for long content, and hides navigation where identity is missing. None of this proves network delivery.
 
-*   为 IEC104 首个真实接入点及未来协议预留扩展接口，但本轮不修改现有 IEC104 客户端页面或 Controller。
+## 17. Verification record
 
-### 2.2 本期不包含
-
-*   在 PowerCommTools 内重新实现任何协议编解码器；
-
-*   网络抓包驱动、网卡混杂模式或系统级抓包权限管理；
-
-*   替代统一日志 Service 的长期日志持久化；
-
-*   自动协议故障结论、专家规则或智能诊断；
-
-*   跨工程的书签、批注和团队协作；
-
-*   IEC103 等尚未完成 Qt 6 接入的协议实现。
-
-IEC61850 Client/Server 已接入统一通信日志；IEC103 和其他未接入协议仍只用于验证界面与数据契约的可扩展性，不代表当前已可交付。
-
-## 3. 原型图
-
-当前实施截图（测试示例数据）：
-
-![联动双栏](../images/communicationlog/linked.png)
-
-![底部紧凑面板](../images/communicationlog/compact.png)
-
-核验记录见 [界面设计验证记录](../designqa.md)。以下 3.1–3.3 保留为早期方案历史记录，不覆盖第 0.1 节。
-
-
-### 3.1 通信事件
-
-![通用通信窗口——通信事件原型](../images/communicationlog/prototype-events.png)
-
-当前原型特点：
-
-*   保留业务事件与原始报文分离的设计；
-
-*   事件按连接、链路、命令、数据和告警分类；
-
-*   时间、级别、类别、摘要和来源可在一行内快速扫读；
-
-*   支持搜索、分类筛选、复制、清空和自动跟随。
-
-### 3.2 报文日志
-
-![通用通信窗口——报文日志原型](../images/communicationlog/prototype-frames.png)
-
-当前原型特点：
-
-*   RX/TX 方向具有文字和颜色双重标识；
-
-*   IEC104 示例展示 I/S/U 帧、原始十六进制、功能摘要和字节数；
-
-*   支持方向、消息类型筛选、复制、导出和清空；
-
-*   十六进制使用等宽字体。
-
-### 3.3 与参考控件的结构对照
-
-![PointMatchGuide 参考控件与 QML 原型对照](../images/communicationlog/prototype-comparison.png)
-
-原型继承了参考控件的双标签、紧凑列表和事件/报文分流方式，并增加范围、筛选和诊断信息层级。参考截图为空状态，原型使用模拟数据，因此本对照只用于判断结构、比例和视觉方向，不用于逐像素一致性比较。
-
-## 4. 总体信息架构
-
-建议窗口由五个区域组成：
-
-```text
-┌ 协议 · 通道 · 会话 ─ 暂停显示 ─ 自动跟随 ─ 搜索 ─ 高级筛选 ┐
-├ 通信事件 / 报文日志                                         ┤
-│ 主列表：时间、方向/级别、类型、摘要、来源、关联状态          │
-├────────────────────────┬────────────────────────────────────┤
-│ 结构化解析字段         │ 完整十六进制 / 字节区间高亮         │
-└ 捕获数 · 显示数 · 新增数 · 省略数 · 速率 · 缓冲区占用 ──────┘
-```
-
-当页面空间不足时，详情区默认折叠；双击记录或点击“详情”后展开。主列表的核心操作不得因详情区折叠而不可用。
-
-## 5. 通用记录契约
-
-### 5.1 通信事件记录
-
-每条通信事件至少包含：
-
-| 字段                | 必需   | 说明                                     |
-| ----------------- | ---- | -------------------------------------- |
-| `sequence`        | 是    | 当前数据源内单调递增的记录序号                        |
-| `observedAtUtc`   | 是    | UTC 观察时间，界面按本地时区显示                     |
-| `monotonicOffset` | 建议   | 用于计算相邻事件时间差，不受系统时间校正影响                 |
-| `protocol`        | 是    | IEC104、IEC61850 MMS、GOOSE、IEC103 等稳定标识 |
-| `channelId`       | 是    | 配置通道或协议实例标识                            |
-| `sessionId`       | 条件必需 | TCP 连接、MMS Association 或订阅实例标识         |
-| `localEndpoint`   | 建议   | 本地 IP:Port、网口或本地协议地址                   |
-| `remoteEndpoint`  | 建议   | 对端 IP:Port、MAC、IED 或协议地址               |
-| `severity`        | 是    | Trace、Debug、Info、Warning、Error         |
-| `categoryKey`     | 是    | 稳定分类键，不直接使用翻译文本判断业务                    |
-| `categoryLabel`   | 是    | 当前语言下的展示名称                             |
-| `summary`         | 是    | 列表中的单行摘要                               |
-| `detail`          | 否    | 错误原因、上下文和建议等扩展说明                       |
-| `correlationId`   | 建议   | 一次总召、控制、报告或关联流程的关联编号                   |
-| `relatedFrameIds` | 否    | 可定位的关联报文序号集合                           |
-| `metadata`        | 否    | 协议适配器提供的结构化扩展字段                        |
-
-### 5.2 报文记录
-
-每条报文记录至少包含：
-
-| 字段                  | 必需   | 说明                                  |
-| ------------------- | ---- | ----------------------------------- |
-| `sequence`          | 是    | 当前数据源内单调递增的报文序号                     |
-| `observedAtUtc`     | 是    | UTC 捕获时间，显示精度至少为毫秒                  |
-| `monotonicOffset`   | 建议   | 用于展示相邻报文时间差                         |
-| `protocol`          | 是    | 协议标识                                |
-| `channelId`         | 是    | 通道或协议实例标识                           |
-| `sessionId`         | 条件必需 | 多连接或多 Association 场景必需              |
-| `direction`         | 是    | RX、TX；无法判断时为 Unknown                |
-| `layerKey`          | 是    | TCP、APCI、ASDU、COTP、ACSE、MMS、GOOSE 等 |
-| `functionKey`       | 是    | 稳定消息类型键                             |
-| `functionLabel`     | 是    | 用户可读的消息类型名称                         |
-| `summary`           | 是    | 不解析原始字节也能快速理解的摘要                    |
-| `originalByteCount` | 是    | 原始报文完整长度                            |
-| `previewBytes`      | 是    | 列表和快速预览使用的有界字节内容                    |
-| `fullDataAvailable` | 是    | 是否可按需取得完整原始内容                       |
-| `correlationId`     | 建议   | 与事件和同一业务流程关联                        |
-| `parseState`        | 是    | 未解析、解析中、已解析、解析失败、不支持                |
-| `parseError`        | 条件必需 | 解析失败时的结构化原因                         |
-
-完整解析结果不应复制进每一行 QML Delegate。选中记录后，由详情 Model 按需提供字段树和字节区间。
-
-## 6. 协议扩展映射
-
-通用窗口不得把 IEC104 的 I/S/U、Type ID 等概念硬编码为全局固定选项。协议适配器提供当前协议支持的层级和消息类型。
-
-| 协议           | 通道/会话范围                     | 协议层示例                      | 功能筛选示例                              | 详情重点                                      |
-| ------------ | --------------------------- | -------------------------- | ----------------------------------- | ----------------------------------------- |
-| IEC104       | Client 连接、Server 客户端连接      | TCP、APCI、ASDU              | I/S/U、Type ID、COT                   | 发送/接收序号、Type ID、COT、CA、IOA、品质、时标          |
-| IEC61850 MMS | IED、AccessPoint、Association | TPKT、COTP、Session、ACSE、MMS | Associate、Read、Write、Report、Control | Invoke ID、Object Reference、服务错误、Report 字段 |
-| GOOSE        | 网卡、Publisher、APPID          | Ethernet、VLAN、GOOSE        | 状态变化、重发、超时、解析失败                     | MAC、VLAN、APPID、GoCBRef、StNum、SqNum、TTL    |
-| IEC103       | 链路、公共地址、设备地址                | FT1.2、ASDU                 | 链路控制、总召、遥信、遥测                       | 控制域、功能类型、信息序号、传送原因                        |
-| 其他协议         | 由适配器定义                      | 由适配器定义                     | 由适配器定义                              | 保留通用原始字节和元数据展示                            |
-
-## 7. 功能需求
-
-### 7.1 范围选择
-
-| 编号      | 优先级 | 需求                            |
-| ------- | --- | ----------------------------- |
-| CLG-001 | P0  | 窗口必须能明确当前范围：协议与角色由所属页面表达，通道、连接组和会话由同屏选择器及标题中的生效条件显示。 |
-| CLG-002 | P0  | 服务端存在多个客户端时，必须支持查看全部会话或单个会话。  |
-| CLG-003 | P0  | 单条记录必须能确认来源；切换筛选后不得错误归属到当前会话。 |
-| CLG-004 | P1  | 范围切换应保留各范围自己的筛选和滚动位置。         |
-
-默认选择规则：只有一个活动会话时自动选中；多个活动会话时默认显示全部，但每一行必须显示会话来源。断开的历史会话在本轮缓存清空前仍可选择，并标注已断开。
-
-### 7.2 通信事件
-
-| 编号      | 优先级 | 需求                                   |
-| ------- | --- | ------------------------------------ |
-| CLG-010 | P0  | 事件列表必须展示时间、级别、分类、摘要和来源。              |
-| CLG-011 | P0  | Warning、Error 不得只依赖颜色，必须同时具有文字或图标语义。 |
-| CLG-012 | P0  | 总召、控制、关联等流程应生成开始、关键阶段、完成或失败事件。       |
-| CLG-013 | P1  | 支持只看异常以及定位最近异常。                      |
-| CLG-014 | P1  | 选中事件时显示详情及关联报文入口。                    |
-
-高频普通数据不得逐点淹没事件列表。协议模块可将批量过程聚合为“开始、数量摘要、结束”，同时保留原始报文用于进一步检查。
-
-### 7.3 报文日志
-
-| 编号      | 优先级 | 需求                                |
-| ------- | --- | --------------------------------- |
-| CLG-020 | P0  | 报文列表必须展示时间、方向、协议层、功能摘要和原始长度。      |
-| CLG-021 | P0  | 原始帧预览被截断时必须显示原始长度和“预览已截断”，不得静默省略。 |
-| CLG-022 | P0  | 用户必须能查看当前记录可用的完整十六进制内容。           |
-| CLG-023 | P0  | 支持方向、协议层和协议消息类型筛选。                |
-| CLG-024 | P1  | 支持显示相邻帧时间差，便于定位超时和重发。             |
-| CLG-025 | P1  | 长报文支持换行与横向滚动两种查看方式。               |
-
-列表行可以省略过长的十六进制文本，但详情区不得省略可用的完整内容。
-
-### 7.4 搜索与筛选
-
-| 编号      | 优先级 | 需求                                     |
-| ------- | --- | -------------------------------------- |
-| CLG-030 | P0  | 事件支持按时间、摘要、端点、会话和协议字段搜索。               |
-| CLG-031 | P0  | 报文支持按摘要、类型和十六进制字节搜索。                   |
-| CLG-032 | P0  | 十六进制搜索忽略大小写和空格，例如 `68 04` 与 `6804` 等价。 |
-| CLG-033 | P0  | 搜索和分类、方向、层级、类型筛选采用“同时满足”语义。            |
-| CLG-034 | P1  | 提供“一键重置筛选”，并明确显示当前命中数和总数。              |
-| CLG-035 | P2  | 可保存常用筛选预设；首版可以不实现。                     |
-
-输入搜索建议使用 150–250 ms 防抖，不得在每个按键事件中同步扫描或复制大量原始字节。
-
-### 7.5 自动跟随与暂停
-
-| 编号      | 优先级 | 需求                             |
-| ------- | --- | ------------------------------ |
-| CLG-040 | P0  | 自动跟随只在用户位于列表底部时滚动到最新记录。        |
-| CLG-041 | P0  | 用户主动向上滚动时自动暂停跟随，并显示“有 N 条新消息”。 |
-| CLG-042 | P0  | “暂停显示”不得等同于停止协议通信。             |
-| CLG-043 | P0  | 暂停期间后台缓存仍保持有界；溢出时累计省略数。        |
-| CLG-044 | P1  | 恢复显示时分批追赶最新记录，不得一次性阻塞 GUI。     |
-
-如果某协议模块支持真正的“停止捕获”，必须使用不同名称和控件，并明确其影响范围。
-
-### 7.6 事件、报文与解析详情关联
-
-| 编号      | 优先级 | 需求                                   |
-| ------- | --- | ------------------------------------ |
-| CLG-050 | P0  | 一次业务流程应使用稳定 `correlationId` 关联事件与报文。 |
-| CLG-051 | P0  | 从事件可定位第一条或全部关联报文。                    |
-| CLG-052 | P0  | 从报文可返回关联事件或流程摘要。                     |
-| CLG-053 | P0  | 解析字段树必须展示字段名称、值、含义和有效性。              |
-| CLG-054 | P1  | 选中解析字段时，高亮其对应原始字节区间。                 |
-| CLG-055 | P1  | 解析失败时保留原始报文，并显示失败位置和原因。              |
-
-没有关联信息的记录仍可正常显示，不得伪造关联关系。
-
-### 7.7 复制、清空与导出
-
-| 编号      | 优先级 | 需求                               |
-| ------- | --- | -------------------------------- |
-| CLG-060 | P0  | 支持复制选中记录；未选择时按钮不可用或明确复制当前筛选结果。   |
-| CLG-061 | P0  | 支持多选复制，顺序与当前显示顺序一致。              |
-| CLG-062 | P0  | “清空当前显示”只清理本窗口缓存，不停止通信。          |
-| CLG-063 | P0  | 清空后不得让迟到的旧批次重新插回列表。              |
-| CLG-064 | P0  | 文本和 JSON 导出使用原子写入，失败时保留明确错误。     |
-| CLG-065 | P1  | 若数据源具备完整链路层帧，则支持 PCAP/PCAPNG 导出。 |
-| CLG-066 | P1  | 导出必须明确是当前筛选结果、当前缓冲区还是完整持久化日志。    |
-
-导出内容可能包含 IP、MAC、点值、控制操作和工程标识。界面应提示数据范围，不自动上传或共享。
-
-### 7.8 状态与统计
-
-底部状态栏至少展示：
-
-*   当前筛选后的显示数量；
-
-*   当前缓冲区总数量；
-
-*   暂停期间新增数量；
-
-*   因队列或容量限制省略的数量；
-
-*   当前接收/发送速率，协议模块可选提供字节速率；
-
-*   是否处于自动跟随或暂停状态。
-
-省略数量必须持续可见，直到用户清空或明确确认，不得使用短暂 Toast 后消失。
-
-## 8. 结构化解析详情
-
-详情区建议包含三个可切换页面：
-
-1.  **字段**：树形或分组表格，展示协议层、字段名、值、解释和错误。
-
-2.  **十六进制**：完整可用字节、偏移、ASCII 视图和字段字节高亮。
-
-3.  **上下文**：通道、会话、端点、时间、关联编号和关联记录。
-
-详情区加载规则：
-
-*   未选择记录时显示用途明确的空状态；
-
-*   选择报文后才请求完整字节和详细解析，避免列表长期保存重复副本；
-
-*   解析中显示局部加载状态，不阻塞列表滚动；
-
-*   切换选择时取消或丢弃过期解析结果；
-
-*   后台线程不得直接操作 QML 或 GUI 对象。
-
-## 9. 缓存、性能与线程
-
-### 9.1 初始建议值
-
-| 项目      | 建议默认值     | 说明                 |
-| ------- | --------- | ------------------ |
-| 通信事件上限  | 1000 条    | 超过后一次裁剪至 900 条     |
-| 报文显示上限  | 500 条     | 保留最近报文，避免长时间运行无限增长 |
-| 待显示报文队列 | 500 条     | 队列满时淘汰最旧预览并累计省略数   |
-| 每批插入数量  | 不超过 64 条  | 一批只触发布局和滚动一次       |
-| 刷新间隔    | 约 100 ms  | 可根据平台测试调整          |
-| 单帧快速预览  | 由调用方配置     | 未配置时不生成列表预览，详情仍可展示完整帧 |
-
-除单帧预览上限外，这些数值是初始验收基线，不属于协议语义。预览上限在人工结论形成前由调用协议模块显式设置；后续可由统一设置服务管理，但不同页面不得各自写入不兼容的配置。
-
-### 9.2 实现约束
-
-*   事件和报文列表使用 C++ `QAbstractListModel` 或职责明确的派生模型。
-
-*   QML 只负责布局、轻量筛选状态、选中状态和操作转发，不保存长期协议数据副本。
-
-*   高频输入先进入有界队列，再通过批量插入通知 GUI。
-
-*   原始帧转换十六进制和复杂解析不在 GUI 线程执行。
-
-*   模型不得直接访问协议栈；Controller/Adapter 接收 Core 结构化结果后更新模型。
-
-*   列表清空、页面关闭和通道销毁时必须取消待显示批次，避免旧数据迟到写入。
-
-*   所有累计计数使用足够宽的无符号类型，长时间运行不得回绕为负数。
-
-## 10. QML 与 C++ 职责
-
-```text
-PowerCommCore 协议能力
-        ↓ 原始帧、结构化事件、解析结果
-协议 Adapter / Controller
-        ↓ 统一记录契约
-EventModel / FrameModel / DetailModel
-        ↓ 只读角色与命令
-CommunicationLogPanel.qml
-```
-
-### 10.1 QML 负责
-
-*   视觉布局和响应式折叠；
-
-*   标签、筛选控件和选中状态；
-
-*   自动跟随的界面状态；
-
-*   操作入口和错误展示；
-
-*   将用户命令转发给 Controller。
-
-### 10.2 C++ 产品层负责
-
-*   有界缓存、批量刷新和代理筛选；
-
-*   通道与会话生命周期；
-
-*   事件/报文关联索引；
-
-*   完整原始数据按需加载；
-
-*   导出编排、错误处理和 Settings 接入；
-
-*   将不同协议的 Core 结果适配为统一展示契约。
-
-### 10.3 PowerCommCore 负责
-
-*   协议状态机和收发；
-
-*   报文编解码；
-
-*   协议字段定义和结构化解析；
-
-*   可复用的协议错误分类。
-
-不得在 QML Delegate、Controller 或 ViewModel 中复制 ASDU、MMS、GOOSE 等协议解析逻辑。
-
-## 11. 视觉与无障碍要求
-
-*   沿用项目 `Theme` 的蓝白主题、边框、圆角和语义色。
-
-*   业务正文建议不小于 11 px，关键摘要建议 12 px；最终以项目全局字号规范为准。
-
-*   原始十六进制和偏移使用等宽字体，并提供跨平台回退字体。
-
-*   Warning、Error、RX、TX 和协议类型不得只使用颜色区分。
-
-*   可点击筛选项建议高度不小于 30 px，并具有悬停、按下和键盘焦点状态。
-
-*   标签切换、筛选、复制、清空、详情展开均应支持键盘操作。
-
-*   建议快捷键：`Ctrl+F` 搜索、`Ctrl+C` 复制、`Esc` 清除选择、`F3` 下一个匹配。
-
-*   状态闪烁或呼吸动画不得成为唯一提示，并应支持关闭或遵循减少动态效果设置。
-
-*   文本放大和窗口缩窄时，关键操作不得被裁掉；次要筛选可以进入“更多筛选”。
-
-## 12. 状态与异常场景
-
-必须设计并验证以下状态：
-
-*   尚未启动通信；
-
-*   已启动但暂无事件或报文；
-
-*   当前筛选无结果；
-
-*   多个活动会话；
-
-*   会话断开但历史记录仍存在；
-
-*   暂停显示且有新记录；
-
-*   输入队列溢出或记录被裁剪；
-
-*   报文预览被截断；
-
-*   完整原始数据不可用；
-
-*   解析中、解析失败、协议暂不支持解析；
-
-*   导出成功、用户取消、路径无权限和写入失败；
-
-*   页面切换、关闭和重复打开。
-
-## 13. 验收标准
-
-### 13.1 通用行为
-
-*   [ ] 页面可创建、重复打开和关闭，无 QML 运行期警告。
-
-*   [ ] 通信事件和报文日志可以独立筛选、选择、复制和清空。
-
-*   [ ] 切换标签不会丢失另一标签的筛选和选中状态。
-
-*   [ ] 多会话记录来源清楚，筛选后没有跨会话串行。
-
-*   [ ] 用户向上滚动后不会被新记录强制拉回底部。
-
-*   [ ] 暂停期间新增与省略数量准确，恢复过程不阻塞 GUI。
-
-*   [ ] 预览截断、队列省略和容量裁剪均有可见提示。
-
-*   [ ] 清空后旧批次不会重新出现。
-
-*   [ ] 文本和 JSON 导出内容与当前选择范围一致。
-
-### 13.2 IEC104 首次接入
-
-*   [ ] 展示连接、STARTDT、TESTFR、总召、数据和断开事件。
-
-*   [ ] I/S/U 类型筛选正确。
-
-*   [ ] I 帧能够展示 Type ID、COT、CA、IOA 等 Core 已提供字段。
-
-*   [ ] 总召开始、确认、数据和结束可通过同一关联编号定位。
-
-*   [ ] 客户端和未来服务端多连接使用同一个通用窗口，不复制 QML 实现。
-
-### 13.3 性能与稳定性
-
-*   [ ] 连续输入不会导致事件或报文模型无界增长。
-
-*   [ ] 一次突发输入 10000 条报文预览时，省略数量准确且界面仍可操作。
-
-*   [ ] 筛选和搜索不复制完整帧集合，不在 GUI 线程进行协议解析。
-
-*   [ ] 页面不可见时不进行逐帧布局，恢复可见后按批次刷新。
-
-*   [ ] 关闭页面或销毁通道后，无迟到回调访问已销毁 QML 对象。
-
-### 13.4 无障碍与交互
-
-*   [ ] 仅使用键盘可切换标签、筛选、选择记录、复制和展开详情。
-
-*   [ ] 焦点位置清楚，颜色之外存在方向、级别和类型文字。
-
-*   [ ] 重要正文和状态文本在目标平台可读，没有持续裁剪。
-
-*   [ ] 1600 × 1000、1280 × 720 及约定最小窗口尺寸下关键操作完整可见。
-
-## 14. 分阶段建议
-
-### 第一阶段：独立通用基础窗口
-
-*   通信事件 / 协议报文宽屏双栏，窄屏切换；
-
-*   通用记录契约；
-
-*   C++ 有界模型和批量刷新；
-
-*   通道、会话、方向、级别、层级和类型筛选；
-
-*   自动跟随、暂停、新增数和省略数；
-
-*   完整十六进制详情；
-
-*   复制、清空、文本和 JSON 导出；
-
-*   PCAP/PCAPNG 导出（数据源必须提供完整原始帧及有效链路类型）。
-
-### 第二阶段：协议接入与诊断关联
-
-*   结构化字段树；
-
-*   字段与字节区间联动；
-
-*   事件与报文关联跳转；
-
-*   异常导航；
-
-*   IEC104 Server 多客户端验证。
-
-*   在后续单独任务中接入 IEC104 Client；不得在公共底座实施中顺带修改现有页面。
-
-### 第三阶段：其他协议与增强能力
-
-*   IEC61850 MMS、GOOSE、IEC103 等协议适配；
-
-*   筛选预设、书签、备注和多帧对比；
-
-*   在真实现场流量下调整默认容量与刷新参数。
-
-## 15. 待人工决策
-
-| 编号   | 待决策项           | 建议                  | 审核结论 |
-| ---- | -------------- | ------------------- | ---- |
-| D-01 | 详情区默认位置 | 事件/报文各自下方 | 2026-09-08 更新：高度不足时使用弹窗 |
-| D-02 | 单帧快速预览上限       | 由协议模块显式配置           | 数值待定，本轮不得内置 256 B 或 512 B |
-| D-03 | 报文显示上限         | 500 条，完整日志由统一日志机制承担 | 待填写  |
-| D-04 | 暂停显示时是否继续采集    | 继续采集，有界缓存并显示省略数     | 已确认 |
-| D-05 | 第一阶段导出格式       | TXT + JSON + PCAP/PCAPNG | 已确认 |
-| D-06 | 是否将结构化解析纳入第一阶段 | 公共字段详情先行，协议字段由后续 Adapter 提供 | 已确认详情入口，本轮不接 IEC104 |
-| D-07 | 是否需要保留呼吸动画     | 建议默认静态，仅状态变化时短暂提示   | 待填写  |
-| D-08 | 是否需要书签和备注      | 第三阶段再评估             | 待填写  |
-
-## 16. 当前公共底座实现状态
-
-当前 `CommunicationLogPanel.qml` 已由视觉原型升级为可复用公共组件：
-
-*   使用 C++ `QAbstractListModel` 保存通信事件、报文和解析字段，不再使用 QML 模拟数组承载数据；
-
-*   筛选项从模型记录动态生成，不把 IEC104 的 I/S/U 等概念硬编码为公共选项；
-
-*   已支持通道/会话范围、事件/报文独立筛选、十六进制搜索、多选、关联编号跳转；
-
-*   已提供结构化字段、完整十六进制和上下文详情；字段的协议含义由后续 Adapter 提供；
-
-*   已提供有界缓存、批量追加、暂停期间继续入队、新增/省略计数、复制、清空和原子导出；批量追加在未触发容量裁剪时按行增量插入，只有筛选变化或容量裁剪才整体重建，避免打断列表滚动、选择与键盘当前项；
-
-*   TXT、JSON、PCAP 和 PCAPNG 导出已实现；抓包格式要求记录包含完整原始帧和有效链路类型，界面只在当前可见报文全部满足该条件时才提供 PCAP/PCAPNG 选项（PCAP 还要求所有可见报文链路类型一致），导出器保留同样的校验作为兜底；
-
-*   导出提示（路径为空、写入失败、不支持的格式、缺少完整帧或链路类型）与面板、控制器文案一样可翻译，条目位于 `CommunicationLogExporter` 上下文；导出职责已拆分：控制器只做快照、校验与结果消息，编码与写盘由独立的 `CommunicationLogExportCoordinator` 在后台线程执行，剪贴板复制与详情十六进制/ASCII 视图共用 `communicationlogcopytext.h` 中的纯文本格式化助手；
-
-*   IEC104 Client 已在后续接入任务中集成，真实事件、错误与 TX/RX APDU 独立缓冲；详见 `docs/iec104.md`；
-
-*   IEC61850 两端已补齐会话与关联编号：Client 每次关联尝试建立会话，关联、模型浏览、读取、写入、控制、报告控制与 GI 各自生成关联编号；Server 的 GI 开始/完成事件与期间报文共用同一编号，报文在唯一 association 活跃时归属其会话；
-
-*   高频数据不再逐条写入事件列表：IEC61850 Client 的批量读取聚合为“开始 + 结果摘要”（失败仍逐条记录），报告按 reportId 聚合到 1 s 窗口并给出数据项数、最新 SqNum 和缓冲溢出提示；IEC61850 Server 侧 Core 监控预览的省略数累计后定期以 warning 事件提示，不再静默丢帧；
-
-*   报文详情按 `fullDataAvailable` 提示截断情况（已捕获字节数 / 原始字节数），十六进制视图可在自动换行与横向滚动之间切换；
-
-*   底栏显示“命中数 / 缓冲区总数”，事件标题栏提供“最近异常”定位，报文摘要显示与上一帧的单调时间差（适配器未提供 `monotonicOffsetUs` 时由控制器单调时钟补齐）；
-
-*   导出对话框标题明确导出范围是当前筛选结果；面板、控制器与导出器的用户可见文案均可翻译。
-
-### 16.1 需要 Core 提供的能力
-
-*   IEC104 的 APDU 格式（I/S/U）、Type ID/COT/CA/IOA 与结构化字段由 Core 的 `FrameObservation` 提供，产品只做显示适配。未支持的信息体保留已校验的头部和未解析说明，不能标成完整解析成功；
-
-*   IEC61850 Client 的报文功能分类：Core 服务端已有 `TrafficFrameFunction` 与 `TrafficFramePreview`，客户端没有等价的预览接口，因此客户端报文仍只有 `mms`/`raw` 分类；
-
-*   `TrafficFramePreview` 缺少 association 信息：多 association 同时活跃时，服务端报文的会话归属保持为空而不是推测；
-
-*   解析失败位置：`parseError` 目前只有原因文本，缺少失败字节偏移（CLG-055 的“位置”部分与 CLG-054 的字段字节区间高亮都依赖它）。
-
-### 16.2 视图状态共享（CLG-004）
-
-`CommunicationLogController` 的筛选、多选、暂停显示与自动跟随是**会话级共享状态**：IEC104 调试页与“通信日志分析”页绑定同一个控制器实例，在任一面板调整筛选会同时影响另一个面板。这是当前的有意取舍（同一会话日志的两个视图），本轮不实现 CLG-004 期望的“各范围各自保留筛选与滚动位置”。
-
-记录契约由 Adapter 按真实来源填充；接入新协议时不能通过推测补齐空值：
-
-*   `monotonicOffsetUs` 在 IEC104 中来自协议原始回调的进程单调时钟；其它未提供者在 GUI 入队时补观察时间。UTC 和单调时间来源分别记录，时基或单调时间来源不同的记录不相减；
-*   `sourceText` 由接入方提供；104 客户端和服务端普通事件及结构化命令已提供来源，其它未提供的记录不推断来源；
-*   `fields` 由协议 Core 提供，IEC104 已接入头部与 IOA 字段。公共日志搜索同时检索字段名称、值和说明，不限于截短的列表摘要；
-*   列表不生成单帧十六进制预览，`previewByteLimit` 保持未配置（D-02 未决策）；
-*   `observedAtUtc` 由 Adapter 提供；未提供时由 `CommunicationLogController` 在入队时补当前 UTC 时间。
-
-当前 C++ 接口用于后续协议 Adapter 接入。协议解析、报文编解码和链路类型判定仍属于 PowerCommCore/协议边界，不在公共 QML 组件中实现。
-
-### 16.3 证据视图与上下文导航
-
-共享面板保持事件 / 协议报文双栏，事件详情在当前选中行正下方展开，以浅色背景和连续的左侧标记
-区分列表与详情，不再设置独立的底部详情区；行尾提供展开/收起入口。保留“查看关联报文”和“同会话上下文”
-两个入口；不提供“等待期间接收”，也不维护尚无生产者的请求等待窗口字段。
-
-关联导航仅改变报文区域，不修改公共通道/会话范围及事件搜索、级别、分类条件；后续无会话事件仍正常显示。
-业务操作入口可用协议、通道、会话及关联编号定位已保留的事件，再进入其关联报文；身份缺失或事件已被缓存裁剪时保留当前筛选并提示原因，不按时间或跨会话猜测。
-报文区域明确显示关联编号或会话编号，并提供“返回全部”入口。事件存在主动筛选时显示已筛选/保留数量及清除入口；清除事件筛选不退出报文关联模式，公共通道/会话筛选也会被清除。
-关联范围只使用明确的关联编号或报文编号；上下文按协议、通道、会话隔离，包含未关联记录，
-按事件 UTC 时间定位最近的已保留报文（时间距离相同取较早行）。时间接近只用于滚动定位，
-不得作为请求关联证据。会话身份缺失时不扩大为全局匹配。
-
-104 使用 Core 详细帧观察提供的协议交换身份关联可确认的请求及应答，不按 commandBusy 给
-窗口内所有帧挂号，也不把“下一条 TX”猜成确认。客户端总召和命令单步使用 Core 显式传递的
-请求号，映射到实际 TX 及可明确匹配的 RX，协议交换编号另行保留；同一命令操作用 operationId
-串联多步请求。服务端结构化命令和总召携带交换编号。重复请求、迟到回显及观察器超限造成歧义时
-保留原始字节与同会话上下文，不自动补关联。无交换编号的兼容结构化来源只能按协议、通道、
-会话及字节回填请求 RX（包括待刷新和已保留记录）；非法帧/非法传输原因不能冒用现有命令身份。
-详情通过 frameAssociationNote 显示上述覆盖限制；请求关联 TX/RX 为 0 不表示请求未发送或装置未应答。
-104 客户端一次手动连接及其自动重连归入同一连接组，各次尝试保留独立会话及序号；再次手动连接
-建立新组。组筛选同时限制事件、报文和最近异常，组目录从保留缓存生成，更换组清除单次会话条件。
-Modbus TCP 每次建立连接、RTU 每次打开串口创建新的日志会话身份；断开事件保留旧会话，
-重新连接后的记录不能进入旧会话上下文。连接尝试失败没有已建立的新会话身份。
-
-从事件进入关联报文或同会话上下文时，每次清除报文侧的搜索、方向、层级和功能过滤，
-不修改事件侧筛选及公共通道/会话范围。窄面板切换至报文页，双栏保持事件详情可见；
-定位后暂停报文自动跟随，避免新数据把位置冲走。
-从报文定位关联事件时，清除事件侧搜索、级别、分类及公共范围筛选，
-再按所选报文的协议、通道、会话和关联号限定事件结果；身份缺失时不修改原筛选。
-范围、数量、空结果通过列表和状态提示反馈；“跳到最新”恢复当前可见列表的跟随。
-新增计数按事件和报文分别确认，隐藏或暂停跟随的列表保留计数，尚未刷新的批次不提前确认。
-
-### 16.4 现场快照和可复核导出
-
-“通信快照”冻结当前日志的全部保留和待刷新事件、报文；普通导出冻结当前筛选的已显示记录。
-快照确认提示跨会话范围与有限缓存边界；关闭保存窗口或保存失败时保留未保存快照，重新捕获前明确确认放弃。
-保存成功可直接进入离线查看，保存前检查离线读取的记录数和 JSON 大小上限。
-两者均在打开保存路径对话框前取值，后续通信不改变本次内容，后台只负责编码与写盘。
-失败保留冻结副本供重试，取消释放；新流量不能抹掉保存失败提示。
-JSON 使用版本 2 的对象容器，包含范围、精确筛选条件、待刷新/省略/清空计数和首末序号，
-TXT 也保留相同范围信息及完整记录。具体格式和缓存边界见 [日志系统](../logging.md)。
-有界缓存不能当作连续录制，快照不能恢复已淘汰内容；协议 TX 观察也不等于对端已接收。
-
-详情关联计数来自保留记录，不受列表搜索影响，明确提示待刷新和裁剪。
-详情固定保留上下文（远端、本地、请求参数、请求状态、错误来源）与证据（发送、接收、解析、连接状态、证据范围）两组字段；
-会话与关联号置于详情标题下。宽度不足时两组上下排列，不删除字段；缺失值逐项显示“未记录”，不能解释为无错误或无通信。
-metadata 可选键 failureStage、requestParameters、requestState、errorSource、connectionState、errorCode 只展示生产方提供的事实，
-其中 connectionState 是事件发生时的快照，不读取当前连接状态回填历史。错误码 0 仍保留；原始说明与摘要相同则不重复展示。
-关联 RX 解析统计区分 parsed、error/parseError 和未提供结果，TX 不计入响应解析数；关联 RX 不等于有效业务应答。
-发送证据展示前 3 条关联 TX 的层级与编号，完整记录通过关联报文入口查看；抓包导出条件不等于证明网络交付。
-104 普通服务端事件提供配置监听地址及监听状态，不臆造客户端会话；104 控制命令记录接入可确定的参数与状态。
-其它没有提供结构化状态的事件仍逐项标记未知，不从描述文案推断状态或将相邻帧硬配到事件。
-
-104 服务端总召通过 Core `interrogationEvent` 接入：收到、接受、提交进度、提交完成、拒绝、超时、
-中断均以 `GI-会话-请求ID` 关联，保留客户端端点、CA/QOI/COT/TEST/PN、快照点数和单调耗时。
-metadata `submissionProgress` 展示 Core 的已提交/计划 ASDU 数（包含确认与结束），不当作 TX 报文计数。
-`pointCount` 与 `elapsedMs` 分别展示快照点数和耗时；有计划后才展示提交数量。
-原始请求帧按会话及字节回填关联，应答仍不按时间猜测。已结构化处理的兼容完成文本不重复入日志；
-电能召唤等未走该结构化信号的兼容事件保持原有入口。需要重新编译 Core 与产品测试/可执行程序。
-详情高度随内容收缩，最高适配当前事件列表可用高度，过长内容在详情内滚动；展开时暂停事件自动跟随并定位选中行，
-避免新事件将阅读位置推走。“跳到最新”恢复跟随。缺少会话身份时隐藏两个导航入口，没有明确关联时隐藏关联入口。
-裁剪和待刷新提示仅在实际发生时显示。
-原始说明、来源、端点、会话及关联号独立保留；不据此断言网络交付。
-
-## 17. 原型验证记录
-
-*   QML 组件已加入 `PowerCommTools` 模块资源清单。
-
-*   独立公共组件可离屏创建和渲染，无 QML 运行期警告。
-
-*   已验证容量裁剪、范围/关键字/十六进制筛选、多选、暂停队列、溢出计数、异常记录拒绝、事件/报文关联和字段详情。
-
-*   已验证 TXT、JSON、PCAP、混合链路 PCAPNG 导出及不完整帧拒绝；文件头结构符合对应格式。
-
-*   `communicationlog` 独立专项测试 1/1 通过；未构建或启动主程序。
-
-*   本文前述原型截图保留为视觉验证记录。
+The shared resource is registered in PowerCommTools. The isolated QML component rendered offscreen without runtime warnings. Tests covered bounded storage, scope/text/hex filters, multi-select, paused queues, omission counts, invalid rows, association and details, and TXT/JSON/PCAP/mixed-link PCAPNG with incomplete-frame rejection and format headers. The `communicationlog` verification passed 1/1; this record did not build or launch the host application.

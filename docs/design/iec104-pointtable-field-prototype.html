@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>IEC104 点表字段对齐原型 · PowerCommTools</title>
+<title>IEC 104 Point Table Field Alignment Prototype · PowerCommTools</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   :root {
@@ -65,7 +65,7 @@
   .col-note em { color: var(--danger); font-style: normal; font-weight: 700; }
   .col-note b { color: var(--primary-text); }
 
-  /* ---------- 面板：与 QML Panel + 侧栏尺寸一致 ---------- */
+  /* ---------- Panel: matches QML Panel and sidebar dimensions ---------- */
   .panel {
     position: relative;
     width: 260px;
@@ -96,7 +96,7 @@
     font-weight: 700; cursor: pointer; margin-top: 2px;
   }
 
-  /* ---------- 现状（错误示范） ---------- */
+  /* ---------- Current layout (illustrates the problem) ---------- */
   .pt-row-now { display: flex; align-items: center; gap: 6px; }
   .pt-row-now .plain-label { font-size: 11px; color: var(--secondary-text); flex: none; }
   .pt-row-now .plain-name {
@@ -115,7 +115,7 @@
     display: flex; align-items: center; justify-content: center; z-index: 3;
   }
 
-  /* ---------- 方案 1（对照） ---------- */
+  /* ---------- Option 1 (comparison) ---------- */
   .input.display { border-color: var(--control-border); }
   .input.display .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .btn {
@@ -125,8 +125,8 @@
     background: var(--surface); border: 1px solid var(--border); color: var(--accent-dark);
   }
 
-  /* ================= 方案 2：字段内嵌操作区（美化后） ================= */
-  /* 结构：字段 = 文件名区 + 1px 分隔线 + 26px 图标按钮；整块可悬浮、可双击 */
+  /* ================= Option 2: Inline field action (refined) ================= */
+  /* Field = filename area + 1px divider + 26px icon button. Whole field supports hover and double-click. */
   .ro-field {
     flex: 1; min-width: 0; height: var(--ctl-h);
     display: flex; align-items: center;
@@ -141,7 +141,7 @@
   .ro-name {
     flex: 1; min-width: 0; font-size: 11px; color: var(--primary-text);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    /* 中间省略由 JS 生成，CSS 侧只保证不撑破布局 */
+    /* JS handles middle elision; CSS only prevents overflow. */
   }
   .ro-name.empty { color: var(--muted-text); }
   .ro-sep {
@@ -153,7 +153,7 @@
     flex: none; width: 26px; height: 26px;
     display: flex; align-items: center; justify-content: center;
     border: 0; border-radius: 4px; background: transparent;
-    /* 静止态用次要文字色；图标与侧栏 ⚙ / ◀ 同为 18px。 */
+    /* Secondary text color at rest. Icons are 18px, like the sidebar ⚙ / ◀. */
     color: var(--secondary-text); cursor: pointer;
     transition: background-color .12s, color .12s;
   }
@@ -164,7 +164,7 @@
   .ro-field.loading { background: var(--surface-muted); }
   .ro-field.loading .ro-name { color: var(--secondary-text); }
 
-  /* 导入中转圈：只在“正在导入”状态出现 */
+  /* Spinner shown only during import */
   .spinner {
     width: 14px; height: 14px; border-radius: 50%;
     border: 2px solid var(--divider); border-top-color: var(--accent);
@@ -173,7 +173,7 @@
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* 浮层：复用 QML ToolTip 的内容（完整路径 + 导入摘要 + 操作提示） */
+  /* Tooltip: reuse QML ToolTip content (full path, import summary and action hint) */
   .tip {
     position: absolute; left: 0; top: calc(100% + 6px); width: 244px;
     background: var(--surface); border: 1px solid var(--border);
@@ -184,7 +184,7 @@
   .tip .meta { font-size: 10.5px; color: var(--primary-text); line-height: 1.6; margin-top: 4px; padding-top: 4px; border-top: 1px dashed var(--divider); }
   .tip .hint { font-size: 10px; color: var(--muted-text); margin-top: 4px; }
 
-  /* ---------- 对齐辅助线 ---------- */
+  /* ---------- alignment guides ---------- */
   .guide { position: absolute; pointer-events: none; display: none; z-index: 2; }
   body.show-guides .guide { display: block; }
   .g-label-right {
@@ -197,7 +197,7 @@
   .g-row-pt { top: calc(12px + 30px + 2 * (var(--ctl-h) + 7px)); }
   .g-row-pt-bottom { top: calc(12px + 30px + 2 * (var(--ctl-h) + 7px) + var(--ctl-h)); }
 
-  /* ---------- 差异表 ---------- */
+  /* ---------- Comparison table ---------- */
   table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
   th, td { padding: 9px 12px; font-size: 12px; text-align: left; border-bottom: 1px solid var(--divider); }
   th { background: var(--surface-muted); color: var(--primary-text); font-weight: 700; }
@@ -220,97 +220,97 @@
 <div class="page">
 
   <div>
-    <h1>IEC104 客户端 · 点表字段（方案 2 细化）</h1>
+    <h1>IEC 104 Client · Point Table Field (Option 2)</h1>
     <div class="sub">
-      按你的选择，把<b>字段内嵌操作区</b>做完整：文件名区 + 1px 分隔线 + 26px 图标按钮，整块可悬浮、可双击。
-      仍然遵守与「服务器 IP / 端口」相同的骨架——<b>标签列 76、间距 8、行高 34、圆角 5</b>，所以对齐结论不变。
+      The refined <b>inline field action</b> contains a filename area, a 1px divider and a 26px icon button. The whole field supports hover and double-click.
+      Server IP and Port share the same geometry: <b>76px label, 8px gap, 34px row, 5px corners</b>. Alignment remains unchanged.
     </div>
   </div>
 
   <div class="toolbar">
-    <label><input type="checkbox" id="guides"> 显示对齐辅助线</label>
-    <span class="hint">橙色虚线 = 标签列右缘（76px）　灰蓝虚线 = 字段行顶/底基准</span>
+    <label><input type="checkbox" id="guides"> Show alignment guides</label>
+    <span class="hint">Orange dashes: right label edge (76px). Blue-gray dashes: field top/bottom.</span>
   </div>
 
-  <!-- ① 方案对比 -->
-  <h2>① 方案对比</h2>
+  <!-- ① Compare Options -->
+  <h2>① Compare Options</h2>
   <div class="row">
 
-    <!-- 现状 -->
+    <!-- Current -->
     <div class="col">
-      <div class="col-head"><span class="tag now">现状</span> 自拼 RowLayout</div>
+      <div class="col-head"><span class="tag now">Current</span> Hand-built RowLayout</div>
       <div class="panel">
         <div class="guide g-label-right"></div>
         <div class="guide g-row-line g-row-ip"></div>
         <div class="guide g-row-line g-row-port"></div>
         <div class="guide g-row-line g-row-pt"></div>
         <div class="panel-head">
-          <span class="panel-title">连接参数</span><span class="spacer"></span>
+          <span class="panel-title">Connection</span><span class="spacer"></span>
           <span class="icon-btn">⚙</span><span class="icon-btn">◀</span>
         </div>
-        <div class="field"><span class="label">服务器 IP</span><span class="input">192.168.1.100</span></div>
-        <div class="field"><span class="label">端口</span><span class="input">2404</span></div>
+        <div class="field"><span class="label">Server IP</span><span class="input">192.168.1.100</span></div>
+        <div class="field"><span class="label">Port</span><span class="input">2404</span></div>
         <div class="pt-row-now" style="position:relative">
           <span class="badge" style="left:-21px; top:-2px">3</span>
-          <span class="plain-label">点表</span>
-          <span class="plain-name">莆田站信息量表0120.xlsx</span>
-          <span class="btn-now">更换…</span>
+          <span class="plain-label">Point Table</span>
+          <span class="plain-name">Putian-Substation-Points-0120.xlsx</span>
+          <span class="btn-now">Replace…</span>
           <span class="badge" style="right:-4px; top:-9px">2</span>
         </div>
-        <div style="margin-top:8px"><button class="connect-btn">连接</button></div>
+        <div style="margin-top:8px"><button class="connect-btn">Connect</button></div>
       </div>
       <div class="col-note">
-        <em>①</em> 标签宽度随文字（≈30px），三个标签右缘不齐。<br>
-        <em>②</em> 行高 26px，比 IP/端口矮 8px。<br>
-        <em>③</em> 文件名没有字段容器，像说明文字而非「当前值」。<br>
-        <em>④</em> 行间距 6px，与上面两行不一致。
+        <em>①</em> The label fits its text (≈30px), so the three right edges do not align.<br>
+        <em>②</em> The 26px row is 8px shorter than IP/Port.<br>
+        <em>③</em> Without a field container, the filename looks like a note rather than a current value.<br>
+        <em>④</em> The 6px row gap differs from the two rows above.
       </div>
     </div>
 
-    <!-- 方案 1（对照） -->
+    <!-- Option 1 (comparison) -->
     <div class="col">
-      <div class="col-head"><span class="tag">对照</span> 方案 1：行尾文字按钮</div>
+      <div class="col-head"><span class="tag">Comparison</span> Option 1: Trailing text button</div>
       <div class="panel">
         <div class="guide g-label-right"></div>
         <div class="guide g-row-line g-row-ip"></div>
         <div class="guide g-row-line g-row-port"></div>
         <div class="guide g-row-line g-row-pt"></div>
         <div class="panel-head">
-          <span class="panel-title">连接参数</span><span class="spacer"></span>
+          <span class="panel-title">Connection</span><span class="spacer"></span>
           <span class="icon-btn">⚙</span><span class="icon-btn">◀</span>
         </div>
-        <div class="field"><span class="label">服务器 IP</span><span class="input">192.168.1.100</span></div>
-        <div class="field"><span class="label">端口</span><span class="input">2404</span></div>
+        <div class="field"><span class="label">Server IP</span><span class="input">192.168.1.100</span></div>
+        <div class="field"><span class="label">Port</span><span class="input">2404</span></div>
         <div class="field">
-          <span class="label">点表</span>
-          <span class="input display"><span class="fname">莆田站信息量表0120.xlsx</span></span>
-          <button class="btn">更换…</button>
+          <span class="label">Point Table</span>
+          <span class="input display"><span class="fname">Putian-Substation-Points-0120.xlsx</span></span>
+          <button class="btn">Replace…</button>
         </div>
-        <div style="margin-top:8px"><button class="connect-btn">连接</button></div>
+        <div style="margin-top:8px"><button class="connect-btn">Connect</button></div>
       </div>
-      <div class="col-note">可读性最好，但 260px 侧栏里按钮吃掉约 58px，文件名少显示 4–5 个字。</div>
+      <div class="col-note">Most readable, but the button takes about 58px of a 260px sidebar and hides 4–5 more filename characters.</div>
     </div>
 
-    <!-- 方案 2（推荐） -->
+    <!-- Option 2 (recommended) -->
     <div class="col">
-      <div class="col-head"><span class="tag pick">按你的选择</span> 方案 2：字段内嵌操作区</div>
+      <div class="col-head"><span class="tag pick">Selected</span> Option 2: Inline action</div>
       <div class="panel" style="z-index:5">
         <div class="guide g-label-right"></div>
         <div class="guide g-row-line g-row-ip"></div>
         <div class="guide g-row-line g-row-port"></div>
         <div class="guide g-row-line g-row-pt"></div>
         <div class="panel-head">
-          <span class="panel-title">连接参数</span><span class="spacer"></span>
+          <span class="panel-title">Connection</span><span class="spacer"></span>
           <span class="icon-btn">⚙</span><span class="icon-btn">◀</span>
         </div>
-        <div class="field"><span class="label">服务器 IP</span><span class="input">192.168.1.100</span></div>
-        <div class="field"><span class="label">端口</span><span class="input">2404</span></div>
+        <div class="field"><span class="label">Server IP</span><span class="input">192.168.1.100</span></div>
+        <div class="field"><span class="label">Port</span><span class="input">2404</span></div>
         <div class="field">
-          <span class="label">点表</span>
-          <div class="ro-field" title="双击更换点表">
-            <span class="ro-name" data-mid="莆田站信息量表0120.xlsx">莆田站信息量表0120.xlsx</span>
+          <span class="label">Point Table</span>
+          <div class="ro-field" title="Double-click to replace the point table">
+            <span class="ro-name" data-mid="Putian-Substation-Points-0120.xlsx">Putian-Substation-Points-0120.xlsx</span>
             <span class="ro-sep"></span>
-            <button class="ro-action" title="更换点表" aria-label="更换点表">
+            <button class="ro-action" title="Replace point table" aria-label="Replace point table">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M7 10h14l-4 -4"/><path d="M17 14h-14l4 4"/>
@@ -318,35 +318,35 @@
             </button>
           </div>
         </div>
-        <div style="margin-top:8px"><button class="connect-btn">连接</button></div>
+        <div style="margin-top:8px"><button class="connect-btn">Connect</button></div>
       </div>
       <div class="col-note">
-        <b>美化要点</b><br>
-        1. 分隔线把「值」和「动作」分开，图标不再孤立地漂在字段里；<br>
-        2. 整块悬浮：边框转深、底色提亮、图标转强调色，明确「这整行可点」；<br>
-        3. 图标按钮 26×26、圆角 4，悬浮底色 <span class="kbd">accentSoft</span>，与侧栏其它图标按钮同一语汇；<br>
-        4. 文件名中间省略保扩展名，操作区永不被压缩。
+        <b>Visual refinements</b><br>
+        1. The divider separates the value and action so the icon does not float inside the input.<br>
+        2. On hover, the whole field darkens its border, brightens its fill and accents the icon to indicate that the full row is clickable.<br>
+        3. The 26×26 icon button uses 4px corners and <span class="kbd">accentSoft</span> on hover, matching sidebar controls.<br>
+        4. Elide the filename in the middle to preserve its extension; do not shrink the action area.
       </div>
     </div>
 
   </div>
 
-  <!-- ② 四态 -->
-  <h2>② 方案 2 的四态（含浮层）</h2>
+  <!-- ② Four states -->
+  <h2>② Four States for Option 2 (Including Tooltip)</h2>
   <div class="row">
 
     <div class="col">
-      <div class="col-head"><span class="tag">空态</span> 未导入</div>
+      <div class="col-head"><span class="tag">Empty</span> Not imported</div>
       <div class="panel">
-        <div class="panel-head"><span class="panel-title">连接参数</span><span class="spacer"></span><span class="icon-btn">⚙</span></div>
-        <div class="field"><span class="label">服务器 IP</span><span class="input">192.168.1.100</span></div>
-        <div class="field"><span class="label">端口</span><span class="input">2404</span></div>
+        <div class="panel-head"><span class="panel-title">Connection</span><span class="spacer"></span><span class="icon-btn">⚙</span></div>
+        <div class="field"><span class="label">Server IP</span><span class="input">192.168.1.100</span></div>
+        <div class="field"><span class="label">Port</span><span class="input">2404</span></div>
         <div class="field">
-          <span class="label">点表</span>
+          <span class="label">Point Table</span>
           <div class="ro-field">
-            <span class="ro-name empty">未导入</span>
+            <span class="ro-name empty">Not imported</span>
             <span class="ro-sep"></span>
-            <button class="ro-action" title="选择点表" aria-label="选择点表">
+            <button class="ro-action" title="Choose point table" aria-label="Choose point table">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 19h-7a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v3"/>
@@ -355,23 +355,23 @@
             </button>
           </div>
         </div>
-        <div style="margin-top:8px"><button class="connect-btn">连接</button></div>
+        <div style="margin-top:8px"><button class="connect-btn">Connect</button></div>
       </div>
-      <div class="col-note">占位文字浅色，字段形状与已导入状态完全一致，不产生跳动；图标换成「新建/选择」语义。</div>
+      <div class="col-note">Muted placeholder text keeps the same field shape as the imported state, avoiding layout shift. Use an icon that conveys choosing or adding a file.</div>
     </div>
 
     <div class="col">
-      <div class="col-head"><span class="tag">悬浮</span> 整块可点 + 浮层</div>
+      <div class="col-head"><span class="tag">Hover</span> Clickable field and tooltip</div>
       <div class="panel" style="z-index:6; margin-bottom:64px">
-        <div class="panel-head"><span class="panel-title">连接参数</span><span class="spacer"></span><span class="icon-btn">⚙</span></div>
-        <div class="field"><span class="label">服务器 IP</span><span class="input">192.168.1.100</span></div>
-        <div class="field"><span class="label">端口</span><span class="input">2404</span></div>
+        <div class="panel-head"><span class="panel-title">Connection</span><span class="spacer"></span><span class="icon-btn">⚙</span></div>
+        <div class="field"><span class="label">Server IP</span><span class="input">192.168.1.100</span></div>
+        <div class="field"><span class="label">Port</span><span class="input">2404</span></div>
         <div class="field">
-          <span class="label">点表</span>
+          <span class="label">Point Table</span>
           <div class="ro-field" style="border-color:var(--control-border-hover); background:#fbfdff">
-            <span class="ro-name" data-mid="莆田站信息量表0120.xlsx">莆田站信息量表0120.xlsx</span>
+            <span class="ro-name" data-mid="Putian-Substation-Points-0120.xlsx">Putian-Substation-Points-0120.xlsx</span>
             <span class="ro-sep" style="background:#d6e6fa"></span>
-            <button class="ro-action" style="color:var(--accent); background:var(--accent-soft)" title="更换点表">
+            <button class="ro-action" style="color:var(--accent); background:var(--accent-soft)" title="Replace point table">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                    stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M7 10h14l-4 -4"/><path d="M17 14h-14l4 4"/>
@@ -379,63 +379,63 @@
             </button>
           </div>
         </div>
-        <div style="margin-top:8px"><button class="connect-btn">连接</button></div>
+        <div style="margin-top:8px"><button class="connect-btn">Connect</button></div>
         <div class="tip">
-          <div class="path">D:\工程数据\莆田站\莆田站信息量表0120.xlsx</div>
-          <div class="meta">已导入 1252 个遥信/遥测点、79 个遥控/遥调点；已跳过 4 行无效数据。</div>
-          <div class="hint">双击更换点表</div>
+          <div class="path">D:\Engineering\Putian\Putian-Substation-Points-0120.xlsx</div>
+          <div class="meta">Imported 1,252 indication/measurement points and 79 control/setpoint points; skipped 4 invalid rows.</div>
+          <div class="hint">Double-click to replace the point table</div>
         </div>
       </div>
-      <div class="col-note">浮层沿用现有 tooltip 内容（完整路径 + 导入摘要），不必新增字段；双击 = 更换，与图标同效。</div>
+      <div class="col-note">Reuse the existing tooltip data (full path and import summary). Double-clicking and the icon both replace the table.</div>
     </div>
 
     <div class="col">
-      <div class="col-head"><span class="tag">进行中</span> 正在导入</div>
+      <div class="col-head"><span class="tag">In progress</span> Importing</div>
       <div class="panel">
-        <div class="panel-head"><span class="panel-title">连接参数</span><span class="spacer"></span><span class="icon-btn">⚙</span></div>
-        <div class="field"><span class="label">服务器 IP</span><span class="input">192.168.1.100</span></div>
-        <div class="field"><span class="label">端口</span><span class="input">2404</span></div>
+        <div class="panel-head"><span class="panel-title">Connection</span><span class="spacer"></span><span class="icon-btn">⚙</span></div>
+        <div class="field"><span class="label">Server IP</span><span class="input">192.168.1.100</span></div>
+        <div class="field"><span class="label">Port</span><span class="input">2404</span></div>
         <div class="field">
-          <span class="label">点表</span>
+          <span class="label">Point Table</span>
           <div class="ro-field loading">
-            <span class="ro-name">正在导入…</span>
+            <span class="ro-name">Importing…</span>
             <span class="spinner"></span>
           </div>
         </div>
-        <div style="margin-top:8px"><button class="connect-btn">连接</button></div>
+        <div style="margin-top:8px"><button class="connect-btn">Connect</button></div>
       </div>
-      <div class="col-note">转圈占用原操作区宽度，行内元素不位移；原文件名进浮层，避免「文件被换掉了」的误判。</div>
+      <div class="col-note">The spinner takes the action slot without moving other elements. Keep the old filename in the tooltip so it is clear the file has not been replaced yet.</div>
     </div>
 
   </div>
 
-  <!-- ③ 差异表 -->
-  <h2>③ 与 IP / 端口的计量差异（方案 2 落地后）</h2>
+  <!-- ③ Comparison table -->
+  <h2>③ Measurements Compared with IP / Port (Option 2)</h2>
   <table>
-    <tr><th style="width:22%">项目</th><th style="width:24%">服务器 IP / 端口（FormField）</th><th style="width:24%">点表（现状）</th><th>方案 2</th></tr>
-    <tr><td>标签列宽</td><td>固定 76px</td><td class="bad">随文字（≈30px）</td><td class="good">固定 76px，共用常量</td></tr>
-    <tr><td>行高</td><td>34px（Theme.controlHeight）</td><td class="bad">26px（手写覆盖）</td><td class="good">34px</td></tr>
-    <tr><td>行间距</td><td>8px</td><td class="bad">6px</td><td class="good">8px</td></tr>
-    <tr><td>值容器</td><td>白底 + 边框 + 圆角 5</td><td class="bad">无（裸文本）</td><td class="good">同款边框 + 内嵌分隔线</td></tr>
-    <tr><td>操作入口</td><td>可编辑输入</td><td class="bad">26px subtle 按钮</td><td class="good">26px 图标按钮（悬浮有底）</td></tr>
-    <tr><td>横向占用</td><td>—</td><td class="good">26+58px 两段</td><td class="good">仅 26px，文件名多 4–5 字</td></tr>
-    <tr><td>空态</td><td>空文本</td><td class="bad">「未导入」顶替值</td><td class="good">浅色占位 + 选择图标</td></tr>
+    <tr><th style="width:22%">Measure</th><th style="width:24%">Server IP / Port (FormField)</th><th style="width:24%">Point Table (Current)</th><th>Option 2</th></tr>
+    <tr><td>Label width</td><td>Fixed 76px</td><td class="bad">Fits text (≈30px)</td><td class="good">76px, shared constant</td></tr>
+    <tr><td>Row height</td><td>34px (Theme.controlHeight)</td><td class="bad">26px (custom override)</td><td class="good">34px</td></tr>
+    <tr><td>Row gap</td><td>8px</td><td class="bad">6px</td><td class="good">8px</td></tr>
+    <tr><td>Value container</td><td>White fill, border, 5px corners</td><td class="bad">None (plain text)</td><td class="good">Matching border and inline divider</td></tr>
+    <tr><td>Action</td><td>Editable input</td><td class="bad">26px subtle button</td><td class="good">26px icon button with hover fill</td></tr>
+    <tr><td>Width taken</td><td>—</td><td class="good">26 + 58px in two parts</td><td class="good">26px only; shows 4–5 more filename characters</td></tr>
+    <tr><td>Empty</td><td>Empty text</td><td class="bad">Shows “Not imported” as the value</td><td class="good">Muted placeholder and chooser icon</td></tr>
   </table>
 
   <div class="note">
-    <b>实现落点（评审通过后）</b>
+    <b>Implementation After Review</b>
     <ol>
-      <li><span class="kbd">FormField.qml</span>：抽出 <span class="kbd">labelWidth: 76</span>，新增 <span class="kbd">placeholder</span>，并把默认属性转成字段内右侧 <span class="kbd">trailing</span> 插槽（渲染为「值区 + 1px 分隔线 + 操作区」，整块 hover 生效）。</li>
-      <li><span class="kbd">Iec104Page.qml</span>：点表行改为 <span class="kbd">FormField { trailing: AppToolButton }</span>，双击字段打开导入；导入中显示转圈并禁用操作。</li>
-      <li>中间省略需要按像素宽度裁剪，QML 用 <span class="kbd">Text.ElideMiddle</span> 即可；HTML 原型里用 JS 模拟同等效果。</li>
-      <li>服务端页复用同款字段补「当前点表」，两端信息结构一致。</li>
+      <li><span class="kbd">FormField.qml</span>：Extract <span class="kbd">labelWidth: 76</span>, add <span class="kbd">placeholder</span>, and use a <span class="kbd">trailing</span> slot inside the field (value, 1px divider and action). Hover applies to the full field.</li>
+      <li><span class="kbd">Iec104Page.qml</span>：Use <span class="kbd">FormField { trailing: AppToolButton }</span>. Double-click to import. Show a spinner and disable the action during import.</li>
+      <li>Elide by pixel width with QML <span class="kbd">Text.ElideMiddle</span>. The HTML uses JS to preview the effect.</li>
+      <li>Reuse the field for “Current Point Table” on the server page to match the client.</li>
     </ol>
     <br>
-    <b>还需你确认</b>
+    <b>Open Review Questions</b>
     <ol>
-      <li>图标语义：更换用「双箭头」，空态用「文件夹+」，还是统一都用文件夹类图标？</li>
-      <li>插入点表后文件名较长时，是否接受中间省略（保留 .xlsx）？</li>
-      <li>服务端是否同步补这一行？</li>
+      <li>Use two arrows for Replace and a folder-plus for Empty, or use folder icons for both?</li>
+      <li>Is middle elision acceptable for long filenames, retaining .xlsx?</li>
+      <li>Should the server get the same field?</li>
     </ol>
   </div>
 
@@ -446,10 +446,10 @@
   guides.addEventListener('change', () =>
     document.body.classList.toggle('show-guides', guides.checked));
 
-  // 模拟 QML 的 Text.ElideMiddle：保留首尾、中间省略。
+  // Approximate QML Text.ElideMiddle: keep both ends and elide the middle.
   document.querySelectorAll('.ro-name[data-mid]').forEach(el => {
     const full = el.dataset.mid;
-    const max = 20; // 约等于 260px 侧栏下字段可容纳的字符数
+    const max = 20; // Approximate character count available in a 260px sidebar
     if (full.length > max) {
       const head = Math.ceil((max - 1) / 2);
       const tail = Math.floor((max - 1) / 2);

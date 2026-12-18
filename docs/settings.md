@@ -1,60 +1,42 @@
-# 设置持久化
+# Settings Persistence
 
-PowerCommTools 使用 `SettingsService` 统一保存用户级轻量设置。服务基于 `QSettings`：
-Windows 使用当前用户注册表，其他平台使用 Qt 的用户级原生设置位置。应用偏好、协议页的
-默认连接参数和最近选择适合放入此处；点表数据、工程模型、大型结构化数据以及密码、证书和
-Token 不得作为普通设置保存（IEC104 两端只记录最近成功导入的点表文件路径，点表数据本身仍由文件承载）。
-IEC61850 服务端同样只记录最近成功加载的模型文件路径，不保存模型内容。
+[简体中文](settings.zh-CN.md)
 
-## 分组与版本
+PowerCommTools uses `SettingsService` to persist lightweight, per-user settings through `QSettings`. Windows uses the current user's registry; other platforms use Qt's native per-user location. Store application preferences, default connection parameters, and recent selections here. Do not store point-table data, engineering models, large structured data, passwords, certificates, or tokens as ordinary settings. The IEC 104 client and server retain only the path of the last successfully imported point table; the file still holds the data. The IEC 61850 server likewise retains only the path of the last successfully loaded model.
 
-当前分组约定如下：
+## Groups and Schema Versions
 
-| 功能 | 当前分组 | 旧分组 |
+| Feature | Current group | Legacy group |
 | --- | --- | --- |
-| 界面设置 | `interface` | 无 |
-| 通信日志（保留条数、导出目录） | `communicationlog` | 无 |
-| IEC104 客户端 | `protocols/iec104/client` | `iec104Client` |
-| IEC104 客户端连接列表 | `protocols/iec104/clientConnections` | 首次使用时读取原单连接配置 |
-| IEC104 服务端 | `protocols/iec104/server` | `iec104server` |
-| IEC104 服务端数据模拟 | `protocols/iec104/server/simulation` | 无 |
-| IEC61850 客户端 | `protocols/iec61850/client` | 无 |
-| IEC61850 服务端 | `protocols/iec61850/server` | `iec61850server` |
-| Modbus RTU | `protocols/modbus/rtu` | 无 |
-| Modbus TCP | `protocols/modbus/tcp` | 无 |
-| 网络诊断 | `tools/network/diagnostics` | `networkDiagnostics` |
+| Interface settings | `interface` | None |
+| Communication log (retention and export directory) | `communicationlog` | None |
+| IEC 104 client | `protocols/iec104/client` | `iec104Client` |
+| IEC 104 client connections | `protocols/iec104/clientConnections` | Read the original single-connection configuration on first use |
+| IEC 104 server | `protocols/iec104/server` | `iec104server` |
+| IEC 104 server data simulation | `protocols/iec104/server/simulation` | None |
+| IEC 61850 client | `protocols/iec61850/client` | None |
+| IEC 61850 server | `protocols/iec61850/server` | `iec61850server` |
+| Modbus RTU | `protocols/modbus/rtu` | None |
+| Modbus TCP | `protocols/modbus/tcp` | None |
+| Network diagnostics | `tools/network/diagnostics` | `networkDiagnostics` |
 
-`interface`、`communicationlog` 与点表最近目录这类纯界面偏好直接使用无版本分组；协议和工具
-配置使用正整数 `schemaVersion`。除下文单独说明的分组外，当前版本为 `1`。首次读取新版分组时，如果新版
-分组不存在而旧分组存在，设置服务会复制旧值到新版分组、补充版本号并继续恢复旧配置；旧分组
-暂时保留，供旧版本应用回退使用。后续字段语义发生变化时，由所属模块先转换旧版本数据，再提升
-版本号，不能只改版本号而跳过数据迁移。
+Pure interface preferences such as `interface`, `communicationlog`, and the most recent point-table directory use unversioned groups. Protocol and tool configurations use a positive integer `schemaVersion`, currently `1` unless noted. When reading a new group for the first time, if it does not exist but a legacy group does, the settings service copies the legacy values, adds the version, and resumes restoring the configuration. The legacy group remains available for rollback to an older application. When field semantics change, the owning module must convert the old data before increasing the version. Do not just increment the version without migrating the data.
 
-## 写入契约
+## Write Contract
 
-- 分组名和键名不能为空。
-- 写入只更新传入的键，保留同组内其他设置。
-- 写入后必须同步到底层存储并检查 `QSettings` 状态；调用方只能在返回成功后提示“已保存”。
-- 配置读取后仍由所属模块进行范围和业务校验，不能把注册表或配置文件内容视为可信输入。
+- Group and key names must not be empty.
+- Writes update only the supplied keys; other keys in the group stay intact.
+- Synchronize to the underlying store and check the `QSettings` status. Callers may display a success message only after a successful return.
+- After reading configuration, the owning module still validates ranges and business rules. Do not trust input simply because it came from a registry or configuration file.
 
-IEC104 客户端连接列表使用版本 1：`connections` 保存最多 64 条带稳定 `id`、`name` 的连接参数
-与点表路径，`activeId` 保存最后选择。列表缺失时沿用旧单连接配置作为第一条连接，旧分组保留。
-各连接的数据、日志和在线状态不写入设置。该列表属于用户的调试
-配置，不是工程文件；列表内 Controller 通过连接管理器统一写入，不再覆盖旧单连接分组。
+The IEC 104 client connection list uses version 1. `connections` stores parameters and point-table paths for up to 64 connections, each with stable `id` and `name` fields. `activeId` stores the last selection. If the list is absent, the old single-connection configuration becomes the first entry and the legacy group remains. Per-connection data, logs, and online status are not persisted. This is a user debugging configuration, not an engineering project file. Controllers save through the connection manager rather than overwriting the old single-connection group.
 
-当前应用没有持久工程根。如果以后需要连接方案的导入导出或随工程共享的协议配置，应另行
-设计显式工程文件；`QSettings` 只保存用户级应用偏好、连接列表和最近一次默认参数。
+The application has no persistent project root. If future functionality imports or exports connection profiles or shares protocol configuration with a project, design an explicit project file. `QSettings` stores only per-user application preferences, the connection list, and the most recent default parameters.
 
-IEC104 服务端数据模拟分组使用版本 3，只保存 `minimum`、`maximum`、`measurementIntervalMs`、
-`measurementChangePercent`、`measurementAmplitudePercent`、`statusChangeIntervalMs` 和 `statusChangePercent` 七项默认参数。
-读取版本 1 或 2 时保留原有参数：缺少的遥信变化比例补用 20%，缺少的遥测变化比例和波动幅度补用 100% 和 1%，
-下次保存写入版本 3。
-参数窗口可在未导入点表、未启动监听时保存，不会自动启动模拟；窗口保存失败时保留原参数并提示错误。
-上下限须为有限短浮点数且顺序有效，遥测周期为 1000–60000 ms，遥信间隔为
-1000–3600000 ms，两类点的变化比例均为 1–100 的整数百分数；遥测波动幅度为量程的 0–100%，须为有限数值，可用小数。
-损坏的历史参数整组回退到遥测 0–100、2000 ms、100% 参与、1% 幅度，以及遥信 1000 ms、20% 翻转。
-点值、随机状态、发送计数和运行标志均不持久化，重启不会自动运行。
-启动模拟时的参数写入失败只影响下次恢复，不阻断当前模拟。
+The IEC 104 server data simulation group uses version 3 and stores only these seven defaults: `minimum`, `maximum`, `measurementIntervalMs`, `measurementChangePercent`, `measurementAmplitudePercent`, `statusChangeIntervalMs`, and `statusChangePercent`. On reading version 1 or 2, retain existing values; use 20% for a missing indication change ratio and 100% and 1% for missing measurement participation and amplitude, respectively. Write version 3 on the next save.
 
-专项测试目标为 `settingsservicetest`，CTest 用例名为 `settingsservice`。测试使用临时 INI
-目录，不读写开发机的真实注册表或用户配置。
+The parameter window can save before importing a point table or starting a listener; saving does not start simulation. On save failure, the previous settings remain and an error is shown. Bounds must be finite single-precision floats in valid order. The measurement interval is 1000–60000 ms and the indication interval is 1000–3600000 ms. Both change ratios are integer percentages from 1 to 100. Measurement amplitude is a finite percentage from 0 to 100 of the configured range; fractional values are allowed.
+
+Invalid legacy parameters fall back as one group to measurements 0–100, interval 2000 ms, participation 100%, amplitude 1%; indications interval 1000 ms, toggle ratio 20%. Point values, random state, counters, and running flags are not persisted. Simulation does not resume automatically after restart. A settings write failure at simulation startup affects only the next restore; it does not block the current simulation.
+
+The dedicated target is `settingsservicetest`, with CTest case `settingsservice`. It uses a temporary INI directory rather than reading or writing the developer's real registry or preferences.
