@@ -12,6 +12,8 @@
   独立协议包只收集对应程序所需的运行库；工具集打包另外保留已构建的工作台子程序及 LibreDWG。
   `install/bin/packagewindows.bat` 使用 `-RequireCompleteSuite` 自动构建完整工具集，必须包含
   主程序、六个子程序及 DWG 解码器，并将单文件 EXE 输出到 `install/bin`。
+  日常入口默认使用 `mx5`，正式发包可双击 `install/bin/packagewindowsrelease.bat` 使用 `mx9`；
+  两个入口共用构建、依赖收集和归档校验流程，且写入同名 EXE。
   可传 `-CompareCompression` 输出体积清单并对比两个压缩档位，不替换正式 EXE；
   命令和报告字段见 [构建指引](../docs/build.md)。
   脚本输出

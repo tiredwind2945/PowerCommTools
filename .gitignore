@@ -17,6 +17,7 @@ install/bin/*
 !install/bin/build.sh
 !install/bin/build.bat
 !install/bin/packagewindows.bat
+!install/bin/packagewindowsrelease.bat
 !install/bin/package104windows.bat
 !install/bin/package61850windows.bat
 dist/
