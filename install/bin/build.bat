@@ -13,6 +13,7 @@ if not exist "%PROJECT_DIR%\.build" (
 set "BUILD_LOG=%PROJECT_DIR%\.build\build-win.log"
 echo [信息] 正在构建，请稍候。完成后会显示结果，窗口将保留。
 echo [信息] 完整日志：%BUILD_LOG%
+set "SUITE_APPS=PowerCommTools PowerComm104 PowerComm61850 PowerCommModbus PowerComm103 PowerCommFiles PowerCommNetwork"
 set "BUILD_COMPLETED="
 call :run_build %* > "%BUILD_LOG%" 2>&1
 set "BUILD_RESULT=%ERRORLEVEL%"
@@ -20,7 +21,9 @@ type "%BUILD_LOG%"
 echo.
 echo [信息] 完整日志：%BUILD_LOG%
 if "%BUILD_RESULT%"=="0" (
-    if defined BUILD_COMPLETED for %%A in ("%INSTALL_DIR%\bin\PowerComm104.exe") do if exist "%%~fA" echo [产物] %%~fA  修改时间：%%~tA  大小：%%~zA 字节
+    if defined BUILD_COMPLETED for %%A in (%SUITE_APPS%) do (
+        for %%F in ("%INSTALL_DIR%\bin\%%A.exe") do if exist "%%~fF" echo [产物] %%~fF  修改时间：%%~tF  大小：%%~zF 字节
+    )
 ) else (
     echo [错误] 构建未完成，退出码：%BUILD_RESULT%。请查看上述日志。
 )
@@ -144,13 +147,13 @@ if exist "%BUILD_DIR%\build.ninja" (
     goto :fail
 )
 
-if exist "%BUILD_DIR%\CMakeCache.txt" (
-    echo [信息] 复用构建目录：%BUILD_DIR%
-) else (
-    echo [信息] 配置 CMake ...
-    cmake -S "%PROJECT_DIR%" -B "%BUILD_DIR%" %GEN_ARGS% -DCMAKE_INSTALL_PREFIX="%INSTALL_DIR%" %QT_ARGS%
-    if errorlevel 1 goto :fail
-)
+rem Reconfigure even with an existing cache so older builds also enable all six tools.
+echo [信息] 配置完整工作台及六个子程序 ...
+cmake -S "%PROJECT_DIR%" -B "%BUILD_DIR%" %GEN_ARGS% -DCMAKE_INSTALL_PREFIX="%INSTALL_DIR%" %QT_ARGS% ^
+    -DPOWERCOMMTOOLS_BUILD_SUITE=ON -DPOWERCOMMTOOLS_BUILD_IEC104_APP=ON ^
+    -DPOWERCOMMTOOLS_BUILD_IEC61850_APP=ON -DPOWERCOMMTOOLS_BUILD_MODBUS_APP=ON ^
+    -DPOWERCOMMTOOLS_BUILD_IEC103_APP=ON
+if errorlevel 1 goto :fail
 
 rem Share the requested concurrency between MSBuild projects and compiler processes.
 rem CL applies /MP to both C and C++ without changing the persistent CMake cache.
@@ -161,7 +164,8 @@ set "COMPILER_JOBS=2"
 if %MSBUILD_JOBS%==1 if %BUILD_JOBS%==1 set "COMPILER_JOBS=1"
 set "CL=%CL% /MP%COMPILER_JOBS%"
 echo [信息] 编译中，项目并行数 %MSBUILD_JOBS%，每个项目最多 %COMPILER_JOBS% 个编译任务 ...
-cmake --build "%BUILD_DIR%" %CONFIG_ARG% --parallel %MSBUILD_JOBS%
+cmake --build "%BUILD_DIR%" %CONFIG_ARG% --parallel %MSBUILD_JOBS% ^
+    --target powercommtools powercomm104 powercomm61850 powercommmodbus powercomm103 powercommfiles powercommnetwork
 if errorlevel 1 goto :fail
 
 echo [信息] 安装到 %INSTALL_DIR% ...
@@ -174,15 +178,20 @@ if errorlevel 1 (
 )
 
 set "MISSING_EXE="
-for %%A in (PowerCommTools PowerComm104 PowerComm61850 PowerCommModbus) do (
+for %%A in (%SUITE_APPS%) do (
     if exist "%INSTALL_DIR%\bin\%%A.exe" (
         echo   [完成] %INSTALL_DIR%\bin\%%A.exe
     ) else (
+        echo [错误] 未安装：%INSTALL_DIR%\bin\%%A.exe
         set "MISSING_EXE=1"
     )
 )
+if not exist "%INSTALL_DIR%\libexec\libredwg\dwg2dxf.exe" (
+    echo [错误] 未安装：%INSTALL_DIR%\libexec\libredwg\dwg2dxf.exe
+    set "MISSING_EXE=1"
+)
 if defined MISSING_EXE (
-    echo [错误] 安装目录缺少可执行文件，请检查上面的编译日志。
+    echo [错误] 安装目录缺少程序或 DWG 解码器，请检查上面的编译日志。
     goto :fail
 )
 

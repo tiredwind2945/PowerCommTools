@@ -350,7 +350,8 @@ PowerComm104、PowerComm61850 和 PowerCommModbus 分别打包为自解压 `.run
 Linux 本地 `install/bin/build.sh` 使用独立的 `.build/linux-local-release/` 构建目录，安装到
 `install/`，完整套件的六个入口位于 `install/bin/`；预设构建仍安装到 `install/<preset>/`。
 本地构建脚本 `build.sh` 和 `build.bat` 以及 Windows 单文件打包入口
-`package104windows.bat`、`package61850windows.bat` 保留在 `install/bin/`；打包实现仍由
+`packagewindows.bat`、`package104windows.bat`、`package61850windows.bat` 保留在 `install/bin/`；
+新工作台单文件入口要求主程序与六个子程序同包。打包实现仍由
 `packaging/` 维护，生成的单文件也放在 `install/bin/`。
 
 ## 6. 当前演进顺序

@@ -10,7 +10,9 @@ Qt 安装需要包含 LinguistTools（`lupdate` / `lrelease`），构建时将�
 ### 一键构建脚本
 
 `install\bin\build.bat`（与 Linux 的 `install/bin/build.sh` 对应）自动初始化本机 Visual Studio
-2022 的 MSVC x64 环境，完成配置、编译和安装，可执行文件输出到 `install\bin`：
+2022 的 MSVC x64 环境，编译和安装工作台及 104、61850、Modbus、103、文件浏览、网络诊断，
+共七个 EXE，默认输出到 `install\bin`。增量构建会重新配置，使旧缓存也启用 IEC103；
+同级 PowerCommFramework 需要包含 IEC103 诊断主站（`91c97ff` 或包含该提交的版本）：
 
 ```bat
 install\bin\build.bat                                  :: Release，自动查找 Qt 6.10 及以上版本
@@ -33,7 +35,7 @@ Windows 部署会复用未变化的运行库；如果安装日志报告文件被
 
 Windows 安装布局：
 
-- `install\bin` 包含六个可执行文件、`qt.conf`、构建脚本以及 windeployqt 部署的 Qt 运行时 DLL；
+- 运行完整的 `build.bat` 后，`install\bin` 包含七个可执行文件、`qt.conf`、构建脚本以及 windeployqt 部署的 Qt 运行时 DLL；
 - `qt.conf` 以 `Prefix = ..` 指向安装根，插件和 QML 模块分别位于 `install\plugins` 和 `install\qml`；
 - Qt DLL 必须与可执行文件同目录：Windows 加载器只搜索可执行文件目录、系统目录和 `PATH`，
   `qt.conf` 不能改变 DLL 搜索路径。无需配置 `PATH` 即可双击启动。
@@ -46,13 +48,15 @@ cmake --build --preset windows-msvc-debug
 cmake --install .build/windows-msvc-debug --config Debug
 ```
 
-默认 Build Preset 会构建六个 GUI 目标：
+通用 Build Preset 只显式构建工作台、104、61850、Modbus；完整套件请使用上述脚本。
+工作台及六个子程序对应的编译目标：
 
 ```text
 powercommtools   -> PowerCommTools.exe
 powercomm104     -> PowerComm104.exe
 powercomm61850   -> PowerComm61850.exe
 powercommmodbus  -> PowerCommModbus.exe
+powercomm103     -> PowerComm103.exe
 powercommfiles   -> PowerCommFiles.exe
 powercommnetwork -> PowerCommNetwork.exe
 ```
@@ -77,6 +81,12 @@ cmake --build .build/windows-msvc-debug --config Debug --target powercommmodbus 
 因此显式构建某个独立入口不会把其他产品协议模块或完整工具集 QML 模块带入该目标。
 
 Release 与发布：
+
+双击 `install/bin/packagewindows.bat` 可构建并打包完整工作台，在同目录生成
+`PowerCommTools_<version>_standalone.exe`。双击生成的 EXE 会打开现有工作台，可分别启动
+104、61850、Modbus、103、文件浏览和网络诊断。打包会启用 IEC103，并检查归档包含主程序、
+六个子程序和 DWG 解码器；缺少任何一个都会报错，不会产出精简版。请先更新同级
+PowerCommFramework 到支持 IEC103 诊断主站的版本（例如 `91c97ff` 或包含该提交的版本）。
 
 双击 `install/bin/package104windows.bat` 或 `install/bin/package61850windows.bat` 可自动构建、
 安装并在 `install/bin` 生成对应的 `<App>_<version>_standalone.exe`；打包结束后窗口自动关闭。
@@ -107,7 +117,7 @@ powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps
 [该目录说明](../packaging/tools/README.md)），可由 `-SfxModule <path>` 覆盖为其他版本。
 需要重新构建并安装 Release 时追加 `-Build`。
 
-项目的 Build Preset 默认构建五个 GUI 程序及其必要依赖。即使配置时启用
+即使配置时启用
 `POWERCOMMTOOLS_BUILD_TESTS=ON`，普通的默认构建也不会自动生成测试程序；测试必须按下文
 显式指定目标构建和运行。
 

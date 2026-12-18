@@ -10,6 +10,8 @@
 - `package_standalone_windows.ps1`：消费同一 Release 安装树，按 `-App` 选择
   `PowerCommTools`、`PowerComm104`、`PowerComm61850`、`PowerCommModbus` 或 `PowerComm103`（默认完整工具集）。
   独立协议包只收集对应程序所需的运行库；工具集打包另外保留已构建的工作台子程序及 LibreDWG。
+  `install/bin/packagewindows.bat` 使用 `-RequireCompleteSuite` 自动构建完整工具集，必须包含
+  主程序、六个子程序及 DWG 解码器，并将单文件 EXE 输出到 `install/bin`。
   脚本输出
   `dist/<App>_<version>_standalone.exe` 单文件自解压启动程序。脚本优先使用仓库内
   `packaging/tools/7zSD.sfx`，其余环境可通过 `-SfxModule <path>` 显式指定；

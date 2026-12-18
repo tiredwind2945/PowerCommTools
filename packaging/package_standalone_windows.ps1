@@ -6,7 +6,8 @@ Creates a single-file Windows package for an installed PowerCommTools Release ap
 Stages the selected executable, deploys its Qt/QML runtime, recursively closes
 DLL dependencies, and emits a 7-Zip self-extracting executable under dist.
 Supported applications: PowerCommTools, PowerComm104, PowerComm61850,
-PowerCommModbus or PowerComm103.
+PowerCommModbus or PowerComm103. Use -RequireCompleteSuite with PowerCommTools
+to require all six workbench child programs, including PowerComm103.
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps1
@@ -22,6 +23,7 @@ param(
     [ValidateSet('PowerCommTools', 'PowerComm104', 'PowerComm61850', 'PowerCommModbus', 'PowerComm103')]
     [string]$App = 'PowerCommTools',
     [switch]$Build,
+    [switch]$RequireCompleteSuite,
     [ValidateRange(1, 1024)]
     [int]$Jobs = [Environment]::ProcessorCount,
     [ValidateSet(0, 1, 3, 5, 7, 9)]
@@ -401,16 +403,28 @@ if (-not $OutDir) { $OutDir = Join-Path $RepoRoot 'dist' }
 $InstallDir = [IO.Path]::GetFullPath($InstallDir)
 $OutDir = [IO.Path]::GetFullPath($OutDir)
 
+if ($RequireCompleteSuite -and $App -ne 'PowerCommTools') {
+    throw '-RequireCompleteSuite is only valid for PowerCommTools.'
+}
+
 if ($Build) {
     Write-PctStep 'Configure, build and install Windows Release'
     $cmake = (Get-Command cmake.exe -ErrorAction Stop).Source
     Push-Location $RepoRoot
     try {
-        $configureResult = Invoke-PctNativeCommand -FilePath $cmake `
-            -ArgumentList @('--preset', 'windows-msvc-release')
+        $configureArguments = @('--preset', 'windows-msvc-release')
+        $buildArguments = @('--build', '--preset', 'windows-msvc-release', '--parallel', $Jobs.ToString())
+        if ($RequireCompleteSuite) {
+            # Override stale cache switches and the shorter list of targets in the generic preset.
+            $configureArguments += @('-DPOWERCOMMTOOLS_BUILD_SUITE=ON',
+                '-DPOWERCOMMTOOLS_BUILD_IEC104_APP=ON', '-DPOWERCOMMTOOLS_BUILD_IEC61850_APP=ON',
+                '-DPOWERCOMMTOOLS_BUILD_MODBUS_APP=ON', '-DPOWERCOMMTOOLS_BUILD_IEC103_APP=ON')
+            $buildArguments += @('--target', 'powercommtools', 'powercomm104', 'powercomm61850',
+                'powercommmodbus', 'powercomm103', 'powercommfiles', 'powercommnetwork')
+        }
+        $configureResult = Invoke-PctNativeCommand -FilePath $cmake -ArgumentList $configureArguments
         if ($configureResult.ExitCode -ne 0) { throw 'CMake configure failed.' }
-        $buildResult = Invoke-PctNativeCommand -FilePath $cmake `
-            -ArgumentList @('--build', '--preset', 'windows-msvc-release', '--parallel', $Jobs.ToString())
+        $buildResult = Invoke-PctNativeCommand -FilePath $cmake -ArgumentList $buildArguments
         if ($buildResult.ExitCode -ne 0) { throw 'CMake Release build failed.' }
         $installResult = Invoke-PctNativeCommand -FilePath $cmake `
             -ArgumentList @('--install', '.build\windows-msvc-release', '--config',
@@ -424,7 +438,7 @@ if ($Build) {
 $applications = @($App)
 if ($App -eq 'PowerCommTools') {
     $applications += @('PowerComm104', 'PowerComm61850', 'PowerCommModbus', 'PowerCommFiles', 'PowerCommNetwork')
-    if (Test-Path -LiteralPath (Join-Path $InstallDir 'bin\PowerComm103.exe') -PathType Leaf) {
+    if ($RequireCompleteSuite -or (Test-Path -LiteralPath (Join-Path $InstallDir 'bin\PowerComm103.exe') -PathType Leaf)) {
         $applications += 'PowerComm103'
     }
     $libreDwgRuntime = Join-Path $InstallDir 'libexec\libredwg'
@@ -541,6 +555,21 @@ try {
         }
     } finally {
         Pop-Location
+    }
+
+    if ($RequireCompleteSuite) {
+        Write-PctStep 'Check the workbench and all six tools in the archive'
+        $listing = Invoke-PctNativeCommand -FilePath $SevenZip -ArgumentList @('l', '-slt', $archivePath) -Quiet
+        if ($listing.ExitCode -ne 0) { throw "Could not list the suite archive:`n$($listing.Output -join "`n")" }
+        $archivedPaths = @($listing.Output | ForEach-Object {
+            if ($_ -match '^Path = (.+)$') { $Matches[1].Replace('\', '/') }
+        })
+        $requiredPaths = @($applications | ForEach-Object { "$_.exe" }) + @('libexec/libredwg/dwg2dxf.exe')
+        foreach ($requiredPath in $requiredPaths) {
+            if ($requiredPath -notin $archivedPaths) {
+                throw "The suite archive is missing '$requiredPath'."
+            }
+        }
     }
 
     $configPath = Join-Path $workRoot 'sfxconfig.txt'
