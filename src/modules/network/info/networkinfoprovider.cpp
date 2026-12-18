@@ -15,9 +15,10 @@
 #    define WIN32_LEAN_AND_MEAN
 #  endif
 #  include <winsock2.h>
+// Include the socket address definitions before iphlpapi.h reads netioapi.h.
+#  include <ws2tcpip.h>
 #  include <windows.h>
 #  include <iphlpapi.h>
-#  include <netioapi.h>
 #endif
 
 namespace {
