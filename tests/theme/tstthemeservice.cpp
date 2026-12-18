@@ -22,6 +22,7 @@ private slots:
     void restoresSavedMode();
     void fallsBackWhenSavedModeIsInvalid();
     void treatsModeNamesCaseSensitively();
+    void followsWorkbenchWithoutOverwritingStandaloneSettings();
 
 private:
     QTemporaryDir m_settingsDirectory;
@@ -115,6 +116,32 @@ void ThemeServiceTest::treatsModeNamesCaseSensitively()
     QVERIFY(ThemeService::isValidMode(QStringLiteral("light")));
     QVERIFY(!ThemeService::isValidMode(QStringLiteral("Dark")));
     QVERIFY(!ThemeService::isValidMode(QString()));
+}
+
+void ThemeServiceTest::followsWorkbenchWithoutOverwritingStandaloneSettings()
+{
+    ThemeService service;
+    QVERIFY(service.setMode(QStringLiteral("standard")));
+    QSignalSpy changes(&service, &ThemeService::modeChanged);
+    QSignalSpy management(&service, &ThemeService::workbenchManagedChanged);
+
+    QVERIFY(!service.workbenchManaged());
+    QVERIFY(!service.applyWorkbenchMode(QStringLiteral("invalid")));
+    QVERIFY(!service.workbenchManaged());
+    QVERIFY(service.applyWorkbenchMode(QStringLiteral("dark")));
+    QVERIFY(service.workbenchManaged());
+    QCOMPARE(management.count(), 1);
+    QCOMPARE(service.mode(), QStringLiteral("dark"));
+    QVERIFY(!service.setMode(QStringLiteral("standard")));
+    QVERIFY(service.applyWorkbenchMode(QStringLiteral("dark")));
+    QCOMPARE(changes.count(), 1);
+    QVERIFY(service.applyWorkbenchMode(QStringLiteral("light")));
+    QCOMPARE(changes.count(), 2);
+    QCOMPARE(service.mode(), QStringLiteral("light"));
+
+    ThemeService standalone;
+    QCOMPARE(standalone.mode(), QStringLiteral("standard"));
+    QVERIFY(!standalone.workbenchManaged());
 }
 
 int main(int argc, char **argv)

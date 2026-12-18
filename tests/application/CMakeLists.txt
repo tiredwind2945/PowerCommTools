@@ -40,6 +40,14 @@ target_link_libraries(applicationnavigationtest PRIVATE
 )
 add_test(NAME applicationnavigation COMMAND applicationnavigationtest
     -o ${CMAKE_CURRENT_BINARY_DIR}/applicationnavigation-test.txt,txt)
+add_test(NAME workbenchmanagedtheme COMMAND applicationnavigationtest
+    managedToolHidesThemeButKeepsOtherSettings)
+set_tests_properties(workbenchmanagedtheme PROPERTIES TIMEOUT 30
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+if(WIN32)
+    set_tests_properties(workbenchmanagedtheme PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
 add_test(NAME protocolstartupnavigation COMMAND applicationnavigationtest
     protocolStartupModeSelector compactProtocolStartupModeSelector
     -o ${CMAKE_CURRENT_BINARY_DIR}/protocol-startup-navigation-test.txt,txt)

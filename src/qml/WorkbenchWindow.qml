@@ -10,7 +10,7 @@ ApplicationWindow {
     id: window
     objectName: "powercomm_workbench"
     title: qsTr("PowerCommTools 工作台")
-    width: Math.min(832, Screen.desktopAvailableWidth || 832)
+    width: Math.min(768, Screen.desktopAvailableWidth || 768)
     height: Math.min(426, Screen.desktopAvailableHeight || 426)
     minimumWidth: Math.min(360, Screen.desktopAvailableWidth || 360)
     minimumHeight: Math.min(285, Screen.desktopAvailableHeight || 285)
@@ -23,7 +23,7 @@ ApplicationWindow {
     readonly property color frameBorder: Theme.darkPalette ? Theme.windowBorder : "#bccee8"
     readonly property color sectionDivider: Theme.darkPalette ? Theme.border : "#d7e4f5"
 
-    // Keep the review palette local to the launcher; other tools use their own theme.
+    // Keep the launcher's light review styling; other modes use the shared palettes.
     readonly property color workbenchTitle: Theme.darkPalette ? Theme.titleText : "#152f51"
     readonly property color workbenchSection: Theme.darkPalette ? Theme.primaryText : "#385374"
     readonly property color workbenchSecondary: Theme.darkPalette ? Theme.secondaryText : "#536987"
@@ -314,7 +314,7 @@ ApplicationWindow {
         titleBarItem: titleBar
         maximizeButtonItem: maximizeButton
         darkFrame: Theme.darkPalette
-        interactiveItems: [minimizeButton, closeButton]
+        interactiveItems: [themeButton, minimizeButton, closeButton]
     }
 
     Rectangle {
@@ -359,6 +359,13 @@ ApplicationWindow {
                 font.pixelSize: 14
                 font.weight: Font.Bold
                 elide: Text.ElideRight
+            }
+            ThemeMenuButton {
+                id: themeButton
+                Layout.alignment: Qt.AlignVCenter
+                ToolTip.visible: hovered
+                ToolTip.delay: 400
+                ToolTip.text: Accessible.name
             }
             Row {
                 Layout.alignment: Qt.AlignVCenter

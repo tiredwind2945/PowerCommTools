@@ -38,6 +38,7 @@ target_include_directories(powercommtools_applicationruntime PUBLIC
 target_link_libraries(powercommtools_applicationruntime PUBLIC
     powercommtools_applicationlogging
     powercommtools_language
+    powercommtools_theme
     Qt6::Core
     Qt6::Gui
     Qt6::Qml

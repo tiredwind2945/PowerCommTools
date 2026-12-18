@@ -36,6 +36,10 @@ class Event(c.Union):
     _fields_ = [("client", ClientMessage), ("padding", c.c_long * 24)]
 
 
+get_image = bind(X11, "XGetImage", c.c_void_p, display_type, window_type,
+                 c.c_int, c.c_int, c.c_uint, c.c_uint, c.c_ulong, c.c_int)
+get_pixel = bind(X11, "XGetPixel", c.c_ulong, c.c_void_p, c.c_int, c.c_int)
+destroy_image = bind(X11, "XDestroyImage", c.c_int, c.c_void_p)
 open_display = bind(X11, "XOpenDisplay", display_type, c.c_char_p)
 intern_atom = bind(X11, "XInternAtom", c.c_ulong, display_type, c.c_char_p, c.c_int)
 send_event = bind(X11, "XSendEvent", c.c_int, display_type, window_type, c.c_int, c.c_long, c.POINTER(Event))
@@ -96,6 +100,40 @@ def click(w, relative_x, relative_y, double=False):
         button(display, 1, 0, 0)
         sync(display, 0)
         time.sleep(0.08)
+
+
+def dimensions(w):
+    info = subprocess.check_output(["xwininfo", "-id", str(w)], text=True)
+    return (int(re.search(r"Width:\s*(\d+)", info)[1]),
+            int(re.search(r"Height:\s*(\d+)", info)[1]))
+
+
+def title_surface(w):
+    # Compare the palette's visible effect, without imposing a particular RGB value.
+    focus(w)
+    image = get_image(display, w, 5, 19, 1, 1, c.c_ulong(-1).value, 2)
+    assert image
+    try:
+        return get_pixel(image, 0, 0) & 0xffffff
+    finally:
+        destroy_image(image)
+
+
+def select_theme(w, index):
+    width, _ = dimensions(w)
+    x = width - 150
+    click(w, x, 22)
+    click(w, x, 90 + 42 * index)
+
+
+def expect_theme(windows_to_check, color):
+    for w in windows_to_check:
+        try:
+            wait_for(lambda: title_surface(w) == color, "Window did not follow the workbench theme")
+        except AssertionError:
+            screenshot(w, "theme-child-failure.png")
+            print("Theme mismatch", hex(w), hex(title_surface(w)), hex(color), flush=True)
+            raise
 
 
 def press(w, name):
@@ -216,6 +254,13 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
             opened[prefix] = wait_for(lambda: windows(prefix), f"Missing {prefix}")[0]
         assert len(set([parent.pid] + [process_id(w) for w in opened.values()])) == len(targets) + 1
         print(f"PASS: {len(targets)} real tools in independent processes", flush=True)
+        original = title_surface(workbench)
+        select_theme(workbench, 2)
+        dark = wait_for(lambda: (current if (current := title_surface(workbench)) != original else None),
+                        "Workbench palette menu did not apply the dark theme")
+        expect_theme(opened.values(), dark)
+        screenshot(workbench, "workbench-dark.png")
+        print("PASS: all already-open tools follow the live theme change", flush=True)
 
         for prefix, x, y in targets:
             click(workbench, x, y, double=True)
@@ -229,11 +274,6 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
             master_title = "PowerComm103 · 主站调试"
             station_title = "PowerComm103 · 装置模拟"
             assert not windows(master_title) and not windows(station_title)
-
-            def dimensions(w):
-                info = subprocess.check_output(["xwininfo", "-id", str(w)], text=True)
-                return (int(re.search(r"Width:\s*(\d+)", info)[1]),
-                        int(re.search(r"Height:\s*(\d+)", info)[1]))
 
             def select_103(w, role):
                 width, height = dimensions(w)
@@ -274,6 +314,12 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
             assert windows(station_title) == [station103]
             print("PASS: 103 entry exclusively owns two role windows; alternating clicks do not duplicate them",
                   flush=True)
+            expect_theme([main103, station103], dark)
+        select_theme(workbench, 0)
+        blue = wait_for(lambda: (current if (current := title_surface(workbench)) not in (original, dark) else None),
+                        "Workbench palette menu did not apply the standard theme")
+        expect_theme([w for prefix, w in opened.items() if prefix != "PowerComm103"]
+                     + ([main103, station103] if iec103_enabled else []), blue)
 
         first_pid = process_id(opened[targets[0][0]])
         close(opened[targets[0][0]])
@@ -284,11 +330,12 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
         if iec103_enabled:
             assert set(windows("PowerComm103")) == {main103, station103}
         click(workbench, targets[0][1], targets[0][2], double=True)
-        wait_for(lambda: windows(targets[0][0]), "104 did not reopen")
+        reopened = wait_for(lambda: windows(targets[0][0]), "104 did not reopen")[0]
+        expect_theme([reopened], blue)
         screenshot(workbench, "workbench-running.png")
         print("PASS: closing one tool is isolated and it can be reopened", flush=True)
 
-        click(workbench, 810, 22)
+        click(workbench, dimensions(workbench)[0] - 22, 22)
         time.sleep(0.45)
         screenshot(workbench, "workbench-exit.png")
         press(workbench, "Escape")
@@ -296,7 +343,7 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
         assert all(windows(p) for p, _, _ in targets)
         print("PASS: cancel leaves all tools open", flush=True)
 
-        click(workbench, 810, 22)
+        click(workbench, dimensions(workbench)[0] - 22, 22)
         time.sleep(0.35)
         press(workbench, "Tab")
         press(workbench, "Return")
@@ -304,6 +351,13 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
         assert parent.returncode == 0
         assert not any(windows(p) for p, _, _ in targets)
         print(f"PASS: confirmed close exits all {len(targets)} tools and the launcher normally", flush=True)
+        parent = subprocess.Popen([str(bin_dir / "PowerCommTools")], env=env, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL, start_new_session=True)
+        workbench = wait_for(lambda: windows("PowerCommTools 工作台"), "Relaunched workbench missing")[0]
+        expect_theme([workbench], blue)
+        close(workbench)
+        assert parent.wait(timeout=8) == 0
+        print("PASS: theme survives launcher restart and applies when a tool reopens", flush=True)
         errors = log.read_text(errors="replace")
         assert not any(line.startswith(("qrc:", "QQmlApplicationEngine failed")) and
                        ("WorkbenchWindow" in line or "Window is not" in line)

@@ -51,6 +51,7 @@ private slots:
     void languageSwitchPreservesConnectedWorkspace();
     void titleBarThemeMenuSwitchesModes();
     void titleBarSettingsMenuSwitchesLanguage();
+    void managedToolHidesThemeButKeepsOtherSettings();
     void compactTitleBarSettingsMenu();
     void themePalettesExposeMatchingTokens();
 };
@@ -1754,6 +1755,35 @@ void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()
     QVERIFY(!findVisualItem(restrictedContent, QStringLiteral("mni_theme_standard")));
     QVERIFY(findVisualItem(restrictedContent, QStringLiteral("mni_theme_light")));
     QVERIFY(findVisualItem(restrictedContent, QStringLiteral("mni_theme_dark")));
+}
+
+void ApplicationNavigationTest::managedToolHidesThemeButKeepsOtherSettings()
+{
+    QQmlEngine engine;
+    auto *themeService = engine.singletonInstance<ThemeService *>("PowerComm.Services", "ThemeService");
+    QVERIFY(themeService);
+    QVERIFY(themeService->applyWorkbenchMode(QStringLiteral("dark")));
+
+    QQmlComponent component(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/AppSupport/ProtocolApplicationWindow.qml")));
+    QScopedPointer<QObject> window(component.create());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    auto *button = window->findChild<QQuickItem *>(QStringLiteral("btn_window_settings"));
+    auto *menu = window->findChild<QObject *>(QStringLiteral("mnu_window_settings"));
+    QVERIFY(button && menu);
+    QVERIFY(QMetaObject::invokeMethod(button, "clicked"));
+    QTRY_VERIFY(menu->property("visible").toBool());
+    auto *content = menu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(content);
+    for (const auto &mode : {QStringLiteral("standard"), QStringLiteral("light"), QStringLiteral("dark")}) {
+        auto *item = findVisualItem(content, QStringLiteral("mni_theme_") + mode);
+        QVERIFY(item);
+        QVERIFY(!item->isVisible());
+    }
+    auto *language = findVisualItem(content, QStringLiteral("cmb_window_language"));
+    auto *logs = findVisualItem(content, QStringLiteral("btn_window_openlogs"));
+    QVERIFY(language && language->isVisible());
+    QVERIFY(logs && logs->isVisible());
 }
 
 void ApplicationNavigationTest::titleBarSettingsMenuSwitchesLanguage()

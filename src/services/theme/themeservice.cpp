@@ -20,7 +20,7 @@ bool ThemeService::isValidMode(const QString &mode)
 
 bool ThemeService::setMode(const QString &mode)
 {
-    if (!isValidMode(mode))
+    if (m_workbenchManaged || !isValidMode(mode))
         return false;
     if (mode == m_mode)
         return true;
@@ -30,5 +30,22 @@ bool ThemeService::setMode(const QString &mode)
     emit modeChanged();
     SettingsService::writeGroup(QStringLiteral("interface"),
                                  {{QStringLiteral("themeMode"), mode}});
+    return true;
+}
+
+bool ThemeService::applyWorkbenchMode(const QString &mode)
+{
+    if (!isValidMode(mode))
+        return false;
+    if (!m_workbenchManaged) {
+        m_workbenchManaged = true;
+        emit workbenchManagedChanged();
+    }
+    if (mode != m_mode) {
+        m_mode = mode;
+        emit modeChanged();
+    }
+    // A managed tool follows the launcher for this process only. Do not overwrite
+    // the user's settings for the same tool when it is launched independently.
     return true;
 }

@@ -65,6 +65,20 @@ WorkbenchController::WorkbenchController(QObject *parent)
     }
 }
 
+void WorkbenchController::setThemeMode(const QString &mode)
+{
+    const auto value = mode.toLatin1();
+    if (value == m_themeMode)
+        return;
+    m_themeMode = value;
+    for (const auto &tool : m_tools) {
+        if (tool.socket) {
+            tool.socket->write("theme " + m_themeMode + '\n');
+            tool.socket->flush();
+        }
+    }
+}
+
 bool WorkbenchController::iec103Enabled() const
 {
     return POWERCOMMTOOLS_HAS_IEC103_APP;
@@ -162,6 +176,7 @@ void WorkbenchController::openTool(int index)
     auto env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("POWERCOMM_WORKBENCH_SOCKET"), m_server->fullServerName());
     env.insert(QStringLiteral("POWERCOMM_WORKBENCH_TOKEN"), QString::fromLatin1(tool.token));
+    env.insert(QStringLiteral("POWERCOMM_WORKBENCH_THEME"), QString::fromLatin1(m_themeMode));
     tool.process->setProcessEnvironment(env);
     tool.process->setProgram(path);
     tool.state = State::Starting;
@@ -222,6 +237,9 @@ void WorkbenchController::acceptConnections()
                     continue;
                 socket->setProperty("managed", true);
                 tool.socket = socket;
+                // Reconcile changes made while the child was starting.
+                socket->write("theme " + m_themeMode + '\n');
+                socket->flush();
                 tool.state = State::Running;
                 m_notice.clear();
                 changed();

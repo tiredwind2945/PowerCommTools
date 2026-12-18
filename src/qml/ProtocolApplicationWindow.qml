@@ -121,7 +121,8 @@ ApplicationWindow {
     }
 
     function ensureAllowedTheme() {
-        if (themeModes.length > 0 && themeModes.indexOf(ThemeService.mode) < 0)
+        if (!ThemeService.workbenchManaged && themeModes.length > 0
+                && themeModes.indexOf(ThemeService.mode) < 0)
             ThemeService.setMode(themeModes[0])
     }
 
@@ -348,12 +349,14 @@ ApplicationWindow {
                                     Label {
                                         Layout.leftMargin: 2
                                         Layout.rightMargin: 2
+                                        visible: !ThemeService.workbenchManaged
                                         text: qsTr("主题模式")
                                         font.pixelSize: Theme.fontSmall
                                         color: Theme.secondaryText
                                     }
 
                                     ThemeModeList {
+                                        visible: !ThemeService.workbenchManaged
                                         Layout.fillWidth: true
                                         availableModes: window.themeModes
                                         // 选中即应用：和菜单一样，选完立刻收起设置弹窗。
@@ -361,6 +364,7 @@ ApplicationWindow {
                                     }
 
                                     Rectangle {
+                                        visible: !ThemeService.workbenchManaged
                                         Layout.fillWidth: true
                                         Layout.topMargin: 2
                                         implicitHeight: 1

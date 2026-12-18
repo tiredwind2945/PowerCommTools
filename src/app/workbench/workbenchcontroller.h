@@ -20,6 +20,7 @@ class WorkbenchController final : public QObject
 public:
     explicit WorkbenchController(QObject *parent = nullptr);
     bool iec103Enabled() const;
+    void setThemeMode(const QString &mode);
     int revision() const { return m_revision; }
     bool hasActiveTools() const;
     bool closing() const { return m_closing; }
@@ -56,6 +57,7 @@ private:
     std::array<Tool, 6> m_tools;
     QLocalServer *m_server;
     QString m_notice;
+    QByteArray m_themeMode = "light";
     int m_revision = 0;
     quint64 m_closeGeneration = 0;
     bool m_checking = false;
