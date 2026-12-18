@@ -4,7 +4,7 @@
 
 A desktop workbench for substation commissioning and troubleshooting. Run four protocol tools, an engineering file browser, and network diagnostics from one launcher. Tools open in separate processes and windows, so IEC 104 and IEC 61850 can stay open side by side.
 
-[Tools](#six-tools) · [Workbench demo](#workbench-demo) · [Quick start](#quick-start) · [User guide](docs/wiki/Home.md)
+[Tools](#six-tools) · [Workbench demo](#workbench-demo) · [Quick start](#quick-start) · [Wiki](https://github.com/tiredwind2945/PowerCommTools/wiki)
 
 ## Six tools
 
