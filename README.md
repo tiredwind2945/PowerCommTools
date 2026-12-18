@@ -2,68 +2,37 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-Desktop tools for substation commissioning and troubleshooting. Test **IEC 60870-5-104** and **IEC 61850 MMS** side by side, inspect engineering files, run Modbus diagnostics and simulations, and check network connectivity without leaving the workbench.
+A desktop workbench for substation commissioning and troubleshooting. Run four protocol tools, an engineering file browser, and network diagnostics from one launcher. Tools open in separate processes and windows, so IEC 104 and IEC 61850 can stay open side by side.
 
-[Quick start](#quick-start) · [Four tool demos](#four-tool-demos) · [Documentation](#documentation)
+[Tools](#six-tools) · [Workbench demo](#workbench-demo) · [Quick start](#quick-start) · [User guide](docs/wiki/Home.md)
 
-![PowerCommTools workbench in an earlier demo recording](docs/images/demos/workbench.png)
+## Six tools
 
-| Tool | What you can do |
+| Tool | What it does |
 | --- | --- |
-| **PowerComm104** | Connect as an IEC 104 client, compare live values against a point list, or run a simulated server. Inspect raw frames alongside session events. |
-| **PowerComm61850** | Load an SCL model, browse IED data objects, read MMS values, and inspect report subscriptions. Use the server simulator to test against a local model. |
-| **PowerCommModbus** | Use Modbus TCP or RTU master diagnostics, or run a loopback-only TCP device simulator with a built-in meter template. |
-| **PowerComm103** (optional build) | Diagnose an IEC 103 outstation, or simulate a test relay with editable values, general interrogation responses, and timestamped events. |
-| **File Browser** | Browse an SCL model, inspect SVG and DWG drawings, or examine COMTRADE waveforms. Keep multiple files open in separate tabs. |
-| **Network Diagnostics** | Run Ping and TCP checks from a selected local source address. Inspect adapters, IPv4 routes, and the local ARP cache. |
+| [**PowerComm104**](docs/iec104.md) | **IEC 60870-5-104 client and server simulator.** Run general interrogation; compare live indications and measurements against a point list; inspect raw APDUs, session events and offline snapshots. |
+| [**PowerComm61850**](docs/iec61850client.md) | **IEC 61850 MMS client and server simulator.** Load SCL, browse an IED, read MMS values and quality, and inspect report subscriptions. Start a simulator from an SCL model. |
+| [**PowerCommModbus**](docs/design/modbusguide.md) | **Modbus TCP master, RTU master and local TCP simulator.** Read registers, check address offsets, decode byte/word order and scaling, and inspect TX/RX. Try known values against the built-in loopback meter. |
+| [**PowerComm103**](docs/design/iec103master.md) | **IEC 60870-5-103 serial master and test relay.** Check serial link and polling, general interrogation, and timestamped SOE. Map CSV point names and trace an event back to an FT1.2 frame. |
+| [**File Browser**](docs/sclcomparison.md) | **Engineering models, drawings and recordings.** Browse SCL/CCD, RCD, CIM/E and point lists, compare SCL revisions, open SVG/DWG drawings, and inspect COMTRADE waveforms in tabs. |
+| [**Network Diagnostics**](docs/networktools.md) | **Connectivity and local network information.** Check Ping and TCP independently, choose a source address, inspect adapters, IPv4 routes and ARP, and export diagnostic evidence. |
+
+## Workbench demo
+
+Recorded on Linux: the workbench, IEC 104, IEC 61850, Modbus, IEC 103, File Browser, and Network Diagnostics. The demo uses sample files and an isolated local test environment, with no field device connected. Some raw protocol log messages retain their original language.
+
+![PowerCommTools workbench and six tools in English interface mode](docs/images/demos/workbench-tour-en.gif)
 
 ## Quick start
 
-1. Start **PowerCommTools** from the suite installation. Double-click an available tool to open it. Double-click it again to return to the same window.
-2. Keep IEC 104 and IEC 61850 open at the same time. Each tool runs in its own process and window.
-3. Choose the protocol mode at startup. For Modbus, choose TCP master, RTU master, or TCP device simulation. Use the sample files and simulator to explore without a field device.
+1. Start **PowerCommTools** from the full suite. Double-click a tool to open it; double-click again to return to its existing window.
+2. Choose a client, master, or simulator according to the job. Use the [sample files](docs/examples/) or a local simulator before connecting to a field device.
+3. On Windows, run `install/bin/packagewindows.bat` for routine builds or `install/bin/packagewindowsrelease.bat` for a smaller release package. Both include all six tools. See the [build guide](docs/build.md) for prerequisites.
 
-- **Standalone protocol downloads:** [Google Drive](https://drive.google.com/drive/folders/1HBaI4j30sVQY9RtrorIPzJyxIm3qhZdO?usp=sharing). Standalone downloads are separate from the full workbench.
-- **Build the full suite:** [Windows and Linux build guide](docs/build.md). The project uses Qt 6.10, Qt Quick/QML, C++17 and CMake, with shared protocol and parsing components from PowerCommFramework.
-
-The four recordings below predate the Modbus workbench entry. See the [IEC 103 serial diagnostics guide](docs/design/iec103master.md) for the optional build. For Modbus, start with the [user guide](docs/design/modbusguide.md) or open it offline from the title bar. For implementation details, see [TCP master](docs/design/modbustcp.md), [RTU master](docs/design/modbusrtu.md), and [local TCP simulator](docs/design/modbustcpsimulator.md).
-
-## Four tool demos
-
-These are recordings of the running Linux applications, not mockups. They use synthetic project files, local simulators and an isolated test network. No field device was connected or controlled. The GIFs play inline.
-
-### PowerComm104
-
-Connect to a local simulated station, receive a general interrogation response, then switch from indications to measurements and inspect the communication log.
-
-![IEC 104 client connects to a simulator, receives an interrogation response, and shows measurements and logged frames](docs/images/demos/iec104.gif)
-
-[Sample point list](docs/examples/iec104points.csv) · [IEC 104 guide](docs/iec104.md) · [Field checklist](docs/iec104-field-checklist.md)
-
-### PowerComm61850
-
-Load a synthetic SCL model, connect to the simulated IED, read the breaker indication and bus frequency via MMS, and inspect their object details.
-
-![IEC 61850 client connects to a simulated IED, reads object values, and shows the object details](docs/images/demos/iec61850.gif)
-
-[Sample SCL model](docs/examples/demostation.scd) · [MMS client guide](docs/iec61850client.md) · [Server simulator guide](docs/iec61850server.md) · [Field checklist](docs/iec61850-field-checklist.md)
-
-### File Browser
-
-Inspect a logical node and its dataset/report links in the SCL model. Switch to an open SVG drawing and zoom without closing either file.
-
-![File Browser switches between an SCL model and an SVG single-line drawing](docs/images/demos/files.gif)
-
-[Sample SCL model](docs/examples/demostation.scd) · [Sample drawing](docs/examples/demobay.svg)
-
-### Network Diagnostics
-
-Check Ping and TCP separately against a local endpoint, then look up the predicted interface and next hop for a test address. TCP success means the port accepted a connection; it does not verify an IEC protocol handshake.
-
-![Network Diagnostics runs local Ping and TCP checks, then shows the IPv4 route lookup](docs/images/demos/network.gif)
+**Standalone IEC 104 / IEC 61850 downloads:** [Google Drive](https://drive.google.com/drive/folders/1HBaI4j30sVQY9RtrorIPzJyxIm3qhZdO?usp=sharing). These are not the full workbench package.
 
 ## Documentation
 
-- [Architecture](ARCHITECTURE.md) · [Build and package](docs/build.md) · [Documentation index](docs/README.md)
-- [IEC 104 screenshots](docs/images/screenshots/en/104-server.png) · [IEC 61850 screenshots](docs/images/screenshots/en/61850-server.png) · [Saving communication logs](docs/logging.md)
-- Feedback: `wangjun7665@gmail.com`
+[User guide](docs/wiki/Home.md) · [Architecture](ARCHITECTURE.md) · [Build and packaging](docs/build.md) · [Communication logs](docs/logging.md) · [Documentation index](docs/README.md)
+
+Feedback: `wangjun7665@gmail.com`

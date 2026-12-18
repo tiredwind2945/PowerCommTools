@@ -1,5 +1,6 @@
 # 文档索引
 
+- [六个工具使用指南（中文）](wiki/Home-zh-CN.md) · [English user guide](wiki/Home.md)
 - [项目架构](../ARCHITECTURE.md)
 - [开发约束](../AGENTS.md)
 - [构建说明](build.md)
