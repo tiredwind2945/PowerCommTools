@@ -94,7 +94,18 @@ PowerCommFramework 到支持 IEC103 诊断主站的版本（例如 `91c97ff` 或
 工具、Qt 6.10 和 7-Zip，以及同级 PowerCommFramework 源码或已安装的框架组件。
 该单文件使用对应应用的图标，启动时解压到临时目录。
 构建默认使用可用 CPU 数并行，可追加 `-Jobs 8` 调整；默认使用 7-Zip 压缩等级 5，
-可追加 `-CompressionLevel 9` 换取更小的文件。归档仍会在生成后校验。
+可追加 `-CompressionLevel 9` 尝试更高压缩率。归档仍会在生成后校验。
+
+在仓库根目录运行下列命令，可用同一批构建和部署后的文件对比 5、9 两档：
+
+```powershell
+.\install\bin\packagewindows.bat -CompareCompression
+```
+
+该模式校验两个临时 EXE，不生成或替换正式 EXE。结果写到 `install/bin`：
+`PowerCommTools_<version>_compression-comparison.txt` 记录完整 EXE 字节数、
+压缩耗时（不含构建、部署和校验）及节省比例；
+`PowerCommTools_<version>_payload-size.csv` 按解压后的文件大小降序列出相对路径和字节数。
 
 ```powershell
 cmake --preset windows-msvc-release

@@ -8,6 +8,8 @@ DLL dependencies, and emits a 7-Zip self-extracting executable under dist.
 Supported applications: PowerCommTools, PowerComm104, PowerComm61850,
 PowerCommModbus or PowerComm103. Use -RequireCompleteSuite with PowerCommTools
 to require all six workbench child programs, including PowerComm103.
+Use -CompareCompression to compare mx5 and mx9 on one staged payload,
+verify both temporary packages, and write reports without replacing an EXE.
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps1
@@ -28,6 +30,7 @@ param(
     [int]$Jobs = [Environment]::ProcessorCount,
     [ValidateSet(0, 1, 3, 5, 7, 9)]
     [int]$CompressionLevel = 5,
+    [switch]$CompareCompression,
     [string]$InstallDir = "",
     [string]$OutDir = "",
     [string]$QtBin = "",
@@ -396,6 +399,95 @@ public static class PctSfxIcon {
     [PctSfxIcon]::Apply($Executable, $Icon)
 }
 
+function New-PctPayloadArchive {
+    param([string]$SevenZip, [string]$PackageRoot, [string]$ArchivePath,
+        [int]$Level, [string[]]$RequiredPaths)
+
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    Push-Location $packageRoot
+    try {
+        $archiveResult = Invoke-PctNativeCommand -FilePath $SevenZip `
+            -ArgumentList @('a', '-t7z', "-mx$Level", $ArchivePath, '*') -Quiet
+        if ($archiveResult.ExitCode -ne 0) {
+            throw "7-Zip compression failed:`n$($archiveResult.Output -join "`n")"
+        }
+    } finally {
+        Pop-Location
+    }
+
+    $timer.Stop()
+
+    if ($RequiredPaths.Count -gt 0) {
+        Write-PctStep 'Check the workbench and all six tools in the archive'
+        $listing = Invoke-PctNativeCommand -FilePath $SevenZip -ArgumentList @('l', '-slt', $ArchivePath) -Quiet
+        if ($listing.ExitCode -ne 0) { throw "Could not list the suite archive:`n$($listing.Output -join "`n")" }
+        $archivedPaths = @($listing.Output | ForEach-Object {
+            if ($_ -match '^Path = (.+)$') { $Matches[1].Replace('\', '/') }
+        })
+        foreach ($requiredPath in $RequiredPaths) {
+            if ($requiredPath -notin $archivedPaths) {
+                throw "The suite archive is missing '$requiredPath'."
+            }
+        }
+    }
+    $timer.Elapsed.TotalSeconds
+}
+
+function Write-PctCompressionComparison {
+    param([string]$SevenZip, [string]$PackageRoot, [string]$WorkRoot,
+        [string]$OutDir, [string]$ReportName, [string[]]$RequiredPaths,
+        [string]$IconSfxModule, [string]$ConfigPath)
+
+    $rows = @(Get-ChildItem -LiteralPath $PackageRoot -Recurse -File -Force |
+        Sort-Object -Property @{ Expression = 'Length'; Descending = $true }, FullName |
+        ForEach-Object {
+            [pscustomobject]@{
+                Bytes = $_.Length
+                Path = $_.FullName.Substring($PackageRoot.Length + 1).Replace('\', '/')
+            }
+        })
+
+    $measurements = foreach ($level in @(5, 9)) {
+        Write-PctStep "Compare 7-Zip compression level ${level}"
+        $archive = Join-Path $WorkRoot "payload-mx${level}.7z"
+        $seconds = New-PctPayloadArchive -SevenZip $SevenZip -PackageRoot $PackageRoot `
+            -ArchivePath $archive -Level $level -RequiredPaths $RequiredPaths
+        $candidate = Join-Path $WorkRoot "candidate-mx${level}.exe"
+        Join-PctFiles -InputFiles @($IconSfxModule, $ConfigPath, $archive) -OutputFile $candidate
+        $result = Invoke-PctNativeCommand -FilePath $SevenZip -ArgumentList @('t', $candidate) -Quiet
+        if ($result.ExitCode -ne 0) {
+            throw "Compression level ${level}: single-file archive failed verification:`n$($result.Output -join "`n")"
+        }
+        [pscustomobject]@{
+            Level = $level
+            Bytes = (Get-Item -LiteralPath $candidate).Length
+            Seconds = $seconds
+        }
+    }
+
+    $baseline = $measurements[0]
+    $savedBytes = $baseline.Bytes - $measurements[1].Bytes
+    $summary = @(
+        ('Uncompressed payload: {0:N2} MiB ({1} files)' -f (($rows | Measure-Object Bytes -Sum).Sum / 1MB), $rows.Count)
+        foreach ($measurement in $measurements) {
+            'mx{0}: {1:N2} MiB ({2} bytes), compression {3:N2} s' -f $measurement.Level,
+                ($measurement.Bytes / 1MB), $measurement.Bytes, $measurement.Seconds
+        }
+        ('mx9 savings vs mx5: {0:N2} MiB ({1:P2}; {2} bytes)' -f ($savedBytes / 1MB),
+            ($savedBytes / $baseline.Bytes), $savedBytes)
+    )
+
+    New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+    $inventoryPath = Join-Path $OutDir "${ReportName}_payload-size.csv"
+    $summaryPath = Join-Path $OutDir "${ReportName}_compression-comparison.txt"
+    $rows | Export-Csv -LiteralPath $inventoryPath -NoTypeInformation -Encoding UTF8
+    $summary | Set-Content -LiteralPath $summaryPath -Encoding UTF8
+    $summary | ForEach-Object { Write-Host $_ }
+    Write-Host "Summary: $summaryPath"
+    Write-Host "File sizes: $inventoryPath"
+    Write-Host 'The existing standalone EXE was not changed.'
+}
+
 if (-not $RepoRoot) { $RepoRoot = Split-Path -Parent $PSScriptRoot }
 $RepoRoot = [IO.Path]::GetFullPath($RepoRoot)
 if (-not $InstallDir) { $InstallDir = Join-Path $RepoRoot 'install\windows-msvc-release' }
@@ -544,32 +636,16 @@ try {
     Copy-PctRuntimeDependencies -EntryFiles $runtimeEntries -Destination $packageRoot `
         -SearchDirectories @((Join-Path $InstallDir 'bin'), $QtBin) -DumpbinPath $Dumpbin
 
-    Write-PctStep 'Create the 7-Zip single-file self-extractor'
-    $archivePath = Join-Path $workRoot "$stagingPrefix.7z"
-    Push-Location $packageRoot
-    try {
-        $archiveResult = Invoke-PctNativeCommand -FilePath $SevenZip `
-            -ArgumentList @('a', '-t7z', "-mx$CompressionLevel", $archivePath, '*') -Quiet
-        if ($archiveResult.ExitCode -ne 0) {
-            throw "7-Zip compression failed:`n$($archiveResult.Output -join "`n")"
-        }
-    } finally {
-        Pop-Location
+    $requiredPaths = @()
+    if ($RequireCompleteSuite) {
+        $requiredPaths = @($applications | ForEach-Object { "$_.exe" }) + @('libexec/libredwg/dwg2dxf.exe')
     }
 
-    if ($RequireCompleteSuite) {
-        Write-PctStep 'Check the workbench and all six tools in the archive'
-        $listing = Invoke-PctNativeCommand -FilePath $SevenZip -ArgumentList @('l', '-slt', $archivePath) -Quiet
-        if ($listing.ExitCode -ne 0) { throw "Could not list the suite archive:`n$($listing.Output -join "`n")" }
-        $archivedPaths = @($listing.Output | ForEach-Object {
-            if ($_ -match '^Path = (.+)$') { $Matches[1].Replace('\', '/') }
-        })
-        $requiredPaths = @($applications | ForEach-Object { "$_.exe" }) + @('libexec/libredwg/dwg2dxf.exe')
-        foreach ($requiredPath in $requiredPaths) {
-            if ($requiredPath -notin $archivedPaths) {
-                throw "The suite archive is missing '$requiredPath'."
-            }
-        }
+    if (-not $CompareCompression) {
+        Write-PctStep 'Create the 7-Zip single-file self-extractor'
+        $archivePath = Join-Path $workRoot "$stagingPrefix.7z"
+        $null = New-PctPayloadArchive -SevenZip $SevenZip -PackageRoot $packageRoot `
+            -ArchivePath $archivePath -Level $CompressionLevel -RequiredPaths $requiredPaths
     }
 
     $configPath = Join-Path $workRoot 'sfxconfig.txt'
@@ -586,6 +662,13 @@ try {
     $iconSfxModule = Join-Path $workRoot 'icon.sfx'
     Copy-Item -LiteralPath $SfxModule -Destination $iconSfxModule
     Set-PctExecutableIcon -Executable $iconSfxModule -Icon $iconPath
+
+    if ($CompareCompression) {
+        Write-PctCompressionComparison -SevenZip $SevenZip -PackageRoot $packageRoot `
+            -WorkRoot $workRoot -OutDir $OutDir -ReportName "${App}_${Version}" `
+            -RequiredPaths $requiredPaths -IconSfxModule $iconSfxModule -ConfigPath $configPath
+        return
+    }
 
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
     $standaloneExecutable = Join-Path $OutDir "${App}_${Version}_standalone.exe"
