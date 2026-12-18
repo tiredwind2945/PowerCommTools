@@ -8,6 +8,15 @@ target_link_libraries(powercommtools_modbus
 )
 qt_extract_metatypes(powercommtools_modbus)
 
+set(_modbus_guide "${PROJECT_SOURCE_DIR}/docs/design/modbusguide.md")
+set_source_files_properties("${_modbus_guide}" PROPERTIES QT_RESOURCE_ALIAS docs/modbusguide.md)
+set(_modbus_guide_images)
+foreach(_image IN ITEMS tcp.png rtu.png simulator.png)
+    set(_image_path "${PROJECT_SOURCE_DIR}/docs/images/modbus/${_image}")
+    set_source_files_properties("${_image_path}" PROPERTIES QT_RESOURCE_ALIAS "docs/images/${_image}")
+    list(APPEND _modbus_guide_images "${_image_path}")
+endforeach()
+
 qt_add_qml_module(powercommtools_modbusqml
     STATIC
     URI PowerComm.Modbus
@@ -20,10 +29,12 @@ qt_add_qml_module(powercommtools_modbusqml
         TARGET powercommtools_servicesqml
     QML_FILES ${powercommtools_modbus_qml_files}
     SOURCES ${powercommtools_modbus_qml_types}
+    RESOURCES "${_modbus_guide}" ${_modbus_guide_images}
 )
 
 target_link_libraries(powercommtools_modbusqml PRIVATE
     powercommtools_modbus
+    powercommtools_documentation
     Qt6::Core
     Qt6::Gui
     Qt6::Qml

@@ -7,6 +7,7 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QMetaMethod>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QLocalSocket>
@@ -26,6 +27,20 @@
 
 namespace {
 
+bool dispatchOptionalWindowHook(QWindow *window, const char *signature)
+{
+    const auto *meta = window->metaObject();
+    const int index = meta->indexOfMethod(signature);
+    if (index < 0)
+        return false;
+
+    // A recognized hook owns the operation; do not raise or close the wrong window
+    // if its invocation fails.
+    if (!meta->method(index).invoke(window, Qt::DirectConnection))
+        qWarning("Could not invoke workbench window hook %s", signature);
+    return true;
+}
+
 void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
                         const QByteArray &endpoint, const QByteArray &token)
 {
@@ -42,6 +57,8 @@ void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
         while (socket->canReadLine() && window) {
             const QByteArray command = socket->readLine(64).trimmed();
             if (command == "raise") {
+                if (dispatchOptionalWindowHook(window.data(), "workbenchRaise()"))
+                    continue;
                 // Clearing minimized preserves an underlying maximized state.
                 if (window->windowStates().testFlag(Qt::WindowMinimized))
                     window->setWindowStates(window->windowStates() & ~Qt::WindowMinimized);
@@ -56,8 +73,9 @@ void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
                               + command.mid(8) + '\n');
                 socket->flush();
             } else if (command == "close") {
-                // Use the regular QML closing path, including asynchronous cleanup.
-                window->close();
+                if (!dispatchOptionalWindowHook(window.data(), "workbenchRequestClose()"))
+                    // Use the regular QML closing path, including asynchronous cleanup.
+                    window->close();
             } else {
                 socket->abort();
                 return;

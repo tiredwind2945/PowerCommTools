@@ -21,9 +21,11 @@ ApplicationWindow {
     property bool showModeInTitleBar: true
     property bool modeSelectionInitialized: false
     property bool documentationButtonVisible: false
+    property string secondaryActionText: ""
     property list<QtObject> diagnosticLogControllers: []
     property var themeModes: ["standard", "light", "dark"]
-    readonly property string activeModeTitle: modeTitle(activeModeId)
+    property string fixedModeTitle: ""
+    readonly property string activeModeTitle: fixedModeTitle || modeTitle(activeModeId)
     readonly property string titleBarText:
         !showModeInTitleBar ? applicationTitle
         : activeModeTitle.length > 0
@@ -34,6 +36,7 @@ ApplicationWindow {
 
     signal modeActivated(string modeId)
     signal documentationRequested()
+    signal secondaryActionRequested()
 
     // 设置弹窗内的日志诊断结果提示；不改写工作区状态。
     property string logOperationState: ""
@@ -72,13 +75,17 @@ ApplicationWindow {
         return pageHost.children.length > 0 ? pageHost.children[0] : null
     }
 
-    function workbenchCanClose() {
+    function windowSnapshotsCanClose() {
         for (let index = 0; index < diagnosticLogControllers.length; ++index) {
             const controller = diagnosticLogControllers[index]
             if (controller && controller.snapshotUnsaved)
                 return false
         }
         return true
+    }
+
+    function workbenchCanClose() {
+        return windowSnapshotsCanClose()
     }
 
     function completeClose() {
@@ -141,7 +148,7 @@ ApplicationWindow {
     onModeOptionsChanged: Qt.callLater(initializeModeSelection)
     onThemeModesChanged: ensureAllowedTheme()
     onClosing: close => {
-        if (!closeAfterCleanup && !discardUnsavedSnapshot && !workbenchCanClose()) {
+        if (!closeAfterCleanup && !discardUnsavedSnapshot && !windowSnapshotsCanClose()) {
             close.accepted = false
             unsavedSnapshotDialog.open()
             return
@@ -189,7 +196,7 @@ ApplicationWindow {
         titleBarItem: titleBar
         maximizeButtonItem: maximizeButton
         darkFrame: Theme.darkPalette
-        interactiveItems: [documentationButton, settingsButton, minimizeButton, closeButton]
+        interactiveItems: [secondaryActionButton, documentationButton, settingsButton, minimizeButton, closeButton]
     }
 
     Rectangle {
@@ -227,6 +234,16 @@ ApplicationWindow {
                         font.weight: Font.Bold
                     }
                     Item { Layout.fillWidth: true }
+                    AppButton {
+                        id: secondaryActionButton
+                        objectName: "btn_window_secondary_action"
+                        visible: window.secondaryActionText.length > 0 && !window.modeSelectorVisible
+                        text: window.secondaryActionText
+                        compact: true
+                        subtle: true
+                        implicitHeight: 32
+                        onClicked: window.secondaryActionRequested()
+                    }
                     AppButton {
                         id: documentationButton
                         objectName: "btn_window_documentation"
@@ -586,6 +603,7 @@ ApplicationWindow {
         readonly property string iconName: window.applicationTitle === "PowerComm104" ? "powercomm104"
                                            : window.applicationTitle === "PowerComm61850" ? "powercomm61850"
                                            : window.applicationTitle === "PowerCommModbus" ? "powercommmodbus"
+                                           : window.applicationTitle === "PowerComm103" ? "powercomm103"
                                            : "app"
         property string feedbackText: ""
         property bool feedbackIsError: false

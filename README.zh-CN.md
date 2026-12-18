@@ -13,6 +13,7 @@
 | **PowerComm104** | 作为 IEC 104 客户端联调，用点表核对总召和变位；也可启动模拟服务端，将原始帧和通信事件对照查看。 |
 | **PowerComm61850** | 导入 SCL 模型，查看 IED 数据对象、读取 MMS 点值、查看报告订阅；也可根据模型启动模拟服务端。 |
 | **PowerCommModbus** | Modbus TCP / RTU 主站调试，或通过内置电表模板在本机回环模拟 TCP 设备。 |
+| **PowerComm103**（可选构建） | IEC 103 串口主站诊断，或模拟保护装置供主站总召、读取当前值及带时标 SOE。 |
 | **文件浏览** | 查看 SCL 工程模型、SVG/DWG 图纸和 COMTRADE 波形；多个文件可以在独立标签页中保留。 |
 | **网络调试** | 从指定本机源地址做 Ping 和 TCP 检测，查看网卡、IPv4 路由和本机 ARP 缓存。 |
 
@@ -25,7 +26,7 @@
 - **独立协议工具下载：** [夸克网盘](https://pan.quark.cn/s/8d6b90b0339f?pwd=m7XY)（提取码：`m7XY`）。独立版与工作台完整套件不同。
 - **构建完整套件：** [Windows / Linux 构建说明](docs/build.md)。项目使用 Qt 6.10、Qt Quick/QML、C++17 和 CMake；协议和文件解析复用 PowerCommFramework。
 
-下方四段实录拍摄于 Modbus 接入工作台前。IEC 103 暂未开放。Modbus 用法见 [TCP 主站](docs/design/modbustcp.md)、[RTU 主站](docs/design/modbusrtu.md)及[本机 TCP 设备模拟](docs/design/modbustcpsimulator.md)。
+下方四段实录拍摄于 Modbus 接入工作台前。103 使用说明见 [串口主站诊断](docs/design/iec103master.md)。Modbus 可从标题栏离线打开 [使用说明](docs/design/modbusguide.md)。开发细节见 [TCP 主站](docs/design/modbustcp.md)、[RTU 主站](docs/design/modbusrtu.md)及[本机 TCP 设备模拟](docs/design/modbustcpsimulator.md)。
 
 ## 四个工具实录
 

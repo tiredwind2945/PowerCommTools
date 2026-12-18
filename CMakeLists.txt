@@ -26,6 +26,15 @@ set(POWERCOMM_FOUNDATION_SOURCE_DIR
 set(POWERCOMMCORE_SOURCE_DIR
     "${POWERCOMM_FRAMEWORK_SOURCE_DIR}/core" CACHE PATH
     "PowerCommCore source directory")
+# 103 needs the diagnostic master session, not merely the older parser target.
+# Older Framework source pins and installed SDKs stay opt-in compatible.
+set(_powercommtools_iec103_default OFF)
+if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/include/powercomm/iec103/iec103diagnosticmaster.h")
+    set(_powercommtools_iec103_default ON)
+endif()
+option(POWERCOMMTOOLS_BUILD_IEC103_APP "Build the standalone PowerComm103 application"
+    ${_powercommtools_iec103_default})
+unset(_powercommtools_iec103_default)
 set(POWERCOMM_LIBREDWG_SOURCE_DIR
     "${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/libredwg" CACHE PATH
     "Vendored LibreDWG source directory")
@@ -99,7 +108,12 @@ if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
     set(POWERCOMM_BUILD_DATA ON CACHE BOOL "Build PowerCommCore Data" FORCE)
     set(POWERCOMM_BUILD_SCL_DATA ON CACHE BOOL "Build PowerCommCore SCL data" FORCE)
     set(POWERCOMM_BUILD_XLSX ON CACHE BOOL "Build PowerCommCore XLSX" FORCE)
-    set(POWERCOMM_BUILD_IEC103 OFF CACHE BOOL "Build PowerCommCore IEC103" FORCE)
+    if(POWERCOMMTOOLS_BUILD_IEC103_APP
+       AND NOT EXISTS "${POWERCOMMCORE_SOURCE_DIR}/include/powercomm/iec103/iec103diagnosticmaster.h")
+        message(FATAL_ERROR "PowerComm103 requires a PowerCommCore checkout containing iec103diagnosticmaster.h; update Framework or disable POWERCOMMTOOLS_BUILD_IEC103_APP")
+    endif()
+    set(POWERCOMM_BUILD_IEC103 ${POWERCOMMTOOLS_BUILD_IEC103_APP}
+        CACHE BOOL "Build PowerCommCore IEC103" FORCE)
     set(POWERCOMM_BUILD_IEC104 ON CACHE BOOL "Build PowerCommCore IEC104" FORCE)
     set(POWERCOMM_BUILD_MODBUS ON CACHE BOOL "Build PowerCommCore Modbus" FORCE)
     set(POWERCOMM_BUILD_FILETRANSFER OFF CACHE BOOL
@@ -115,7 +129,12 @@ if(EXISTS "${POWERCOMMCORE_SOURCE_DIR}/CMakeLists.txt")
     add_subdirectory("${POWERCOMMCORE_SOURCE_DIR}"
         "${CMAKE_CURRENT_BINARY_DIR}/powercommcore" EXCLUDE_FROM_ALL)
 else()
-    find_package(PowerCommCore CONFIG REQUIRED COMPONENTS Data SclData IEC104 IEC61850Client IEC61850Server Modbus)
+    set(_powercommtools_core_components Data SclData IEC104 IEC61850Client IEC61850Server Modbus)
+    if(POWERCOMMTOOLS_BUILD_IEC103_APP)
+        list(APPEND _powercommtools_core_components IEC103)
+    endif()
+    find_package(PowerCommCore CONFIG REQUIRED COMPONENTS ${_powercommtools_core_components})
+    unset(_powercommtools_core_components)
 endif()
 
 include(cmake/libredwg.cmake)
@@ -128,7 +147,7 @@ if(TARGET powercommtools)
 endif()
 
 set(_powercommtools_gui_targets)
-foreach(_target IN ITEMS powercommtools powercomm104 powercomm61850 powercommmodbus powercommfiles powercommnetwork)
+foreach(_target IN ITEMS powercommtools powercomm104 powercomm61850 powercommmodbus powercomm103 powercommfiles powercommnetwork)
     if(TARGET ${_target})
         list(APPEND _powercommtools_gui_targets ${_target})
     endif()

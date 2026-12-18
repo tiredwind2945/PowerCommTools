@@ -39,7 +39,7 @@ ApplicationWindow {
         { id: 0, name: "PowerComm104", detail: qsTr("IEC 104 通信调试"), protocolCode: "104" },
         { id: 1, name: "PowerComm61850", detail: qsTr("IEC 61850 MMS 通信调试"), protocolCode: "61850" },
         { id: 4, name: "PowerCommModbus", detail: "Modbus TCP / RTU", protocolCode: "MOD" },
-        { id: -2, name: "PowerComm103", detail: "IEC 60870-5-103", protocolCode: "103", planned: true }
+        { id: 5, name: "PowerComm103", detail: "IEC 60870-5-103", protocolCode: "103", planned: !workbench.iec103Enabled }
     ]
     readonly property var utilityTools: [
         { id: 2, name: qsTr("文件浏览"), detail: qsTr("打开并查看本地工程文件"), icon: "file-browser.svg" },
@@ -150,7 +150,7 @@ ApplicationWindow {
                 Layout.alignment: Qt.AlignVCenter
                 Loader {
                     anchors.fill: parent
-                    sourceComponent: entry.tool.protocolCode === "103" ? planned103
+                    sourceComponent: entry.planned && entry.tool.protocolCode === "103" ? planned103
                                      : entry.tool.protocolCode ? protocolBadge : utilityIcon
                 }
                 Component {

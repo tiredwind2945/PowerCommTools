@@ -10,7 +10,12 @@ version="${PACKAGE_VERSION:-0.1.0}"
 package_name="PowerCommTools_${version}_linux_x64"
 package_root="$output_dir/$package_name"
 
-apps=("PowerCommTools" "PowerComm104" "PowerComm61850" "PowerCommModbus" "PowerCommFiles" "PowerCommNetwork")
+# Except for 103, these entries are needed for a complete suite package.
+suite_apps=("PowerCommTools" "PowerComm104" "PowerComm61850" "PowerCommModbus" "PowerCommFiles" "PowerCommNetwork")
+apps=("${suite_apps[@]}")
+if [ -x "$install_dir/bin/PowerComm103" ]; then
+    apps+=("PowerComm103")
+fi
 
 found_app=0
 for app in "${apps[@]}"; do
@@ -24,7 +29,7 @@ fi
 
 # A suite must ship every launchable entry alongside the workbench.
 if [ -x "$install_dir/bin/PowerCommTools" ]; then
-    for app in "${apps[@]}"; do
+    for app in "${suite_apps[@]}"; do
         [ -x "$install_dir/bin/$app" ] || {
             echo "工作台发布包缺少 $app；请安装完整工具集。" >&2
             exit 1

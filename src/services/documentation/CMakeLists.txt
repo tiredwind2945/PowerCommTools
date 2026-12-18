@@ -1,0 +1,3 @@
+add_library(powercommtools_documentation STATIC toolguide.cpp toolguide.h)
+target_include_directories(powercommtools_documentation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(powercommtools_documentation PUBLIC Qt6::Core)

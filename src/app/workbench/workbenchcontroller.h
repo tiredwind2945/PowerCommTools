@@ -11,6 +11,7 @@ class QProcess;
 class WorkbenchController final : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool iec103Enabled READ iec103Enabled CONSTANT)
     Q_PROPERTY(int revision READ revision NOTIFY toolsChanged)
     Q_PROPERTY(bool hasActiveTools READ hasActiveTools NOTIFY toolsChanged)
     Q_PROPERTY(bool closing READ closing NOTIFY toolsChanged)
@@ -18,6 +19,7 @@ class WorkbenchController final : public QObject
 
 public:
     explicit WorkbenchController(QObject *parent = nullptr);
+    bool iec103Enabled() const;
     int revision() const { return m_revision; }
     bool hasActiveTools() const;
     bool closing() const { return m_closing; }
@@ -51,7 +53,7 @@ private:
     void changed();
     void finishShutdownIfIdle();
 
-    std::array<Tool, 5> m_tools;
+    std::array<Tool, 6> m_tools;
     QLocalServer *m_server;
     QString m_notice;
     int m_revision = 0;

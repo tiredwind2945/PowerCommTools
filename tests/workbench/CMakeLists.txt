@@ -9,6 +9,6 @@ if(Python3_Interpreter_FOUND AND POWERCOMM_XVFB_RUN AND POWERCOMM_XAUTH
     add_test(NAME workbenchlauncherlifecycle
         COMMAND "${POWERCOMM_XVFB_RUN}" -a -s "-screen 0 1600x1000x24"
                 "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/smoke_x11.py"
-                "$<TARGET_FILE_DIR:powercommtools>" "$<TARGET_EXISTS:powercommmodbus>")
+                "$<TARGET_FILE_DIR:powercommtools>" "$<TARGET_EXISTS:powercommmodbus>" "$<TARGET_EXISTS:powercomm103>")
     set_tests_properties(workbenchlauncherlifecycle PROPERTIES TIMEOUT 90)
 endif()

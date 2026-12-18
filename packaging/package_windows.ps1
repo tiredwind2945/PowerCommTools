@@ -12,6 +12,9 @@ if (-not $InstallDir) { $InstallDir = Join-Path $repoRoot 'install\windows-msvc-
 if (-not $OutputDir) { $OutputDir = Join-Path $repoRoot 'dist' }
 
 $applications = @('PowerCommTools', 'PowerComm104', 'PowerComm61850', 'PowerCommModbus', 'PowerCommFiles', 'PowerCommNetwork')
+if (Test-Path -LiteralPath (Join-Path $InstallDir 'bin\PowerComm103.exe') -PathType Leaf) {
+    $applications += 'PowerComm103'
+}
 $deployTool = Join-Path $QtBin 'windeployqt6.exe'
 foreach ($app in $applications) {
     $application = Join-Path $InstallDir "bin\$app.exe"

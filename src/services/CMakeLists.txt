@@ -8,6 +8,7 @@ target_include_directories(powercommtools_settings PUBLIC
 target_link_libraries(powercommtools_settings PUBLIC Qt6::Core)
 
 add_subdirectory(communicationlog)
+add_subdirectory(documentation)
 add_subdirectory(language)
 add_subdirectory(theme)
 

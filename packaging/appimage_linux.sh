@@ -11,7 +11,7 @@ icons_dir="${3:-$(cd "$(dirname "$0")/../src/resources/icons" && pwd)}"
 version="$(basename "$package_root" | sed 's/^PowerCommTools_//; s/_linux_x64$//')"
 version="${version:-0.1.0}"
 
-apps=("PowerCommTools" "PowerComm104" "PowerComm61850" "PowerCommModbus")
+apps=("PowerCommTools" "PowerComm104" "PowerComm61850" "PowerCommModbus" "PowerComm103")
 work_dir="$output_dir/.appimage-build"
 
 for d in bin lib plugins Qml; do
@@ -38,6 +38,9 @@ for app in "${apps[@]}"; do
             }
             cp "$package_root/bin/$child" "$app_dir/usr/bin/"
         done
+        if [ -x "$package_root/bin/PowerComm103" ]; then
+            cp "$package_root/bin/PowerComm103" "$app_dir/usr/bin/"
+        fi
     fi
     cp -r "$package_root/lib/." "$app_dir/usr/lib/"
     cp -r "$package_root/plugins" "$app_dir/usr/"

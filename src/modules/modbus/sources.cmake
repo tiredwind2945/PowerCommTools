@@ -1,5 +1,6 @@
 set(powercommtools_modbus_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/ModbusWorkspace.qml
+    ${CMAKE_CURRENT_LIST_DIR}/ModbusGuideDialog.qml
     ${CMAKE_CURRENT_LIST_DIR}/ModbusTcpPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/ModbusRtuPage.qml
     ${CMAKE_CURRENT_LIST_DIR}/ModbusTcpSimulatorPage.qml
@@ -25,4 +26,6 @@ set(powercommtools_modbus_sources
 
 set(powercommtools_modbus_qml_types
     ${CMAKE_CURRENT_LIST_DIR}/modbusqmltypes.h
+    ${CMAKE_CURRENT_LIST_DIR}/modbusguide.h
+    ${CMAKE_CURRENT_LIST_DIR}/modbusguide.cpp
 )

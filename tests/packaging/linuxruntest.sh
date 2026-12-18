@@ -5,7 +5,7 @@ work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 export TEST_QT="$work/qt"
 mkdir -p "$work/install/bin" "$work/out" "$work/tools" "$TEST_QT"/{bin,lib,libexec,qml,plugins/platforms,plugins/imageformats,plugins/iconengines}
-for app in PowerComm104 PowerComm61850 PowerCommModbus; do
+for app in PowerComm104 PowerComm61850 PowerCommModbus PowerComm103; do
     printf '#!/usr/bin/env bash\nprintf "%%s:%%s\\n" "$(basename "$0")" "$*"\n' > "$work/install/bin/$app"
     chmod +x "$work/install/bin/$app"
 done
@@ -59,7 +59,7 @@ if collect_application_runtime "$work/install/bin/PowerComm104" "$work/other" "$
 unset TEST_QT_LIBRARY
 bash "$root/packaging/checklinuxqt.sh"
 if TEST_MISSING=1 bash "$root/packaging/checklinuxqt.sh"; then exit 1; fi
-for app in PowerComm104 PowerComm61850 PowerCommModbus; do
+for app in PowerComm104 PowerComm61850 PowerCommModbus PowerComm103; do
     bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" "$app" 1.2.3
     output="$(bash "$work/out/${app}_1.2.3.run" argument)"
     [ "$output" = "$app:argument" ]
@@ -74,7 +74,7 @@ echo 'Linux .run packaging tests passed'
 # AppImage staging includes them, while standalones keep only their own binary.
 image_input="$work/PowerCommTools_1.2.3_linux_x64"
 mkdir -p "$image_input"/{bin,lib,plugins,Qml} "$work/images"
-for app in PowerCommTools PowerComm104 PowerComm61850 PowerCommModbus PowerCommFiles PowerCommNetwork; do
+for app in PowerCommTools PowerComm104 PowerComm61850 PowerCommModbus PowerCommFiles PowerCommNetwork PowerComm103; do
     printf '#!/bin/sh\nexit 0\n' > "$image_input/bin/$app"
     chmod +x "$image_input/bin/$app"
 done
@@ -86,8 +86,13 @@ IMAGE
 chmod +x "$work/tools/appimagetool"
 bash "$root/packaging/appimage_linux.sh" "$image_input" "$work/images"
 cmp -s "$work/images/PowerCommTools-1.2.3-x86_64.AppImage" <(printf '%s\n' \
-    PowerComm104 PowerComm61850 PowerCommFiles PowerCommModbus PowerCommNetwork PowerCommTools)
+    PowerComm103 PowerComm104 PowerComm61850 PowerCommFiles PowerCommModbus PowerCommNetwork PowerCommTools)
 [ "$(cat "$work/images/PowerCommModbus-1.2.3-x86_64.AppImage")" = PowerCommModbus ]
+[ "$(cat "$work/images/PowerComm103-1.2.3-x86_64.AppImage")" = PowerComm103 ]
+rm "$image_input/bin/PowerComm103"
+bash "$root/packaging/appimage_linux.sh" "$image_input" "$work/images-legacy"
+cmp -s "$work/images-legacy/PowerCommTools-1.2.3-x86_64.AppImage" <(printf '%s\n' \
+    PowerComm104 PowerComm61850 PowerCommFiles PowerCommModbus PowerCommNetwork PowerCommTools)
 rm "$image_input/bin/PowerCommModbus"
 if bash "$root/packaging/appimage_linux.sh" "$image_input" "$work/missing-images"; then exit 1; fi
 if bash "$root/packaging/package_linux.sh" "$image_input" "$work/missing-suite"; then exit 1; fi

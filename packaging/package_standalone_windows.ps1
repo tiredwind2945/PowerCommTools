@@ -6,7 +6,7 @@ Creates a single-file Windows package for an installed PowerCommTools Release ap
 Stages the selected executable, deploys its Qt/QML runtime, recursively closes
 DLL dependencies, and emits a 7-Zip self-extracting executable under dist.
 Supported applications: PowerCommTools, PowerComm104, PowerComm61850,
-PowerCommModbus.
+PowerCommModbus or PowerComm103.
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps1
@@ -19,7 +19,7 @@ powershell -ExecutionPolicy Bypass -File packaging/package_standalone_windows.ps
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('PowerCommTools', 'PowerComm104', 'PowerComm61850', 'PowerCommModbus')]
+    [ValidateSet('PowerCommTools', 'PowerComm104', 'PowerComm61850', 'PowerCommModbus', 'PowerComm103')]
     [string]$App = 'PowerCommTools',
     [switch]$Build,
     [ValidateRange(1, 1024)]
@@ -424,6 +424,9 @@ if ($Build) {
 $applications = @($App)
 if ($App -eq 'PowerCommTools') {
     $applications += @('PowerComm104', 'PowerComm61850', 'PowerCommModbus', 'PowerCommFiles', 'PowerCommNetwork')
+    if (Test-Path -LiteralPath (Join-Path $InstallDir 'bin\PowerComm103.exe') -PathType Leaf) {
+        $applications += 'PowerComm103'
+    }
     $libreDwgRuntime = Join-Path $InstallDir 'libexec\libredwg'
     if (-not (Test-Path -LiteralPath (Join-Path $libreDwgRuntime 'dwg2dxf.exe') -PathType Leaf)) {
         throw "Installed LibreDWG runtime not found: $libreDwgRuntime. Run cmake --install first or pass -Build."
@@ -454,6 +457,7 @@ $iconFile = switch ($App) {
     'PowerComm104' { 'powercomm104.ico' }
     'PowerComm61850' { 'powercomm61850.ico' }
     'PowerCommModbus' { 'powercommmodbus.ico' }
+    'PowerComm103' { 'powercomm103.ico' }
 }
 $iconPath = Join-Path $RepoRoot "src\resources\icons\$iconFile"
 if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) {

@@ -87,6 +87,7 @@ private slots:
     void followsSelectionWithoutLeakingUnrelatedFrames();
     void evidenceNavigationClearsFiltersAndLocatesFrames();
     void navigatesFromBusinessCorrelationWithinExactSession();
+    void navigationPublishesPendingEvidenceUnlessPaused();
     void diagnosticEvidencePreservesUnknownsAndAssociation();
     void frameAssociationRequiresExactScope();
     void exposesDisplayLabelsWithoutChangingFilterKeys();
@@ -292,6 +293,25 @@ void CommunicationLogTest::navigatesFromBusinessCorrelationWithinExactSession()
     QCOMPARE(controller.selectedFrameSummary(), QStringLiteral("frame-2"));
     QCOMPARE(eventPositions.size(), 1);
     QCOMPARE(framePositions.size(), 1);
+}
+
+void CommunicationLogTest::navigationPublishesPendingEvidenceUnlessPaused()
+{
+    CommunicationLogController controller;
+    controller.setBufferingLimits(20, 20, 1000);
+    QVERIFY(controller.enqueueEvent(eventRecord(1, "ch-a", "new-soe")));
+    QVERIFY(controller.enqueueFrame(frameRecord(1, -1, "new-soe")));
+    QCOMPARE(controller.frameTotalCount(), 0);
+
+    controller.setPaused(true);
+    QVERIFY(!controller.navigateToRelatedFrames("IEC104", "ch-a", "session-1", "new-soe"));
+    QCOMPARE(controller.frameTotalCount(), 0);
+    QCOMPARE(controller.pendingFrameCount(), 1);
+
+    controller.setPaused(false);
+    QVERIFY(controller.navigateToRelatedFrames("IEC104", "ch-a", "session-1", "new-soe"));
+    QCOMPARE(controller.selectedFrameSummary(), QStringLiteral("frame-1"));
+    QCOMPARE(controller.pendingFrameCount(), 0);
 }
 
 void CommunicationLogTest::eventModelFiltersSelectsAndTrims()

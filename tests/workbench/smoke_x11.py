@@ -203,9 +203,13 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
         else:
             click(workbench, 220, 236, double=True)
             assert not windows("PowerCommModbus")
-        click(workbench, 620, 236, double=True)
-        assert not windows("PowerComm103")
-        print("PASS: planned IEC 103 card does not launch a tool", flush=True)
+        iec103_enabled = len(sys.argv) >= 4 and sys.argv[3] == "1"
+        if iec103_enabled:
+            targets.insert(2, ("PowerComm103", 620, 236))
+        else:
+            click(workbench, 620, 236, double=True)
+            assert not windows("PowerComm103")
+            print("PASS: disabled IEC 103 card does not launch a tool", flush=True)
         opened = {}
         for prefix, x, y in targets:
             click(workbench, x, y, double=True)
@@ -218,12 +222,67 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
             assert windows(prefix) == [opened[prefix]]
         print("PASS: repeated double-click reuses each original window", flush=True)
 
+        if iec103_enabled:
+            entry103 = opened["PowerComm103"]
+            pid103 = process_id(entry103)
+            entry_title = "PowerComm103 · 选择工作模式"
+            master_title = "PowerComm103 · 主站调试"
+            station_title = "PowerComm103 · 装置模拟"
+            assert not windows(master_title) and not windows(station_title)
+
+            def dimensions(w):
+                info = subprocess.check_output(["xwininfo", "-id", str(w)], text=True)
+                return (int(re.search(r"Width:\s*(\d+)", info)[1]),
+                        int(re.search(r"Height:\s*(\d+)", info)[1]))
+
+            def select_103(w, role):
+                width, height = dimensions(w)
+                click(w, int(width * (0.35 if role == "master" else 0.65)), height // 2)
+                press(w, "Return")
+
+            def open_103_entry(w):
+                width, _ = dimensions(w)
+                click(w, width - 294, 22)
+                return wait_for(lambda: windows(entry_title), "Missing 103 mode entry")[0]
+
+            select_103(entry103, "master")
+            main103 = wait_for(lambda: windows(master_title), "Missing 103 master mode")[0]
+            assert not windows(entry_title)
+            entry103 = open_103_entry(main103)
+            assert not windows(station_title), "A mode window opened another mode directly"
+            select_103(entry103, "station")
+            station103 = wait_for(lambda: windows(station_title), "Missing 103 station window")[0]
+            assert process_id(station103) == process_id(main103) == pid103
+
+            # Rapid back-and-forth requests can only raise the fixed entry and role windows.
+            for idx in range(12):
+                entry103 = open_103_entry(main103 if idx % 2 == 0 else station103)
+                assert set(windows("PowerComm103")) == {entry103, main103, station103}
+                select_103(entry103, "station" if idx % 2 == 0 else "master")
+                wait_for(lambda: not windows(entry_title), "103 entry did not hide after choosing a mode")
+                assert set(windows("PowerComm103")) == {main103, station103}
+
+            close(main103)
+            wait_for(lambda: not windows(master_title), "Master window did not close")
+            assert windows(station_title) == [station103]
+            click(workbench, 620, 236, double=True)
+            entry103 = wait_for(lambda: windows(entry_title), "Workbench did not return to the fixed 103 entry")[0]
+            assert windows(station_title) == [station103] and not windows(master_title)
+            select_103(entry103, "master")
+            main103 = wait_for(lambda: windows(master_title), "Master window did not reopen")[0]
+            assert process_id(main103) == pid103
+            assert windows(station_title) == [station103]
+            print("PASS: 103 entry exclusively owns two role windows; alternating clicks do not duplicate them",
+                  flush=True)
+
         first_pid = process_id(opened[targets[0][0]])
         close(opened[targets[0][0]])
         # Mapping can disappear before the launcher receives QProcess::finished.
         wait_for(lambda: not windows(targets[0][0]) and not Path(f"/proc/{first_pid}").exists(),
                  "104 did not finish closing")
-        assert all(windows(p) == [opened[p]] for p, _, _ in targets[1:])
+        assert all(windows(p) == [opened[p]] for p, _, _ in targets[1:] if p != "PowerComm103")
+        if iec103_enabled:
+            assert set(windows("PowerComm103")) == {main103, station103}
         click(workbench, targets[0][1], targets[0][2], double=True)
         wait_for(lambda: windows(targets[0][0]), "104 did not reopen")
         screenshot(workbench, "workbench-running.png")

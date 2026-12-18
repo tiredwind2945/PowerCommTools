@@ -8,15 +8,18 @@
 - `package_windows.ps1`：消费 `install/windows-msvc-release`，用 Qt 6
   `windeployqt` 收集 QML 和运行库，并在 `dist/` 生成 ZIP。
 - `package_standalone_windows.ps1`：消费同一 Release 安装树，按 `-App` 选择
-  `PowerCommTools`、`PowerComm104`、`PowerComm61850` 或 `PowerCommModbus`（默认完整工具集），
-  独立协议包只收集对应程序所需的运行库；默认工具集另外包含五个工作台子程序及 LibreDWG。
+  `PowerCommTools`、`PowerComm104`、`PowerComm61850`、`PowerCommModbus` 或 `PowerComm103`（默认完整工具集）。
+  独立协议包只收集对应程序所需的运行库；工具集打包另外保留已构建的工作台子程序及 LibreDWG。
   脚本输出
   `dist/<App>_<version>_standalone.exe` 单文件自解压启动程序。脚本优先使用仓库内
   `packaging/tools/7zSD.sfx`，其余环境可通过 `-SfxModule <path>` 显式指定；
   SFX 模块的来源、版本与许可证见 [tools/README.md](tools/README.md)。
 - `package_linux.sh`：消费已安装的套件或独立程序，生成 Linux 目录包或压缩包。
-  `appimage_linux.sh` 可将目录包转换为 AppImage；套件 AppImage 包含五个子程序。
-- `packagerunlinux.sh`：从安装树生成独立的 104、61850 或 Modbus 自解压程序。
-  GitLab 为三者生成作业产物；自动上传只覆盖 104 和 61850。
+  `appimage_linux.sh` 可将目录包转换为 AppImage；套件 AppImage 包含工作台子程序。
+- `packagerunlinux.sh`：从安装树生成独立的 104、61850、Modbus 或 103 自解压程序。
+  GitLab 的现有产物和自动上传范围不变；103 可从支持诊断主站的安装树单独打包。
+
+103 需构建并安装 `PowerComm103`；CMake 开关为 `POWERCOMMTOOLS_BUILD_IEC103_APP`。
+未安装 103 的套件仍可打包，工作台不会提供可启动的 103 工具。
 
 打包脚本不应把 `.build/` 当作稳定输入。先执行安装，再从 `install/` 组装发布包。

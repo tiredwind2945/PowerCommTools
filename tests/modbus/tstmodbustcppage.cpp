@@ -23,6 +23,7 @@ class ModbusTcpPageTest : public QObject
 
 private slots:
     void init();
+    void canReadAndSearchBundledGuide();
     void loadsAndKeepsVisibleStateConsistent();
     void sendsEditedAddressAndCommitsEndpointAsOne();
     void simulatorTrialIsManualAndDoesNotReplaceTemplates();
@@ -36,6 +37,43 @@ void ModbusTcpPageTest::init()
     settings.remove(QStringLiteral("protocols/modbus/tcprequests"));
     settings.remove(QStringLiteral("protocols/modbus/tcpSimulator"));
     settings.sync();
+}
+
+void ModbusTcpPageTest::canReadAndSearchBundledGuide()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine,
+        QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Modbus/ModbusGuideDialog.qml")));
+    QQuickWindow window;
+    window.resize(980, 650);
+    window.show();
+    QScopedPointer<QObject> guide(component.create());
+    QVERIFY2(guide, qPrintable(component.errorString()));
+    QVERIFY(guide->setProperty("parent", QVariant::fromValue(window.contentItem())));
+    QVERIFY(QMetaObject::invokeMethod(guide.data(), "open"));
+    QTRY_VERIFY(guide->property("visible").toBool());
+    auto *directory = guide->findChild<QObject *>(QStringLiteral("lsv_modbus_documentation_directory"));
+    auto *search = guide->findChild<QObject *>(QStringLiteral("le_modbus_documentation_search"));
+    auto *body = guide->findChild<QObject *>(QStringLiteral("txt_modbus_documentation"));
+    auto *figure = guide->findChild<QObject *>(QStringLiteral("img_modbus_documentation"));
+    QVERIFY(directory && search && body && figure);
+    QTRY_COMPARE(directory->property("count").toInt(), 5);
+    QVERIFY(body->property("readOnly").toBool());
+
+    QVERIFY(search->setProperty("text", QStringLiteral("230.5 V")));
+    QTRY_VERIFY(directory->property("count").toInt() > 0);
+    QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
+    QTRY_COMPARE(body->property("selectedText").toString(), QStringLiteral("230.5 V"));
+    QVERIFY(body->property("text").toString().contains(QStringLiteral("用主站试读")));
+
+    QVERIFY(search->setProperty("text", QStringLiteral("not-a-modbus-guide-topic")));
+    QTRY_COMPARE(directory->property("count").toInt(), 0);
+    QVERIFY(search->setProperty("text", QString{}));
+    QTRY_COMPARE(directory->property("count").toInt(), 5);
+    QVERIFY(QMetaObject::invokeMethod(guide.data(), "selectChapter", 3));
+    QCOMPARE(guide->property("selectedChapter").toInt(), 3);
+    QTRY_COMPARE(figure->property("status").toInt(), 1); // Embedded simulator screenshot.
+    QVERIFY(QMetaObject::invokeMethod(guide.data(), "close"));
 }
 
 void ModbusTcpPageTest::loadsAndKeepsVisibleStateConsistent()

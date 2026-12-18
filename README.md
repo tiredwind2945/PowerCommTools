@@ -13,6 +13,7 @@ Desktop tools for substation commissioning and troubleshooting. Test **IEC 60870
 | **PowerComm104** | Connect as an IEC 104 client, compare live values against a point list, or run a simulated server. Inspect raw frames alongside session events. |
 | **PowerComm61850** | Load an SCL model, browse IED data objects, read MMS values, and inspect report subscriptions. Use the server simulator to test against a local model. |
 | **PowerCommModbus** | Use Modbus TCP or RTU master diagnostics, or run a loopback-only TCP device simulator with a built-in meter template. |
+| **PowerComm103** (optional build) | Diagnose an IEC 103 outstation, or simulate a test relay with editable values, general interrogation responses, and timestamped events. |
 | **File Browser** | Browse an SCL model, inspect SVG and DWG drawings, or examine COMTRADE waveforms. Keep multiple files open in separate tabs. |
 | **Network Diagnostics** | Run Ping and TCP checks from a selected local source address. Inspect adapters, IPv4 routes, and the local ARP cache. |
 
@@ -25,7 +26,7 @@ Desktop tools for substation commissioning and troubleshooting. Test **IEC 60870
 - **Standalone protocol downloads:** [Google Drive](https://drive.google.com/drive/folders/1HBaI4j30sVQY9RtrorIPzJyxIm3qhZdO?usp=sharing). Standalone downloads are separate from the full workbench.
 - **Build the full suite:** [Windows and Linux build guide](docs/build.md). The project uses Qt 6.10, Qt Quick/QML, C++17 and CMake, with shared protocol and parsing components from PowerCommFramework.
 
-The four recordings below predate the Modbus workbench entry. IEC 103 is not yet available. For Modbus, see [TCP master](docs/design/modbustcp.md), [RTU master](docs/design/modbusrtu.md), and [local TCP simulator](docs/design/modbustcpsimulator.md).
+The four recordings below predate the Modbus workbench entry. See the [IEC 103 serial diagnostics guide](docs/design/iec103master.md) for the optional build. For Modbus, start with the [user guide](docs/design/modbusguide.md) or open it offline from the title bar. For implementation details, see [TCP master](docs/design/modbustcp.md), [RTU master](docs/design/modbusrtu.md), and [local TCP simulator](docs/design/modbustcpsimulator.md).
 
 ## Four tool demos
 

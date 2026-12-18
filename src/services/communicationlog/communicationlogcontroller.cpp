@@ -1046,6 +1046,16 @@ bool CommunicationLogController::navigateToRelatedFrames(const QString &protocol
         setErrorMessage(tr("缺少明确的会话或关联编号，无法定位报文"));
         return false;
     }
+    // A point may appear before the log's next batch. Publish one normal batch
+    // for a requested pending record, without bypassing the user's pause.
+    const auto matches = [&](const auto &pending) {
+        return pending.protocol == protocol && pending.channelId == channelId
+            && pending.sessionId == sessionId && pending.correlationId == correlationId;
+    };
+    if (!m_paused && (std::any_of(m_pendingEvents.cbegin(), m_pendingEvents.cend(), matches)
+                     || std::any_of(m_pendingFrames.cbegin(), m_pendingFrames.cend(), matches)))
+        flushPending();
+
     quint64 sequence = 0;
     for (const auto &event : m_eventModel.retainedRecords()) {
         if (event.protocol == protocol && event.channelId == channelId

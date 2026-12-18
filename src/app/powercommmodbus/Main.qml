@@ -1,10 +1,19 @@
 import QtQuick
+import QtQuick.Controls
 import PowerComm.AppSupport
 import PowerComm.Modbus
 
 ProtocolApplicationWindow {
     id: window
     applicationTitle: "PowerCommModbus"
+    documentationButtonVisible: true
+    onDocumentationRequested: guide.open()
+
+    ModbusGuideDialog {
+        id: guide
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+    }
     showModeInTitleBar: false
     minimumWidth: Math.min(980, usableWidth)
     minimumHeight: Math.min(650, usableHeight)

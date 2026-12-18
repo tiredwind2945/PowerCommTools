@@ -30,8 +30,8 @@ PowerCommTools 及其启用的 Core 组件统一采用 Qt 6。同级
 `powercommframework` 仓库已经提供并验证 Common、DataModel、Data、SclData、Modbus、IEC104
 与 IEC61850 Client/Server 的 Qt 6 构建路径；本项目在进程内
 启用 Data（SCL、RCD、CIM/E、XLS/XLSX/CSV 点表、CCD、COMTRADE CFG/DAT 与 SVG 结构
-解析）、Modbus、IEC104、IEC61850 Client 和基于 libiec61850 后端的 IEC61850 Server 公共目标。Core 的 IEC103、
-FileTransfer、TimeSync 与 GOOSE 模块当前不启用；如需接入，必须先完成独立的 Qt 6 构建和回归。
+解析）、Modbus、IEC104、IEC61850 Client 和基于 libiec61850 后端的 IEC61850 Server 公共目标。启用 PowerComm103 时另链接 Core 的 IEC103 公共目标，使用其只读诊断会话和保护装置测试模拟会话。
+Core 的 FileTransfer、TimeSync 与 GOOSE 模块当前不启用；如需接入，必须先完成独立的 Qt 6 构建和回归。
 本项目不提供 Qt 5 或 LEGACY IEC61850 Server 兼容路径。
 
 同级 `powercommframework` 仓库的 `foundation/` 组件提供与 PowerCommCore 平级的
@@ -50,6 +50,11 @@ PowerCommTools 当前没有持久工程根。IEC104/IEC61850 Client/Server 调�
 应用级服务只冻结值和文件边界，在后台打包，不接管协议或录制生命周期。
 
 禁止把 Core 协议代码复制到本仓库作为临时绕过。
+
+协议说明入口由公共窗口外壳提供。Modbus 和 IEC103 复用目录、正文及搜索组件；
+协议模块各自登记与打包自己的 Markdown 与截图，公共文档服务只从编译资源装载和分章。
+文档不依赖源码目录或网络，不接管协议连接或会话。
+
 
 ## 3. 目录职责
 
@@ -92,15 +97,15 @@ powercommtools/
 应用页面由 `src/qml/AppPages.qml` 统一登记稳定页面标识、导航信息和页面组件；首页
 通过页面标识导航，不维护另一套页面序号。尚未接入的功能使用对应占位页面。
 原左侧导航工作区保留为 `PowerCommTools --classic`，仍加载该页面登记；`src/app/powercomm104`、
-`src/app/powercomm61850` 和 `src/app/powercommmodbus` 是独立可执行程序的薄宿主。
-三个宿主分别装配已有的 `Iec104Workspace`、`Iec61850Workspace` 和 `ModbusWorkspace`，不得复制协议页面、
+`src/app/powercomm61850`、`src/app/powercommmodbus` 和 `src/app/powercomm103` 是独立可执行程序的薄宿主。
+四个宿主分别装配 `Iec104Workspace`、`Iec61850Workspace`、`ModbusWorkspace` 和 `Iec103ModeWindow`，不得复制协议页面、
 Controller 或 Model。
 `src/qml/ProtocolApplicationWindow.qml` 提供协议独立程序共用的窗口框架和关闭编排。
 标题栏只保留文档与设置入口，设置弹窗集中外观（主题模式）、界面语言和日志诊断；
 版本与路径信息放在从设置弹窗进入的独立“关于”小弹窗。主题与语言分别复用
 `ThemeService`、`LanguageService`，日志目录与诊断包复用 `ApplicationLogService`，
 默认入口 `PowerCommTools` 加载工作台，按产品登记选择 PowerComm104、PowerComm61850、PowerCommModbus、
-PowerCommFiles 和 PowerCommNetwork 五个独立可执行程序。后两者复用文件分析和网络工具
+PowerCommFiles 和 PowerCommNetwork 五个独立可执行程序；启用 IEC103 时另提供 PowerComm103。文件浏览和网络调试复用对应工具
 页面，工作台不在进程内运行协议会话。每个工具有自己的窗口、进程和 Windows 任务栏身份，
 可与工作台同时运行。重复打开由本工作台启动的工具时，只恢复该窗口；不接管从工作台外独立启动的进程。
 工作台使用当前用户可访问的随机本机 IPC 端点和每次启动的短期随机令牌登记窗口，
@@ -112,11 +117,11 @@ PowerCommFiles 和 PowerCommNetwork 五个独立可执行程序。后两者复�
 `src/qml/ThemeModeList.qml` 提供，标题栏主题菜单与设置弹窗共用同一份实现。
 常规协议独立程序启动时通过该外壳内的公共模式选择器展示各自可用工作端；选择器只接收入口提供的
 模式元数据，不依赖具体协议模块。每次启动都必须在选择器中确认一个模式；进入工作区后模式在
-本次进程内保持不变。Modbus 例外：进入后可用页签切换主站和设备模拟；切换保持模拟监听，停掉隐藏主站的自动轮询。
+本次进程内保持不变。Modbus 例外：进入后可用页签切换主站和设备模拟；切换保持模拟监听，停掉隐藏主站的自动轮询。PowerComm103 使用同一个启动模式选择器，由唯一的模式入口持有主站、装置模拟两个固定窗口。模式窗只可返回入口，不创建其他窗口；入口按角色打开或切回，工作台重复启动只恢复入口。两个模式各自独立管理串口、通信日志和单窗关闭，工作台退出先检查两端快照再正常关闭。
 
 > 2026-09-23 变更：`src/app/powercomm104test` 独立程序已从本仓库移除，转移至独立仓库维护。原规约测试相关描述（12种过程信息、14种遥控/遥调命令等）仍保留在 `src/modules/iec104/server` 的 conformance 实现中，但不再作为独立入口构建。
 
-三个独立程序使用 `src/resources/icons/` 下的协议专属 SVG 图标，运行时 PNG 和 Windows
+协议独立程序使用 `src/resources/icons/` 下的协议专属 SVG 图标，运行时 PNG 和 Windows
 ICO 从同一视觉源导出，完整工具集入口继续使用通用 `app` 图标。
 IEC104 入口在应用导航中按客户端调试、模拟服务端、通信日志分析和故障排查分组；模块内
 `Iec104Workspace.qml` 保持 Client/Server 页面及各自 Controller 常驻，切换子工具时保留
@@ -280,10 +285,10 @@ Modbus 入口位于 `src/modules/modbus/`，由 `ModbusWorkspace.qml` 组合 TCP
 
 > 架构守护：`tests/architecture` 新增 `architecturetest`，检查 (1) `src/` 不直接 `#include <lib60870/...>` / `<libiec61850/...>`，必须经 `PowerCommCore`；(2) Core 不反向依赖 Tools；(3) `src/qml/components` 保持纯视觉，不含协议逻辑；(4) 无硬编码绝对开发机路径。已在 `.build/architecturetests` 验证通过。
 
-应用日志策略、设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析和 Modbus TCP/RTU 调试的 C++ 实现分别编入
+应用日志策略、设置、通信日志、IEC104 Client/Server、IEC61850 Client/Server、网络工具、文件解析、Modbus TCP/RTU 调试和可选 IEC103 串口诊断的 C++ 实现分别编入
 `powercommtools_applicationlogging`、`powercommtools_settings`、`powercommtools_communicationlog`、`powercommtools_iec104client`、
 `powercommtools_iec104server`、`powercommtools_iec61850client`、`powercommtools_iec61850server`、`powercommtools_network` 和
-`powercommtools_fileanalysis`、`powercommtools_modbus` 静态库。IEC61850 两端共享的
+`powercommtools_fileanalysis`、`powercommtools_modbus`、`powercommtools_iec103` 静态库。IEC61850 两端共享的
 IED/点表模型及展示映射编入 `powercommtools_iec61850common`，供 Client 与 Server 库复用。模块在自己的 CMake 目标中
 声明头文件与依赖，IEC104 和网络模块使用设置服务，产品模块之间没有直接链接依赖。
 应用与测试链接相同的模块实现，不重复编译模块源码。
@@ -308,7 +313,7 @@ QML 按依赖边界拆成静态模块：`PowerComm.Controls` 承载主题、稳�
 设置与通信日志页面及 QML 类型，`PowerComm.AppSupport` 承载协议独立程序共用的窗口外壳、
 主题与界面语言入口和应用级服务，`PowerComm.IEC104` 与
 `PowerComm.IEC61850` 分别承载对应协议的工作区、页面和 QML 类型，`PowerComm.Modbus`
-承载 Modbus TCP/RTU 主站和 TCP 设备模拟工作区、页面和 QML 类型。`PowerComm.FileAnalysis` 承载文件分析工作区
+承载 Modbus TCP/RTU 主站和 TCP 设备模拟工作区、页面和 QML 类型。`PowerComm.Iec103` 承载串口主站、测试装置模拟和共用串口工具栏。`PowerComm.FileAnalysis` 承载文件分析工作区
 及其 QML 类型，供完整工具集和独立 PowerComm61850 复用；完整工具集专属的首页、导航登记和网络页面
 继续由 `PowerCommTools` 承载。模块间使用 QML
 `IMPORTS` 声明导入关系，不通过链接无关模块形成隐式依赖。
@@ -317,7 +322,7 @@ QML 按依赖边界拆成静态模块：`PowerComm.Controls` 承载主题、稳�
 提供类型元数据。`powercommtools` 链接全部 QML 模块并加载 `PowerCommTools` 根组件；
 `powercomm104` 只链接公共 Controls、Services、AppSupport 和 IEC104 QML 模块，
 `powercomm61850` 对应链接公共模块、IEC61850 和文件分析 QML 模块，启动时可选择客户端、服务端或文件查看，文件选择器限定 SCD、ICD、CID 和 SSD；`powercommmodbus` 对应链接公共模块与
-Modbus QML 模块。三个协议独立程序只负责装配根页面或工作区，不链接完整工具集 QML 模块，也不复制
+Modbus QML 模块，`powercomm103` 链接公共模块和 IEC103 QML 模块。协议独立程序只负责装配根页面或工作区，不链接完整工具集 QML 模块，也不复制
 页面、Controller 或 Model。
 注册声明不混入业务类，应用入口只负责装配根页面及链接模块。源码和 QML 清单由所属模块或
 服务维护，宿主只消费所属 QML 插件目标，不直接枚举其他目录中的实现文件。

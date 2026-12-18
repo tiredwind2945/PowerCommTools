@@ -5,6 +5,9 @@ add_subdirectory(modules/iec61850)
 add_subdirectory(modules/network)
 add_subdirectory(modules/fileanalysis)
 add_subdirectory(modules/modbus)
+if(POWERCOMMTOOLS_BUILD_IEC103_APP)
+    add_subdirectory(modules/iec103)
+endif()
 
 add_library(powercommtools_applicationlogging STATIC
     app/applicationlogging/applicationlogservice.cpp
@@ -46,6 +49,7 @@ if(WIN32)
 endif()
 target_compile_definitions(powercommtools_applicationruntime PRIVATE
     POWERCOMMTOOLS_VERSION="${PROJECT_VERSION}"
+    POWERCOMMTOOLS_HAS_IEC103_APP=$<BOOL:${POWERCOMMTOOLS_BUILD_IEC103_APP}>
 )
 
 include(app/sources.cmake)
@@ -60,6 +64,8 @@ set_source_files_properties(resources/icons/powercomm61850.png
     PROPERTIES QT_RESOURCE_ALIAS icons/powercomm61850.png)
 set_source_files_properties(resources/icons/powercommmodbus.png
     PROPERTIES QT_RESOURCE_ALIAS icons/powercommmodbus.png)
+set_source_files_properties(resources/icons/powercomm103.png
+    PROPERTIES QT_RESOURCE_ALIAS icons/powercomm103.png)
 set_source_files_properties(resources/images/brandmark.png
     PROPERTIES QT_RESOURCE_ALIAS images/brandmark.png)
 set_source_files_properties(resources/images/homehero.png
@@ -84,6 +90,7 @@ qt_add_qml_module(powercommtools_appsupportqml
         resources/icons/powercomm104.png
         resources/icons/powercomm61850.png
         resources/icons/powercommmodbus.png
+        resources/icons/powercomm103.png
 )
 
 target_include_directories(powercommtools_appsupportqml PRIVATE
@@ -114,7 +121,7 @@ if(EXISTS "${_legacy_suite_qmldir}")
     endif()
 endif()
 powercommtools_invalidate_legacy_qml_scan(powercommtools "${CMAKE_CURRENT_BINARY_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
-foreach(_app IN ITEMS powercomm104 powercomm61850 powercommmodbus)
+foreach(_app IN ITEMS powercomm104 powercomm61850 powercommmodbus powercomm103)
     powercommtools_invalidate_legacy_qml_scan(${_app} "${CMAKE_CURRENT_BINARY_DIR}/app/${_app}" "${CMAKE_CURRENT_BINARY_DIR}")
 endforeach()
 
@@ -233,8 +240,12 @@ if(POWERCOMMTOOLS_BUILD_MODBUS_APP)
     add_subdirectory(app/powercommmodbus)
 endif()
 
+if(POWERCOMMTOOLS_BUILD_IEC103_APP)
+    add_subdirectory(app/powercomm103)
+endif()
+
 if(TARGET powercommtools)
-    foreach(_tool IN ITEMS powercomm104 powercomm61850 powercommmodbus)
+    foreach(_tool IN ITEMS powercomm104 powercomm61850 powercommmodbus powercomm103)
         if(TARGET ${_tool})
             add_dependencies(powercommtools ${_tool})
         endif()

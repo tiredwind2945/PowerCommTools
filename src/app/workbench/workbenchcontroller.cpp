@@ -15,8 +15,9 @@
 
 namespace {
 constexpr const char *ToolNames[] = {
-    "PowerComm104", "PowerComm61850", "PowerCommFiles", "PowerCommNetwork", "PowerCommModbus"
+    "PowerComm104", "PowerComm61850", "PowerCommFiles", "PowerCommNetwork", "PowerCommModbus", "PowerComm103"
 };
+constexpr int Iec103ToolIndex = 5;
 constexpr int SocketBufferLimit = 160;
 }
 
@@ -64,6 +65,11 @@ WorkbenchController::WorkbenchController(QObject *parent)
     }
 }
 
+bool WorkbenchController::iec103Enabled() const
+{
+    return POWERCOMMTOOLS_HAS_IEC103_APP;
+}
+
 QString WorkbenchController::executable(int index) const
 {
     QString name = QString::fromLatin1(ToolNames[index]);
@@ -109,6 +115,8 @@ QString WorkbenchController::state(int index) const
 {
     if (index < 0 || index >= int(m_tools.size()))
         return {};
+    if (index == Iec103ToolIndex && !iec103Enabled())
+        return QStringLiteral("planned");
     const auto &tool = m_tools[index];
     switch (tool.state) {
     case State::Starting: return QStringLiteral("starting");
@@ -123,7 +131,8 @@ QString WorkbenchController::state(int index) const
 
 void WorkbenchController::openTool(int index)
 {
-    if (m_closing || index < 0 || index >= int(m_tools.size()))
+    if (m_closing || index < 0 || index >= int(m_tools.size())
+        || (index == Iec103ToolIndex && !iec103Enabled()))
         return;
     auto &tool = m_tools[index];
     m_notice.clear();
