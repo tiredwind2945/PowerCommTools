@@ -1561,6 +1561,30 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <source>下一个异常</source>
         <translation>Next anomaly</translation>
     </message>
+    <message>
+        <source>查看历史</source>
+        <translation>View History</translation>
+    </message>
+    <message>
+        <source>实时跟随</source>
+        <translation>Live Follow</translation>
+    </message>
+    <message>
+        <source>通信快照…</source>
+        <translation>Snapshot…</translation>
+    </message>
+    <message>
+        <source>展开日志</source>
+        <translation>Expand Log</translation>
+    </message>
+    <message>
+        <source>收起日志</source>
+        <translation>Collapse Log</translation>
+    </message>
+    <message>
+        <source>筛选</source>
+        <translation>Filter</translation>
+    </message>
 </context>
 <context>
     <name>ComtradeWaveformBrowser</name>
@@ -2011,6 +2035,14 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <location filename="../../modules/fileanalysis/FileAnalysisWorkspacePage.qml" line="368"/>
         <source>在新标签页中打开文件 (Ctrl+T)</source>
         <translation>Open file in new tab (Ctrl+T)</translation>
+    </message>
+    <message>
+        <source>多文件模型浏览与校验工作区</source>
+        <translation>Multi-file model browser and validation workspace</translation>
+    </message>
+    <message>
+        <source>版本对比</source>
+        <translation>Compare Versions</translation>
     </message>
 </context>
 <context>
@@ -3407,6 +3439,42 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <source>分</source>
         <translation>Open</translation>
     </message>
+    <message>
+        <source>时标 %1 · 最近更新 COT %2 %3</source>
+        <translation>Timestamp %1 · latest COT %2 %3</translation>
+    </message>
+    <message>
+        <source>无时标</source>
+        <translation>No timestamp</translation>
+    </message>
+    <message>
+        <source>公共地址 %1</source>
+        <translation>Common address %1</translation>
+    </message>
+    <message>
+        <source>本机接收 %1</source>
+        <translation>Received locally %1</translation>
+    </message>
+    <message>
+        <source>尚未收到该点数据</source>
+        <translation>No data received for this point yet</translation>
+    </message>
+    <message>
+        <source>质量码 %1 · %2</source>
+        <translation>Quality %1 · %2</translation>
+    </message>
+    <message>
+        <source>无标志位</source>
+        <translation>No flags</translation>
+    </message>
+    <message>
+        <source>最后更新 %1</source>
+        <translation>Last update %1</translation>
+    </message>
+    <message>
+        <source>累计量</source>
+        <translation>Integrated total</translation>
+    </message>
 </context>
 <context>
     <name>Iec104EngineeringGuideDialog</name>
@@ -3998,6 +4066,30 @@ Only records still retained are saved; omitted or cleared content cannot be reco
         <location filename="../../modules/iec104/client/Iec104Page.qml" line="768"/>
         <source>点击&quot;连接&quot;后自动总召接收数据</source>
         <translation>Data arrives through automatic general interrogation after clicking &quot;Connect&quot;</translation>
+    </message>
+    <message>
+        <source>总召已结束 · 收到 %1 个应答点</source>
+        <translation>Interrogation complete · %1 points received</translation>
+    </message>
+    <message>
+        <source>变位/SOE（显示 %1 / 保留 %2 条）</source>
+        <translation>Changes / SOE (%1 shown / %2 retained)</translation>
+    </message>
+    <message>
+        <source>已接收 %1 点</source>
+        <translation>%1 points received</translation>
+    </message>
+    <message>
+        <source>遥脉</source>
+        <translation>Counters</translation>
+    </message>
+    <message>
+        <source>变位/SOE</source>
+        <translation>Changes / SOE</translation>
+    </message>
+    <message>
+        <source>悬浮详情</source>
+        <translation>Details on hover</translation>
     </message>
 </context>
 <context>
@@ -7259,6 +7351,10 @@ Criteria: %3</translation>
         <source>数据集：%1</source>
         <translation>Data set: %1</translation>
     </message>
+    <message>
+        <source> · 品质 %1</source>
+        <translation> · Quality %1</translation>
+    </message>
 </context>
 <context>
     <name>Iec61850ClientPage</name>
@@ -7904,6 +8000,82 @@ Criteria: %3</translation>
         <location filename="../../modules/iec61850/client/Iec61850ClientPage.qml" line="927"/>
         <source>收起详情</source>
         <translation>Hide details</translation>
+    </message>
+    <message>
+        <source>导出点表</source>
+        <translation>Export Point Table</translation>
+    </message>
+    <message>
+        <source>连接设置</source>
+        <translation>Connection Settings</translation>
+    </message>
+    <message>
+        <source>%1 个 · %2/10</source>
+        <translation>%1 items · %2/10</translation>
+    </message>
+    <message>
+        <source>复制对象引用</source>
+        <translation>Copy Object Reference</translation>
+    </message>
+    <message>
+        <source>装置品质</source>
+        <translation>Device quality</translation>
+    </message>
+    <message>
+        <source>装置时标</source>
+        <translation>Device timestamp</translation>
+    </message>
+    <message>
+        <source>（时钟失步/故障）</source>
+        <translation>(clock unsynchronized or failed)</translation>
+    </message>
+    <message>
+        <source>本机读取结果</source>
+        <translation>Local read result</translation>
+    </message>
+    <message>
+        <source>变位 %1 次 · 最近 %2 · 上一次 %3</source>
+        <translation>%1 changes · latest %2 · previous %3</translation>
+    </message>
+    <message>
+        <source>更换模型…</source>
+        <translation>Replace Model…</translation>
+    </message>
+    <message>
+        <source>加载模型…</source>
+        <translation>Load Model…</translation>
+    </message>
+    <message>
+        <source>本机读取</source>
+        <translation>Local read</translation>
+    </message>
+    <message>
+        <source>%1，%2，当前值 %3</source>
+        <translation>%1, %2, current value %3</translation>
+    </message>
+    <message>
+        <source>当前 IED 中没有可归类的四遥数据</source>
+        <translation>The current IED has no classifiable telemetry data</translation>
+    </message>
+    <message>
+        <source>当前分类或搜索条件下没有数据</source>
+        <translation>No data matches the current category or search</translation>
+    </message>
+    <message>
+        <source>显示 %1 / %2 项</source>
+        <translation>Showing %1 of %2 items</translation>
+    </message>
+    <message>
+        <source>清空</source>
+        <translation>Clear</translation>
+    </message>
+    <message>
+        <source>取消选择</source>
+        <translation>Deselect</translation>
+    </message>
+    <message>
+        <source>单位</source>
+        <translation>Unit</translation>
     </message>
 </context>
 <context>
@@ -8584,6 +8756,14 @@ Criteria: %3</translation>
         <location filename="../../modules/iec61850/common/iec61850pointmodels.cpp" line="110"/>
         <source>客户端请求</source>
         <translation>Client request</translation>
+    </message>
+    <message>
+        <source>无效</source>
+        <translation>Invalid</translation>
+    </message>
+    <message>
+        <source>溢出</source>
+        <translation>Overflow</translation>
     </message>
 </context>
 <context>
@@ -9674,6 +9854,134 @@ Criteria: %3</translation>
         <source>查看重组帧与通信日志</source>
         <translation>Inspect reassembled frames and the communication log</translation>
     </message>
+    <message>
+        <source>选择本次要使用的 IEC 61850 工作模式</source>
+        <translation>Select an IEC 61850 mode</translation>
+    </message>
+    <message>
+        <source>文件查看</source>
+        <translation>File viewer</translation>
+    </message>
+    <message>
+        <source>浏览和校验 SCD、CID 等工程文件</source>
+        <translation>Browse and validate SCD, CID and other engineering files</translation>
+    </message>
+    <message>
+        <source>进入文件查看</source>
+        <translation>Open File Browser</translation>
+    </message>
+    <message>
+        <source>查看数据对象和通信配置</source>
+        <translation>View data objects and communication configuration</translation>
+    </message>
+    <message>
+        <source>校验文件并定位问题</source>
+        <translation>Validate files and find issues</translation>
+    </message>
+    <message>
+        <source>TCP 主站调试</source>
+        <translation>TCP Master</translation>
+    </message>
+    <message>
+        <source>通过 TCP 连接从站，读取数据、单次写入或核对事务</source>
+        <translation>Connect over TCP to read data, write once or verify transactions</translation>
+    </message>
+    <message>
+        <source>进入 TCP 主站</source>
+        <translation>Open TCP Master</translation>
+    </message>
+    <message>
+        <source>发送真实的 TCP 读写请求</source>
+        <translation>Send real TCP read and write requests</translation>
+    </message>
+    <message>
+        <source>查看响应和异常日志</source>
+        <translation>Inspect replies and exception logs</translation>
+    </message>
+    <message>
+        <source>进入 RTU 主站</source>
+        <translation>Open RTU Master</translation>
+    </message>
+    <message>
+        <source>TCP 设备模拟</source>
+        <translation>TCP Simulator</translation>
+    </message>
+    <message>
+        <source>在本机模拟电表，供主站读值和核对地址</source>
+        <translation>Simulate a local meter to verify readings and addresses</translation>
+    </message>
+    <message>
+        <source>进入设备模拟</source>
+        <translation>Open Simulator</translation>
+    </message>
+    <message>
+        <source>从内置电表模板开始</source>
+        <translation>Start with a built-in meter template</translation>
+    </message>
+    <message>
+        <source>手动改值或周期改变电压</source>
+        <translation>Edit values or vary the voltage periodically</translation>
+    </message>
+    <message>
+        <source>监听仅限本机，不连现场</source>
+        <translation>Listens on loopback only</translation>
+    </message>
+    <message>
+        <source>选择工作模式</source>
+        <translation>Choose workspace</translation>
+    </message>
+    <message>
+        <source>选择本次要使用的 IEC 60870-5-103 端</source>
+        <translation>Select an IEC 60870-5-103 mode</translation>
+    </message>
+    <message>
+        <source>主站调试</source>
+        <translation>Master Diagnostics</translation>
+    </message>
+    <message>
+        <source>通过串口连接保护装置，查看数据、事件和链路应答</source>
+        <translation>Connect to a protection relay over serial to inspect values, events and link replies</translation>
+    </message>
+    <message>
+        <source>进入主站调试</source>
+        <translation>Open Master Diagnostics</translation>
+    </message>
+    <message>
+        <source>查看遥信、遥测和带时标 SOE</source>
+        <translation>View indications, measurements and timestamped SOE</translation>
+    </message>
+    <message>
+        <source>发起总召并检查链路诊断</source>
+        <translation>Run general interrogation and review link diagnostics</translation>
+    </message>
+    <message>
+        <source>导入点表，定位原始报文</source>
+        <translation>Import a point list and find the original frames</translation>
+    </message>
+    <message>
+        <source>装置模拟</source>
+        <translation>Station Simulator</translation>
+    </message>
+    <message>
+        <source>在隔离测试串口上模拟一台保护装置，供主站联调</source>
+        <translation>Simulate a protection relay on an isolated test serial port</translation>
+    </message>
+    <message>
+        <source>进入装置模拟</source>
+        <translation>Open Station Simulator</translation>
+    </message>
+    <message>
+        <source>响应主站总召和轮询</source>
+        <translation>Respond to master interrogation and polls</translation>
+    </message>
+    <message>
+        <source>手动改变模拟点值</source>
+        <translation>Edit simulated values</translation>
+    </message>
+    <message>
+        <source>变位后生成带时标 SOE</source>
+        <translation>Queue timestamped SOE after changes</translation>
+    </message>
 </context>
 <context>
     <name>ModbusRtuController</name>
@@ -10654,6 +10962,46 @@ Criteria: %3</translation>
         <source>响应</source>
         <translation>Response</translation>
     </message>
+    <message>
+        <source>电表电压试读</source>
+        <translation>Meter voltage test read</translation>
+    </message>
+    <message>
+        <source>已填入临时试读参数，请手动连接后发送</source>
+        <translation>Test-read parameters filled in. Connect and send when ready.</translation>
+    </message>
+    <message>
+        <source>已退出试读，恢复原请求</source>
+        <translation>Test read ended. Original request restored.</translation>
+    </message>
+    <message>
+        <source>请求模板已保存</source>
+        <translation>Request template saved.</translation>
+    </message>
+    <message>
+        <source>请检查数量、解析类型、字序及倍率</source>
+        <translation>Check the quantity, data type, byte order and scale.</translation>
+    </message>
+    <message>
+        <source>FC%1 · %2 · %3 个</source>
+        <translation>FC%1 · %2 · %3</translation>
+    </message>
+    <message>
+        <source>发送请求：单元 %1，功能码 %2，%3，数量 %4</source>
+        <translation>Sent request: unit %1, function %2, %3, quantity %4</translation>
+    </message>
+    <message>
+        <source>%1（%2，数量 %3）</source>
+        <translation>%1 (%2, quantity %3)</translation>
+    </message>
+    <message>
+        <source>编号 %1 / 偏移 %2</source>
+        <translation>Address %1 / offset %2</translation>
+    </message>
+    <message>
+        <source>偏移 %1</source>
+        <translation>Offset %1</translation>
+    </message>
 </context>
 <context>
     <name>ModbusTcpPage</name>
@@ -10951,6 +11299,70 @@ Criteria: %3</translation>
         <location filename="../../modules/modbus/ModbusTcpPage.qml" line="462"/>
         <source>自动轮询</source>
         <translation>Automatic polling</translation>
+    </message>
+    <message>
+        <source>退出试读</source>
+        <translation>End Test Read</translation>
+    </message>
+    <message>
+        <source>0x10（写多个寄存器）</source>
+        <translation>0x10 (Write multiple registers)</translation>
+    </message>
+    <message>
+        <source>地址格式</source>
+        <translation>Address format</translation>
+    </message>
+    <message>
+        <source>设备手册编号</source>
+        <translation>Manual address</translation>
+    </message>
+    <message>
+        <source>报文偏移</source>
+        <translation>Wire offset</translation>
+    </message>
+    <message>
+        <source>解析</source>
+        <translation>Decode</translation>
+    </message>
+    <message>
+        <source>数据类型</source>
+        <translation>Data type</translation>
+    </message>
+    <message>
+        <source>字序</source>
+        <translation>Byte order</translation>
+    </message>
+    <message>
+        <source>倍率</source>
+        <translation>Scale</translation>
+    </message>
+    <message>
+        <source>倍率 · 偏移 %1</source>
+        <translation>Scale · offset %1</translation>
+    </message>
+    <message>
+        <source>停止轮询</source>
+        <translation>Stop Polling</translation>
+    </message>
+    <message>
+        <source>详情</source>
+        <translation>Details</translation>
+    </message>
+    <message>
+        <source>事务详情与轮询</source>
+        <translation>Transaction details and polling</translation>
+    </message>
+    <message>
+        <source>解析值</source>
+        <translation>Parsed value</translation>
+    </message>
+    <message>
+        <source>确认写入寄存器</source>
+        <translation>Confirm Register Write</translation>
+    </message>
+    <message>
+        <source>自动轮询 · 每秒读取已应用的 03/04 请求，不发送写入</source>
+        <translation>Auto-poll reads the applied 03/04 request every second; it does not write.</translation>
     </message>
 </context>
 <context>
@@ -11460,6 +11872,142 @@ Criteria: %3</translation>
         <source>使用</source>
         <translation>Use</translation>
     </message>
+    <message>
+        <source>未检测</source>
+        <translation>Not tested</translation>
+    </message>
+    <message>
+        <source>连接成功</source>
+        <translation>Connected</translation>
+    </message>
+    <message>
+        <source>已取消</source>
+        <translation>Canceled</translation>
+    </message>
+    <message>
+        <source>失败</source>
+        <translation>Failed</translation>
+    </message>
+    <message>
+        <source>检测中</source>
+        <translation>Testing</translation>
+    </message>
+    <message>
+        <source>由系统路由选择</source>
+        <translation>Use system route</translation>
+    </message>
+    <message>
+        <source>检测方式</source>
+        <translation>Test type</translation>
+    </message>
+    <message>
+        <source>常用端口</source>
+        <translation>Common ports</translation>
+    </message>
+    <message>
+        <source>收起高级选项</source>
+        <translation>Hide advanced options</translation>
+    </message>
+    <message>
+        <source>高级选项</source>
+        <translation>Advanced options</translation>
+    </message>
+    <message>
+        <source>开始复测</source>
+        <translation>Retest</translation>
+    </message>
+    <message>
+        <source>本次检测</source>
+        <translation>Current test</translation>
+    </message>
+    <message>
+        <source>本次检测 #%1</source>
+        <translation>Current test #%1</translation>
+    </message>
+    <message>
+        <source>上次检测 #%1</source>
+        <translation>Previous test #%1</translation>
+    </message>
+    <message>
+        <source>导出证据</source>
+        <translation>Export Evidence</translation>
+    </message>
+    <message>
+        <source>新条件未检测</source>
+        <translation>New settings not tested</translation>
+    </message>
+    <message>
+        <source>已停止</source>
+        <translation>Stopped</translation>
+    </message>
+    <message>
+        <source>检测结束</source>
+        <translation>Test complete</translation>
+    </message>
+    <message>
+        <source>目标：%1    ·    指定源 IP：%2</source>
+        <translation>Target: %1    ·    Source IP: %2</translation>
+    </message>
+    <message>
+        <source>输入目标地址后开始检测。</source>
+        <translation>Enter a target to start testing.</translation>
+    </message>
+    <message>
+        <source>路由预查：%1 · %2</source>
+        <translation>Predicted route: %1 · %2</translation>
+    </message>
+    <message>
+        <source>最近成功的 TCP 源 IP：%1 · 该地址所属网卡：%2</source>
+        <translation>Last successful TCP source IP: %1 · Adapter: %2</translation>
+    </message>
+    <message>
+        <source>最近成功的 TCP 源 IP：%1 · 未能唯一匹配网卡</source>
+        <translation>Last successful TCP source IP: %1 · No unique adapter match</translation>
+    </message>
+    <message>
+        <source>本次未测 TCP；Ping 不提供实际源地址。</source>
+        <translation>TCP was not tested. Ping does not report the actual source IP.</translation>
+    </message>
+    <message>
+        <source>等待 TCP 建立连接，尚未观测源地址。</source>
+        <translation>Waiting for TCP connection; no source IP observed yet.</translation>
+    </message>
+    <message>
+        <source>TCP 未建立连接，未观测到实际源地址。</source>
+        <translation>No TCP connection; no actual source IP observed.</translation>
+    </message>
+    <message>
+        <source>%1 次应答 · %2 次检测失败</source>
+        <translation>%1 replies · %2 failed probes</translation>
+    </message>
+    <message>
+        <source>%1 · 累计 %2 次成功 / %3 次失败</source>
+        <translation>%1 · %2 passed / %3 failed</translation>
+    </message>
+    <message>
+        <source>最近一次 Ping 失败：%1</source>
+        <translation>Last Ping failure: %1</translation>
+    </message>
+    <message>
+        <source>Ping 有应答不代表服务可用；TCP 连接成功不代表协议握手成功。</source>
+        <translation>A Ping reply does not prove service availability. TCP success does not prove a protocol handshake.</translation>
+    </message>
+    <message>
+        <source>只看本次</source>
+        <translation>Current Test Only</translation>
+    </message>
+    <message>
+        <source>查看历史</source>
+        <translation>View History</translation>
+    </message>
+    <message>
+        <source>检测批次 #%1</source>
+        <translation>Test batch #%1</translation>
+    </message>
+    <message>
+        <source>收起详细日志</source>
+        <translation>Collapse Detailed Log</translation>
+    </message>
 </context>
 <context>
     <name>NetworkEventLogCard</name>
@@ -11733,6 +12281,66 @@ Export: %4 Source IP: %5 Metric: %6</translation>
         <location filename="../../modules/network/info/NetworkOverviewCard.qml" line="93"/>
         <source>输入目标 IPv4 地址，查看系统实际出口。</source>
         <translation>Enter a target IPv4 address to see which interface the system will use.</translation>
+    </message>
+    <message>
+        <source>默认出口：%1</source>
+        <translation>Default route: %1</translation>
+    </message>
+    <message>
+        <source>无默认路由，仍可查询直连目标</source>
+        <translation>No default route; directly connected targets can still be looked up</translation>
+    </message>
+    <message>
+        <source>输入目标 IPv4 地址</source>
+        <translation>Enter target IPv4 address</translation>
+    </message>
+    <message>
+        <source>用此网卡检测</source>
+        <translation>Test from this adapter</translation>
+    </message>
+    <message>
+        <source>出口网卡</source>
+        <translation>Outgoing adapter</translation>
+    </message>
+    <message>
+        <source>源 IP</source>
+        <translation>Source IP</translation>
+    </message>
+    <message>
+        <source>下一跳</source>
+        <translation>Next hop</translation>
+    </message>
+    <message>
+        <source>匹配路由</source>
+        <translation>Matching route</translation>
+    </message>
+    <message>
+        <source>根据本机 IPv4 路由表匹配出口，不会向目标发包。</source>
+        <translation>Looks up the local IPv4 route without sending packets.</translation>
+    </message>
+    <message>
+        <source>ARP 邻居缓存 · %1</source>
+        <translation>ARP cache · %1</translation>
+    </message>
+    <message>
+        <source>快照 %1</source>
+        <translation>Snapshot %1</translation>
+    </message>
+    <message>
+        <source>正在读取…</source>
+        <translation>Reading…</translation>
+    </message>
+    <message>
+        <source>刷新快照</source>
+        <translation>Refresh Snapshot</translation>
+    </message>
+    <message>
+        <source>MAC：%1 · 缓存记录不等于设备在线</source>
+        <translation>MAC: %1 · A cache entry does not prove the device is online</translation>
+    </message>
+    <message>
+        <source>MAC 与上次查询不同（原为 %1），请核对设备或地址冲突。</source>
+        <translation>MAC changed since the last lookup (previously %1). Check the device or an address conflict.</translation>
     </message>
 </context>
 <context>
@@ -14395,6 +15003,14 @@ Rollback failed: %1</translation>
         <source>关闭工具并退出</source>
         <translation>Close tools and quit</translation>
     </message>
+    <message>
+        <source>关闭</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>PowerCommTools 工作台 · %1</source>
+        <translation>PowerCommTools Workbench · %1</translation>
+    </message>
 </context>
 <context>
     <name>FileBrowserWindow</name>
@@ -14475,6 +15091,632 @@ Rollback failed: %1</translation>
     <message>
         <source>仍有工具未退出。请在对应窗口处理提示，工作台不会强制结束程序。</source>
         <translation>Some tools are still running. Handle their prompts in those windows. The workbench will not force them to close.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103ModeWindow</name>
+    <message>
+        <source>模式入口</source>
+        <translation>Select Mode</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103SerialToolbar</name>
+    <message>
+        <source>串口</source>
+        <translation>Serial port</translation>
+    </message>
+    <message>
+        <source>请选择串口</source>
+        <translation>Select serial port</translation>
+    </message>
+    <message>
+        <source>未发现串口</source>
+        <translation>No serial port found</translation>
+    </message>
+    <message>
+        <source>刷新</source>
+        <translation>Refresh</translation>
+    </message>
+    <message>
+        <source>波特率</source>
+        <translation>Baud rate</translation>
+    </message>
+    <message>
+        <source>帧格式</source>
+        <translation>Frame format</translation>
+    </message>
+    <message>
+        <source>链路地址</source>
+        <translation>Link address</translation>
+    </message>
+    <message>
+        <source>公共地址</source>
+        <translation>Common address</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103StationController</name>
+    <message>
+        <source>IEC 103 装置模拟</source>
+        <translation>IEC 103 Station Simulator</translation>
+    </message>
+    <message>
+        <source>请选择测试串口，并填写 0–254 的链路地址和公共地址。</source>
+        <translation>Select a test serial port and enter link and common addresses from 0 to 254.</translation>
+    </message>
+    <message>
+        <source>模拟装置 · 链路 %1 · 公共地址 %2</source>
+        <translation>Simulated station · link %1 · common address %2</translation>
+    </message>
+    <message>
+        <source>测试串口未能打开。</source>
+        <translation>Could not open the test serial port.</translation>
+    </message>
+    <message>
+        <source>启动模拟装置，等待主站请求。</source>
+        <translation>Simulator started; waiting for master requests.</translation>
+    </message>
+    <message>
+        <source>已停止模拟。</source>
+        <translation>Simulation stopped.</translation>
+    </message>
+    <message>
+        <source>SOE 队列已满，模拟位置未修改。请先让主站读取事件。</source>
+        <translation>SOE queue full. Poll the queued events before changing the position.</translation>
+    </message>
+    <message>
+        <source>已修改模拟位置，带时标 SOE 已排队。</source>
+        <translation>Simulated position changed. Timestamped SOE queued.</translation>
+    </message>
+    <message>
+        <source>已修改初始位置；模拟未启动，不生成 SOE。</source>
+        <translation>Initial position changed. No SOE was generated because the simulator is stopped.</translation>
+    </message>
+    <message>
+        <source>请输入 −1 至 0.999755859375 之间的归一化值。</source>
+        <translation>Enter a normalized value between −1 and 0.999755859375.</translation>
+    </message>
+    <message>
+        <source>已修改模拟遥测值。</source>
+        <translation>Simulated measurement updated.</translation>
+    </message>
+    <message>
+        <source>装置模拟</source>
+        <translation>Station Simulator</translation>
+    </message>
+</context>
+<context>
+    <name>Iec103StationPage</name>
+    <message>
+        <source>操作</source>
+        <translation>Actions</translation>
+    </message>
+    <message>
+        <source>已完成握手</source>
+        <translation>Handshake complete</translation>
+    </message>
+    <message>
+        <source>等待主站</source>
+        <translation>Waiting for master</translation>
+    </message>
+    <message>
+        <source>未启动</source>
+        <translation>Not running</translation>
+    </message>
+    <message>
+        <source>启动模拟</source>
+        <translation>Start Simulator</translation>
+    </message>
+    <message>
+        <source>停止模拟</source>
+        <translation>Stop Simulator</translation>
+    </message>
+    <message>
+        <source>模拟点表</source>
+        <translation>Simulated points</translation>
+    </message>
+    <message>
+        <source>待轮询 SOE：%1</source>
+        <translation>Pending SOE: %1</translation>
+    </message>
+    <message>
+        <source>仅连接隔离测试串口。修改的是模拟点；变位事件由主站轮询读取。</source>
+        <translation>Use isolated test serial ports only. Edits affect simulated points; the master polls state-change events.</translation>
+    </message>
+    <message>
+        <source>点位</source>
+        <translation>Point</translation>
+    </message>
+    <message>
+        <source>当前模拟值</source>
+        <translation>Simulated value</translation>
+    </message>
+    <message>
+        <source>断路器位置</source>
+        <translation>Breaker position</translation>
+    </message>
+    <message>
+        <source>合</source>
+        <translation>Closed</translation>
+    </message>
+    <message>
+        <source>分</source>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <source>模拟分位</source>
+        <translation>Set open</translation>
+    </message>
+    <message>
+        <source>模拟合位</source>
+        <translation>Set closed</translation>
+    </message>
+    <message>
+        <source>电流（归一化）</source>
+        <translation>Current (normalized)</translation>
+    </message>
+    <message>
+        <source>改值</source>
+        <translation>Edit value</translation>
+    </message>
+    <message>
+        <source>模拟装置等待主站查询。FT1.2 是完整帧；「串口字节」是收到的原始字节块。</source>
+        <translation>The simulator is waiting for master requests. FT1.2 shows complete frames; Serial Bytes shows raw received chunks.</translation>
+    </message>
+    <message>
+        <source>修改模拟遥测值</source>
+        <translation>Change simulated measurement</translation>
+    </message>
+    <message>
+        <source>FUN 160 / INF 32，归一化值 −1 至 0.999755859375</source>
+        <translation>FUN 160 / INF 32, normalized range −1 to 0.999755859375</translation>
+    </message>
+    <message>
+        <source>归一化值</source>
+        <translation>Normalized value</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>应用</source>
+        <translation>Applications</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ConnectionModel</name>
+    <message>
+        <source>连接 1</source>
+        <translation>Connection 1</translation>
+    </message>
+    <message>
+        <source>连接 %1</source>
+        <translation>Connection %1</translation>
+    </message>
+    <message>
+        <source>请输入有效的服务器 IP 地址。</source>
+        <translation>Enter a valid server IP address.</translation>
+    </message>
+    <message>
+        <source>端口必须在 1–65535 之间。</source>
+        <translation>Port must be between 1 and 65535.</translation>
+    </message>
+    <message>
+        <source>公共地址必须在 0–65535 之间。</source>
+        <translation>Common address must be between 0 and 65535.</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104ConnectionSidebar</name>
+    <message>
+        <source>连接列表</source>
+        <translation>Connections</translation>
+    </message>
+    <message>
+        <source>导入点表并新建连接</source>
+        <translation>Import Point List and Add Connection</translation>
+    </message>
+    <message>
+        <source>正在导入…</source>
+        <translation>Importing…</translation>
+    </message>
+    <message>
+        <source>未导入点表</source>
+        <translation>No point list imported</translation>
+    </message>
+    <message>
+        <source>更换点表</source>
+        <translation>Replace Point List</translation>
+    </message>
+    <message>
+        <source>导入点表</source>
+        <translation>Import Point List</translation>
+    </message>
+    <message>
+        <source>编辑</source>
+        <translation>Edit</translation>
+    </message>
+    <message>
+        <source>编辑连接参数</source>
+        <translation>Edit Connection Settings</translation>
+    </message>
+    <message>
+        <source>高级设置</source>
+        <translation>Advanced settings</translation>
+    </message>
+    <message>
+        <source>断开连接</source>
+        <translation>Disconnect</translation>
+    </message>
+    <message>
+        <source>取消连接</source>
+        <translation>Cancel connection</translation>
+    </message>
+    <message>
+        <source>取消重连</source>
+        <translation>Cancel Reconnection</translation>
+    </message>
+    <message>
+        <source>发送总召</source>
+        <translation>General Interrogation</translation>
+    </message>
+    <message>
+        <source>测试链路</source>
+        <translation>Test Link</translation>
+    </message>
+    <message>
+        <source>删除</source>
+        <translation>Delete</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusTcpSimulator</name>
+    <message>
+        <source>相电压</source>
+        <translation>Phase voltage</translation>
+    </message>
+    <message>
+        <source>频率</source>
+        <translation>Frequency</translation>
+    </message>
+    <message>
+        <source>功率</source>
+        <translation>Power</translation>
+    </message>
+    <message>
+        <source>累计电量</source>
+        <translation>Total energy</translation>
+    </message>
+    <message>
+        <source>环境温度</source>
+        <translation>Ambient temperature</translation>
+    </message>
+    <message>
+        <source>模拟继电器 1</source>
+        <translation>Simulated relay 1</translation>
+    </message>
+    <message>
+        <source>模拟继电器 2</source>
+        <translation>Simulated relay 2</translation>
+    </message>
+    <message>
+        <source>电表告警</source>
+        <translation>Meter alarm</translation>
+    </message>
+    <message>
+        <source>设备运行</source>
+        <translation>Device running</translation>
+    </message>
+    <message>
+        <source>线圈</source>
+        <translation>Coils</translation>
+    </message>
+    <message>
+        <source>离散输入</source>
+        <translation>Discrete inputs</translation>
+    </message>
+    <message>
+        <source>保持寄存器</source>
+        <translation>Holding registers</translation>
+    </message>
+    <message>
+        <source>输入寄存器</source>
+        <translation>Input registers</translation>
+    </message>
+    <message>
+        <source>不支持该功能</source>
+        <translation>Unsupported function</translation>
+    </message>
+    <message>
+        <source>请求范围超出模拟点表</source>
+        <translation>Requested range is outside the simulated point table</translation>
+    </message>
+    <message>
+        <source>目标单元未配置</source>
+        <translation>Target unit is not configured</translation>
+    </message>
+    <message>
+        <source>主站已连接</source>
+        <translation>Master connected</translation>
+    </message>
+    <message>
+        <source>主站已断开</source>
+        <translation>Master disconnected</translation>
+    </message>
+    <message>
+        <source>传输</source>
+        <translation>Transport</translation>
+    </message>
+    <message>
+        <source>服务端自动响应</source>
+        <translation>Automatic server response</translation>
+    </message>
+    <message>
+        <source>端口需为 1–65535 的整数。</source>
+        <translation>Port must be an integer from 1 to 65535.</translation>
+    </message>
+    <message>
+        <source>单元号需为 0–255 的整数。</source>
+        <translation>Unit ID must be an integer from 0 to 255.</translation>
+    </message>
+    <message>
+        <source>无法在 127.0.0.1:%1 启动：%2</source>
+        <translation>Could not listen on 127.0.0.1:%1: %2</translation>
+    </message>
+    <message>
+        <source>监听</source>
+        <translation>Listening</translation>
+    </message>
+    <message>
+        <source>已监听 %1，单元号 %2</source>
+        <translation>Listening on %1, unit ID %2</translation>
+    </message>
+    <message>
+        <source>已停止监听</source>
+        <translation>Listener stopped</translation>
+    </message>
+    <message>
+        <source>请输入有效的有限小数，小数点使用“.”。</source>
+        <translation>Enter a finite number using a period as the decimal separator.</translation>
+    </message>
+    <message>
+        <source>请输入 0–%1 的整数。</source>
+        <translation>Enter an integer from 0 to %1.</translation>
+    </message>
+    <message>
+        <source>已更新：%1</source>
+        <translation>Updated: %1</translation>
+    </message>
+    <message>
+        <source>已恢复内置电表模板</source>
+        <translation>Built-in meter template restored</translation>
+    </message>
+    <message>
+        <source>电表值与监听参数已保存</source>
+        <translation>Meter values and listener settings saved</translation>
+    </message>
+    <message>
+        <source>无法保存电表模板</source>
+        <translation>Could not save the meter template</translation>
+    </message>
+    <message>
+        <source>单元 %1 · 功能码 %2 · 偏移 %3 · 数量 %4</source>
+        <translation>Unit %1 · function %2 · offset %3 · quantity %4</translation>
+    </message>
+    <message>
+        <source>%1 · 异常 0x%2：%3</source>
+        <translation>%1 · exception 0x%2: %3</translation>
+    </message>
+    <message>
+        <source>写入模拟值</source>
+        <translation>Write simulated value</translation>
+    </message>
+    <message>
+        <source>读取成功</source>
+        <translation>Read succeeded</translation>
+    </message>
+    <message>
+        <source>请求与响应</source>
+        <translation>Request and response</translation>
+    </message>
+    <message>
+        <source>%1 · 响应失败：%2</source>
+        <translation>%1 · response failed: %2</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusTcpSimulatorPage</name>
+    <message>
+        <source>仅本机 127.0.0.1</source>
+        <translation>Loopback only: 127.0.0.1</translation>
+    </message>
+    <message>
+        <source>端口</source>
+        <translation>Port</translation>
+    </message>
+    <message>
+        <source>监听端口</source>
+        <translation>Listen port</translation>
+    </message>
+    <message>
+        <source>单元号</source>
+        <translation>Unit ID</translation>
+    </message>
+    <message>
+        <source>允许主站写模拟值</source>
+        <translation>Allow the master to write simulated values</translation>
+    </message>
+    <message>
+        <source>保存模板</source>
+        <translation>Save Template</translation>
+    </message>
+    <message>
+        <source>用主站试读</source>
+        <translation>Test Read</translation>
+    </message>
+    <message>
+        <source>监听中 · %1 个连接</source>
+        <translation>Listening · %1 connections</translation>
+    </message>
+    <message>
+        <source>未监听</source>
+        <translation>Not listening</translation>
+    </message>
+    <message>
+        <source>停止监听</source>
+        <translation>Stop listening</translation>
+    </message>
+    <message>
+        <source>启动监听</source>
+        <translation>Start listening</translation>
+    </message>
+    <message>
+        <source>请先断开 TCP 主站现有连接，或退出上一场试读。</source>
+        <translation>Disconnect the TCP master or end the current test read first.</translation>
+    </message>
+    <message>
+        <source>电表点表</source>
+        <translation>Meter point table</translation>
+    </message>
+    <message>
+        <source>电压每秒变化</source>
+        <translation>Vary voltage every second</translation>
+    </message>
+    <message>
+        <source>恢复模板</source>
+        <translation>Reset Template</translation>
+    </message>
+    <message>
+        <source>试读电压：主站功能码 03，报文偏移 0，数量 2（Float32 ABCD）</source>
+        <translation>Test read voltage: function 03, offset 0, quantity 2 (Float32 ABCD)</translation>
+    </message>
+    <message>
+        <source>点位</source>
+        <translation>Point</translation>
+    </message>
+    <message>
+        <source>数据区</source>
+        <translation>Data area</translation>
+    </message>
+    <message>
+        <source>报文偏移</source>
+        <translation>Wire offset</translation>
+    </message>
+    <message>
+        <source>类型</source>
+        <translation>Type</translation>
+    </message>
+    <message>
+        <source>当前值</source>
+        <translation>Current value</translation>
+    </message>
+    <message>
+        <source>操作</source>
+        <translation>Actions</translation>
+    </message>
+    <message>
+        <source>改值</source>
+        <translation>Edit value</translation>
+    </message>
+    <message>
+        <source>修改%1</source>
+        <translation>Edit %1</translation>
+    </message>
+    <message>
+        <source>修改 %1</source>
+        <translation>Edit %1</translation>
+    </message>
+    <message>
+        <source>%1 · %2 · 偏移 %3</source>
+        <translation>%1 · %2 · offset %3</translation>
+    </message>
+    <message>
+        <source>模拟值</source>
+        <translation>Simulated value</translation>
+    </message>
+    <message>
+        <source>手动改电压会停止周期变化。</source>
+        <translation>Changing the voltage manually stops the automatic variation.</translation>
+    </message>
+    <message>
+        <source>取消</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>应用</source>
+        <translation>Applications</translation>
+    </message>
+</context>
+<context>
+    <name>ModbusWorkspace</name>
+    <message>
+        <source>TCP 主站</source>
+        <translation>TCP Master</translation>
+    </message>
+    <message>
+        <source>RTU 主站</source>
+        <translation>RTU Master</translation>
+    </message>
+    <message>
+        <source>TCP 设备模拟</source>
+        <translation>TCP Simulator</translation>
+    </message>
+    <message>
+        <source>已连接</source>
+        <translation>Connected</translation>
+    </message>
+    <message>
+        <source>监听中</source>
+        <translation>Listening</translation>
+    </message>
+    <message>
+        <source>切换页签时已停止自动轮询</source>
+        <translation>Automatic polling stopped when switching tabs</translation>
+    </message>
+</context>
+<context>
+    <name>Iec104QualityFlags</name>
+    <message>
+        <source>有效</source>
+        <translation>Valid</translation>
+    </message>
+    <message>
+        <source>无效</source>
+        <translation>Invalid</translation>
+    </message>
+    <message>
+        <source>非当前值</source>
+        <translation>Not topical</translation>
+    </message>
+    <message>
+        <source>被替代</source>
+        <translation>Substituted</translation>
+    </message>
+    <message>
+        <source>被封锁</source>
+        <translation>Blocked</translation>
+    </message>
+    <message>
+        <source>溢出</source>
+        <translation>Overflow</translation>
+    </message>
+    <message>
+        <source>质量码 0x%1</source>
+        <translation>Quality code 0x%1</translation>
+    </message>
+    <message>
+        <source>序号 %1</source>
+        <translation>Sequence %1</translation>
+    </message>
+    <message>
+        <source>进位</source>
+        <translation>Carry</translation>
+    </message>
+    <message>
+        <source>计数器调整</source>
+        <translation>Counter adjusted</translation>
     </message>
 </context>
 </TS>

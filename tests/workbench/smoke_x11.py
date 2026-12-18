@@ -71,6 +71,9 @@ def windows(prefix):
         "PowerCommTools 工作台": "PowerCommTools Workbench",
         "PowerCommTools · 文件浏览": "PowerCommTools · File Browser",
         "PowerCommTools · 网络调试": "PowerCommTools · Network Diagnostics",
+        "PowerComm103 · 选择工作模式": "PowerComm103 · Choose workspace",
+        "PowerComm103 · 主站调试": "PowerComm103 · Master Diagnostics",
+        "PowerComm103 · 装置模拟": "PowerComm103 · Station Simulator",
     }
     prefixes = (prefix, equivalents.get(prefix, prefix))
     tree = subprocess.check_output(["xwininfo", "-root", "-tree"], text=True)
