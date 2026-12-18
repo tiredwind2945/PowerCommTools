@@ -79,6 +79,20 @@ void WorkbenchController::setThemeMode(const QString &mode)
     }
 }
 
+void WorkbenchController::setLanguage(const QString &selection, const QString &effective)
+{
+    const auto value = selection.toLatin1() + ' ' + effective.toLatin1();
+    if (value == m_language)
+        return;
+    m_language = value;
+    for (const auto &tool : m_tools) {
+        if (tool.socket && tool.supportsLanguage) {
+            tool.socket->write("language " + m_language + '\n');
+            tool.socket->flush();
+        }
+    }
+}
+
 bool WorkbenchController::iec103Enabled() const
 {
     return POWERCOMMTOOLS_HAS_IEC103_APP;
@@ -172,11 +186,13 @@ void WorkbenchController::openTool(int index)
         changed();
         return;
     }
+    tool.supportsLanguage = false;
     tool.token = QUuid::createUuid().toByteArray(QUuid::Id128);
     auto env = QProcessEnvironment::systemEnvironment();
     env.insert(QStringLiteral("POWERCOMM_WORKBENCH_SOCKET"), m_server->fullServerName());
     env.insert(QStringLiteral("POWERCOMM_WORKBENCH_TOKEN"), QString::fromLatin1(tool.token));
     env.insert(QStringLiteral("POWERCOMM_WORKBENCH_THEME"), QString::fromLatin1(m_themeMode));
+    env.insert(QStringLiteral("POWERCOMM_WORKBENCH_LANGUAGE"), QString::fromLatin1(m_language));
     tool.process->setProcessEnvironment(env);
     tool.process->setProgram(path);
     tool.state = State::Starting;
@@ -217,7 +233,15 @@ void WorkbenchController::acceptConnections()
                     const auto answer = socket->readLine(SocketBufferLimit).trimmed();
                     for (auto &tool : m_tools) {
                         if (tool.socket == socket) {
-                            receiveCloseAnswer(tool, answer);
+                            if (answer == "language-v1") {
+                                if (!tool.supportsLanguage) {
+                                    tool.supportsLanguage = true;
+                                    socket->write("language " + m_language + '\n');
+                                    socket->flush();
+                                }
+                            } else {
+                                receiveCloseAnswer(tool, answer);
+                            }
                             break;
                         }
                     }
@@ -237,6 +261,7 @@ void WorkbenchController::acceptConnections()
                     continue;
                 socket->setProperty("managed", true);
                 tool.socket = socket;
+                tool.supportsLanguage = false;
                 // Reconcile changes made while the child was starting.
                 socket->write("theme " + m_themeMode + '\n');
                 socket->flush();

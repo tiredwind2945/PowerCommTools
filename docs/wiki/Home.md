@@ -1,6 +1,6 @@
 # PowerCommTools User Guide
 
-**English** · [简体中文](Home-zh-CN.md) · [Project home](../../README.md)
+**English** · [简体中文](Home-zh-CN.md) · [日本語](Home-ja.md) · [한국어](Home-ko.md) · [Français](Home-fr.md) · [Project home](../../README.md)
 
 Choose a tool for the job, verify the expected outcome with samples or a local simulator, then move to an authorized test environment.
 

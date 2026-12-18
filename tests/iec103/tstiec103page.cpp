@@ -151,6 +151,21 @@ void Iec103PageTest::opensBundledGuide()
     QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
     QTRY_VERIFY(body->property("selectedText").toString().contains(QStringLiteral("general interrogation"), Qt::CaseInsensitive));
     QVERIFY(!body->property("text").toString().contains(QStringLiteral("简体中文")));
+    for (const auto &localized : {qMakePair(QStringLiteral("ja"), QStringLiteral("保護リレーシミュレーター")),
+                                  qMakePair(QStringLiteral("ko"), QStringLiteral("장치 시뮬레이터")),
+                                  qMakePair(QStringLiteral("fr"), QStringLiteral("Simulateur d’appareil"))}) {
+        QVERIFY(setLanguage(localized.first));
+        QVERIFY(search->setProperty("text", QString{}));
+        QTRY_COMPARE(directory->property("count").toInt(), 5);
+        QVERIFY(QMetaObject::invokeMethod(guide.data(), "selectChapter", 1));
+        QTRY_COMPARE(guide->property("currentChapter").toMap().value(QStringLiteral("title")).toString(),
+                     localized.second);
+        QTRY_COMPARE(figure->property("status").toInt(), 1);
+        QVERIFY(search->setProperty("text", QStringLiteral("fun,inf,")));
+        QTRY_VERIFY(directory->property("count").toInt() > 0);
+        QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
+        QTRY_COMPARE(body->property("selectedText").toString(), QStringLiteral("fun,inf,"));
+    }
     QVERIFY(setLanguage(QStringLiteral("zh-CN")));
     QVERIFY(QMetaObject::invokeMethod(guide.data(), "close"));
 }

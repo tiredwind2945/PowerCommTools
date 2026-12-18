@@ -47,9 +47,9 @@ Item {
             id: languageBox
             objectName: "cmb_settings_language"
             Layout.preferredWidth: 260
-            readonly property var languageCodes: ["system", "zh-CN", "en"]
+            readonly property var languageCodes: ["system", "zh-CN", "en", "ja", "ko", "fr"]
             translationContext: "SettingsPage"
-            model: [QT_TR_NOOP("Follow system"), "简体中文", "English"]
+            model: [QT_TR_NOOP("Follow system"), "简体中文", "English", "日本語", "한국어", "Français"]
             currentIndex: languageCodes.indexOf(LanguageService.language)
             Accessible.name: qsTr("Interface language")
             onActivated: index => {

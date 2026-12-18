@@ -1,8 +1,10 @@
 # PowerCommTools
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md)
 
 A desktop workbench for substation commissioning and troubleshooting. Run four protocol tools, an engineering file browser, and network diagnostics from one launcher. Tools open in separate processes and windows, so IEC 104 and IEC 61850 can stay open side by side.
+
+Use the language button next to the theme button to change the launcher and all six tools it manages. Already-open tools update without restarting. [Language support and limitations](docs/internationalization.md).
 
 [Tools](#six-tools) · [Workbench demo](#workbench-demo) · [Quick start](#quick-start) · [Wiki](https://github.com/tiredwind2945/PowerCommTools/wiki)
 

@@ -19,7 +19,11 @@ private slots:
     void resolvesSystemLanguages_data();
     void resolvesSystemLanguages();
     void persistsAndRejectsInvalidSelection();
+    void persistsJapaneseAndKorean();
+    void managedLanguageDoesNotChangeStandalonePreference();
+    void persistsFrench();
     void settingsPageRetranslatesInPlace();
+    void japaneseAndKoreanToolSurfacesResolveAtRuntime();
     void catalogsPreservePlaceholders();
     void catalogsAreComplete();
     void iec104UiCatalogsResolveAtRuntime();
@@ -32,10 +36,20 @@ void LanguageServiceTest::resolvesSystemLanguages_data()
     QTest::addColumn<QString>("expected");
     QTest::newRow("explicit-en") << "en" << QStringList{"zh-CN"} << "en";
     QTest::newRow("explicit-zh") << "zh-CN" << QStringList{"en-US"} << "zh-CN";
+    QTest::newRow("explicit-ja") << "ja" << QStringList{"ko-KR"} << "ja";
+    QTest::newRow("explicit-ko") << "ko" << QStringList{"ja-JP"} << "ko";
+    QTest::newRow("japanese") << "system" << QStringList{"ja-JP"} << "ja";
+    QTest::newRow("korean") << "system" << QStringList{"ko-KR"} << "ko";
+    QTest::newRow("french") << "system" << QStringList{"fr-FR"} << "fr";
+    QTest::newRow("explicit-fr") << "fr" << QStringList{"ko-KR"} << "fr";
+    QTest::newRow("secondary-ja") << "system" << QStringList{"de-DE", "ja", "ko"} << "ja";
+    QTest::newRow("secondary-ko") << "system" << QStringList{"zh-Hant-TW", "ko", "en-US"} << "ko";
+    QTest::newRow("priority-en-over-ja") << "system" << QStringList{"en-GB", "ja"} << "en";
     QTest::newRow("simplified") << "system" << QStringList{"zh-Hans-CN"} << "zh-CN";
     QTest::newRow("singapore") << "system" << QStringList{"zh-SG"} << "zh-CN";
     QTest::newRow("traditional") << "system" << QStringList{"zh-Hant-TW"} << "en";
-    QTest::newRow("secondary") << "system" << QStringList{"fr-FR", "zh-CN"} << "zh-CN";
+    QTest::newRow("system-fr") << "system" << QStringList{"fr-FR", "zh-CN"} << "fr";
+    QTest::newRow("secondary") << "system" << QStringList{"de-DE", "zh-CN"} << "zh-CN";
     QTest::newRow("priority") << "system" << QStringList{"en-GB", "zh-CN"} << "en";
     QTest::newRow("unsupported") << "system" << QStringList{"de-DE"} << "en";
     QTest::newRow("empty") << "system" << QStringList{} << "en";
@@ -63,7 +77,7 @@ void LanguageServiceTest::persistsAndRejectsInvalidSelection()
         QSignalSpy changed(&service, &LanguageService::languageChanged);
         QVERIFY(service.setLanguage("en"));
         QCOMPARE(changed.count(), 0);
-        for (const QString &invalid : {QString(), QString("fr"), QString("../../bad"), QString("EN")})
+        for (const QString &invalid : {QString(), QString("es"), QString("../../bad"), QString("EN")})
             QVERIFY(!service.setLanguage(invalid));
         QCOMPARE(service.language(), "en");
         QCOMPARE(changed.count(), 0);
@@ -81,6 +95,82 @@ void LanguageServiceTest::persistsAndRejectsInvalidSelection()
     QCOMPARE(SettingsService::readGroup("interface").value("language").toString(), "system");
 }
 
+void LanguageServiceTest::persistsJapaneseAndKorean()
+{
+    const auto verify = [](const QString &code, const QRegularExpression &nativeScript) {
+        {
+            LanguageService service;
+            QVERIFY(service.setLanguage(code));
+            QCOMPARE(service.language(), code);
+            QCOMPARE(service.effectiveLanguage(), code);
+            const QString title = QCoreApplication::translate("SettingsPage", "Settings");
+            QVERIFY2(title.contains(nativeScript), qPrintable(title));
+        }
+        LanguageService restored;
+        QCOMPARE(restored.language(), code);
+        QCOMPARE(restored.effectiveLanguage(), code);
+    };
+    verify(QStringLiteral("ja"), QRegularExpression(QStringLiteral("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")));
+    verify(QStringLiteral("ko"), QRegularExpression(QStringLiteral("[\\x{ac00}-\\x{d7af}]")));
+}
+
+void LanguageServiceTest::persistsFrench()
+{
+    LanguageService service;
+    QVERIFY(service.setLanguage(QStringLiteral("fr")));
+    QCOMPARE(service.effectiveLanguage(), QStringLiteral("fr"));
+    QCOMPARE(QCoreApplication::translate("WorkbenchWindow", "PowerCommTools 工作台"),
+             QStringLiteral("Atelier PowerCommTools"));
+    LanguageService restored;
+    QCOMPARE(restored.language(), QStringLiteral("fr"));
+    QCOMPARE(restored.effectiveLanguage(), QStringLiteral("fr"));
+}
+
+void LanguageServiceTest::managedLanguageDoesNotChangeStandalonePreference()
+{
+    QVERIFY(SettingsService::writeGroup("interface", {{"language", "ko"}}));
+    {
+        LanguageService launcher;
+        launcher.useWorkbenchPreference();
+        QVERIFY(!launcher.workbenchManaged());
+        QCOMPARE(launcher.language(), "ko"); // Migrate the prior launcher selection on first use.
+        QVERIFY(launcher.setLanguage("ja"));
+        QCOMPARE(SettingsService::readGroup("workbench").value("language").toString(), "ja");
+        QCOMPARE(SettingsService::readGroup("interface").value("language").toString(), "ko");
+    }
+    {
+        LanguageService reopened;
+        reopened.useWorkbenchPreference();
+        QCOMPARE(reopened.language(), "ja");
+    }
+    {
+        LanguageService child;
+        QSignalSpy managedChanged(&child, &LanguageService::workbenchManagedChanged);
+        QSignalSpy languageChanged(&child, &LanguageService::languageChanged);
+        QVERIFY(!child.applyWorkbenchLanguage("ja", "en"));
+        QVERIFY(!child.applyWorkbenchLanguage("system", "../../bad"));
+        QVERIFY(!child.workbenchManaged());
+        QCOMPARE(child.language(), "ko");
+        QVERIFY(child.applyWorkbenchLanguage("ja", "ja"));
+        QVERIFY(child.workbenchManaged());
+        QCOMPARE(managedChanged.count(), 1);
+        QCOMPARE(languageChanged.count(), 1);
+        QVERIFY(!child.setLanguage("en"));
+        QVERIFY(child.applyWorkbenchLanguage("system", "zh-CN"));
+        QCOMPARE(child.language(), "system");
+        QCOMPARE(child.effectiveLanguage(), "zh-CN");
+        QCOMPARE(languageChanged.count(), 2);
+        QCOMPARE(QCoreApplication::translate("SettingsPage", "Settings"), QStringLiteral("设置"));
+        QVERIFY(child.applyWorkbenchLanguage("system", "zh-CN"));
+        QCOMPARE(managedChanged.count(), 1);
+        QCOMPARE(languageChanged.count(), 2);
+    }
+    LanguageService standalone;
+    QVERIFY(!standalone.workbenchManaged());
+    QCOMPARE(standalone.language(), "ko");
+    QCOMPARE(SettingsService::readGroup("workbench").value("language").toString(), "ja");
+}
+
 void LanguageServiceTest::settingsPageRetranslatesInPlace()
 {
     SettingsService::writeGroup("interface", {{"language", "en"}});
@@ -96,6 +186,7 @@ void LanguageServiceTest::settingsPageRetranslatesInPlace()
     QVERIFY(combo);
     QVERIFY(openLogs);
     QVERIFY(exportDiagnostics);
+    QCOMPARE(combo->property("count").toInt(), 6);
     QCOMPARE(page->property("title").toString(), "Settings");
     QCOMPARE(combo->property("currentIndex").toInt(), 2);
     QCOMPARE(openLogs->property("text").toString(), "Open log directory");
@@ -112,6 +203,49 @@ void LanguageServiceTest::settingsPageRetranslatesInPlace()
         QCOMPARE(combo->property("currentIndex").toInt(), 2);
         QCOMPARE(page->findChild<QObject *>("cmb_settings_language"), combo);
     }
+
+    const QStringList newLanguages = {QStringLiteral("ja"), QStringLiteral("ko"), QStringLiteral("fr")};
+    const QStringList nativeNames = {QStringLiteral("日本語"), QStringLiteral("한국어"), QStringLiteral("Français")};
+    for (int offset = 0; offset < newLanguages.size(); ++offset) {
+        const int index = offset + 3;
+        combo->setProperty("currentIndex", index);
+        QVERIFY(QMetaObject::invokeMethod(combo, "activated", Q_ARG(int, index)));
+        QCOMPARE(service->language(), newLanguages.at(offset));
+        QCOMPARE(SettingsService::readGroup("interface").value("language").toString(),
+                 newLanguages.at(offset));
+        const QString expected = QCoreApplication::translate("SettingsPage", "Settings");
+        QVERIFY(expected != QStringLiteral("Settings"));
+        QTRY_COMPARE(page->property("title").toString(), expected);
+        QCOMPARE(combo->property("currentIndex").toInt(), index);
+        QCOMPARE(combo->property("displayText").toString(), nativeNames.at(offset));
+        QCOMPARE(page->findChild<QObject *>("cmb_settings_language"), combo);
+    }
+}
+
+void LanguageServiceTest::japaneseAndKoreanToolSurfacesResolveAtRuntime()
+{
+    struct Message { const char *context; const char *source; };
+    const Message examples[] = {
+        {"WorkbenchWindow", "PowerCommTools 工作台"},
+        {"Iec104Page", "连接"},
+        {"Iec61850ClientPage", "未选择 IED"},
+        {"Iec103MasterPage", "导入 IEC 103 点表"},
+        {"ModbusWorkspace", "TCP 设备模拟"},
+        {"FileAnalysisPage", "打开工程数据文件"},
+        {"NetworkDiagnosticsPage", "保存详细检测日志"},
+    };
+    LanguageService service;
+    const auto verify = [&](const QString &language,
+                            const QRegularExpression &nativeScript) {
+        QVERIFY(service.setLanguage(language));
+        for (const auto &message : examples) {
+            const QString translated = QCoreApplication::translate(message.context, message.source);
+            QVERIFY2(translated != QString::fromUtf8(message.source), message.context);
+            QVERIFY2(translated.contains(nativeScript), qPrintable(translated));
+        }
+    };
+    verify(QStringLiteral("ja"), QRegularExpression(QStringLiteral("[\\x{3040}-\\x{30ff}\\x{4e00}-\\x{9fff}]")));
+    verify(QStringLiteral("ko"), QRegularExpression(QStringLiteral("[\\x{ac00}-\\x{d7af}]")));
 }
 
 void LanguageServiceTest::catalogsPreservePlaceholders()
@@ -139,7 +273,8 @@ void LanguageServiceTest::catalogsAreComplete()
         result.sort();
         return result;
     };
-    for (const QString &catalog : {QString("powercommtoolsen"), QString("powercommtoolszhcn")}) {
+    for (const QString &catalog : {QString("powercommtoolsen"), QString("powercommtoolszhcn"),
+                                     QString("powercommtoolsja"), QString("powercommtoolsko"), QString("powercommtoolsfr")}) {
         QFile file(":/testtranslations/" + catalog + ".ts");
         QVERIFY(file.open(QIODevice::ReadOnly));
         QXmlStreamReader xml(&file);
@@ -235,6 +370,9 @@ void LanguageServiceTest::iec104UiCatalogsResolveAtRuntime()
     };
     verifyCatalog(QStringLiteral("powercommtoolsen"), QStringLiteral("en"));
     verifyCatalog(QStringLiteral("powercommtoolszhcn"), QStringLiteral("zh-CN"));
+    verifyCatalog(QStringLiteral("powercommtoolsja"), QStringLiteral("ja"));
+    verifyCatalog(QStringLiteral("powercommtoolsko"), QStringLiteral("ko"));
+    verifyCatalog(QStringLiteral("powercommtoolsfr"), QStringLiteral("fr"));
 }
 
 int main(int argc, char **argv)

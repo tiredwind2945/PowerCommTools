@@ -16,6 +16,12 @@ set(_iec103_guide "${PROJECT_SOURCE_DIR}/docs/design/iec103master.zh-CN.md")
 set_source_files_properties("${_iec103_guide}" PROPERTIES QT_RESOURCE_ALIAS docs/iec103master.md)
 set(_iec103_guide_en "${PROJECT_SOURCE_DIR}/docs/design/iec103master.md")
 set_source_files_properties("${_iec103_guide_en}" PROPERTIES QT_RESOURCE_ALIAS docs/iec103master.en.md)
+set(_guide_locales)
+foreach(_locale IN ITEMS ja ko fr)
+    set(_guide "${PROJECT_SOURCE_DIR}/docs/design/iec103master.${_locale}.md")
+    set_source_files_properties("${_guide}" PROPERTIES QT_RESOURCE_ALIAS "docs/iec103master.${_locale}.md")
+    list(APPEND _guide_locales "${_guide}")
+endforeach()
 set(_iec103_guide_images)
 foreach(_image IN ITEMS modes.png station.png diagnostics.png evidence.png)
     set(_image_path "${PROJECT_SOURCE_DIR}/docs/images/iec103/${_image}")
@@ -44,7 +50,7 @@ qt_add_qml_module(powercommtools_iec103qml
         Iec103SerialToolbar.qml Iec103MasterPage.qml Iec103StationPage.qml Iec103DiagnosticsDialog.qml
         Iec103GuideDialog.qml
     SOURCES iec103qmltypes.h iec103guide.h iec103guide.cpp
-    RESOURCES "${_iec103_guide}" "${_iec103_guide_en}" ${_iec103_guide_images}
+    RESOURCES "${_iec103_guide}" "${_iec103_guide_en}" ${_guide_locales} ${_iec103_guide_images}
 )
 target_link_libraries(powercommtools_iec103qml PRIVATE
     powercommtools_iec103 powercommtools_documentation Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2

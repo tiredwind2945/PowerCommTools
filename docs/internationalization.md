@@ -4,28 +4,28 @@
 
 ## Current Scope
 
-Settings offers **Follow system**, **Simplified Chinese**, and **English**. Selection applies immediately and persists. Standalone protocol applications do not load the suite settings page. Their title-bar settings dialog exposes the same language choices, theme modes, and log diagnostics; the **About** dialog shows version and path information. Applications keep separate `interface/language` settings.
+The language button next to the workbench theme button offers **Follow system**, **Simplified Chinese**, **English**, **Japanese**, **Korean**, and **French**. The workbench saves the choice and applies it to all six tools it launches, including windows that are already open. No restart is needed. Tools started directly retain their own language preference.
 
-The workbench and all six tools ship both language catalogs, including protocol dialogs, connection and report diagnostics, point tables, file analysis, network tools, and the shared communication log. The IEC 103 and Modbus offline handbooks follow the active language without requiring a connection. Historical evidence images can still show the original UI language; those images are labeled in the English guide.
+Japanese, Korean, and French interface translations are previews: some operational messages still appear in English. The IEC 103 and Modbus offline handbooks follow the active language. Reference screenshots may show a different interface language, as noted in the guides.
 
 Existing log summaries, errors, and import results retain the language in which they were generated. Switching languages does not reinterpret history. Protocol events, parser errors, and engineering fields returned by PowerCommCore stay in their original form. Future product-layer localization should use stable error codes and parameters, never reverse-match an error string to infer its meaning.
 
 ## Services and Lifecycle
 
-- `src/services/language/LanguageService` manages `QTranslator`. It writes `system`, `zh-CN`, or `en` to `interface/language` through the shared Settings Service. It never accesses protocol objects.
+- `src/services/language/LanguageService` manages `QTranslator`. It saves `system`, `zh-CN`, `en`, `ja`, `ko`, or `fr` in `workbench/language` for the launcher and `interface/language` for directly started tools. Managed children receive the language over the existing authenticated local channel, without overwriting standalone preferences. It never accesses protocol objects.
 - The QML host registers a foreign singleton via `languageqmltypes.h`. Production applications use one QML engine and one language service. The translator is process-wide; multiple engines cannot select different languages in one process.
-- In the full suite, change the language in Settings. Standalone protocol tools offer the same choices in the `ProtocolApplicationWindow` title-bar dialog. The `ThemeModeList` labels are translated in their own context. Switching calls `QQmlEngine::retranslate()` to refresh the existing page rather than rebuilding it.
+- Change the suite language from the workbench title bar. Directly started tools offer the same choices in the `ProtocolApplicationWindow` title-bar dialog. The `ThemeModeList` labels are translated in their own context. Switching calls `QQmlEngine::retranslate()` to refresh the existing page rather than rebuilding it.
 - The application creates the language service before loading the page. The QML engine manages its lifetime. Retranslation neither reloads components nor disconnects communications.
-- The first launch follows the system. The service matches English or Simplified Chinese in system UI language preference order, otherwise it falls back to English. Traditional Chinese is not automatically mapped to Simplified Chinese. System languages are resolved at startup or when selecting **Follow system** again; OS preference changes are not monitored live.
+- The first launch follows the system. The service matches English, Simplified Chinese, Japanese, Korean, or French in system UI language preference order, otherwise it falls back to English. Traditional Chinese is not automatically mapped to Simplified Chinese. System languages are resolved at startup or when selecting **Follow system** again; OS preference changes are not monitored live.
 - An invalid saved value falls back to the system setting. Invalid runtime input returns failure without changing preferences. A replacement catalog loads before the old translator is removed. A load failure preserves the current language and shows an error in Settings.
 - C++ connection state, point types, quality, and network test state refresh via application `LanguageChange` events. Models are not rebuilt and data is not collected again. Navigation keeps the same component instances and changes only the labels.
 - Business values in combo boxes stay stable. `AppComboBox.translationContext` affects only display text, not filters, point types, quality, or address conversion.
 
 ## Catalogs and Development Rules
 
-The catalogs are `src/resources/translations/powercommtoolsen.ts` and `src/resources/translations/powercommtoolszhcn.ts`. LinguistTools generates `.qm` files at build time. The `powercommtools_language` target embeds them under `/i18n`; an installation does not depend on a development directory or external catalog files.
+The five source catalogs are under `src/resources/translations/`. LinguistTools generates `.qm` files at build time. The `powercommtools_language` target embeds them under `/i18n`; an installation does not depend on a development directory or external catalog files.
 
-Use English source text with `qsTr()` or `tr()` for new user-facing strings. Use placeholders such as `%1` rather than concatenating sentences. Existing Chinese source strings remain to avoid broad changes to business code and tests. Both catalogs provide explicit translations for those strings. Qt falls back to the source text for a missing entry, so missing legacy translations can still display Chinese. Update both catalogs when source text changes.
+Use English source text with `qsTr()` or `tr()` for new user-facing strings. Use placeholders such as `%1` rather than concatenating sentences. Existing Chinese source strings remain to avoid broad changes to business code and tests. The catalogs provide explicit translations for those strings. Qt falls back to the source text for a missing entry, so missing legacy translations can still display Chinese. Update all catalogs when source text changes.
 
 Mark strings in stable models with `QT_TR_NOOP()` and display them through `qsTranslate()` in the correct context. The context must match the extracted QML filename or C++ class. The shared four-category mapping is the exception: `iec104corecontract.cpp` uses the namespace context `Iec104Shared` so IEC 104 client and server share one mapping. Do not translate protocol identifiers (IOA, COT, ASDU, STARTDT, etc.), user-defined point names, or data. Changing the language never calls `QLocale::setDefault()` and does not change number formats, time zones, dates, or export field contracts. Raw logs and exports are not rewritten.
 
@@ -35,7 +35,7 @@ Update catalogs through the explicit target in a configured build directory; it 
 cmake --build .build/languagetestsqt610 --config Debug --target powercommtools_translations_update
 ```
 
-Then review both `.ts` files in Qt Linguist. Regular builds compile the catalogs without rewriting them. The source extraction list recursively includes QML and C++ under `src/app`, `src/qml`, `src/modules`, and `src/services`. New modules and standalone application entry points do not require separate directory registration, but their production sources still need to be included in the proper CMake target.
+Then review all `.ts` files in Qt Linguist. Regular builds compile the catalogs without rewriting them. The source extraction list recursively includes QML and C++ under `src/app`, `src/qml`, `src/modules`, and `src/services`. New modules and standalone application entry points do not require separate directory registration, but their production sources still need to be included in the proper CMake target.
 
 ## Terminology
 

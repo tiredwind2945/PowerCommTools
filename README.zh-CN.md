@@ -1,8 +1,10 @@
 # PowerCommTools
 
-[English](README.md) · **简体中文**
+[English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md)
 
 面向变电站调试和故障排查的桌面工作台。四种协议调试工具、工程文件浏览、网络诊断集成在一个入口。104、61850 等工具各自运行在独立进程和窗口里，可以同时使用。
+
+在工作台标题栏点击主题按钮旁的语言图标，即可切换工作台及其启动的六个工具。已打开的工具不必重启。[语言支持与限制](docs/internationalization.zh-CN.md)。
 
 [工具一览](#六个工具) · [界面动图](#界面动图) · [快速开始](#快速开始) · [中文 Wiki](https://github.com/tiredwind2945/PowerCommTools/wiki/Home-zh-CN)
 

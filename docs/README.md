@@ -1,6 +1,6 @@
 # Documentation
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md)
 
 Start with the [six-tool user guide and workbench recording](wiki/Home.md), or use the guides below for a specific job.
 

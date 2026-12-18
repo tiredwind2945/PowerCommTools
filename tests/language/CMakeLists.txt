@@ -19,7 +19,10 @@ target_link_libraries(languageservicetest PRIVATE powercommtools_language
 qt_add_resources(languageservicetest translationcatalogsources
     PREFIX /testtranslations BASE ../../src/resources/translations
     FILES ../../src/resources/translations/powercommtoolsen.ts
-          ../../src/resources/translations/powercommtoolszhcn.ts)
+          ../../src/resources/translations/powercommtoolszhcn.ts
+          ../../src/resources/translations/powercommtoolsja.ts
+          ../../src/resources/translations/powercommtoolsko.ts
+          ../../src/resources/translations/powercommtoolsfr.ts)
 add_test(NAME languageservice COMMAND languageservicetest
     -o ${CMAKE_CURRENT_BINARY_DIR}/languageservice-test.txt,txt)
 set_tests_properties(languageservice PROPERTIES TIMEOUT 20

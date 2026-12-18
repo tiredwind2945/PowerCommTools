@@ -1,6 +1,6 @@
 # PowerCommTools 使用指南
 
-[English](Home.md) · **简体中文** · [返回项目首页](../../README.zh-CN.md)
+[English](Home.md) · **简体中文** · [日本語](Home-ja.md) · [한국어](Home-ko.md) · [Français](Home-fr.md) · [返回项目首页](../../README.zh-CN.md)
 
 按现场任务选择工具，先用样例和本机模拟器核对预期结果，再接入经过授权的测试环境。
 

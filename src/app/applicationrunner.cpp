@@ -42,8 +42,16 @@ bool dispatchOptionalWindowHook(QWindow *window, const char *signature)
     return true;
 }
 
+bool applyWorkbenchLanguage(LanguageService &service, const QByteArray &payload)
+{
+    const auto fields = payload.split(' ');
+    return fields.size() == 2 && service.applyWorkbenchLanguage(
+        QString::fromLatin1(fields.at(0)), QString::fromLatin1(fields.at(1)));
+}
+
 void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
-                        const QByteArray &endpoint, const QByteArray &token, ThemeService *theme)
+                        const QByteArray &endpoint, const QByteArray &token, ThemeService *theme,
+                        LanguageService *language)
 {
     if (!rootWindow || endpoint.isEmpty() || token.size() != 32)
         return;
@@ -54,7 +62,8 @@ void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
         socket->write(token + '\n');
         socket->flush();
     });
-    QObject::connect(socket, &QLocalSocket::readyRead, &app, [socket, window, theme = QPointer<ThemeService>(theme)] {
+    QObject::connect(socket, &QLocalSocket::readyRead, &app, [socket, window, theme = QPointer<ThemeService>(theme),
+                      language = QPointer<LanguageService>(language), advertisedLanguage = false]() mutable {
         while (socket->canReadLine() && window) {
             const QByteArray command = socket->readLine(64).trimmed();
             if (command == "raise") {
@@ -69,6 +78,16 @@ void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
             } else if (command.startsWith("theme ")) {
                 if (theme && theme->workbenchManaged())
                     theme->applyWorkbenchMode(QString::fromLatin1(command.mid(6)));
+                // A theme message follows token authentication. Older launchers ignore this
+                // capability and older children never receive an unrecognized command.
+                if (language && language->workbenchManaged() && !advertisedLanguage) {
+                    advertisedLanguage = true;
+                    socket->write("language-v1\n");
+                    socket->flush();
+                }
+            } else if (command.startsWith("language ")) {
+                if (language && language->workbenchManaged())
+                    applyWorkbenchLanguage(*language, command.mid(9));
             } else if (command.startsWith("prepare ")) {
                 QVariant ready;
                 const bool queried = QMetaObject::invokeMethod(window.data(), "workbenchCanClose",
@@ -98,6 +117,8 @@ int runGuiApplication(int argc, char *argv[], const ApplicationLaunchConfig &con
     const QByteArray workbenchEndpoint = qgetenv("POWERCOMM_WORKBENCH_SOCKET");
     const QByteArray workbenchToken = qgetenv("POWERCOMM_WORKBENCH_TOKEN");
     const QString workbenchTheme = QString::fromUtf8(qgetenv("POWERCOMM_WORKBENCH_THEME"));
+    const QByteArray workbenchLanguage = qgetenv("POWERCOMM_WORKBENCH_LANGUAGE");
+    qunsetenv("POWERCOMM_WORKBENCH_LANGUAGE");
     qunsetenv("POWERCOMM_WORKBENCH_THEME");
     qunsetenv("POWERCOMM_WORKBENCH_SOCKET");
     qunsetenv("POWERCOMM_WORKBENCH_TOKEN");
@@ -137,17 +158,35 @@ int runGuiApplication(int argc, char *argv[], const ApplicationLaunchConfig &con
     for (const auto &error : cleanupReport.errors)
         qCWarning(PowerCommTools::Logging::applicationCategory).noquote() << error;
 
-    auto workbench = config.workbench ? std::make_unique<WorkbenchController>() : nullptr;
+    // Keep controller alive until after the engine destroys QML context users.
+    std::unique_ptr<WorkbenchController> workbench;
     QQmlApplicationEngine engine;
-    if (workbench)
+    auto *language = engine.singletonInstance<LanguageService *>("PowerComm.Services", "LanguageService");
+    const bool managed = !config.workbench && !workbenchEndpoint.isEmpty() && workbenchToken.size() == 32;
+    if (language && config.workbench) {
+        language->useWorkbenchPreference();
+    } else if (language && managed && !applyWorkbenchLanguage(*language, workbenchLanguage)) {
+        // A legacy launcher supplies no language. Keep the existing application language
+        // without exposing a child setting or writing its standalone preference.
+        language->applyWorkbenchLanguage(language->language(), language->effectiveLanguage());
+    }
+    if (config.workbench) {
+        workbench = std::make_unique<WorkbenchController>();
         engine.rootContext()->setContextProperty(QStringLiteral("workbench"), workbench.get());
-    engine.singletonInstance<LanguageService *>("PowerComm.Services", "LanguageService");
+    }
+    if (language && workbench) {
+        const auto synchronize = [controller = workbench.get(), language] {
+            controller->setLanguage(language->language(), language->effectiveLanguage());
+        };
+        synchronize();
+        QObject::connect(language, &LanguageService::languageChanged, workbench.get(), synchronize);
+    }
     auto *theme = engine.singletonInstance<ThemeService *>("PowerComm.Services", "ThemeService");
     if (theme && workbench) {
         workbench->setThemeMode(theme->mode());
         QObject::connect(theme, &ThemeService::modeChanged, workbench.get(),
                          [controller = workbench.get(), theme] { controller->setThemeMode(theme->mode()); });
-    } else if (theme && !workbenchEndpoint.isEmpty() && workbenchToken.size() == 32) {
+    } else if (theme && managed) {
         // Apply before creating QML windows so the launch stays on the selected palette.
         theme->applyWorkbenchMode(ThemeService::isValidMode(workbenchTheme)
                                       ? workbenchTheme : QStringLiteral("light"));
@@ -156,9 +195,9 @@ int runGuiApplication(int argc, char *argv[], const ApplicationLaunchConfig &con
                      [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
     engine.loadFromModule(QString::fromUtf8(config.qmlUri),
                           QString::fromUtf8(config.rootType));
-    if (!engine.rootObjects().isEmpty())
+    if (managed && !engine.rootObjects().isEmpty())
         connectToWorkbench(app, qobject_cast<QWindow *>(engine.rootObjects().constFirst()),
-                           workbenchEndpoint, workbenchToken, theme);
+                           workbenchEndpoint, workbenchToken, theme, language);
     const int exitCode = app.exec();
     qCInfo(PowerCommTools::Logging::applicationCategory)
         << config.applicationName << "event loop exited with code" << exitCode;

@@ -314,8 +314,11 @@ ApplicationWindow {
         titleBarItem: titleBar
         maximizeButtonItem: maximizeButton
         darkFrame: Theme.darkPalette
-        interactiveItems: [themeButton, minimizeButton, closeButton]
-        onNonClientPressed: themeButton.dismissMenu()
+        interactiveItems: [languageButton, themeButton, minimizeButton, closeButton]
+        onNonClientPressed: {
+            languageMenu.close()
+            themeButton.dismissMenu()
+        }
     }
 
     Rectangle {
@@ -360,6 +363,155 @@ ApplicationWindow {
                 font.pixelSize: 14
                 font.weight: Font.Bold
                 elide: Text.ElideRight
+            }
+            AppButton {
+                id: languageButton
+                objectName: "btn_workbench_language"
+                Layout.alignment: Qt.AlignVCenter
+                implicitWidth: 36
+                implicitHeight: 32
+                leftPadding: 0
+                rightPadding: 0
+                text: ""
+                iconName: "language"
+                modernIcons: true
+                windowControlStyle: true
+                windowControlIconSize: 20
+                forcedHover: languageMenu.visible
+                subtle: true
+                Accessible.name: qsTranslate("SettingsPage", "Interface language")
+                ToolTip.visible: hovered && !languageMenu.visible
+                ToolTip.delay: 400
+                ToolTip.text: Accessible.name
+                onClicked: {
+                    if (languageMenu.visible) {
+                        languageMenu.close()
+                    } else {
+                        themeButton.dismissMenu()
+                        languageMenu.open()
+                    }
+                }
+
+                Popup {
+                    id: languageMenu
+                    objectName: "mnu_workbench_language"
+                    x: languageButton.width - width
+                    y: languageButton.height + 6
+                    width: 200
+                    padding: 8
+                    popupType: Popup.Item
+                    modal: true
+                    dim: false
+                    focus: true
+                    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                    readonly property var choices: [
+                        { code: "system", label: qsTranslate("SettingsPage", "Follow system") },
+                        { code: "zh-CN", label: "简体中文" },
+                        { code: "en", label: "English" },
+                        { code: "ja", label: "日本語" },
+                        { code: "ko", label: "한국어" },
+                        { code: "fr", label: "Français" }
+                    ]
+
+                    function selectLanguage(code) {
+                        if (LanguageService.setLanguage(code))
+                            languageMenu.close()
+                        else
+                            languageError.visible = true
+                    }
+                    onOpened: {
+                        languageError.visible = false
+                        languageList.currentIndex = Math.max(0, choices.findIndex(
+                            choice => choice.code === LanguageService.language))
+                        languageList.forceActiveFocus(Qt.PopupFocusReason)
+                    }
+                    Connections {
+                        target: window
+                        enabled: languageMenu.visible
+                        function onActiveChanged() {
+                            if (!window.active)
+                                languageMenu.close()
+                        }
+                    }
+                    background: Rectangle {
+                        radius: Theme.radius
+                        color: Theme.surface
+                        border.width: 1
+                        border.color: Theme.border
+                    }
+                    contentItem: ColumnLayout {
+                        spacing: 2
+                        Label {
+                            Layout.leftMargin: 10
+                            Layout.rightMargin: 10
+                            Layout.topMargin: 2
+                            Layout.bottomMargin: 8
+                            text: languageButton.Accessible.name
+                            font.pixelSize: Theme.fontSmall
+                            color: Theme.secondaryText
+                        }
+                        ListView {
+                            id: languageList
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(count * 32, Math.max(64, window.height - 110))
+                            clip: true
+                            model: languageMenu.choices
+                            keyNavigationEnabled: true
+                            keyNavigationWraps: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            ScrollBar.vertical: ScrollBar {}
+                            Keys.onReturnPressed: languageMenu.selectLanguage(model[currentIndex].code)
+                            Keys.onEnterPressed: languageMenu.selectLanguage(model[currentIndex].code)
+                            Keys.onSpacePressed: languageMenu.selectLanguage(model[currentIndex].code)
+                            delegate: ItemDelegate {
+                                id: languageOption
+                                required property var modelData
+                                required property int index
+                                objectName: "mni_workbench_language_" + modelData.code
+                                readonly property bool selected: modelData.code === LanguageService.language
+                                width: ListView.view.width
+                                height: 32
+                                hoverEnabled: true
+                                highlighted: ListView.isCurrentItem && languageList.activeFocus
+                                text: modelData.label
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.checked: selected
+                                onClicked: languageMenu.selectLanguage(modelData.code)
+                                background: Rectangle {
+                                    radius: Theme.radiusSmall
+                                    color: languageOption.hovered || languageOption.highlighted
+                                           ? Theme.surfaceBlue : "transparent"
+                                }
+                                contentItem: RowLayout {
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: languageOption.text
+                                        elide: Text.ElideRight
+                                        font.pixelSize: Theme.fontBody
+                                        font.weight: languageOption.selected ? Font.DemiBold : Font.Normal
+                                        color: languageOption.selected ? Theme.accentDark : Theme.primaryText
+                                    }
+                                    ModernIcon {
+                                        name: "check"
+                                        iconColor: Theme.accent
+                                        iconSize: 16
+                                        visible: languageOption.selected
+                                    }
+                                }
+                            }
+                        }
+                        Label {
+                            id: languageError
+                            Layout.fillWidth: true
+                            visible: false
+                            wrapMode: Text.WordWrap
+                            font.pixelSize: Theme.fontSmall
+                            color: Theme.danger
+                            text: qsTranslate("SettingsPage",
+                                              "Could not load the language resources. The previous language is still active.")
+                        }
+                    }
+                }
             }
             ThemeMenuButton {
                 id: themeButton

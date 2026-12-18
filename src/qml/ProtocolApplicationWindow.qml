@@ -374,6 +374,7 @@ ApplicationWindow {
                                     Label {
                                         Layout.leftMargin: 2
                                         Layout.rightMargin: 2
+                                        visible: !LanguageService.workbenchManaged
                                         text: qsTr("界面语言")
                                         font.pixelSize: Theme.fontSmall
                                         color: Theme.secondaryText
@@ -383,9 +384,10 @@ ApplicationWindow {
                                         id: windowLanguageBox
                                         objectName: "cmb_window_language"
                                         Layout.fillWidth: true
-                                        readonly property var languageCodes: ["system", "zh-CN", "en"]
+                                        visible: !LanguageService.workbenchManaged
+                                        readonly property var languageCodes: ["system", "zh-CN", "en", "ja", "ko", "fr"]
                                         translationContext: "ProtocolApplicationWindow"
-                                        model: [QT_TR_NOOP("跟随系统"), "简体中文", "English"]
+                                        model: [QT_TR_NOOP("跟随系统"), "简体中文", "English", "日本語", "한국어", "Français"]
                                         currentIndex: languageCodes.indexOf(LanguageService.language)
                                         Accessible.name: qsTr("界面语言")
                                         onActivated: index => {
@@ -393,9 +395,9 @@ ApplicationWindow {
                                                 // 加载失败时保留弹窗和原语言，让用户看到原因。
                                                 currentIndex = Qt.binding(
                                                     () => languageCodes.indexOf(LanguageService.language))
-                                                windowLanguageError.visible = true
+                                                windowLanguageError.failed = true
                                             } else {
-                                                windowLanguageError.visible = false
+                                                windowLanguageError.failed = false
                                                 settingsMenu.close()
                                             }
                                         }
@@ -403,8 +405,9 @@ ApplicationWindow {
 
                                     Label {
                                         id: windowLanguageError
+                                        property bool failed: false
                                         Layout.fillWidth: true
-                                        visible: false
+                                        visible: !LanguageService.workbenchManaged && failed
                                         text: qsTr("无法加载语言资源，当前语言保持不变。")
                                         wrapMode: Text.WordWrap
                                         color: Theme.danger
@@ -412,6 +415,7 @@ ApplicationWindow {
                                     }
 
                                     Rectangle {
+                                        visible: !LanguageService.workbenchManaged
                                         Layout.fillWidth: true
                                         Layout.topMargin: 2
                                         implicitHeight: 1

@@ -1,6 +1,6 @@
 # IEC 61850 Server Implementation
 
-**English** · [简体中文](iec61850server.zh-CN.md)
+**English** · [简体中文](iec61850server.zh-CN.md) · [日本語](iec61850server.ja.md) · [한국어](iec61850server.ko.md) · [Français](iec61850server.fr.md)
 
 The server simulates IEDs from SCD, ICD, or CID files on the local machine. Core's libiec61850 backend provides the MMS service; a privileged helper in this module configures the hosting adapter and secondary IPs. Simulated values and client writes are matched through Core's exact APIs. The product module does not duplicate a protocol stack.
 

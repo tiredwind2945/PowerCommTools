@@ -1818,6 +1818,9 @@ void ApplicationNavigationTest::managedToolHidesThemeButKeepsOtherSettings()
     auto *themeService = engine.singletonInstance<ThemeService *>("PowerComm.Services", "ThemeService");
     QVERIFY(themeService);
     QVERIFY(themeService->applyWorkbenchMode(QStringLiteral("dark")));
+    auto *languageService = engine.singletonInstance<LanguageService *>("PowerComm.Services", "LanguageService");
+    QVERIFY(languageService);
+    QVERIFY(languageService->applyWorkbenchLanguage(QStringLiteral("system"), QStringLiteral("en")));
 
     QQmlComponent component(&engine, QUrl(QStringLiteral(
         "qrc:/qt/qml/PowerComm/AppSupport/ProtocolApplicationWindow.qml")));
@@ -1837,7 +1840,8 @@ void ApplicationNavigationTest::managedToolHidesThemeButKeepsOtherSettings()
     }
     auto *language = findVisualItem(content, QStringLiteral("cmb_window_language"));
     auto *logs = findVisualItem(content, QStringLiteral("btn_window_openlogs"));
-    QVERIFY(language && language->isVisible());
+    QVERIFY(language);
+    QVERIFY(!language->isVisible());
     QVERIFY(logs && logs->isVisible());
 }
 
@@ -1938,6 +1942,27 @@ void ApplicationNavigationTest::titleBarSettingsMenuSwitchesLanguage()
     QTRY_COMPARE(language->language(), QStringLiteral("zh-CN"));
     QTRY_COMPARE(window->property("titleBarText").toString(),
                  QStringLiteral("PowerComm104 · 选择工作模式"));
+
+    QCOMPARE(languageBox->property("count").toInt(), 6);
+    const QStringList newLanguages = {QStringLiteral("ja"), QStringLiteral("ko"), QStringLiteral("fr")};
+    const QStringList nativeNames = {QStringLiteral("日本語"), QStringLiteral("한국어"), QStringLiteral("Français")};
+    for (int offset = 0; offset < newLanguages.size(); ++offset) {
+        QVERIFY(QMetaObject::invokeMethod(settingsButton, "clicked"));
+        QTRY_VERIFY(settingsMenu->property("visible").toBool());
+        QVERIFY(selectLanguage(3 + offset));
+        QTRY_VERIFY(!settingsMenu->property("visible").toBool());
+        QCOMPARE(language->language(), newLanguages.at(offset));
+        QCOMPARE(languageBox->property("displayText").toString(), nativeNames.at(offset));
+        const auto translated = QCoreApplication::translate("ProtocolApplicationWindow",
+                                                             "选择工作模式");
+        QVERIFY(translated != QStringLiteral("Choose workspace"));
+        QTRY_COMPARE(window->property("titleBarText").toString(),
+                     QStringLiteral("PowerComm104 · %1").arg(translated));
+    }
+    QVERIFY(QMetaObject::invokeMethod(settingsButton, "clicked"));
+    QTRY_VERIFY(settingsMenu->property("visible").toBool());
+    QVERIFY(selectLanguage(1));
+    QTRY_VERIFY(!settingsMenu->property("visible").toBool());
 
     QVERIFY(QMetaObject::invokeMethod(settingsButton, "clicked"));
     QTRY_VERIFY(settingsMenu->property("visible").toBool());

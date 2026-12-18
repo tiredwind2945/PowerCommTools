@@ -1,6 +1,6 @@
 # Build Guide
 
-[简体中文](build.zh-CN.md)
+[简体中文](build.zh-CN.md) · [日本語](build.ja.md) · [한국어](build.ko.md) · [Français](build.fr.md)
 
 ## Windows
 

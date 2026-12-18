@@ -91,6 +91,21 @@ void ModbusTcpPageTest::canReadAndSearchBundledGuide()
     QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
     QTRY_VERIFY(body->property("selectedText").toString().contains(QStringLiteral("230.5"), Qt::CaseInsensitive));
     QVERIFY(!body->property("text").toString().contains(QStringLiteral("简体中文")));
+    for (const auto &localized : {qMakePair(QStringLiteral("ja"), QStringLiteral("TCP シミュレーター")),
+                                  qMakePair(QStringLiteral("ko"), QStringLiteral("TCP 시뮬레이터")),
+                                  qMakePair(QStringLiteral("fr"), QStringLiteral("Simulateur TCP"))}) {
+        QVERIFY(setLanguage(localized.first));
+        QVERIFY(search->setProperty("text", QString{}));
+        QTRY_COMPARE(directory->property("count").toInt(), 5);
+        QVERIFY(QMetaObject::invokeMethod(guide.data(), "selectChapter", 3));
+        QTRY_COMPARE(guide->property("currentChapter").toMap().value(QStringLiteral("title")).toString(),
+                     localized.second);
+        QTRY_COMPARE(figure->property("status").toInt(), 1);
+        QVERIFY(search->setProperty("text", QStringLiteral("Float32")));
+        QTRY_VERIFY(directory->property("count").toInt() > 0);
+        QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
+        QTRY_COMPARE(body->property("selectedText").toString(), QStringLiteral("Float32"));
+    }
     QVERIFY(setLanguage(QStringLiteral("zh-CN")));
     QVERIFY(QMetaObject::invokeMethod(guide.data(), "close"));
 }

@@ -1,6 +1,6 @@
 # IEC 61850 Client Implementation
 
-**English** · [简体中文](iec61850client.zh-CN.md)
+**English** · [简体中文](iec61850client.zh-CN.md) · [日本語](iec61850client.ja.md) · [한국어](iec61850client.ko.md) · [Français](iec61850client.fr.md)
 
 The diagnostics client loads SCD/ICD/CID or connects directly to a remote IED. It browses the live model, reads and tracks points, operates controls and setpoints, subscribes to reports, and displays communication logs. Core's Qt 6 `IEC61850Client` supplies the stack (MMS permits one in-flight request in this implementation). The product module orchestrates workflows, presentation models, and logging.
 

@@ -12,6 +12,12 @@ set(_modbus_guide "${PROJECT_SOURCE_DIR}/docs/design/modbusguide.zh-CN.md")
 set_source_files_properties("${_modbus_guide}" PROPERTIES QT_RESOURCE_ALIAS docs/modbusguide.md)
 set(_modbus_guide_en "${PROJECT_SOURCE_DIR}/docs/design/modbusguide.md")
 set_source_files_properties("${_modbus_guide_en}" PROPERTIES QT_RESOURCE_ALIAS docs/modbusguide.en.md)
+set(_guide_locales)
+foreach(_locale IN ITEMS ja ko fr)
+    set(_guide "${PROJECT_SOURCE_DIR}/docs/design/modbusguide.${_locale}.md")
+    set_source_files_properties("${_guide}" PROPERTIES QT_RESOURCE_ALIAS "docs/modbusguide.${_locale}.md")
+    list(APPEND _guide_locales "${_guide}")
+endforeach()
 set(_modbus_guide_images)
 foreach(_image IN ITEMS tcp.png rtu.png simulator.png)
     set(_image_path "${PROJECT_SOURCE_DIR}/docs/images/modbus/${_image}")
@@ -37,7 +43,7 @@ qt_add_qml_module(powercommtools_modbusqml
         TARGET powercommtools_servicesqml
     QML_FILES ${powercommtools_modbus_qml_files}
     SOURCES ${powercommtools_modbus_qml_types}
-    RESOURCES "${_modbus_guide}" "${_modbus_guide_en}" ${_modbus_guide_images}
+    RESOURCES "${_modbus_guide}" "${_modbus_guide_en}" ${_guide_locales} ${_modbus_guide_images}
 )
 
 target_link_libraries(powercommtools_modbusqml PRIVATE

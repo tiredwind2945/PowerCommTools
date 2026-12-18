@@ -5,6 +5,23 @@
 #include <QCoreApplication>
 #include <QLocale>
 
+namespace {
+QString catalogPath(const QString &language)
+{
+    if (language == QStringLiteral("zh-CN"))
+        return QStringLiteral(":/i18n/powercommtoolszhcn.qm");
+    if (language == QStringLiteral("en"))
+        return QStringLiteral(":/i18n/powercommtoolsen.qm");
+    if (language == QStringLiteral("ja"))
+        return QStringLiteral(":/i18n/powercommtoolsja.qm");
+    if (language == QStringLiteral("ko"))
+        return QStringLiteral(":/i18n/powercommtoolsko.qm");
+    if (language == QStringLiteral("fr"))
+        return QStringLiteral(":/i18n/powercommtoolsfr.qm");
+    return {};
+}
+} // namespace
+
 // The service lives in a static library; explicitly retain its translation resource.
 static void initializeTranslations()
 {
@@ -14,12 +31,7 @@ static void initializeTranslations()
 LanguageService::LanguageService(QObject *parent) : QObject(parent)
 {
     initializeTranslations();
-    const auto saved = SettingsService::readGroup(QStringLiteral("interface"));
-    QString selection = saved.value(QStringLiteral("language"), QStringLiteral("system")).toString();
-    if (selection != QStringLiteral("system") && selection != QStringLiteral("en")
-        && selection != QStringLiteral("zh-CN"))
-        selection = QStringLiteral("system");
-    applyLanguage(selection);
+    loadPreference(m_preferenceGroup, QStringLiteral("system"));
 }
 
 LanguageService::~LanguageService()
@@ -30,26 +42,29 @@ LanguageService::~LanguageService()
 
 QString LanguageService::resolveLanguage(const QString &selection, const QStringList &uiLanguages)
 {
-    if (selection == QStringLiteral("en") || selection == QStringLiteral("zh-CN"))
+    if (!catalogPath(selection).isEmpty())
         return selection;
     for (const QString &tag : uiLanguages) {
         const QLocale locale(tag);
         if (locale.language() == QLocale::Chinese && locale.script() == QLocale::SimplifiedChineseScript)
             return QStringLiteral("zh-CN");
+        if (locale.language() == QLocale::Japanese)
+            return QStringLiteral("ja");
+        if (locale.language() == QLocale::Korean)
+            return QStringLiteral("ko");
+        if (locale.language() == QLocale::French)
+            return QStringLiteral("fr");
         if (locale.language() == QLocale::English)
             return QStringLiteral("en");
     }
     return QStringLiteral("en");
 }
 
-bool LanguageService::applyLanguage(const QString &language)
+bool LanguageService::applyLanguage(const QString &selection, const QString &effective)
 {
-    const QString effective = resolveLanguage(language, QLocale::system().uiLanguages());
     if (effective != m_effectiveLanguage) {
         auto translator = std::make_unique<QTranslator>();
-        const QString resource = effective == QStringLiteral("zh-CN")
-            ? QStringLiteral(":/i18n/powercommtoolszhcn.qm")
-            : QStringLiteral(":/i18n/powercommtoolsen.qm");
+        const QString resource = catalogPath(effective);
         // Load before removing the active catalog so failure preserves the current language.
         if (!translator->load(resource) || !QCoreApplication::installTranslator(translator.get()))
             return false;
@@ -58,21 +73,57 @@ bool LanguageService::applyLanguage(const QString &language)
         m_translator = std::move(translator);
         m_effectiveLanguage = effective;
     }
-    m_language = language;
+    m_language = selection;
+    return true;
+}
+
+void LanguageService::loadPreference(const QString &group, const QString &fallback)
+{
+    const auto saved = SettingsService::readGroup(group);
+    QString selection = saved.value(QStringLiteral("language"), fallback).toString();
+    if (selection != QStringLiteral("system") && catalogPath(selection).isEmpty())
+        selection = fallback;
+    const auto effective = resolveLanguage(selection, QLocale::system().uiLanguages());
+    if ((selection != m_language || effective != m_effectiveLanguage)
+        && applyLanguage(selection, effective))
+        emit languageChanged();
+}
+
+void LanguageService::useWorkbenchPreference()
+{
+    if (m_workbenchManaged)
+        return;
+    m_preferenceGroup = QStringLiteral("workbench");
+    loadPreference(m_preferenceGroup, m_language.isEmpty() ? QStringLiteral("system") : m_language);
+}
+
+bool LanguageService::applyWorkbenchLanguage(const QString &selection, const QString &effective)
+{
+    if (catalogPath(effective).isEmpty()
+        || (selection != QStringLiteral("system") && selection != effective))
+        return false;
+    const bool changed = selection != m_language || effective != m_effectiveLanguage;
+    if (changed && !applyLanguage(selection, effective))
+        return false;
+    if (!m_workbenchManaged) {
+        m_workbenchManaged = true;
+        emit workbenchManagedChanged();
+    }
+    if (changed)
+        emit languageChanged();
     return true;
 }
 
 bool LanguageService::setLanguage(const QString &language)
 {
-    if (language != QStringLiteral("system") && language != QStringLiteral("en")
-        && language != QStringLiteral("zh-CN"))
+    if (m_workbenchManaged || (language != QStringLiteral("system") && catalogPath(language).isEmpty()))
         return false;
-    if (language == m_language
-        && resolveLanguage(language, QLocale::system().uiLanguages()) == m_effectiveLanguage)
+    const auto effective = resolveLanguage(language, QLocale::system().uiLanguages());
+    if (language == m_language && effective == m_effectiveLanguage)
         return true;
-    if (!applyLanguage(language))
+    if (!applyLanguage(language, effective))
         return false;
-    SettingsService::writeGroup(QStringLiteral("interface"), {{QStringLiteral("language"), language}});
+    SettingsService::writeGroup(m_preferenceGroup, {{QStringLiteral("language"), language}});
     emit languageChanged();
     return true;
 }

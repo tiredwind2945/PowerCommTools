@@ -6,13 +6,23 @@ target_include_directories(powercommtools_language PUBLIC ${CMAKE_CURRENT_SOURCE
 target_link_libraries(powercommtools_language PUBLIC powercommtools_settings Qt6::Core)
 qt_extract_metatypes(powercommtools_language)
 
-set(_catalogs
+set(_existing_catalogs
     ${CMAKE_CURRENT_LIST_DIR}/../../resources/translations/powercommtoolsen.ts
     ${CMAKE_CURRENT_LIST_DIR}/../../resources/translations/powercommtoolszhcn.ts)
-qt_add_lrelease(powercommtools_language TS_FILES ${_catalogs}
+set(_additional_catalogs
+    ${CMAKE_CURRENT_LIST_DIR}/../../resources/translations/powercommtoolsja.ts
+    ${CMAKE_CURRENT_LIST_DIR}/../../resources/translations/powercommtoolsko.ts
+    ${CMAKE_CURRENT_LIST_DIR}/../../resources/translations/powercommtoolsfr.ts)
+set(_catalogs ${_existing_catalogs} ${_additional_catalogs})
+qt_add_lrelease(powercommtools_language TS_FILES ${_existing_catalogs}
     QM_FILES_OUTPUT_VARIABLE _qm_files)
+# Include the Qt-supplied standard button and dialog labels for the added locales.
+qt_add_lrelease(TS_FILES ${_additional_catalogs}
+    LRELEASE_TARGET powercommtools_additional_lrelease
+    MERGE_QT_TRANSLATIONS QT_TRANSLATION_CATALOGS qtbase qtdeclarative
+    QM_FILES_OUTPUT_VARIABLE _additional_qm_files)
 qt_add_resources(powercommtools_language powercommtoolstranslations
-    PREFIX /i18n BASE ${CMAKE_CURRENT_BINARY_DIR} FILES ${_qm_files})
+    PREFIX /i18n BASE ${CMAKE_CURRENT_BINARY_DIR} FILES ${_qm_files} ${_additional_qm_files})
 
 # Explicitly invoked by maintainers; normal builds never rewrite source catalogs.
 # lupdate's CMake project format requires files, not directory entries.

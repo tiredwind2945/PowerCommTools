@@ -21,6 +21,7 @@ public:
     explicit WorkbenchController(QObject *parent = nullptr);
     bool iec103Enabled() const;
     void setThemeMode(const QString &mode);
+    void setLanguage(const QString &selection, const QString &effective);
     int revision() const { return m_revision; }
     bool hasActiveTools() const;
     bool closing() const { return m_closing; }
@@ -43,6 +44,7 @@ private:
         QByteArray token;
         State state = State::Idle;
         bool readyToClose = false;
+        bool supportsLanguage = false;
     };
 
     QString executable(int index) const;
@@ -58,6 +60,7 @@ private:
     QLocalServer *m_server;
     QString m_notice;
     QByteArray m_themeMode = "light";
+    QByteArray m_language = "system en";
     int m_revision = 0;
     quint64 m_closeGeneration = 0;
     bool m_checking = false;

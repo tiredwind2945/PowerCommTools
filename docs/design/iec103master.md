@@ -1,6 +1,6 @@
 # PowerComm103 User Guide
 
-[简体中文](iec103master.zh-CN.md) <!-- web-only -->
+[简体中文](iec103master.zh-CN.md) · [日本語](iec103master.ja.md) · [한국어](iec103master.ko.md) · [Français](iec103master.fr.md) <!-- web-only -->
 
 PowerComm103 has two independent windows. **Master Diagnostics** actively queries one IEC 60870-5-103 device over a serial port. **Station Simulator** answers those queries on an isolated test bench. The master does not perform remote control, clock synchronization, or settings writes, but it is **not a passive monitor**: connecting the serial port sends a link initialization request, and polling begins automatically once the link is ready. For a first run, follow the isolated two-endpoint procedure below. Do not use a production bus as a test loop.
 

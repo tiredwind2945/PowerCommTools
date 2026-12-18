@@ -1,6 +1,6 @@
 # 文档索引
 
-[English](README.md) · **简体中文**
+[English](README.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md)
 
 - [六个工具使用指南（中文）](wiki/Home-zh-CN.md) · [English user guide](wiki/Home.md)
 - [项目架构](../ARCHITECTURE.md)

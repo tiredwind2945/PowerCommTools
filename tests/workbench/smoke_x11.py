@@ -65,7 +65,7 @@ def wait_for(predicate, description):
     raise AssertionError(description)
 
 
-def windows(prefix):
+def windows(prefix, allow_equivalent=True):
     # Keep the check valid when a system translation is active.
     equivalents = {
         "PowerCommTools 工作台": "PowerCommTools Workbench",
@@ -75,7 +75,7 @@ def windows(prefix):
         "PowerComm103 · 主站调试": "PowerComm103 · Master Diagnostics",
         "PowerComm103 · 装置模拟": "PowerComm103 · Station Simulator",
     }
-    prefixes = (prefix, equivalents.get(prefix, prefix))
+    prefixes = (prefix, equivalents.get(prefix, prefix)) if allow_equivalent else (prefix,)
     tree = subprocess.check_output(["xwininfo", "-root", "-tree"], text=True)
     result = []
     for id_, title, width, height in re.findall(r'\b(0x[\da-f]+) "([^"]+)": .*?\s+(\d+)x(\d+)\+', tree):
@@ -224,7 +224,8 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
     values = {key: str(root / key) for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR")}
     Path(values["XDG_RUNTIME_DIR"]).mkdir(mode=0o700)
     env = {**os.environ, **values, "QT_QPA_PLATFORM": "xcb", "QT_QUICK_BACKEND": "software",
-           "QT_IM_MODULE": "compose", "TMPDIR": tmp}
+           "QT_IM_MODULE": "compose", "TMPDIR": tmp,
+           "LANG": "C", "LC_ALL": "C", "LANGUAGE": "C"}
     blocked_exit_fixture(bin_dir, env, root)
     log = root / "startup.log"
     with log.open("wb") as stream:
@@ -264,6 +265,30 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
         expect_theme(opened.values(), dark)
         screenshot(workbench, "workbench-dark.png")
         print("PASS: all already-open tools follow the live theme change", flush=True)
+
+        # The title bar button is immediately to the left of the existing theme button.
+        # Use the native focus path (not a QML setter) and verify both process titles.
+        language_x = dimensions(workbench)[0] - 197
+        file_window = opened["PowerCommTools · 文件浏览"]
+        assert windows("PowerCommTools Workbench", allow_equivalent=False) == [workbench]
+        assert windows("PowerCommTools · File Browser", allow_equivalent=False) == [file_window]
+        click(workbench, language_x, 22)
+        press(workbench, "Down")
+        press(workbench, "Return")
+        wait_for(lambda: windows("PowerCommTools 工作台", allow_equivalent=False) == [workbench],
+                 "The selected language did not change the launcher title")
+        wait_for(lambda: windows("PowerCommTools · 文件浏览", allow_equivalent=False) == [file_window],
+                 "The already-open file browser did not follow the launcher language")
+        click(workbench, language_x, 22)
+        press(workbench, "Escape")
+        click(workbench, language_x, 22)
+        press(workbench, "Down")
+        press(workbench, "Return")
+        wait_for(lambda: windows("PowerCommTools Workbench", allow_equivalent=False) == [workbench],
+                 "Escape did not dismiss the launcher language popup")
+        wait_for(lambda: windows("PowerCommTools · File Browser", allow_equivalent=False) == [file_window],
+                 "The already-open file browser did not return to English")
+        print("PASS: keyboard language switch updates the existing launcher and file browser", flush=True)
 
         for prefix, x, y in targets:
             click(workbench, x, y, double=True)
