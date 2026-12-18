@@ -15,6 +15,7 @@ class StyledControlsTest : public QObject
 private slots:
     void appIconsCanBeCreated();
     void styledControlsPreserveInteraction();
+    void compactComboMenuPreservesSelection();
     void remainingControlsPreserveInteraction();
 };
 
@@ -114,6 +115,66 @@ void StyledControlsTest::styledControlsPreserveInteraction()
     for (const char letter : QByteArray("test"))
         QTest::keyClick(&window, Qt::Key(letter - 'a' + Qt::Key_A));
     QCOMPARE(combo->property("editText").toString(), QStringLiteral("test"));
+}
+
+void StyledControlsTest::compactComboMenuPreservesSelection()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import PowerComm.Controls
+        AppComboBox {
+            x: 40; y: 16; width: 72; height: 28
+            model: [{label: "9600", key: 9600}, {label: "19200", key: 19200},
+                    {label: "115200", key: 115200}]
+            textRole: "label"; valueRole: "key"
+        }
+    )", QUrl());
+    QScopedPointer<QObject> owner(component.create());
+    QVERIFY2(owner, qPrintable(component.errorString()));
+    auto *combo = qobject_cast<QQuickItem *>(owner.get());
+    QVERIFY(combo);
+    QQuickWindow window;
+    window.resize(340, 280);
+    combo->setParentItem(window.contentItem());
+    window.show();
+    QSignalSpy activated(combo, SIGNAL(activated(int)));
+    QVERIFY(activated.isValid());
+    auto *popup = combo->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    const QPoint trigger(99, 29);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, trigger);
+    QTRY_VERIFY(popup->property("visible").toBool());
+    QCOMPARE(combo->height(), 28.);
+    QVERIFY(popup->property("width").toDouble() > combo->width());
+    auto *list = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(list);
+    auto *rows = list->property("contentItem").value<QQuickItem *>();
+    QVERIFY(rows);
+    QQuickItem *lastRow = nullptr;
+    const auto rowMatches = [&] {
+        for (auto *row : rows->childItems()) {
+            if (row->property("text").toString() == QStringLiteral("115200"))
+                return row;
+        }
+        return static_cast<QQuickItem *>(nullptr);
+    };
+    QTRY_VERIFY(lastRow = rowMatches());
+    QCOMPARE(lastRow->height(), 32.);
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier,
+        lastRow->mapToScene(QPointF(20, lastRow->height() / 2)).toPoint());
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(combo->property("currentValue").toInt(), 115200);
+    QCOMPARE(activated.size(), 1);
+
+    QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, trigger);
+    QTRY_VERIFY(popup->property("visible").toBool());
+    QTest::keyClick(&window, Qt::Key_Up);
+    QTest::keyClick(&window, Qt::Key_Return);
+    QTRY_VERIFY(!popup->property("visible").toBool());
+    QCOMPARE(combo->property("currentValue").toInt(), 19200);
+    QCOMPARE(activated.size(), 2);
 }
 
 void StyledControlsTest::remainingControlsPreserveInteraction()

@@ -368,7 +368,7 @@ ApplicationWindow {
                 id: languageButton
                 objectName: "btn_workbench_language"
                 Layout.alignment: Qt.AlignVCenter
-                implicitWidth: 36
+                implicitWidth: 40
                 implicitHeight: 32
                 leftPadding: 0
                 rightPadding: 0
@@ -376,7 +376,7 @@ ApplicationWindow {
                 iconName: "language"
                 modernIcons: true
                 windowControlStyle: true
-                windowControlIconSize: 20
+                windowControlIconSize: 30
                 forcedHover: languageMenu.visible
                 subtle: true
                 Accessible.name: qsTranslate("SettingsPage", "Interface language")
@@ -421,6 +421,7 @@ ApplicationWindow {
                     }
                     onOpened: {
                         languageError.visible = false
+                        languageList.navigatingWithKeyboard = false
                         languageList.currentIndex = Math.max(0, choices.findIndex(
                             choice => choice.code === LanguageService.language))
                         languageList.forceActiveFocus(Qt.PopupFocusReason)
@@ -452,52 +453,37 @@ ApplicationWindow {
                         }
                         ListView {
                             id: languageList
+                            property bool navigatingWithKeyboard: false
                             Layout.fillWidth: true
-                            Layout.preferredHeight: Math.min(count * 32, Math.max(64, window.height - 110))
+                            Layout.preferredHeight: Math.min(contentHeight, Math.max(84, window.height - 110))
+                            spacing: 2
                             clip: true
                             model: languageMenu.choices
                             keyNavigationEnabled: true
                             keyNavigationWraps: true
                             boundsBehavior: Flickable.StopAtBounds
                             ScrollBar.vertical: ScrollBar {}
+                            Keys.onPressed: event => {
+                                if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+                                    navigatingWithKeyboard = true
+                            }
                             Keys.onReturnPressed: languageMenu.selectLanguage(model[currentIndex].code)
                             Keys.onEnterPressed: languageMenu.selectLanguage(model[currentIndex].code)
                             Keys.onSpacePressed: languageMenu.selectLanguage(model[currentIndex].code)
-                            delegate: ItemDelegate {
+                            delegate: MenuOptionButton {
                                 id: languageOption
                                 required property var modelData
                                 required property int index
                                 objectName: "mni_workbench_language_" + modelData.code
-                                readonly property bool selected: modelData.code === LanguageService.language
                                 width: ListView.view.width
-                                height: 32
-                                hoverEnabled: true
+                                focusPolicy: Qt.NoFocus
+                                selected: modelData.code === LanguageService.language
                                 highlighted: ListView.isCurrentItem && languageList.activeFocus
+                                                     && languageList.navigatingWithKeyboard
                                 text: modelData.label
                                 Accessible.role: Accessible.RadioButton
                                 Accessible.checked: selected
                                 onClicked: languageMenu.selectLanguage(modelData.code)
-                                background: Rectangle {
-                                    radius: Theme.radiusSmall
-                                    color: languageOption.hovered || languageOption.highlighted
-                                           ? Theme.surfaceBlue : "transparent"
-                                }
-                                contentItem: RowLayout {
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: languageOption.text
-                                        elide: Text.ElideRight
-                                        font.pixelSize: Theme.fontBody
-                                        font.weight: languageOption.selected ? Font.DemiBold : Font.Normal
-                                        color: languageOption.selected ? Theme.accentDark : Theme.primaryText
-                                    }
-                                    ModernIcon {
-                                        name: "check"
-                                        iconColor: Theme.accent
-                                        iconSize: 16
-                                        visible: languageOption.selected
-                                    }
-                                }
                             }
                         }
                         Label {
@@ -516,6 +502,7 @@ ApplicationWindow {
             ThemeMenuButton {
                 id: themeButton
                 Layout.alignment: Qt.AlignVCenter
+                forcedHover: menuOpen
                 ToolTip.visible: hovered && !menuOpen
                 ToolTip.delay: 400
                 ToolTip.text: Accessible.name

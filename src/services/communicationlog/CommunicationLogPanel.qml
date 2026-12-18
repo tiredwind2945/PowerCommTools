@@ -347,13 +347,6 @@ Panel {
         onActivated: chosen(currentIndex === 0 ? "" : choices[currentIndex - 1])
         font.pixelSize: root.bodySize
         Accessible.name: caption
-        background: Rectangle {
-            implicitHeight: Theme.controlHeight
-            radius: Theme.radiusSmall
-            color: filterControl.enabled ? Theme.surfaceMuted : Theme.surface
-            border.width: filterControl.activeFocus || filterControl.hovered || filterControl.popup.visible ? 1 : 0
-            border.color: Theme.accent
-        }
     }
     component MenuRule: MenuSeparator {
         implicitHeight: 7

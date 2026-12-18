@@ -504,12 +504,12 @@ Item {
                                     implicitHeight: 38
                                     enabled: root.idle && tcp.checked
                                     onClicked: presetMenu.open()
-                                    Menu {
+                                    AppMenu {
                                         id: presetMenu
                                         y: presets.height
                                         Instantiator {
                                             model: controller.presets
-                                            delegate: MenuItem {
+                                            delegate: AppMenuItem {
                                                 required property var modelData
                                                 objectName: "btn_network_port_" + modelData.port
                                                 text: modelData.name + " · " + modelData.port
@@ -519,7 +519,7 @@ Item {
                                             onObjectRemoved: (index, item) => presetMenu.removeItem(item)
                                         }
                                         MenuSeparator {}
-                                        MenuItem {
+                                        AppMenuItem {
                                             text: qsTr("+ 自定义协议")
                                             onTriggered: presetDialog.open()
                                         }

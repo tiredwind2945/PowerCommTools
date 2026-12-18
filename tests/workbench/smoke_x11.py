@@ -272,7 +272,11 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
         file_window = opened["PowerCommTools · 文件浏览"]
         assert windows("PowerCommTools Workbench", allow_equivalent=False) == [workbench]
         assert windows("PowerCommTools · File Browser", allow_equivalent=False) == [file_window]
+        click(workbench, dimensions(workbench)[0] - 150, 22)
+        screenshot(workbench, "workbench-theme-menu.png")
+        press(workbench, "Escape")
         click(workbench, language_x, 22)
+        screenshot(workbench, "workbench-language-menu.png")
         press(workbench, "Down")
         press(workbench, "Return")
         wait_for(lambda: windows("PowerCommTools 工作台", allow_equivalent=False) == [workbench],

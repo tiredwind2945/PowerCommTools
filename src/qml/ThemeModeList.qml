@@ -35,53 +35,16 @@ ColumnLayout {
             return list.availableModes.indexOf(item.modeId) >= 0
         })
 
-        Button {
-            id: modeItem
+        MenuOptionButton {
             required property var modelData
-            readonly property bool current:
-                ThemeService.mode === modelData.modeId
             objectName: "mni_theme_" + modelData.modeId
             Layout.fillWidth: true
-            implicitHeight: 40
-            hoverEnabled: true
-            leftPadding: 10
-            rightPadding: 10
+            text: qsTranslate("ThemeModeList", modelData.name)
+            leadingIcon: modelData.icon
+            selected: ThemeService.mode === modelData.modeId
             onClicked: {
                 ThemeService.setMode(modelData.modeId)
                 list.modeSelected(modelData.modeId)
-            }
-
-            background: Rectangle {
-                radius: Theme.radiusSmall
-                color: modeItem.hovered || modeItem.down
-                       ? Theme.surfaceBlue : "transparent"
-            }
-
-            contentItem: RowLayout {
-                spacing: 12
-
-                // 图标画板为 24×24，按原生尺寸显示时缩放为 1，不做重采样。
-                ModernIcon {
-                    name: modeItem.modelData.icon
-                    iconSize: 24
-                    iconColor: modeItem.current || modeItem.hovered
-                               ? Theme.accentDark : Theme.secondaryText
-                }
-                Text {
-                    text: qsTranslate("ThemeModeList", modeItem.modelData.name)
-                    color: modeItem.current ? Theme.accentDark
-                                            : Theme.primaryText
-                    font.pixelSize: Theme.fontBody
-                    font.weight: modeItem.current ? Font.DemiBold : Font.Normal
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
-                }
-                ModernIcon {
-                    name: "check"
-                    iconSize: 16
-                    visible: modeItem.current
-                    iconColor: Theme.accent
-                }
             }
         }
     }

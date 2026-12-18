@@ -6,6 +6,7 @@ set(powercommtools_application_qml_files
 set(powercommtools_controls_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/components/AppCheckBox.qml
     ${CMAKE_CURRENT_LIST_DIR}/components/AppComboBox.qml
+    ${CMAKE_CURRENT_LIST_DIR}/components/MenuOptionButton.qml
     ${CMAKE_CURRENT_LIST_DIR}/components/AppSwitch.qml
     ${CMAKE_CURRENT_LIST_DIR}/components/AppTextField.qml
     ${CMAKE_CURRENT_LIST_DIR}/components/AppToolButton.qml
