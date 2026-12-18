@@ -41,7 +41,7 @@ target_link_libraries(applicationnavigationtest PRIVATE
 add_test(NAME applicationnavigation COMMAND applicationnavigationtest
     -o ${CMAKE_CURRENT_BINARY_DIR}/applicationnavigation-test.txt,txt)
 add_test(NAME workbenchmanagedtheme COMMAND applicationnavigationtest
-    managedToolHidesThemeButKeepsOtherSettings)
+    managedToolHidesThemeButKeepsOtherSettings themeMenuDismissesOutsideAndOnEscape)
 set_tests_properties(workbenchmanagedtheme PROPERTIES TIMEOUT 30
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 if(WIN32)

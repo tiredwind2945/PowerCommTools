@@ -61,6 +61,7 @@ signals:
     void maximizeButtonItemChanged();
     void interactiveItemsChanged();
     void darkFrameChanged();
+    void nonClientPressed();
     void maximizeButtonHoveredChanged();
 
 private:

@@ -315,6 +315,7 @@ ApplicationWindow {
         maximizeButtonItem: maximizeButton
         darkFrame: Theme.darkPalette
         interactiveItems: [themeButton, minimizeButton, closeButton]
+        onNonClientPressed: themeButton.dismissMenu()
     }
 
     Rectangle {
@@ -363,7 +364,7 @@ ApplicationWindow {
             ThemeMenuButton {
                 id: themeButton
                 Layout.alignment: Qt.AlignVCenter
-                ToolTip.visible: hovered
+                ToolTip.visible: hovered && !menuOpen
                 ToolTip.delay: 400
                 ToolTip.text: Accessible.name
             }

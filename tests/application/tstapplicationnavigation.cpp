@@ -50,6 +50,7 @@ private slots:
     void iec61850ServerRetranslatesWithModelLoaded();
     void languageSwitchPreservesConnectedWorkspace();
     void titleBarThemeMenuSwitchesModes();
+    void themeMenuDismissesOutsideAndOnEscape();
     void titleBarSettingsMenuSwitchesLanguage();
     void managedToolHidesThemeButKeepsOtherSettings();
     void compactTitleBarSettingsMenu();
@@ -1612,6 +1613,60 @@ void ApplicationNavigationTest::compactTitleBarSettingsMenu()
     QVERIFY(QMetaObject::invokeMethod(aboutButton, "clicked"));
     QTRY_VERIFY(!menu->property("visible").toBool());
     QTRY_VERIFY(about->property("visible").toBool());
+}
+
+void ApplicationNavigationTest::themeMenuDismissesOutsideAndOnEscape()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import PowerComm.AppSupport
+
+        ApplicationWindow {
+            width: 640
+            height: 420
+            visible: true
+            property int underlyingClicks: 0
+
+            Button {
+                x: 25
+                y: 85
+                width: 90
+                height: 40
+                onClicked: ++underlyingClicks
+            }
+
+            ThemeMenuButton { x: 540; y: 8 }
+        }
+    )", QUrl());
+    QScopedPointer<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *window = qobject_cast<QQuickWindow *>(object.get());
+    QVERIFY(window);
+    auto *menu = window->findChild<QObject *>(QStringLiteral("mnu_window_theme"));
+    QVERIFY(menu);
+
+    const QPoint menuButton(560, 24);
+    const QPoint outside(60, 105);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, menuButton);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, outside);
+    QTRY_VERIFY(!menu->property("visible").toBool());
+    QCOMPARE(window->property("underlyingClicks").toInt(), 0);
+
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, outside);
+    QTRY_COMPARE(window->property("underlyingClicks").toInt(), 1);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, menuButton);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("visible").toBool());
+
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, menuButton);
+    QTRY_VERIFY(menu->property("opened").toBool());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, menuButton);
+    QTRY_VERIFY(!menu->property("visible").toBool());
 }
 
 void ApplicationNavigationTest::titleBarThemeMenuSwitchesModes()

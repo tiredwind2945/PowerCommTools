@@ -8,6 +8,7 @@ import PowerComm.Services
 // 色板由 Theme 单例按 mode 切换；ThemeService 负责 mode 的持久化。
 AppButton {
     id: themeButton
+    readonly property bool menuOpen: themeMenu.visible
     property var availableModes: ["standard", "light", "dark"]
     objectName: "btn_window_theme"
     iconName: "palette"
@@ -24,6 +25,20 @@ AppButton {
     Accessible.name: qsTranslate("ThemeMenuButton", "切换主题")
     onClicked: themeMenu.visible ? themeMenu.close() : themeMenu.open()
 
+    function dismissMenu() {
+        if (themeMenu.visible)
+            themeMenu.close()
+    }
+
+    Connections {
+        target: themeButton.Window.window
+        enabled: themeMenu.visible
+        function onActiveChanged() {
+            if (!target.active)
+                themeButton.dismissMenu()
+        }
+    }
+
     Popup {
         id: themeMenu
         objectName: "mnu_window_theme"
@@ -31,6 +46,11 @@ AppButton {
         y: themeButton.height + 6
         width: 200
         padding: 8
+        // Give the overlay the outside press without dimming the workbench.
+        popupType: Popup.Item
+        modal: true
+        dim: false
+        focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
         background: Rectangle {

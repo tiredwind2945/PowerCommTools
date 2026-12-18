@@ -506,6 +506,12 @@ bool WindowChrome::nativeEventFilter(const QByteArray &eventType, void *message,
         *result = HTCLIENT;
         return true;
     }
+    case WM_NCLBUTTONDOWN:
+    case WM_NCRBUTTONDOWN:
+    case WM_NCMBUTTONDOWN:
+        // The native caption/resize area does not deliver a QML outside press.
+        emit nonClientPressed();
+        break; // Retain normal native drag, resize and system-menu behavior.
     case WM_NCMOUSEMOVE: {
         setMaximizeButtonHovered(nativeMessage->wParam == HTMAXBUTTON);
         TRACKMOUSEEVENT tracking{sizeof(TRACKMOUSEEVENT), TME_LEAVE | TME_NONCLIENT,

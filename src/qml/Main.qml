@@ -26,6 +26,7 @@ ApplicationWindow {
         maximizeButtonItem: btn_maximize
         darkFrame: Theme.darkPalette
         interactiveItems: [btn_documentation, btn_theme, btn_notification, btn_minimize, btn_close]
+        onNonClientPressed: btn_theme.dismissMenu()
     }
 
     property int currentPage: 0
