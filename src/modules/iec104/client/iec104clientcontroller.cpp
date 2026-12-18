@@ -161,6 +161,7 @@ Iec104ClientController::Iec104ClientController(
             m_interrogationPending = false;
             m_interrogationCompleted = false;
             m_interrogationFailed = false;
+            m_interrogationError.clear();
             m_interrogationTimedOut = false;
             m_interrogationStartedAtUtc = {};
             resetInterrogationWindow();
@@ -250,11 +251,11 @@ Iec104ClientController::Iec104ClientController(
                 && error.code == PowerComm::ErrorCode::Timeout;
             if (error.isError()) {
                 m_giExpectedDefinitions.clear();
-                if (!m_manualDisconnectRequested)
-                    m_connectionError = tr("总召失败：%1").arg(error.message);
+                m_interrogationError = error.message.isEmpty()
+                    ? tr("IEC104 错误（错误码 %1）").arg(int(error.code)) : error.message;
             } else {
                 m_interrogationCompleted = true;
-                m_connectionError.clear();
+                m_interrogationError.clear();
                 // 总召成功结束才结算完整性/质量，并开始观察自发上送。
                 finishInterrogationWindow();
             }
@@ -1205,6 +1206,7 @@ quint64 Iec104ClientController::submitGeneralInterrogation()
         m_triageInterrogationRequest = requestId;
         m_interrogationConfirmation = Iec104Triage::InterrogationConfirmation::Unknown;
         m_interrogationFailed = false;
+        m_interrogationError.clear();
         m_interrogationTimedOut = false;
         m_interrogationStartedAtUtc = QDateTime::currentDateTimeUtc();
         resetInterrogationWindow();
@@ -1435,6 +1437,7 @@ Iec104Triage::Input Iec104ClientController::triageInput() const
     input.interrogationCompleted = m_interrogationCompleted;
     input.interrogationFailed = m_interrogationFailed;
     input.interrogationTimedOut = m_interrogationTimedOut;
+    input.interrogationError = m_interrogationError;
     input.interrogationConfirmation = m_interrogationConfirmation;
     if (m_interrogationStartedAtUtc.isValid()) {
         input.interrogationElapsedMs = m_interrogationStartedAtUtc.msecsTo(

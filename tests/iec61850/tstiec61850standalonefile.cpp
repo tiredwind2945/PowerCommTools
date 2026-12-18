@@ -135,6 +135,18 @@ void Iec61850StandaloneFileTest::opensDocumentationFromEveryMode()
                                               QStringLiteral("btn_61850_documentation_result_0"))));
     QVERIFY(QMetaObject::invokeMethod(firstResult, "clicked"));
     QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 2);
+    QVERIFY(search->setProperty("text", QStringLiteral("TCP 和 MMS")));
+    QTRY_COMPARE(results->property("count").toInt(), 1);
+    QTRY_VERIFY((firstResult = findVisualItem(quickWindow->contentItem(),
+                                              QStringLiteral("btn_61850_documentation_result_0"))));
+    QVERIFY(QMetaObject::invokeMethod(firstResult, "clicked"));
+    QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 1);
+    QVERIFY(search->setProperty("text", QStringLiteral("已关联但没收到报告")));
+    QTRY_COMPARE(results->property("count").toInt(), 1);
+    QTRY_VERIFY((firstResult = findVisualItem(quickWindow->contentItem(),
+                                              QStringLiteral("btn_61850_documentation_result_0"))));
+    QVERIFY(QMetaObject::invokeMethod(firstResult, "clicked"));
+    QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 4);
     QVERIFY(search->setProperty("text", QStringLiteral("no-such-document-61850")));
     QTRY_COMPARE(results->property("count").toInt(), 0);
     QVERIFY(QMetaObject::invokeMethod(dialog, "close"));

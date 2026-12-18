@@ -690,12 +690,27 @@ void Iec104ClientControllerTest::triageUsesStructuredStages()
             return false;
         }(), 5000);
         QCOMPARE(controller.triageInput().interrogationConfirmation, Confirmation::Unknown);
+
+        // 以确定性结果模拟当前请求超时；稍后上报的独立异常不能覆盖这次总召证据。
+        const auto second = sentGi(first.requestId);
+        const QString giError = QStringLiteral("Current request timeout");
+        const QString laterError = QStringLiteral("Separate connection error");
+        core->generalInterrogationFinished(second.requestId, {PowerComm::ErrorDomain::Iec104,
+            PowerComm::ErrorCode::Timeout, giError, {}});
+        core->errorOccurred({PowerComm::ErrorDomain::Iec104,
+            PowerComm::ErrorCode::ConnectionFailed, laterError, {}});
+        QCOMPARE(controller.triageSceneKey(), QStringLiteral("gi-aborted"));
+        const QString reason = controller.triage().value(QStringLiteral("reason")).toString();
+        QVERIFY(reason.contains(giError));
+        QVERIFY(!reason.contains(laterError));
+        QVERIFY(controller.connectionSummaryDetail().contains(laterError));
     }
 
     controller.disconnectFromServer();
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), listener.serverPort()));
     QVERIFY(controller.connecting());
     QCOMPARE(controller.triageInput().interrogationConfirmation, Confirmation::Unknown);
+    QVERIFY(controller.triageInput().interrogationError.isEmpty());
     ProtocolDiagnostic stale;
     stale.reason = DiagnosticReason::ClientTcpOpened;
     stale.sessionId = first.sessionId;

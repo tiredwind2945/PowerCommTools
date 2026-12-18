@@ -1431,11 +1431,20 @@ Item {
                                             ScrollBar.vertical: AppScrollBar { policy: ScrollBar.AsNeeded }
 
                                             Label {
+                                                objectName: "lbl_61850_client_reportempty"
                                                 parent: entryList
                                                 anchors.centerIn: entryList
                                                 width: Math.min(implicitWidth, Math.max(0, entryList.width - 24))
                                                 visible: controller.reportEntryCount === 0
-                                                text: qsTr("订阅报告并触发变位或总召后，这里按到达顺序列出每个成员的值、上送原因与装置时标。")
+                                                text: controller.connecting
+                                                    ? qsTr("正在建立 MMS 关联，尚不能查看本次连接的报告。")
+                                                    : !root.connected
+                                                      ? qsTr("当前没有 MMS 关联。请先查看连接状态和通信日志。")
+                                                      : !controller.reportOperationsAllowed
+                                                        ? (controller.modelMismatchDetail.length > 0
+                                                            ? qsTr("MMS 已关联，但模型不一致，报告操作受限。请查看模型差异。")
+                                                            : qsTr("MMS 已关联，但在线模型尚未通过核验，报告操作受限。"))
+                                                        : qsTr("当前没有保留的报告条目。请核对控制块的本机订阅结果、触发条件及是否清空过条目；空表不代表装置未发送。")
                                                 color: Theme.mutedText
                                                 font.pixelSize: Theme.fontSmall
                                                 horizontalAlignment: Text.AlignHCenter

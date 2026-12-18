@@ -359,6 +359,7 @@ private:
     bool m_interrogationPending = false;
     bool m_interrogationCompleted = false;
     bool m_interrogationFailed = false;
+    QString m_interrogationError;
     QString m_connectionError;
     QHash<quint64, CommunicationEventRecord> m_interrogationLogContexts;
     QString m_errorText;

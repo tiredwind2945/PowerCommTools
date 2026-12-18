@@ -530,7 +530,11 @@ void Iec61850ClientPageTest::switchesConcurrentIedSessions()
     QVERIFY2(first->hasModel(), qPrintable(first->errorText()));
     QTcpServer server;
     QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    auto *emptyReport = page->findChild<QObject *>(QStringLiteral("lbl_61850_client_reportempty"));
+    QVERIFY(emptyReport);
+    QVERIFY(emptyReport->property("text").toString().contains(QStringLiteral("没有 MMS 关联")));
     QVERIFY(first->connectToIed(QStringLiteral("127.0.0.1"), QString::number(server.serverPort())));
+    QTRY_VERIFY(emptyReport->property("text").toString().contains(QStringLiteral("正在建立 MMS 关联")));
 
     auto *header = page->findChild<QObject *>(QStringLiteral("header_61850_client_points"));
     QQuickItem *column = nullptr;

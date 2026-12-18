@@ -143,16 +143,16 @@ Verdict giNone(const Input &input)
     } else if (input.interrogationFailed) {
         verdict.headline = tr("总召未成功，原因待确认");
         verdict.reason = tr("总召请求返回了失败结果，当前证据不能确认是否收到否定确认。");
-        if (!input.lastError.isEmpty())
-            verdict.reason += tr(" 错误信息：%1").arg(input.lastError);
+        if (!input.interrogationError.isEmpty())
+            verdict.reason += tr(" 错误信息：%1").arg(input.interrogationError);
         verdict.steps = makeSteps(3, tr("失败"), 3,
-                                  {tr("已建立"), tr("已确认"), tr("已发出")});
+                                  {tr("已建立"), tr("已确认"), tr("已提交")});
     } else {
         verdict.headline = tr("总召仍在进行，尚未收到总召应答数据");
         verdict.reason = tr("总召已等待 %1，当前尚未收到总召应答数据。")
                              .arg(durationText(input.interrogationElapsedMs));
         verdict.steps = pendingSteps(3, tr("等待中"),
-                                     {tr("已建立"), tr("已确认"), tr("已发出")});
+                                     {tr("已建立"), tr("已确认"), tr("已提交")});
     }
     verdict.actions = {tr("核对公共地址、装置通道与总召配置，并查看本次总召关联日志。"),
                        tr("需要确认对端是否收到请求时，请对端核查日志或抓包。")};
@@ -172,8 +172,8 @@ Verdict giAborted(const Input &input)
     verdict.headline = tr("总召请求超时，未观察到完成结果");
     verdict.reason = tr("本次收到 %1 个总召应答点，随后请求超时。")
                          .arg(input.giReceivedPoints);
-    if (!input.lastError.isEmpty())
-        verdict.reason += tr(" 错误信息：%1").arg(input.lastError);
+    if (!input.interrogationError.isEmpty())
+        verdict.reason += tr(" 错误信息：%1").arg(input.interrogationError);
     if (input.interrogationConfirmation == InterrogationConfirmation::Positive)
         verdict.reason += tr(" 已观察到本次请求的激活肯定确认。");
     else if (input.interrogationConfirmation == InterrogationConfirmation::Negative)
@@ -182,7 +182,7 @@ Verdict giAborted(const Input &input)
                        tr("检查期间是否发生断链，并请对端核查请求和响应记录。")};
     verdict.excluded = {{tr("总召请求超时"), false}};
     verdict.steps = makeSteps(3, tr("超时"), 3,
-                              {tr("已建立"), tr("已确认"), tr("已发出")});
+                              {tr("已建立"), tr("已确认"), tr("已提交")});
     verdict.boundary = tr("本方超时不能证明对端未完成或未发送响应。");
     return verdict;
 }

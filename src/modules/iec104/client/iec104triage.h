@@ -41,6 +41,8 @@ struct Input
     bool interrogationCompleted = false;
     bool interrogationFailed = false;
     bool interrogationTimedOut = false;
+    /// 当前总召请求的错误，不使用后续连接或其他操作的异常替代。
+    QString interrogationError;
     InterrogationConfirmation interrogationConfirmation = InterrogationConfirmation::Unknown;
     qint64 interrogationElapsedMs = -1;
 

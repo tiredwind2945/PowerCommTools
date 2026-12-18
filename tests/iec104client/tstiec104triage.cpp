@@ -118,6 +118,7 @@ void Iec104TriageTest::classifiesGeneralInterrogationTimeout()
     QCOMPARE(verdict.sceneKey, QStringLiteral("gi-aborted"));
     QVERIFY(verdict.reason.contains(QStringLiteral("10")));
     QVERIFY(!verdict.reason.contains(QStringLiteral("642")));
+    QCOMPARE(verdict.steps.at(2).text, QStringLiteral("已提交"));
 }
 
 void Iec104TriageTest::reportsIdleBeforeAnyConnection()
@@ -293,11 +294,14 @@ void Iec104TriageTest::interrogationUsesCurrentWindowAndUnknownConfirmation()
 {
     Input input = connectedInput();
     input.interrogationFailed = true;
-    input.lastError = QStringLiteral("总召失败：连接关闭");
+    input.interrogationError = QStringLiteral("当前总召未完成");
+    input.lastError = QStringLiteral("无关连接异常");
     const Verdict failed = evaluate(input);
     QCOMPARE(failed.sceneKey, QStringLiteral("gi-none"));
     QVERIFY(!failed.headline.contains(QStringLiteral("否定")));
-    QVERIFY(failed.reason.contains(input.lastError));
+    QVERIFY(failed.reason.contains(input.interrogationError));
+    QVERIFY(!failed.reason.contains(input.lastError));
+    QCOMPARE(failed.steps.at(2).text, QStringLiteral("已提交"));
 
     input = connectedInput();
     input.interrogationPending = true;
@@ -308,6 +312,7 @@ void Iec104TriageTest::interrogationUsesCurrentWindowAndUnknownConfirmation()
     QCOMPARE(pending.sceneKey, QStringLiteral("gi-none"));
     QVERIFY(pending.boundary.contains(QStringLiteral("激活确认")));
     QVERIFY(!pending.reason.contains(QStringLiteral("没有激活确认")));
+    QCOMPARE(pending.steps.at(2).text, QStringLiteral("已提交"));
     input.interrogationElapsedMs = 14999;
     QCOMPARE(evaluate(input).sceneKey, QStringLiteral("gi-running"));
     input.interrogationElapsedMs = 15001;
