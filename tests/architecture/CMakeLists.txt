@@ -13,6 +13,17 @@ add_test(NAME qmlimportscan
         -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/qmlimportscan
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tstqmlimportscan.cmake)
 
+add_test(NAME windowsbuildscriptformat
+    COMMAND ${CMAKE_COMMAND}
+        -DPROJECT_ROOT=${PROJECT_SOURCE_DIR}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tstwindowsbuildscriptformat.cmake)
+
+add_test(NAME windowsbuildcache
+    COMMAND ${CMAKE_COMMAND}
+        -DPROJECT_ROOT=${PROJECT_SOURCE_DIR}
+        -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/windowsbuildcache
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tstwindowsbuildcache.cmake)
+
 add_test(NAME iec61850linuxoutputlayout
     COMMAND ${CMAKE_COMMAND}
         -S ${CMAKE_CURRENT_SOURCE_DIR}/linuxoutputlayout

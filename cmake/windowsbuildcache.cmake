@@ -1,0 +1,30 @@
+# Match cmake --fresh without requiring CMake 3.24. Recreate configuration only
+# when an MSVC update has removed a compiler recorded in the previous cache.
+if(NOT DEFINED BUILD_DIR OR BUILD_DIR STREQUAL "")
+    message(FATAL_ERROR "BUILD_DIR is required")
+endif()
+set(_cache_file "${BUILD_DIR}/CMakeCache.txt")
+if(NOT EXISTS "${_cache_file}")
+    return()
+endif()
+
+file(STRINGS "${_cache_file}" _compiler_entries
+    REGEX "^CMAKE_(C|CXX)_COMPILER:[^=]*=")
+set(_reset_cache FALSE)
+foreach(_entry IN LISTS _compiler_entries)
+    string(REGEX REPLACE "^[^=]*=" "" _compiler "${_entry}")
+    if(_compiler STREQUAL "" OR NOT EXISTS "${_compiler}" OR IS_DIRECTORY "${_compiler}")
+        message(STATUS "Cached compiler is no longer available: ${_compiler}")
+        set(_reset_cache TRUE)
+    endif()
+endforeach()
+
+if(_reset_cache)
+    message(STATUS "Recreating CMake configuration for the installed MSVC toolchain")
+    configure_file("${_cache_file}" "${BUILD_DIR}/CMakeCache.beforecompilerreset.txt" COPYONLY)
+    file(REMOVE "${_cache_file}")
+    file(REMOVE_RECURSE "${BUILD_DIR}/CMakeFiles")
+    if(EXISTS "${_cache_file}" OR EXISTS "${BUILD_DIR}/CMakeFiles")
+        message(FATAL_ERROR "Cannot remove stale CMake configuration in ${BUILD_DIR}")
+    endif()
+endif()

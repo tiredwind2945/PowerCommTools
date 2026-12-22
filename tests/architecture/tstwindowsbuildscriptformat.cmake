@@ -1,0 +1,8 @@
+file(READ "${PROJECT_ROOT}/install/bin/build.bat" script_hex HEX)
+if(NOT script_hex MATCHES "^([0-7][0-9a-f])*$")
+    message(FATAL_ERROR "build.bat must contain only ASCII bytes, without a BOM")
+endif()
+string(REPLACE "0d0a" "" script_without_crlf "${script_hex}")
+if(script_without_crlf MATCHES "0a|0d")
+    message(FATAL_ERROR "build.bat must use CRLF line endings")
+endif()

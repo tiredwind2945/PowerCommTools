@@ -1,31 +1,31 @@
 @echo off
 chcp 65001 >nul
-setlocal EnableExtensions
+setlocal EnableExtensions DisableDelayedExpansion
 
 rem Keep double-click builds reviewable; subroutine output is preserved even on failure.
 for %%I in ("%~dp0..\..") do set "PROJECT_DIR=%%~fI"
 if not exist "%PROJECT_DIR%\.build" mkdir "%PROJECT_DIR%\.build"
 if not exist "%PROJECT_DIR%\.build" (
-    echo [错误] 无法创建构建日志目录：%PROJECT_DIR%\.build
+    echo [ERROR] Cannot create build log directory: "%PROJECT_DIR%\.build"
     if not "%POWERCOMMTOOLS_NO_PAUSE%"=="1" pause
     exit /b 1
 )
 set "BUILD_LOG=%PROJECT_DIR%\.build\build-win.log"
-echo [信息] 正在构建，请稍候。完成后会显示结果，窗口将保留。
-echo [信息] 完整日志：%BUILD_LOG%
+echo [INFO] Building. The result will be shown when the build finishes.
+echo [INFO] Full log: "%BUILD_LOG%"
 set "SUITE_APPS=PowerCommTools PowerComm104 PowerComm61850 PowerCommModbus PowerComm103 PowerCommFiles PowerCommNetwork"
 set "BUILD_COMPLETED="
 call :run_build %* > "%BUILD_LOG%" 2>&1
 set "BUILD_RESULT=%ERRORLEVEL%"
 type "%BUILD_LOG%"
 echo.
-echo [信息] 完整日志：%BUILD_LOG%
+echo [INFO] Full log: "%BUILD_LOG%"
 if "%BUILD_RESULT%"=="0" (
     if defined BUILD_COMPLETED for %%A in (%SUITE_APPS%) do (
-        for %%F in ("%INSTALL_DIR%\bin\%%A.exe") do if exist "%%~fF" echo [产物] %%~fF  修改时间：%%~tF  大小：%%~zF 字节
+        for %%F in ("%INSTALL_DIR%\bin\%%A.exe") do if exist "%%~fF" echo [OUTPUT] "%%~fF"  Modified: %%~tF  Size: %%~zF bytes
     )
 ) else (
-    echo [错误] 构建未完成，退出码：%BUILD_RESULT%。请查看上述日志。
+    echo [ERROR] Build failed with exit code %BUILD_RESULT%. See the log above.
 )
 if not "%POWERCOMMTOOLS_NO_PAUSE%"=="1" pause
 exit /b %BUILD_RESULT%
@@ -33,22 +33,22 @@ exit /b %BUILD_RESULT%
 :run_build
 
 rem ============================================================
-rem PowerCommTools Windows 构建脚本（MSVC x64 + CMake）
-rem 本脚本放在 install\bin 下，与 Linux 的 install/bin/build.sh 对应；
-rem 默认使用本机 Visual Studio 2022 的 MSVC 工具链编译，
-rem 辅助脚本优先使用 PowerShell 7（pwsh 7.6 及以上），未安装时回退 Windows PowerShell。
-rem 编译完成后安装到仓库根目录的 install，可执行文件和 Qt 运行时 DLL 均位于 install\bin。
+rem PowerCommTools Windows build: Visual Studio 2022 MSVC x64 and CMake.
+rem Keep this batch file ASCII with CRLF endings. CMD may misread non-ASCII
+rem command text when the console code page changes during a batch call.
+rem PowerShell 7 is preferred, with Windows PowerShell as a fallback.
+rem Executables and Qt runtime DLLs are installed under install\bin.
 rem
-rem 用法：build.bat [Release/Debug] [clean] [-qt Qt目录] [-jobs 并行数] [-install-dir 安装目录]
-rem   Release  构建配置，默认 Release
-rem   Debug    构建配置，输出调试版
-rem   clean    清理本脚本专用构建目录后重新配置编译
-rem   -qt      显式指定 Qt 目录，默认自动查找 Qt 6.10 及以上版本
-rem   -jobs    并行编译任务数，默认取本机 CPU 核数
-rem   -install-dir  安装到指定目录，默认使用仓库根目录下的 install
+rem Usage: build.bat [Release/Debug] [clean] [-qt QtDir] [-jobs N] [-install-dir Dir]
+rem   Release       Default build configuration.
+rem   Debug         Build with debug information.
+rem   clean         Remove this script's build tree before configuring.
+rem   -qt           Override automatic Qt 6.10 or later detection.
+rem   -jobs         Build concurrency, defaulting to the CPU count.
+rem   -install-dir  Override the installation directory.
 rem ============================================================
 
-rem 脚本位于 install\bin，仓库根目录是其上两级。
+rem This script is in install\bin, two levels below the repository root.
 for %%I in ("%~dp0..\..") do set "PROJECT_DIR=%%~fI"
 set "INSTALL_DIR=%PROJECT_DIR%\install"
 
@@ -100,7 +100,7 @@ if /i "%ARG%"=="-install-dir" (
 if /i "%ARG%"=="-h" goto :usage
 if /i "%ARG%"=="--help" goto :usage
 if /i "%ARG%"=="help" goto :usage
-echo [错误] 无法识别的参数：%ARG%
+echo [ERROR] Unrecognized argument: "%ARG%"
 goto :bad_usage
 
 :args_done
@@ -111,15 +111,15 @@ if /i "%BUILD_CONFIG%"=="Debug" (
 )
 set "BUILD_DIR=%PROJECT_DIR%\.build\windows-local-%CONFIG_LOWER%"
 
-echo [信息] 项目目录：%PROJECT_DIR%
-echo [信息] 构建配置：%BUILD_CONFIG%
-echo [信息] 安装目录：%INSTALL_DIR%
+echo [INFO] Project directory: "%PROJECT_DIR%"
+echo [INFO] Configuration: %BUILD_CONFIG%
+echo [INFO] Install directory: "%INSTALL_DIR%"
 
 pushd "%PROJECT_DIR%"
 
 where cmake >nul 2>nul
 if errorlevel 1 (
-    echo [错误] 未找到 cmake，请安装 CMake 3.22 及以上版本并加入 PATH。
+    echo [ERROR] CMake was not found. Install CMake 3.22 or later and add it to PATH.
     goto :fail
 )
 
@@ -131,24 +131,28 @@ call :setup_powershell
 call :resolve_qt
 if errorlevel 1 goto :fail
 
-rem 与 CMakePresets.json 保持一致，使用 Visual Studio 17 2022（MSVC x64）生成器。
+rem Match the Visual Studio 17 2022 x64 generator in CMakePresets.json.
 set GEN_ARGS=-G "Visual Studio 17 2022" -A x64
 set CONFIG_ARG=--config %BUILD_CONFIG%
 
 if "%CLEAN_BUILD%"=="1" (
     if exist "%BUILD_DIR%" (
-        echo [信息] 清理构建目录：%BUILD_DIR%
+        echo [INFO] Cleaning build directory: "%BUILD_DIR%"
         rmdir /s /q "%BUILD_DIR%"
     )
 )
 
 if exist "%BUILD_DIR%\build.ninja" (
-    echo [错误] 构建目录由其他生成器创建，请执行：build.bat %BUILD_CONFIG% clean
+    echo [ERROR] The build tree uses another generator. Run: build.bat %BUILD_CONFIG% clean
     goto :fail
 )
 
+rem A Visual Studio update may remove the compiler stored by an earlier build.
+cmake "-DBUILD_DIR:PATH=%BUILD_DIR%" -P "%PROJECT_DIR%\cmake\windowsbuildcache.cmake"
+if errorlevel 1 goto :fail
+
 rem Reconfigure even with an existing cache so older builds also enable all six tools.
-echo [信息] 配置完整工作台及六个子程序 ...
+echo [INFO] Configuring the workbench and all six tools ...
 cmake -S "%PROJECT_DIR%" -B "%BUILD_DIR%" %GEN_ARGS% -DCMAKE_INSTALL_PREFIX="%INSTALL_DIR%" %QT_ARGS% ^
     -DPOWERCOMMTOOLS_BUILD_SUITE=ON -DPOWERCOMMTOOLS_BUILD_IEC104_APP=ON ^
     -DPOWERCOMMTOOLS_BUILD_IEC61850_APP=ON -DPOWERCOMMTOOLS_BUILD_MODBUS_APP=ON ^
@@ -163,12 +167,12 @@ if %MSBUILD_JOBS% LSS 1 goto :bad_jobs
 set "COMPILER_JOBS=2"
 if %MSBUILD_JOBS%==1 if %BUILD_JOBS%==1 set "COMPILER_JOBS=1"
 set "CL=%CL% /MP%COMPILER_JOBS%"
-echo [信息] 编译中，项目并行数 %MSBUILD_JOBS%，每个项目最多 %COMPILER_JOBS% 个编译任务 ...
+echo [INFO] Building with %MSBUILD_JOBS% parallel projects and %COMPILER_JOBS% compiler tasks per project ...
 cmake --build "%BUILD_DIR%" %CONFIG_ARG% --parallel %MSBUILD_JOBS% ^
     --target powercommtools powercomm104 powercomm61850 powercommmodbus powercomm103 powercommfiles powercommnetwork
 if errorlevel 1 goto :fail
 
-echo [信息] 安装到 %INSTALL_DIR% ...
+echo [INFO] Installing to "%INSTALL_DIR%" ...
 cmake --install "%BUILD_DIR%" %CONFIG_ARG% --prefix "%INSTALL_DIR%"
 if errorlevel 1 (
     echo [ERROR] Installation failed. A running application may be using files in "%INSTALL_DIR%\bin".
@@ -180,37 +184,37 @@ if errorlevel 1 (
 set "MISSING_EXE="
 for %%A in (%SUITE_APPS%) do (
     if exist "%INSTALL_DIR%\bin\%%A.exe" (
-        echo   [完成] %INSTALL_DIR%\bin\%%A.exe
+        echo [OK] "%INSTALL_DIR%\bin\%%A.exe"
     ) else (
-        echo [错误] 未安装：%INSTALL_DIR%\bin\%%A.exe
+        echo [ERROR] Missing executable: "%INSTALL_DIR%\bin\%%A.exe"
         set "MISSING_EXE=1"
     )
 )
 if not exist "%INSTALL_DIR%\libexec\libredwg\dwg2dxf.exe" (
-    echo [错误] 未安装：%INSTALL_DIR%\libexec\libredwg\dwg2dxf.exe
+    echo [ERROR] Missing decoder: "%INSTALL_DIR%\libexec\libredwg\dwg2dxf.exe"
     set "MISSING_EXE=1"
 )
 if defined MISSING_EXE (
-    echo [错误] 安装目录缺少程序或 DWG 解码器，请检查上面的编译日志。
+    echo [ERROR] The installation is incomplete. See the build log above.
     goto :fail
 )
 
 set "BUILD_COMPLETED=1"
 popd
 echo.
-echo [完成] 可执行文件已输出到 %INSTALL_DIR%\bin
+echo [OK] Executables installed in "%INSTALL_DIR%\bin"
 exit /b 0
 
 :bad_jobs
 echo [ERROR] -jobs must be a positive integer.
 :fail
 popd
-echo [错误] 构建失败，请查看上面的日志。
+echo [ERROR] Build failed. See the log above.
 exit /b 1
 
 :usage
 echo Usage: build.bat [Release/Debug] [clean] [-qt QtDir] [-jobs N] [-install-dir Dir]
-echo 示例：build.bat
+echo Examples: build.bat
 echo       build.bat Debug -jobs 8
 echo       build.bat Release clean -qt C:\Qt\6.10.3\msvc2022_64
 echo       build.bat -install-dir "%PROJECT_DIR%\install\alternate"
@@ -220,35 +224,48 @@ exit /b 0
 echo Usage: build.bat [Release/Debug] [clean] [-qt QtDir] [-jobs N] [-install-dir Dir]
 exit /b 1
 
-rem ---------- 子过程 ----------
+rem ---------- Subroutines ----------
 
 :setup_msvc
+set "VS_INSTALL="
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 if not exist "%VSWHERE%" (
-    echo [错误] 未找到 vswhere.exe，请安装 Visual Studio 2022 的“使用 C++ 的桌面开发”工作负载。
+    echo [ERROR] vswhere.exe was not found. Install Visual Studio 2022 with Desktop development with C++.
     exit /b 1
 )
 set "VS_PROBE_FILE=%TEMP%\powercommtools_findvs.txt"
-"%VSWHERE%" -latest -version "[17.0,18.0)" -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath > "%VS_PROBE_FILE%" 2>nul
+"%VSWHERE%" -latest -version "[17.0,18.0)" -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath > "%VS_PROBE_FILE%"
+if errorlevel 1 (
+    del "%VS_PROBE_FILE%" >nul 2>nul
+    echo [ERROR] Visual Studio detection failed. See the vswhere error above.
+    exit /b 1
+)
 if exist "%VS_PROBE_FILE%" (
     set /p VS_INSTALL=<"%VS_PROBE_FILE%"
     del "%VS_PROBE_FILE%" >nul 2>nul
 )
 if not defined VS_INSTALL (
-    echo [错误] 未找到包含 MSVC x64 生成工具的 Visual Studio 2022。
+    echo [ERROR] Visual Studio 2022 with MSVC x64 tools was not found.
+    echo [INFO] Install or repair Desktop development with C++ in Visual Studio Installer.
     exit /b 1
 )
 set "VCVARS=%VS_INSTALL%\VC\Auxiliary\Build\vcvars64.bat"
 if not exist "%VCVARS%" (
-    echo [错误] 未找到 vcvars64.bat：%VCVARS%
+    echo [ERROR] vcvars64.bat was not found: "%VCVARS%"
     exit /b 1
 )
 call "%VCVARS%" >nul
 if errorlevel 1 (
-    echo [错误] 初始化 MSVC x64 编译环境失败。
+    echo [ERROR] Failed to initialize the MSVC x64 build environment.
     exit /b 1
 )
-echo [信息] MSVC 环境：%VS_INSTALL%
+where cl.exe >nul 2>nul
+if errorlevel 1 (
+    echo [ERROR] cl.exe was not found after initializing MSVC.
+    echo [INFO] Install or repair the MSVC v143 x64/x86 build tools in Visual Studio Installer.
+    exit /b 1
+)
+echo [INFO] MSVC environment: "%VS_INSTALL%"
 exit /b 0
 
 :resolve_qt
@@ -269,8 +286,8 @@ if defined CMAKE_PREFIX_PATH exit /b 0
 
 call :detect_qt
 if not defined DETECTED_QT (
-    echo [错误] 未自动找到 Qt 6.10 及以上版本，请用 -qt 指定 Qt 目录，
-    echo        例如：build.bat -qt C:\Qt\6.10.3\msvc2022_64
+    echo [ERROR] Qt 6.10 or later was not found. Specify its directory with -qt.
+    echo [INFO] Example: build.bat -qt C:\Qt\6.10.3\msvc2022_64
     exit /b 1
 )
 call :check_qt "%DETECTED_QT%"
@@ -280,13 +297,13 @@ exit /b 0
 
 :check_qt
 if not exist "%~1\lib\cmake\Qt6\Qt6Config.cmake" (
-    echo [错误] Qt 目录无效，缺少 lib\cmake\Qt6\Qt6Config.cmake：%~1
+    echo [ERROR] Invalid Qt directory, missing lib\cmake\Qt6\Qt6Config.cmake: "%~1"
     exit /b 1
 )
 exit /b 0
 
 :setup_powershell
-rem 优先使用 PowerShell 7（pwsh，7.6 及以上），未安装时回退到 Windows PowerShell 5.1。
+rem Prefer PowerShell 7, falling back to Windows PowerShell 5.1.
 set "PS_EXE=powershell"
 where pwsh >nul 2>nul
 if not errorlevel 1 (
@@ -294,7 +311,7 @@ if not errorlevel 1 (
 ) else if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" (
     set "PS_EXE=%ProgramFiles%\PowerShell\7\pwsh.exe"
 )
-echo [信息] PowerShell：%PS_EXE%
+echo [INFO] PowerShell: "%PS_EXE%"
 exit /b 0
 
 :detect_qt
@@ -305,5 +322,5 @@ if exist "%QT_PROBE_FILE%" (
     set /p DETECTED_QT=<"%QT_PROBE_FILE%"
     del "%QT_PROBE_FILE%" >nul 2>nul
 )
-if defined DETECTED_QT echo [信息] 自动检测到 Qt：%DETECTED_QT%
+if defined DETECTED_QT echo [INFO] Detected Qt: "%DETECTED_QT%"
 exit /b 0
