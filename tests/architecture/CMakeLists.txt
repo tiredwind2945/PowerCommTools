@@ -24,6 +24,16 @@ add_test(NAME windowsbuildcache
         -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/windowsbuildcache
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tstwindowsbuildcache.cmake)
 
+add_test(NAME windowscompilerreconfigure
+    COMMAND ${CMAKE_COMMAND}
+        -DPROJECT_ROOT=${PROJECT_SOURCE_DIR}
+        -DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/windowscompilerreconfigure
+        "-DTEST_GENERATOR=${CMAKE_GENERATOR}"
+        "-DTEST_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+        "-DTEST_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tstwindowscompilerreconfigure.cmake)
+set_tests_properties(windowscompilerreconfigure PROPERTIES TIMEOUT 90)
+
 add_test(NAME iec61850linuxoutputlayout
     COMMAND ${CMAKE_COMMAND}
         -S ${CMAKE_CURRENT_SOURCE_DIR}/linuxoutputlayout
