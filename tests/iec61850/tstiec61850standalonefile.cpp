@@ -1,3 +1,7 @@
+#include "iec61850clientcontroller.h"
+#include "iec61850clientsessionmanager.h"
+#include "iec61850servercontroller.h"
+
 #include <QFile>
 #include <QAbstractItemModel>
 #include <QQmlComponent>
@@ -6,6 +10,7 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QTcpServer>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -29,10 +34,105 @@ private slots:
     void restoresServerModelAfterEnteringServerMode();
     void selectsServerPointsAndFiltersReportEvents();
     void opensServerReportStates();
+    void checksSnapshotsAcrossIedSessions();
+    void checksServerSnapshotBeforeClosing();
 
 private:
     QTemporaryDir m_settingsDirectory;
 };
+
+static QVariant workbenchCanClose(QObject *window)
+{
+    QVariant ready;
+    if (!QMetaObject::invokeMethod(window, "workbenchCanClose", Q_RETURN_ARG(QVariant, ready)))
+        return {};
+    return ready;
+}
+
+void Iec61850StandaloneFileTest::checksSnapshotsAcrossIedSessions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile file(directory.filePath(QStringLiteral("two.scd")));
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    const QByteArray model = R"(<SCL>
+        <IED name="IED1"><AccessPoint name="S1"><Server><LDevice inst="LD0"><LN lnClass="GGIO" inst="1" lnType="L"/></LDevice></Server></AccessPoint></IED>
+        <IED name="IED2"><AccessPoint name="S1"><Server><LDevice inst="LD0"><LN lnClass="GGIO" inst="1" lnType="L"/></LDevice></Server></AccessPoint></IED>
+        <DataTypeTemplates><LNodeType id="L" lnClass="GGIO"/></DataTypeTemplates>
+    </SCL>)";
+    QCOMPARE(file.write(model), model.size());
+    file.close();
+    QTcpServer peer;
+    QVERIFY(peer.listen(QHostAddress::LocalHost, 0));
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerComm61850/Main.qml")));
+    QScopedPointer<QObject> window(component.create());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    QTRY_VERIFY(window->property("modeSelectorVisible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(window.data(), "activateMode",
+                                      Q_ARG(QVariant, QStringLiteral("iec61850-client"))));
+    auto *manager = window->findChild<Iec61850ClientSessionManager *>();
+    QVERIFY(manager);
+    auto *first = manager->activeController();
+    first->openModel(QUrl::fromLocalFile(file.fileName()));
+    QTRY_VERIFY(first->hasModel() && !first->loading());
+    QVERIFY(first->connectToIed(QStringLiteral("127.0.0.1"), QString::number(peer.serverPort())));
+    QTRY_VERIFY(first->connecting());
+    QCOMPARE(workbenchCanClose(window.data()), QVariant(true));
+    QVERIFY(first->logController()->captureSnapshot());
+    QVERIFY(manager->selectIed(1));
+    auto *second = manager->activeController();
+    QVERIFY(second != first);
+    QCOMPARE(workbenchCanClose(window.data()), QVariant(false));
+    QVERIFY(first->connecting());
+
+    // 两端都有快照时，切回第一个 IED 处理不能丢弃尚未连接的第二端。
+    QVERIFY(!second->connectToIed(QString(), QStringLiteral("102")));
+    QVERIFY(second->logController()->captureSnapshot());
+    QVERIFY(manager->selectIed(0));
+    QCOMPARE(manager->activeController(), first);
+    first->logController()->discardSnapshot();
+    QCOMPARE(workbenchCanClose(window.data()), QVariant(false));
+    QVERIFY(manager->selectIed(1));
+    QCOMPARE(manager->activeController(), second);
+    auto *log = second->logController();
+    QVERIFY(!log->exportSnapshot(QUrl()));
+    QCOMPARE(workbenchCanClose(window.data()), QVariant(false));
+    const auto target = QUrl::fromLocalFile(directory.filePath(QStringLiteral("snapshot.json")));
+    QVERIFY(log->exportSnapshot(target));
+    QTRY_COMPARE(log->savedSnapshotUrl(), target);
+    QCOMPARE(workbenchCanClose(window.data()), QVariant(true));
+    QVERIFY(manager->requestClose());
+    QTRY_COMPARE(manager->activeConnectionCount(), 0);
+}
+
+void Iec61850StandaloneFileTest::checksServerSnapshotBeforeClosing()
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerComm61850/Main.qml")));
+    QScopedPointer<QObject> window(component.create());
+    QVERIFY2(window, qPrintable(component.errorString()));
+    auto *quickWindow = qobject_cast<QQuickWindow *>(window.data());
+    QVERIFY(quickWindow);
+    QTRY_VERIFY(window->property("modeSelectorVisible").toBool());
+    QVERIFY(QMetaObject::invokeMethod(window.data(), "activateMode",
+                                      Q_ARG(QVariant, QStringLiteral("iec61850-server"))));
+    auto *dialog = window->findChild<QObject *>(QStringLiteral("dlg_61850_server_model"));
+    QVERIFY(dialog);
+    QTRY_VERIFY(dialog->property("visible").toBool());
+    QVERIFY(dialog->setProperty("visible", false));
+    auto *server = window->findChild<Iec61850ServerController *>();
+    QVERIFY(server);
+    QCOMPARE(workbenchCanClose(window.data()), QVariant(true));
+    server->openModel(QUrl());
+    QVERIFY(server->logController()->captureSnapshot());
+    QCOMPARE(workbenchCanClose(window.data()), QVariant(false));
+    QVERIFY(!quickWindow->close());
+    QVERIFY(quickWindow->isVisible());
+    server->logController()->discardSnapshot();
+    QCOMPARE(workbenchCanClose(window.data()), QVariant(true));
+    QVERIFY(quickWindow->close());
+}
 
 void Iec61850StandaloneFileTest::opensServerReportStates()
 {

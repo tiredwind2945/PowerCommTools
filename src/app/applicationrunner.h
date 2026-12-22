@@ -1,5 +1,11 @@
 #pragma once
 
+class QByteArray;
+class QGuiApplication;
+class QWindow;
+class LanguageService;
+class ThemeService;
+
 struct ApplicationLaunchConfig
 {
     const char *applicationName = nullptr;
@@ -10,3 +16,7 @@ struct ApplicationLaunchConfig
 };
 
 int runGuiApplication(int argc, char *argv[], const ApplicationLaunchConfig &config);
+
+void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
+                        const QByteArray &endpoint, const QByteArray &token,
+                        ThemeService *theme, LanguageService *language);

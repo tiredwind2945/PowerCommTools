@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -68,6 +69,15 @@ bool save(const CommunicationLogSnapshot &records, const QString &path)
 }
 }
 
+class ArchiveHostWindow final : public QQuickWindow
+{
+    Q_OBJECT
+public:
+    QList<CommunicationLogController *> m_logs;
+    Q_INVOKABLE void registerArchiveLog(CommunicationLogController *log) { m_logs.append(log); }
+    Q_INVOKABLE void unregisterArchiveLog(CommunicationLogController *log) { m_logs.removeOne(log); }
+};
+
 class CommunicationLogArchiveTest final : public QObject
 {
     Q_OBJECT
@@ -80,6 +90,7 @@ private slots:
     void viewOpensAndShowsErrorsWithoutChangingOnlineLog();
     void pagedPartNavigationAndEvidenceSummary();
     void initialPickerCancelClosesOnlyEmptyArchive();
+    void closingArchiveKeepsUnsavedSnapshotUntilSavedOrDiscarded();
     void summarizesOriginalEvidenceAfterReexport();
 };
 
@@ -399,6 +410,69 @@ void CommunicationLogArchiveTest::initialPickerCancelClosesOnlyEmptyArchive()
     QTRY_VERIFY(!archive->errorMessage().isEmpty() && !archive->sourcePath().isEmpty());
     QVERIFY(dialog->property("visible").toBool());
     panel->setParentItem(nullptr);
+}
+
+void CommunicationLogArchiveTest::closingArchiveKeepsUnsavedSnapshotUntilSavedOrDiscarded()
+{
+    QTemporaryDir directory;
+    const auto path = directory.filePath("fixture.json");
+    QVERIFY(save(snapshot(), path));
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/PowerComm/Services/CommunicationLogPanel.qml")));
+    ArchiveHostWindow window;
+    QScopedPointer<QObject> object(component.create());
+    QVERIFY2(object, qPrintable(component.errorString()));
+    auto *panel = qobject_cast<QQuickItem *>(object.data());
+    QVERIFY(panel);
+    window.resize(1100, 700);
+    panel->setParentItem(window.contentItem());
+    panel->setSize(window.size());
+    window.show();
+    auto *dialog = panel->findChild<QObject *>("dlg_communicationlog_archive");
+    QVERIFY(dialog);
+
+    for (const bool saveSnapshot : {true, false}) {
+        QVERIFY(dialog->setProperty("initialFile", QUrl::fromLocalFile(path)));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->findChild<CommunicationLogArchiveController *>());
+        QPointer<CommunicationLogArchiveController> archive = dialog->findChild<CommunicationLogArchiveController *>();
+        QTRY_COMPARE(archive->sourcePath(), path);
+        auto *log = archive->logController();
+        QCOMPARE(window.m_logs, QList<CommunicationLogController *>{log});
+        QVERIFY(log->captureSnapshot());
+        const auto summary = log->snapshotSummary();
+        auto *prompt = dialog->findChild<QObject *>("dlg_communicationlog_snapshot");
+        QVERIFY(prompt);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+        QVERIFY(archive);
+        QTRY_VERIFY(dialog->property("visible").toBool() && prompt->property("visible").toBool());
+        QVERIFY(QMetaObject::invokeMethod(prompt, "reject"));
+        QVERIFY(log->snapshotUnsaved());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QVERIFY(archive);
+        QTRY_VERIFY(prompt->property("visible").toBool());
+        QCOMPARE(window.m_logs, QList<CommunicationLogController *>{log});
+        QCOMPARE(log->snapshotSummary(), summary);
+
+        if (saveSnapshot) {
+            QVERIFY(QMetaObject::invokeMethod(prompt, "close"));
+            QVERIFY(log->exportSnapshot(QUrl::fromLocalFile(directory.filePath("saved.json"))));
+            QTRY_VERIFY(!log->exporting());
+            QVERIFY(QFile::exists(directory.filePath("saved.json")));
+        } else {
+            auto *discard = dialog->findChild<QObject *>("btn_communicationlog_discardsnapshot");
+            auto *confirm = dialog->findChild<QObject *>("dlg_communicationlog_replacesnapshot");
+            QVERIFY(discard && confirm);
+            QVERIFY(QMetaObject::invokeMethod(discard, "clicked"));
+            QTRY_VERIFY(confirm->property("visible").toBool());
+            QVERIFY(log->snapshotUnsaved());
+            QVERIFY(QMetaObject::invokeMethod(confirm, "accept"));
+        }
+        QVERIFY(!log->snapshotUnsaved());
+        QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        QTRY_VERIFY(!dialog->property("visible").toBool() && !archive);
+        QVERIFY(window.m_logs.isEmpty());
+    }
 }
 
 int main(int argc, char **argv)

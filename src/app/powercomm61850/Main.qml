@@ -7,6 +7,7 @@ import PowerComm.FileAnalysis
 ProtocolApplicationWindow {
     id: window
     applicationTitle: "PowerComm61850"
+    snapshotLogControllers: protocolWorkspace.snapshotLogControllers
     documentationButtonVisible: true
     onDocumentationRequested: engineeringGuideDialog.open()
     selectedModeId: "iec61850-client"

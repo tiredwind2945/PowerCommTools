@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QObject>
 #include <QStringList>
 #include <array>
@@ -18,6 +19,9 @@ class WorkbenchController final : public QObject
     Q_PROPERTY(QString notice READ notice NOTIFY toolsChanged)
 
 public:
+    static constexpr int CheckTimeoutMs = 4000;
+    static constexpr int CloseTimeoutMs = 10000;
+
     explicit WorkbenchController(QObject *parent = nullptr);
     bool iec103Enabled() const;
     void setThemeMode(const QString &mode);
@@ -44,6 +48,7 @@ private:
         QByteArray token;
         State state = State::Idle;
         bool readyToClose = false;
+        bool supportsCloseGuard = false;
         bool supportsLanguage = false;
     };
 
@@ -63,6 +68,7 @@ private:
     QByteArray m_language = "system en";
     int m_revision = 0;
     quint64 m_closeGeneration = 0;
+    QDeadlineTimer m_checkDeadline;
     bool m_checking = false;
     bool m_closing = false;
 };

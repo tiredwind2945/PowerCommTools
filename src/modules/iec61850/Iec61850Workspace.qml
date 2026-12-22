@@ -7,6 +7,7 @@ import PowerComm.IEC61850
 Item {
     id: root
     property string currentTool: "iec61850-client"
+    readonly property var snapshotLogControllers: clientPage.logControllers.concat([serverPage.controller.logController])
     signal closeReady()
 
     readonly property var toolKeys: ["iec61850-client", "iec61850-server", "iec61850-log"]

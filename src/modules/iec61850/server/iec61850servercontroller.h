@@ -207,6 +207,7 @@ private:
     void finishNetworkOperation();
     void applyNetworkOperationResult(const Iec61850NetworkOperationResult &result);
     void beginNetworkCleanup();
+    void finishPendingClose();
     QVariant parsedValue(const Iec61850PointRow &point, const QString &text,
                          bool *ok, QString *error) const;
     static QString presetKey(const QString &iedName, const QString &accessPoint,

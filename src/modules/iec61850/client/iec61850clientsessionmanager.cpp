@@ -92,6 +92,15 @@ QVariantList Iec61850ClientSessionManager::directSessions() const
     return result;
 }
 
+QVariantList Iec61850ClientSessionManager::logControllers() const
+{
+    QVariantList result;
+    result.reserve(m_sessions.size());
+    for (auto *session : m_sessions)
+        result.append(QVariant::fromValue(session->logController()));
+    return result;
+}
+
 int Iec61850ClientSessionManager::activeSessionIndex() const
 {
     return m_sessions.indexOf(m_active);
@@ -150,7 +159,9 @@ bool Iec61850ClientSessionManager::selectIed(int visibleRow)
     }
     auto *previous = m_active;
     setActive(target);
-    if (!previous->connected() && !previous->connecting()) {
+    // 退出检查被拦截后，切回其它 IED 保存快照时也要保留当前端的未保存内容。
+    if (!previous->connected() && !previous->connecting()
+        && !previous->logController()->snapshotUnsaved()) {
         m_sessions.removeOne(previous);
         previous->deleteLater();
         emit sessionsChanged();

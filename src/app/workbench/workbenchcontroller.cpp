@@ -262,6 +262,7 @@ void WorkbenchController::acceptConnections()
                 socket->setProperty("managed", true);
                 tool.socket = socket;
                 tool.supportsLanguage = false;
+                tool.supportsCloseGuard = false;
                 // Reconcile changes made while the child was starting.
                 socket->write("theme " + m_themeMode + '\n');
                 socket->flush();
@@ -301,6 +302,7 @@ void WorkbenchController::closeTools()
     m_closing = true;
     m_checking = true;
     const quint64 generation = ++m_closeGeneration;
+    m_checkDeadline = QDeadlineTimer(CheckTimeoutMs, Qt::PreciseTimer);
     m_notice = tr("正在检查各工具是否有未保存内容…");
     changed();
     for (auto &tool : m_tools) {
@@ -310,19 +312,29 @@ void WorkbenchController::closeTools()
             tool.socket->flush();
         }
     }
-    QTimer::singleShot(4000, this, [this, generation] {
+    QTimer::singleShot(CheckTimeoutMs, Qt::PreciseTimer, this, [this, generation] {
         if (m_checking && generation == m_closeGeneration)
-            cancelShutdown(tr("未能确认所有工具可以安全退出，未关闭任何工具。"));
+            advanceShutdown();
     });
 }
 
 void WorkbenchController::receiveCloseAnswer(Tool &tool, const QByteArray &answer)
 {
-    if (!m_checking)
+    if (answer == "close-guard-v1") {
+        tool.supportsCloseGuard = true;
         return;
+    }
     const auto parts = answer.split(' ');
     if (parts.size() != 2 || parts[1] != QByteArray::number(m_closeGeneration))
         return;
+    if (!m_checking) {
+        // A veto may arrive before this child reports that it holds a guard.
+        if (!m_closing && tool.supportsCloseGuard && parts[0] == "ready") {
+            tool.socket->write("cancel " + parts[1] + '\n');
+            tool.socket->flush();
+        }
+        return;
+    }
     if (parts[0] == "blocked") {
         const auto index = int(&tool - m_tools.data());
         const QString name = index == 2 ? tr("文件浏览")
@@ -338,6 +350,11 @@ void WorkbenchController::receiveCloseAnswer(Tool &tool, const QByteArray &answe
 
 void WorkbenchController::advanceShutdown()
 {
+    // The timer event can run after a queued ready reply on a busy GUI thread.
+    if (m_checkDeadline.hasExpired()) {
+        cancelShutdown(tr("未能确认所有工具可以安全退出，未关闭任何工具。"));
+        return;
+    }
     for (const auto &tool : m_tools)
         if (isActive(tool) && !tool.readyToClose)
             return;
@@ -350,12 +367,14 @@ void WorkbenchController::advanceShutdown()
     changed();
     for (const auto &tool : m_tools) {
         if (tool.socket) {
-            tool.socket->write("close\n");
+            tool.socket->write(tool.supportsCloseGuard
+                                   ? "close " + QByteArray::number(m_closeGeneration) + '\n'
+                                   : QByteArray("close\n"));
             tool.socket->flush();
         }
     }
     const quint64 generation = m_closeGeneration;
-    QTimer::singleShot(10000, this, [this, generation] {
+    QTimer::singleShot(CloseTimeoutMs, this, [this, generation] {
         if (m_closing && generation == m_closeGeneration)
             cancelShutdown(tr("仍有工具未退出。请在对应窗口处理提示，工作台不会强制结束程序。"));
     });
@@ -365,6 +384,12 @@ void WorkbenchController::cancelShutdown(const QString &notice)
 {
     m_closing = false;
     m_checking = false;
+    for (const auto &tool : m_tools) {
+        if (tool.socket && tool.supportsCloseGuard) {
+            tool.socket->write("cancel " + QByteArray::number(m_closeGeneration) + '\n');
+            tool.socket->flush();
+        }
+    }
     m_notice = notice;
     changed();
 }

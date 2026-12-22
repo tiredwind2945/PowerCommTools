@@ -23,6 +23,9 @@ ApplicationWindow {
     property bool documentationButtonVisible: false
     property string secondaryActionText: ""
     property list<QtObject> diagnosticLogControllers: []
+    // 退出保护覆盖全部会话，不改变各工具的诊断包收录范围。
+    property list<QtObject> snapshotLogControllers: diagnosticLogControllers
+    property list<QtObject> archiveLogControllers: []
     property var themeModes: ["standard", "light", "dark"]
     property string fixedModeTitle: ""
     readonly property string activeModeTitle: fixedModeTitle || modeTitle(activeModeId)
@@ -75,13 +78,31 @@ ApplicationWindow {
         return pageHost.children.length > 0 ? pageHost.children[0] : null
     }
 
-    function windowSnapshotsCanClose() {
-        for (let index = 0; index < diagnosticLogControllers.length; ++index) {
-            const controller = diagnosticLogControllers[index]
-            if (controller && controller.snapshotUnsaved)
-                return false
+    function registerArchiveLog(controller) {
+        if (controller && archiveLogControllers.indexOf(controller) < 0)
+            archiveLogControllers.push(controller)
+    }
+
+    function unregisterArchiveLog(controller) {
+        const index = archiveLogControllers.indexOf(controller)
+        if (index >= 0)
+            archiveLogControllers.splice(index, 1)
+    }
+
+    function unsavedSnapshotLogs() {
+        const pending = []
+        for (const controllers of [snapshotLogControllers, archiveLogControllers]) {
+            for (let index = 0; index < controllers.length; ++index) {
+                const controller = controllers[index]
+                if (controller && controller.snapshotUnsaved)
+                    pending.push(controller)
+            }
         }
-        return true
+        return pending
+    }
+
+    function windowSnapshotsCanClose() {
+        return unsavedSnapshotLogs().length === 0
     }
 
     function workbenchCanClose() {
@@ -149,7 +170,9 @@ ApplicationWindow {
     onModeOptionsChanged: Qt.callLater(initializeModeSelection)
     onThemeModesChanged: ensureAllowedTheme()
     onClosing: close => {
-        if (!closeAfterCleanup && !discardUnsavedSnapshot && !windowSnapshotsCanClose()) {
+        // 清理可能晚于工作台的等待期限，期间用户可能已重新捕获快照。
+        if (!discardUnsavedSnapshot && !windowSnapshotsCanClose()) {
+            closeAfterCleanup = false
             close.accepted = false
             unsavedSnapshotDialog.open()
             return
@@ -186,6 +209,8 @@ ApplicationWindow {
             }
         }
         onAccepted: {
+            for (const controller of window.unsavedSnapshotLogs())
+                controller.discardSnapshot()
             window.discardUnsavedSnapshot = true
             window.close()
         }

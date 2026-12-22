@@ -54,10 +54,11 @@ qt_add_qml_module(iec61850standalonefiletest
         TARGET powercommtools_fileanalysisqml
     QML_FILES ../../src/app/powercomm61850/Main.qml)
 target_link_libraries(iec61850standalonefiletest PRIVATE
+    powercommtools_iec61850client powercommtools_iec61850server
     powercommtools_controlsqmlplugin powercommtools_servicesqmlplugin
     powercommtools_appsupportqmlplugin powercommtools_iec61850qmlplugin
     powercommtools_fileanalysisqmlplugin
-    Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
+    Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Test)
 add_test(NAME iec61850standalonefile COMMAND iec61850standalonefiletest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec61850-standalone-file-test.txt,txt)
 set_tests_properties(iec61850standalonefile PROPERTIES TIMEOUT 30

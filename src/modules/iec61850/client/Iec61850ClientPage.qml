@@ -16,6 +16,7 @@ Item {
     }
 
     readonly property Iec61850ClientController controller: sessionManager.activeController
+    readonly property var logControllers: sessionManager.logControllers
     readonly property bool connected: controller.connected
     readonly property bool autoRefresh: controller.autoRefresh
     property int selectedDataIndex: 0

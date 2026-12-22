@@ -1,6 +1,7 @@
 #include "applicationrunner.h"
 
 #include "applicationlogging.h"
+#include "communicationlogcontroller.h"
 #include "languageservice.h"
 #include "themeservice.h"
 #include "workbench/workbenchcontroller.h"
@@ -15,6 +16,7 @@
 #include <QQmlContext>
 #include <QWindow>
 #include <QPointer>
+#include <QTimer>
 #include <QVariant>
 #include <memory>
 
@@ -27,6 +29,7 @@
 #include <cstdlib>
 
 namespace {
+constexpr int GuardGraceMs = 2000;
 
 bool dispatchOptionalWindowHook(QWindow *window, const char *signature)
 {
@@ -49,22 +52,38 @@ bool applyWorkbenchLanguage(LanguageService &service, const QByteArray &payload)
         QString::fromLatin1(fields.at(0)), QString::fromLatin1(fields.at(1)));
 }
 
+} // namespace
+
 void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
                         const QByteArray &endpoint, const QByteArray &token, ThemeService *theme,
                         LanguageService *language)
 {
     if (!rootWindow || endpoint.isEmpty() || token.size() != 32)
         return;
-    auto *socket = new QLocalSocket(&app);
+    auto *socket = new QLocalSocket(rootWindow);
     const QPointer<QWindow> window(rootWindow);
+    // A disconnected or stalled launcher must not leave snapshot capture disabled.
+    auto *guard = new QTimer(socket);
+    guard->setSingleShot(true);
+    guard->setTimerType(Qt::PreciseTimer);
+    const auto release = [guard] {
+        guard->stop();
+        CommunicationLogController::setSnapshotCaptureBlocked(false);
+    };
+    QObject::connect(guard, &QTimer::timeout, guard, release);
+    QObject::connect(socket, &QLocalSocket::disconnected, guard, release);
+    QObject::connect(socket, &QObject::destroyed, &app, [] {
+        CommunicationLogController::setSnapshotCaptureBlocked(false);
+    });
     socket->setReadBufferSize(64);
     QObject::connect(socket, &QLocalSocket::connected, &app, [socket, token] {
         socket->write(token + '\n');
         socket->flush();
     });
-    QObject::connect(socket, &QLocalSocket::readyRead, &app, [socket, window, theme = QPointer<ThemeService>(theme),
+    QObject::connect(socket, &QLocalSocket::readyRead, &app, [socket, window, guard, release,
+                      generation = quint64(0), committed = false, theme = QPointer<ThemeService>(theme),
                       language = QPointer<LanguageService>(language), advertisedLanguage = false]() mutable {
-        while (socket->canReadLine() && window) {
+        while (window && socket->canReadLine()) {
             const QByteArray command = socket->readLine(64).trimmed();
             if (command == "raise") {
                 if (dispatchOptionalWindowHook(window.data(), "workbenchRaise()"))
@@ -89,13 +108,34 @@ void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
                 if (language && language->workbenchManaged())
                     applyWorkbenchLanguage(*language, command.mid(9));
             } else if (command.startsWith("prepare ")) {
+                const auto id = command.mid(8);
+                const quint64 next = id.toULongLong();
+                if (!next || id != QByteArray::number(next) || next <= generation)
+                    continue;
+                generation = next;
+                committed = false;
                 QVariant ready;
                 const bool queried = QMetaObject::invokeMethod(window.data(), "workbenchCanClose",
                                                                Q_RETURN_ARG(QVariant, ready));
-                socket->write((queried && ready.toBool() ? "ready " : "blocked ")
-                              + command.mid(8) + '\n');
+                if (queried && ready.toBool()) {
+                    CommunicationLogController::setSnapshotCaptureBlocked(true);
+                    guard->start(WorkbenchController::CheckTimeoutMs + GuardGraceMs);
+                    // Older launchers ignore the capability and still read ready.
+                    socket->write("close-guard-v1\nready " + id + '\n');
+                } else {
+                    release();
+                    socket->write("blocked " + id + '\n');
+                }
                 socket->flush();
-            } else if (command == "close") {
+            } else if (command.startsWith("cancel ")) {
+                if (command.mid(7) == QByteArray::number(generation))
+                    release();
+            } else if (command == "close" || command.startsWith("close ")) {
+                if (!guard->isActive() || committed
+                    || (command != "close" && command.mid(6) != QByteArray::number(generation)))
+                    continue;
+                committed = true;
+                guard->start(WorkbenchController::CloseTimeoutMs + GuardGraceMs);
                 if (!dispatchOptionalWindowHook(window.data(), "workbenchRequestClose()"))
                     // Use the regular QML closing path, including asynchronous cleanup.
                     window->close();
@@ -104,13 +144,11 @@ void connectToWorkbench(QGuiApplication &app, QWindow *rootWindow,
                 return;
             }
         }
-        if (socket->bytesAvailable() >= 64)
+        if (window && socket->bytesAvailable() >= 64)
             socket->abort();
     });
     socket->connectToServer(QString::fromUtf8(endpoint));
 }
-
-} // namespace
 
 int runGuiApplication(int argc, char *argv[], const ApplicationLaunchConfig &config)
 {

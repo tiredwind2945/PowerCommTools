@@ -5,6 +5,7 @@
 #include "communicationlogmodels.h"
 #include "communicationlogrecorder.h"
 
+#include <QProperty>
 #include <QQueue>
 #include <QTimer>
 #include <QUrl>
@@ -91,6 +92,7 @@ class CommunicationLogController : public QObject
     Q_PROPERTY(bool exporting READ exporting NOTIFY exportingChanged)
     Q_PROPERTY(bool snapshotAvailable READ snapshotAvailable NOTIFY snapshotChanged)
     Q_PROPERTY(bool snapshotUnsaved READ snapshotUnsaved NOTIFY snapshotChanged)
+    Q_PROPERTY(bool snapshotCaptureBlocked READ snapshotCaptureBlocked BINDABLE bindableSnapshotCaptureBlocked)
     Q_PROPERTY(QUrl savedSnapshotUrl READ savedSnapshotUrl NOTIFY snapshotChanged)
     Q_PROPERTY(bool preparedExportAvailable READ preparedExportAvailable NOTIFY preparedExportChanged)
     Q_PROPERTY(QString preparedExportKind READ preparedExportKind NOTIFY preparedExportChanged)
@@ -213,6 +215,9 @@ public:
     bool exporting() const { return m_exportCoordinator.exporting(); }
     bool snapshotAvailable() const { return m_snapshot.has_value(); }
     bool snapshotUnsaved() const { return m_snapshot.has_value() && m_snapshotUnsaved; }
+    bool snapshotCaptureBlocked() const;
+    QBindable<bool> bindableSnapshotCaptureBlocked() const;
+    static void setSnapshotCaptureBlocked(bool blocked);
     QUrl savedSnapshotUrl() const { return m_savedSnapshotUrl; }
     bool preparedExportAvailable() const { return m_preparedExport.has_value(); }
     QString preparedExportKind() const { return m_preparedExport ? m_preparedExport->kind : QString(); }

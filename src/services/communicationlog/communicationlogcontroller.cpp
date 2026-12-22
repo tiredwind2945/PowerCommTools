@@ -4,6 +4,7 @@
 #include "communicationlogreader.h"
 #include "settingsservice.h"
 
+#include <QApplicationStatic>
 #include <QClipboard>
 #include <QDir>
 #include <QFileInfo>
@@ -13,6 +14,10 @@
 #include <algorithm>
 #include <chrono>
 #include <limits>
+
+// 一个工具进程的全部窗口共用退出检查，包括检查期间才创建的会话。
+// 只在 GUI 线程读写，通信采集、已有快照的保存和诊断导出不受影响。
+Q_APPLICATION_STATIC(QProperty<bool>, captureBlocked, false)
 
 namespace {
 // 日志设置只保存用户偏好，无需 schema 版本；键名缺省时沿用模型默认保留量。
@@ -1328,8 +1333,26 @@ CommunicationLogSnapshot CommunicationLogController::diagnosticSnapshot() const
     return snapshot;
 }
 
+bool CommunicationLogController::snapshotCaptureBlocked() const
+{
+    return captureBlocked->value();
+}
+
+QBindable<bool> CommunicationLogController::bindableSnapshotCaptureBlocked() const
+{
+    const auto *property = captureBlocked();
+    return QBindable<bool>(property);
+}
+
+void CommunicationLogController::setSnapshotCaptureBlocked(bool blocked)
+{
+    captureBlocked->setValue(blocked);
+}
+
 bool CommunicationLogController::captureSnapshot()
 {
+    if (snapshotCaptureBlocked())
+        return false;
     if (snapshotUnsaved() || m_exportingSnapshot) {
         setErrorMessage(tr("已有未保存的通信快照，请继续保存或先放弃原快照"));
         return false;

@@ -13,6 +13,7 @@ class Iec61850ClientSessionManager : public QObject
     Q_PROPERTY(Iec61850ClientController *activeController READ activeController NOTIFY activeChanged)
     Q_PROPERTY(QVariantMap iedStates READ iedStates NOTIFY sessionsChanged)
     Q_PROPERTY(QVariantList directSessions READ directSessions NOTIFY sessionsChanged)
+    Q_PROPERTY(QVariantList logControllers READ logControllers NOTIFY sessionsChanged)
     Q_PROPERTY(int activeSessionIndex READ activeSessionIndex NOTIFY activeChanged)
     Q_PROPERTY(int activeConnectionCount READ activeConnectionCount NOTIFY sessionsChanged)
     Q_PROPERTY(bool modelReplacementAllowed READ modelReplacementAllowed NOTIFY sessionsChanged)
@@ -23,6 +24,7 @@ public:
     Iec61850ClientController *activeController() const { return m_active; }
     QVariantMap iedStates() const;
     QVariantList directSessions() const;
+    QVariantList logControllers() const;
     int activeSessionIndex() const;
     int activeConnectionCount() const;
     bool modelReplacementAllowed() const;

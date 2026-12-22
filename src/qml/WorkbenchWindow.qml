@@ -12,8 +12,8 @@ ApplicationWindow {
     title: qsTr("PowerCommTools 工作台")
     width: Math.min(768, Screen.desktopAvailableWidth || 768)
     height: Math.min(426, Screen.desktopAvailableHeight || 426)
-    minimumWidth: Math.min(360, Screen.desktopAvailableWidth || 360)
-    minimumHeight: Math.min(285, Screen.desktopAvailableHeight || 285)
+    minimumWidth: Math.min(680, Screen.desktopAvailableWidth || 680)
+    minimumHeight: Math.min(420, Screen.desktopAvailableHeight || 420)
     visible: true
     color: "transparent"
     flags: Qt.Window | Qt.FramelessWindowHint | Qt.WindowSystemMenuHint

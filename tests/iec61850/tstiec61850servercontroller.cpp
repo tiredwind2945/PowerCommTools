@@ -612,6 +612,13 @@ void Iec61850ServerControllerTest::startsSelectedIedWithCoreServer()
                                            qualityRole).toString(),
              QStringLiteral("数据陈旧"));
     QTRY_COMPARE_WITH_TIMEOUT(closeReady.count(), 1, 5000);
+    // 窗口可能因清理期间出现新快照而保留，随后正常启停不应重放上一次退出。
+    QVERIFY2(controller.start(QStringLiteral("127.0.0.1"), QString::number(port)),
+             qPrintable(controller.errorText()));
+    QTRY_VERIFY_WITH_TIMEOUT(controller.running(), 5000);
+    controller.stop();
+    QTRY_VERIFY_WITH_TIMEOUT(!controller.running() && !controller.busy(), 5000);
+    QCOMPARE(closeReady.count(), 1);
     QVERIFY(controller.requestClose());
 }
 

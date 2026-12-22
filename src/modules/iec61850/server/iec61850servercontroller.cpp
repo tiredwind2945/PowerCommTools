@@ -248,14 +248,12 @@ Iec61850ServerController::Iec61850ServerController(QObject *parent)
                 m_activeNetworkOperation = {};
                 m_activeIedNames.clear();
                 setStatus(tr("服务已停止，辅助 IP 按设置保留"));
-                if (m_shutdownRequested)
-                    emit closeReady();
+                finishPendingClose();
             } else {
                 m_activeNetworkOperation = {};
                 m_activeIedNames.clear();
                 setStatus(tr("服务已停止"));
-                if (m_shutdownRequested)
-                    emit closeReady();
+                finishPendingClose();
             }
         }
         emit stateChanged();
@@ -1340,7 +1338,7 @@ void Iec61850ServerController::applyNetworkOperationResult(
             if (!m_appliedNetworkOperation.addresses.isEmpty() && m_cleanupNetworkOnStop)
                 beginNetworkCleanup();
             else
-                emit closeReady();
+                finishPendingClose();
         }
         return;
     }
@@ -1352,8 +1350,7 @@ void Iec61850ServerController::applyNetworkOperationResult(
         emit messageChanged();
         emit stateChanged();
         emit networkConfigurationChanged();
-        if (m_shutdownRequested)
-            emit closeReady();
+        finishPendingClose();
         return;
     }
 
@@ -1370,7 +1367,7 @@ void Iec61850ServerController::applyNetworkOperationResult(
         if (!m_appliedNetworkOperation.addresses.isEmpty() && m_cleanupNetworkOnStop)
             beginNetworkCleanup();
         else
-            emit closeReady();
+            finishPendingClose();
         emit networkConfigurationFinished(false);
         return;
     }
@@ -1435,13 +1432,22 @@ bool Iec61850ServerController::requestClose()
     }
     if (m_server.state() == Iec61850Server::Stopping)
         return false;
-    if (m_closeKeepingNetworkAddresses)
-        return true;
-    if (!m_appliedNetworkOperation.addresses.isEmpty() && m_cleanupNetworkOnStop) {
+    if (!m_closeKeepingNetworkAddresses && !m_appliedNetworkOperation.addresses.isEmpty()
+        && m_cleanupNetworkOnStop) {
         beginNetworkCleanup();
         return false;
     }
+    m_shutdownRequested = false;
     return true;
+}
+
+void Iec61850ServerController::finishPendingClose()
+{
+    if (!m_shutdownRequested)
+        return;
+    // 窗口在最终检查快照时仍可取消关闭，后续启停不能沿用这次请求。
+    m_shutdownRequested = false;
+    emit closeReady();
 }
 
 void Iec61850ServerController::closeKeepingNetworkAddresses()
@@ -1452,7 +1458,7 @@ void Iec61850ServerController::closeKeepingNetworkAddresses()
     m_shutdownRequested = true;
     // 地址留在系统里、管理员侧恢复记录保留，下次启动或手动清理仍可回收。
     setStatus(tr("服务已停止，辅助 IP 按设置保留"));
-    emit closeReady();
+    finishPendingClose();
 }
 
 void Iec61850ServerController::retryNetworkCleanup()

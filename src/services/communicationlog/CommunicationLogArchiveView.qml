@@ -8,7 +8,29 @@ import PowerComm.Services
 Item {
     id: root
     objectName: "page_communicationlog_archive"
+    readonly property bool snapshotUnsaved: archive.logController.snapshotUnsaved
+    property QtObject registeredWindow: null
     signal initialFileSelectionCanceled()
+
+    // 离线日志有独立的快照，只有提供退出检查的宿主需要登记。
+    function registerWithWindow(host) {
+        if (registeredWindow === host)
+            return;
+        if (registeredWindow)
+            registeredWindow.unregisterArchiveLog(archive.logController);
+        registeredWindow = host && typeof host.registerArchiveLog === "function"
+            && typeof host.unregisterArchiveLog === "function" ? host : null;
+        if (registeredWindow)
+            registeredWindow.registerArchiveLog(archive.logController);
+    }
+    Window.onWindowChanged: registerWithWindow(Window.window)
+    Component.onCompleted: registerWithWindow(Window.window)
+    Component.onDestruction: registerWithWindow(null)
+
+    function resumeSnapshot() {
+        if (snapshotUnsaved && !archive.logController.exporting)
+            archivePanel.beginSnapshot();
+    }
     function openFileDialog(initialSelection) {
         fileDialog.initialSelection = initialSelection === true;
         fileDialog.open();
@@ -122,6 +144,7 @@ Item {
                 }
             }
             CommunicationLogPanel {
+                id: archivePanel
                 objectName: "pnl_communicationlog_archive"
                 Layout.fillWidth: true
                 Layout.fillHeight: true

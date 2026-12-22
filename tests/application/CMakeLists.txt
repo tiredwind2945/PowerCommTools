@@ -1,3 +1,17 @@
+qt_add_executable(workbenchshutdowntest tstworkbenchshutdown.cpp)
+target_link_libraries(workbenchshutdowntest PRIVATE
+    powercommtools_applicationruntime
+    powercommtools_controlsqmlplugin powercommtools_servicesqmlplugin
+    powercommtools_appsupportqmlplugin
+    Qt6::Quick Qt6::Test)
+add_test(NAME workbenchshutdown COMMAND workbenchshutdowntest)
+set_tests_properties(workbenchshutdown PROPERTIES TIMEOUT 30
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+if(WIN32)
+    set_tests_properties(workbenchshutdown PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+endif()
+
 qt_add_executable(applicationnavigationtest tstapplicationnavigation.cpp)
 qt_add_executable(windowchrometest
     tstwindowchrome.cpp

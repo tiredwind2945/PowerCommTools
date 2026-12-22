@@ -938,7 +938,7 @@ Panel {
         standardButtons: Dialog.Close
         contentItem: Loader {
             id: archiveLoader
-            active: archiveDialog.visible
+            active: false
             source: "CommunicationLogArchiveView.qml"
             onLoaded: {
                 if (archiveDialog.initialFile.toString().length) item.openFile(archiveDialog.initialFile);
@@ -949,7 +949,17 @@ Panel {
             target: archiveLoader.item
             function onInitialFileSelectionCanceled() { archiveDialog.close(); }
         }
-        onClosed: initialFile = ""
+        onOpened: archiveLoader.active = true
+        onClosed: {
+            // Dialog 的关闭按钮和 Esc 都会先隐藏弹窗，检查快照后才能卸载离线会话。
+            if (archiveLoader.item && archiveLoader.item.snapshotUnsaved && root.Window.window) {
+                open();
+                archiveLoader.item.resumeSnapshot();
+                return;
+            }
+            archiveLoader.active = false;
+            initialFile = "";
+        }
     }
     AppMenu {
         id: exportMenu
@@ -1237,7 +1247,7 @@ Panel {
                     Accessible.name: qsTr("保存通信快照")
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("冻结当前缓存与待刷新记录，通信继续")
-                    enabled: !root.logController.exporting
+                    enabled: !root.logController.exporting && !root.logController.snapshotCaptureBlocked
                         && (root.logController.snapshotUnsaved || root.logController.eventTotalCount + root.logController.frameTotalCount
                             + root.logController.pendingEventCount + root.logController.pendingFrameCount > 0)
                     onClicked: root.beginSnapshot()
