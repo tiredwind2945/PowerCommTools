@@ -147,7 +147,7 @@ if exist "%BUILD_DIR%\build.ninja" (
     goto :fail
 )
 
-rem A Visual Studio update may remove the compiler stored by an earlier build.
+rem A Visual Studio update may remove tools stored by an earlier build.
 cmake "-DBUILD_DIR:PATH=%BUILD_DIR%" -P "%PROJECT_DIR%\cmake\windowsbuildcache.cmake"
 if errorlevel 1 goto :fail
 
@@ -167,10 +167,20 @@ if %MSBUILD_JOBS% LSS 1 goto :bad_jobs
 set "COMPILER_JOBS=2"
 if %MSBUILD_JOBS%==1 if %BUILD_JOBS%==1 set "COMPILER_JOBS=1"
 set "CL=%CL% /MP%COMPILER_JOBS%"
+set "TOOLCHAIN_CLEAN_MARKER=%BUILD_DIR%\.toolchain-clean-required"
+set "TOOLCHAIN_CLEAN_ARG="
+if exist "%TOOLCHAIN_CLEAN_MARKER%" (
+    echo [INFO] Cleaning stale build outputs before rebuilding with the current MSVC toolchain ...
+    set "TOOLCHAIN_CLEAN_ARG=--clean-first"
+)
 echo [INFO] Building with %MSBUILD_JOBS% parallel projects and %COMPILER_JOBS% compiler tasks per project ...
-cmake --build "%BUILD_DIR%" %CONFIG_ARG% --parallel %MSBUILD_JOBS% ^
+cmake --build "%BUILD_DIR%" %CONFIG_ARG% --parallel %MSBUILD_JOBS% %TOOLCHAIN_CLEAN_ARG% ^
     --target powercommtools powercomm104 powercomm61850 powercommmodbus powercomm103 powercommfiles powercommnetwork
 if errorlevel 1 goto :fail
+if defined TOOLCHAIN_CLEAN_ARG (
+    del "%TOOLCHAIN_CLEAN_MARKER%"
+    if exist "%TOOLCHAIN_CLEAN_MARKER%" goto :fail
+)
 
 echo [INFO] Installing to "%INSTALL_DIR%" ...
 cmake --install "%BUILD_DIR%" %CONFIG_ARG% --prefix "%INSTALL_DIR%"

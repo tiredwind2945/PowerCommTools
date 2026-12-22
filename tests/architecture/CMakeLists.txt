@@ -43,7 +43,7 @@ if(POWERCOMMTOOLS_TEST_POWERSHELL)
             "-DTEST_GENERATOR=${CMAKE_GENERATOR}"
             "-DPOWERSHELL=${POWERCOMMTOOLS_TEST_POWERSHELL}"
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tstwindowspackagecompilerreconfigure.cmake)
-    set_tests_properties(windowspackagecompilerreconfigure PROPERTIES TIMEOUT 90)
+    set_tests_properties(windowspackagecompilerreconfigure PROPERTIES TIMEOUT 180)
 endif()
 
 add_test(NAME iec61850linuxoutputlayout
@@ -71,4 +71,20 @@ if(WIN32)
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
+endif()
+
+if(WIN32 AND _powercommtools_gui_targets)
+    qt_add_executable(windowsapplicationiconstest tstwindowsapplicationicons.cpp)
+    target_link_libraries(windowsapplicationiconstest PRIVATE Qt6::Core user32)
+    add_dependencies(windowsapplicationiconstest ${_powercommtools_gui_targets})
+
+    set(_application_executables)
+    foreach(_target IN LISTS _powercommtools_gui_targets)
+        list(APPEND _application_executables "$<TARGET_FILE:${_target}>")
+    endforeach()
+    add_test(NAME windowsapplicationicons
+        COMMAND windowsapplicationiconstest ${_application_executables})
+    set_tests_properties(windowsapplicationicons PROPERTIES
+        ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1"
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()

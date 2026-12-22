@@ -192,7 +192,6 @@ qt6_deploy_runtime_dependencies(
     install(SCRIPT ${_deploy_script})
 endforeach()
 unset(_deploy_extra_options)
-unset(_powercommtools_gui_targets)
 
 # Windows 上 windeployqt 把 Qt 运行时 DLL 与可执行文件放在同一目录。必须保持这个布局：
 # 系统加载器只搜索可执行文件目录、系统目录和 PATH，qt.conf 只影响 Qt 的插件与 QML 路径，
@@ -202,3 +201,4 @@ if(POWERCOMMTOOLS_BUILD_TESTS)
     include(CTest)
     add_subdirectory(tests EXCLUDE_FROM_ALL)
 endif()
+unset(_powercommtools_gui_targets)

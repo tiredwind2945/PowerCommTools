@@ -20,7 +20,7 @@ install\bin\build.bat -install-dir install\alternate  :: Install to a separate d
 
 When double-clicked, the console waits until the build completes, shows the result, and closes on a key press. Both success and failure output go to `.build/build-win.log`. For automation, set `POWERCOMMTOOLS_NO_PAUSE=1`; the script still exits with the build result. Incremental builds reuse existing executables when the source does not change, including their modification timestamps. To rebuild everything, use `Release clean`.
 
-Keep `build.bat` as ASCII text with CRLF line endings so CMD can parse it regardless of the console language. The script checks that the initialized MSVC environment contains `cl.exe`. Before configuration, it checks both `CMakeCache.txt` and the generated C/C++ compiler descriptions in `CMakeFiles/<version>/CMakeCCompiler.cmake` and `CMakeCXXCompiler.cmake`. Visual Studio can retain a compiler path only in those descriptions, including a C compiler loaded later by Core. If a recorded compiler is no longer available, the script backs up the existing cache to `CMakeCache.beforecompilerreset.txt`, removes the cache and its `CMakeFiles` configuration metadata, and configures again with the installed toolchain. Valid configuration is retained. After a reset, any custom options previously set only in the cache must be reapplied; the script's Qt, installation, and suite options are passed again automatically.
+Keep `build.bat` as ASCII text with CRLF line endings so CMD can parse it regardless of the console language. The script checks that the initialized MSVC environment contains `cl.exe`. Before configuration, it checks the compiler, librarian, and linker paths recorded in `CMakeCache.txt` and in the generated C/C++ toolchain metadata under `CMakeFiles/<version>/`. If a recorded tool has been removed, the script backs up the cache to `CMakeCache.beforecompilerreset.txt`, regenerates the configuration, and rebuilds after cleaning the old objects and libraries. After a reset, reapply custom options stored only in the old cache. The script passes its Qt, installation, and suite options again automatically.
 
 The script builds in `.build\windows-local-<release|debug>`, independently of the preset's `.build\windows-msvc-<config>`. The total `-jobs` setting allocates parallelism across MSBuild projects and each project's MSVC tasks. Installation deploys the Qt runtime, QML modules, and `libexec\libredwg\dwg2dxf.exe` under `install`.
 
@@ -85,7 +85,7 @@ This mode verifies two temporary executables without creating or replacing the r
 - `PowerCommTools_<version>_compression-comparison.txt` records the full EXE sizes in bytes, compression times (not build, deployment, or verification), and the percentage saved.
 - `PowerCommTools_<version>_payload-size.csv` lists relative paths and uncompressed file sizes in descending order.
 
-When packaging builds from source, it checks `.build/windows-msvc-release` for stale compiler paths and uses the same cache recovery as `build.bat`. After a reset, supply any custom CMake options that were stored only in that cache again.
+When packaging builds from source, it checks the MSVC tool paths recorded in `.build/windows-msvc-release` and uses the same cache recovery and clean rebuild as `build.bat`. After a reset, supply any custom CMake options that were stored only in that cache again.
 
 For manual Windows Release packaging:
 

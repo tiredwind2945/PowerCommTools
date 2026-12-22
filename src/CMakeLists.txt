@@ -187,6 +187,7 @@ function(powercommtools_configure_gui_target target output_name)
         Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2
     )
     if(WIN32)
+        # Qt's Windows platform plugin loads the named IDI_ICON1 for its window class.
         if(arg_WINDOWS_ICON)
             target_sources(${target} PRIVATE ${arg_WINDOWS_ICON})
         else()

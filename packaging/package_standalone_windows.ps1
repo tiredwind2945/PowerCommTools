@@ -504,11 +504,12 @@ if ($Build) {
     $cmake = (Get-Command cmake.exe -ErrorAction Stop).Source
     $buildDir = Join-Path $RepoRoot '.build\windows-msvc-release'
     $cacheCheckScript = Join-Path $RepoRoot 'cmake\windowsbuildcache.cmake'
+    $toolchainCleanMarker = Join-Path $buildDir '.toolchain-clean-required'
     Push-Location $RepoRoot
     try {
         $cacheCheck = Invoke-PctNativeCommand -FilePath $cmake `
             -ArgumentList @("-DBUILD_DIR:PATH=$buildDir", '-P', $cacheCheckScript)
-        if ($cacheCheck.ExitCode -ne 0) { throw 'CMake compiler cache check failed.' }
+        if ($cacheCheck.ExitCode -ne 0) { throw 'CMake toolchain cache check failed.' }
 
         $configureArguments = @('--preset', 'windows-msvc-release')
         $buildArguments = @('--build', '--preset', 'windows-msvc-release', '--parallel', $Jobs.ToString())
@@ -522,8 +523,14 @@ if ($Build) {
         }
         $configureResult = Invoke-PctNativeCommand -FilePath $cmake -ArgumentList $configureArguments
         if ($configureResult.ExitCode -ne 0) { throw 'CMake configure failed.' }
+        $cleanRequired = Test-Path -LiteralPath $toolchainCleanMarker -PathType Leaf
+        if ($cleanRequired) {
+            Write-PctStep 'Clean stale build outputs and rebuild with the current MSVC toolchain'
+            $buildArguments += '--clean-first'
+        }
         $buildResult = Invoke-PctNativeCommand -FilePath $cmake -ArgumentList $buildArguments
         if ($buildResult.ExitCode -ne 0) { throw 'CMake Release build failed.' }
+        if ($cleanRequired) { Remove-Item -LiteralPath $toolchainCleanMarker }
         $installResult = Invoke-PctNativeCommand -FilePath $cmake `
             -ArgumentList @('--install', $buildDir, '--config',
                 'Release', '--prefix', $InstallDir)
