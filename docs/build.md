@@ -85,6 +85,8 @@ This mode verifies two temporary executables without creating or replacing the r
 - `PowerCommTools_<version>_compression-comparison.txt` records the full EXE sizes in bytes, compression times (not build, deployment, or verification), and the percentage saved.
 - `PowerCommTools_<version>_payload-size.csv` lists relative paths and uncompressed file sizes in descending order.
 
+When packaging builds from source, it checks `.build/windows-msvc-release` for stale compiler paths and uses the same cache recovery as `build.bat`. After a reset, supply any custom CMake options that were stored only in that cache again.
+
 For manual Windows Release packaging:
 
 ```powershell

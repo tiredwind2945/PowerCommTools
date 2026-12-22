@@ -34,6 +34,18 @@ add_test(NAME windowscompilerreconfigure
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tstwindowscompilerreconfigure.cmake)
 set_tests_properties(windowscompilerreconfigure PROPERTIES TIMEOUT 90)
 
+find_program(POWERCOMMTOOLS_TEST_POWERSHELL NAMES powershell.exe pwsh)
+if(POWERCOMMTOOLS_TEST_POWERSHELL)
+    add_test(NAME windowspackagecompilerreconfigure
+        COMMAND ${CMAKE_COMMAND}
+            "-DPROJECT_ROOT=${PROJECT_SOURCE_DIR}"
+            "-DTEST_DIR=${CMAKE_CURRENT_BINARY_DIR}/windows package compiler reconfigure"
+            "-DTEST_GENERATOR=${CMAKE_GENERATOR}"
+            "-DPOWERSHELL=${POWERCOMMTOOLS_TEST_POWERSHELL}"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tstwindowspackagecompilerreconfigure.cmake)
+    set_tests_properties(windowspackagecompilerreconfigure PROPERTIES TIMEOUT 90)
+endif()
+
 add_test(NAME iec61850linuxoutputlayout
     COMMAND ${CMAKE_COMMAND}
         -S ${CMAKE_CURRENT_SOURCE_DIR}/linuxoutputlayout

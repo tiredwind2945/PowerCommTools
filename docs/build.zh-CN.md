@@ -111,6 +111,9 @@ PowerCommFramework 到支持 IEC103 诊断主站的版本（例如 `91c97ff` 或
 压缩耗时（不含构建、部署和校验）及节省比例；
 `PowerCommTools_<version>_payload-size.csv` 按解压后的文件大小降序列出相对路径和字节数。
 
+从源码构建并打包时，脚本会检查 `.build/windows-msvc-release` 中的编译器路径，并沿用
+`build.bat` 的缓存恢复方式。重建缓存后，需要重新提供仅保存在原缓存中的自定义 CMake 选项。
+
 ```powershell
 cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release

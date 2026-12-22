@@ -502,8 +502,14 @@ if ($RequireCompleteSuite -and $App -ne 'PowerCommTools') {
 if ($Build) {
     Write-PctStep 'Configure, build and install Windows Release'
     $cmake = (Get-Command cmake.exe -ErrorAction Stop).Source
+    $buildDir = Join-Path $RepoRoot '.build\windows-msvc-release'
+    $cacheCheckScript = Join-Path $RepoRoot 'cmake\windowsbuildcache.cmake'
     Push-Location $RepoRoot
     try {
+        $cacheCheck = Invoke-PctNativeCommand -FilePath $cmake `
+            -ArgumentList @("-DBUILD_DIR:PATH=$buildDir", '-P', $cacheCheckScript)
+        if ($cacheCheck.ExitCode -ne 0) { throw 'CMake compiler cache check failed.' }
+
         $configureArguments = @('--preset', 'windows-msvc-release')
         $buildArguments = @('--build', '--preset', 'windows-msvc-release', '--parallel', $Jobs.ToString())
         if ($RequireCompleteSuite) {
@@ -519,7 +525,7 @@ if ($Build) {
         $buildResult = Invoke-PctNativeCommand -FilePath $cmake -ArgumentList $buildArguments
         if ($buildResult.ExitCode -ne 0) { throw 'CMake Release build failed.' }
         $installResult = Invoke-PctNativeCommand -FilePath $cmake `
-            -ArgumentList @('--install', '.build\windows-msvc-release', '--config',
+            -ArgumentList @('--install', $buildDir, '--config',
                 'Release', '--prefix', $InstallDir)
         if ($installResult.ExitCode -ne 0) { throw 'CMake Release install failed.' }
     } finally {
