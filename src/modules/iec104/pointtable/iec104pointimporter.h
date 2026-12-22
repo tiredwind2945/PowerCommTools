@@ -33,6 +33,7 @@ struct Iec104PointImportResult
     QVector<Iec104PointDefinition> controls;
     QString error;
     QString encodingWarning;
+    QString generatedPath; // Set when generation succeeds; ordinary imports leave it empty.
     int ignoredControls = 0;
     int skippedRows = 0;
     int overwrittenRows = 0;
@@ -51,6 +52,8 @@ class Iec104PointImporter : public QObject
 {
     Q_OBJECT
 public:
+    static constexpr int QuickPointLimit = 10000;
+
     explicit Iec104PointImporter(QObject *parent = nullptr);
     bool loading() const { return m_loading; }
     /// CSV 的 IOA 为绝对地址；Excel/RCD 按四遥分组自动判断点号基准：
@@ -58,6 +61,8 @@ public:
     bool load(const QUrl &url, const QString &encoding,
               int maximumPoints, bool uniqueAcrossTypes,
               bool includeControls = false);
+    /// Write and import a user-local CSV using the same asynchronous lifecycle as load().
+    bool generate(int statusCount, int analogCount, int counterCount);
     static Iec104PointImportResult read(const QString &path, const QString &encoding,
                                          int maximumPoints, bool uniqueAcrossTypes,
                                          bool includeControls = false);

@@ -14,6 +14,7 @@ QString pointTypeText(int type)
     case PointType::Yc: return QCoreApplication::translate("Iec104Shared", "遥测");
     case PointType::Yk: return QCoreApplication::translate("Iec104Shared", "遥控");
     case PointType::Yt: return QCoreApplication::translate("Iec104Shared", "遥调");
+    case PointType::Counter: return QCoreApplication::translate("Iec104Shared", "遥脉");
     }
     return {};
 }
@@ -49,6 +50,7 @@ int fixedSegmentBaseForType(int pointType)
     case PointType::Yc: return YcSegmentBase;
     case PointType::Yk: return YkSegmentBase;
     case PointType::Yt: return YtSegmentBase;
+    case PointType::Counter: break;
     }
     return 0;
 }
@@ -60,6 +62,7 @@ int fixedSegmentLimitForType(int pointType)
     case PointType::Yc: return YkSegmentBase - 1;
     case PointType::Yk: return YtSegmentBase - 1;
     case PointType::Yt: return FixedSegmentTop;
+    case PointType::Counter: break;
     }
     return 0;
 }

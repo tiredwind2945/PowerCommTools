@@ -3,7 +3,7 @@ qt_add_executable(iec104triagetest
 )
 
 qt_add_executable(iec104connectionstest tstiec104connections.cpp)
-target_link_libraries(iec104connectionstest PRIVATE powercommtools_iec104client
+target_link_libraries(iec104connectionstest PRIVATE powercommtools_iec104client powercommtools_iec104server
     powercommtools_controlsqmlplugin powercommtools_servicesqmlplugin
     powercommtools_iec104qmlplugin PowerComm::IEC104 Qt6::Test Qt6::Quick
     Qt6::QuickControls2 Qt6::Network)
@@ -12,12 +12,13 @@ add_test(NAME iec104multiconnection COMMAND iec104connectionstest
 add_test(NAME iec104multiconnectionworkflow COMMAND iec104connectionstest
     simultaneousConnectionsAndCommandTarget exportBlocksRemoval pageSwitchesModelsAndKeepsFilters
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-multiconnection-workflow-test.txt,txt)
-set_tests_properties(iec104multiconnection PROPERTIES TIMEOUT 90
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
-set_tests_properties(iec104multiconnectionworkflow PROPERTIES TIMEOUT 90
+add_test(NAME iec104quickpointtable COMMAND iec104connectionstest generatesTablesAndStartsBothPages
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-quick-point-table-test.txt,txt)
+set_tests_properties(iec104multiconnection iec104multiconnectionworkflow iec104quickpointtable PROPERTIES TIMEOUT 90
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 if(WIN32)
-    set_tests_properties(iec104multiconnection iec104multiconnectionworkflow PROPERTIES ENVIRONMENT_MODIFICATION
+    set_tests_properties(iec104multiconnection iec104multiconnectionworkflow iec104quickpointtable
+        PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 target_include_directories(iec104triagetest PRIVATE
@@ -155,7 +156,10 @@ add_test(NAME iec104pointimport COMMAND iec104pointimporttest
 add_test(NAME iec104pointencoding COMMAND iec104pointimporttest
     detectsCsvEncodingWarning validatesWholeFile importsExcelAddressAndUnit importsRcdLikeReferenceServer
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-point-encoding-test.txt,txt)
-set_tests_properties(iec104pointimport iec104pointencoding PROPERTIES TIMEOUT 40
+add_test(NAME iec104pointgeneration COMMAND iec104pointimporttest
+    generatesReusableQuickCsv rejectsInvalidQuickCounts
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-point-generation-test.txt,txt)
+set_tests_properties(iec104pointimport iec104pointencoding iec104pointgeneration PROPERTIES TIMEOUT 40
     ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 
 qt_add_executable(iec104monitortest tstiec104monitor.cpp)

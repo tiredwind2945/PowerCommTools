@@ -28,12 +28,10 @@ Item {
     function triggerListeningAction() {
         if (controller.running)
             stopDialog.open()
-        else if (controller.pointCount === 0) {
-            importDialog.startAfterImport = true
-            importDialog.open()
-        } else {
+        else if (controller.pointCount === 0)
+            quickPointTableDialog.open()
+        else
             controller.start(portField.text, maximumField.text)
-        }
     }
 
     Iec104ServerController { id: controller }
@@ -59,6 +57,16 @@ Item {
             if (!controller.importing)
                 startAfterImport = false
         }
+    }
+    Iec104QuickPointTableDialog {
+        id: quickPointTableDialog
+        targetController: controller
+        serverSide: true
+        onImportRequested: {
+            importDialog.startAfterImport = true
+            importDialog.open()
+        }
+        onGenerated: controller.start(portField.text, maximumField.text)
     }
     // 点表赋值入口：双击行或右键“赋值…”打开，模拟装置改变点值。
     Iec104ServerAssignDialog {
@@ -741,15 +749,17 @@ Item {
                                     objectName: "tab_104srv_data_type"
                                     translationContext: "Iec104ServerPage"
                                     titles: [QT_TR_NOOP("遥信"), QT_TR_NOOP("遥测"),
-                                             QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调")]
+                                             QT_TR_NOOP("遥控"), QT_TR_NOOP("遥调"),
+                                             QT_TR_NOOP("遥脉")]
                                     // 点表中没有该类点时置灰，悬浮说明给出原因；
                                     // 重新导入导致当前类别消失时，跟随控制器回退到非空类别。
                                     enabledFlags: controller.tabAvailability
                                     tooltips: [qsTr("点表中没有遥信点"),
                                                qsTr("点表中没有遥测点"),
                                                qsTr("点表中没有遥控点"),
-                                               qsTr("点表中没有遥调点")]
-                                    // 过滤类型 0 = 全部、1..4 = 四遥；
+                                               qsTr("点表中没有遥调点"),
+                                               qsTr("点表中没有遥脉点")]
+                                    // 过滤类型 0 = 全部、1..4 = 四遥、5 = 遥脉；
                                     // 页签索引从 0 开始对应遥信。
                                     onCurrentIndexChanged: {
                                         if (pointView)
@@ -850,9 +860,7 @@ Item {
 
                                                 AppMenuItem {
                                                     text: qsTr("赋值…")
-                                                    enabled: pointMenu.rightClickedItem !== null
-                                                        && (!controller.simulationActive
-                                                            || pointMenu.rightClickedItem.pointType > 2)
+                                                    enabled: assignDialog.canOpenForPoint(pointMenu.rightClickedItem)
                                                     onTriggered: assignDialog.openForPoint(
                                                         pointMenu.rightClickedItem)
                                                 }
@@ -886,6 +894,7 @@ Item {
                                                 color: pointSelected ? Theme.accentSoft : index % 2 ? Theme.tableZebra : Theme.surface
                                                 // 双击行进入赋值；单击不拦截，勾选框仍可正常点击。
                                                 TapHandler {
+                                                    enabled: assignDialog.canOpenForPoint(pointRow)
                                                     acceptedButtons: Qt.LeftButton
                                                     onDoubleTapped: assignDialog.openForPoint(pointRow)
                                                 }
@@ -1059,7 +1068,7 @@ Item {
     Connections {
         target: controller
         function onPointsChanged() {
-            // 0 = 全部：没有对应页签，保持当前高亮，不把筛选改回四遥。
+            // 0 = 全部：没有对应页签，保持当前高亮和筛选。
             if (controller.pointFilterType === 0)
                 return
             const index = controller.pointFilterType - 1

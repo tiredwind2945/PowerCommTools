@@ -33,6 +33,7 @@ namespace {
 // 四遥类型编号取值统一来自共享层的具名常量，不再引用全局 PointType。
 constexpr int pointYx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
 constexpr int pointYk = Iec104Shared::toValue(Iec104Shared::PointType::Yk);
+constexpr int pointCounter = Iec104Shared::toValue(Iec104Shared::PointType::Counter);
 
 /// “当前值”列的显示文本：遥信/遥控显示合/分，其余显示数值。
 /// 显示、过滤与整行复制都取这一份文本，避免显示“合”却只能按 0/1 过滤。
@@ -40,6 +41,8 @@ QString pointValueText(int type, double value)
 {
     if (type == pointYx || type == pointYk)
         return value == 1 ? Iec104ServerPointModel::tr("合") : Iec104ServerPointModel::tr("分");
+    if (type == pointCounter)
+        return QString::number(qint32(value));
     return QString::number(value, 'g', 8);
 }
 }
@@ -84,8 +87,9 @@ QVariant Iec104ServerPointModel::data(const QModelIndex &index, int role) const
     case SelectedRole: return p.selected;
     case PendingRole: return p.pending;
     case TimeRole: return p.submittedAt.isValid() ? p.submittedAt.toLocalTime().toString("HH:mm:ss.zzz") : QStringLiteral("—");
-    case QualityTextRole: return Iec104Shared::qualityText(p.quality);
-    case QualityGoodRole: return p.quality == 0;
+    case QualityTextRole: return p.type == pointCounter
+        ? Iec104Shared::counterQualityText(p.quality) : Iec104Shared::qualityText(p.quality);
+    case QualityGoodRole: return p.type == pointCounter ? !(p.quality & 0x80) : p.quality == 0;
     case ValueOnRole: return (p.type == pointYx || p.type == pointYk) && p.value == 1;
     case ImportedRole: return p.imported;
     default: return {};

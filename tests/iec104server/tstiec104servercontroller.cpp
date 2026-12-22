@@ -1727,7 +1727,10 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     item->setParentItem(window.contentItem()); item->setSize(QSizeF(1260, 780));
     window.show();
     auto *importDialog = page->findChild<QObject *>("dlg_104_point_import");
+    auto *quickDialog = page->findChild<QObject *>("dlg_104_quick_point_table");
+    auto *manualImport = page->findChild<QObject *>("btn_104_quick_point_table_import");
     QVERIFY(importDialog);
+    QVERIFY(quickDialog && manualImport);
     // 点表字段与客户端同款：展示当前表、监听中禁用更换入口。
     auto *pointTableField = page->findChild<QObject *>("lbl_104srv_point_table");
     QVERIFY(pointTableField);
@@ -1809,6 +1812,8 @@ void Iec104ServerControllerTest::loadsAndOperatesPage()
     QVERIFY(effective->property("text").toString().contains(QStringLiteral("127.0.0.1")));
     QVERIFY(effective->property("text").toString().contains(QStringLiteral("CA 1")));
     QVERIFY(QMetaObject::invokeMethod(listen, "clicked"));
+    QTRY_VERIFY(quickDialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(manualImport, "clicked"));
     QTRY_VERIFY(importDialog->property("visible").toBool());
     QVERIFY(!c->running());
     QTemporaryDir pointDir;
@@ -2930,7 +2935,7 @@ void Iec104ServerControllerTest::tabAvailabilityFollowsPointTable()
     QVERIFY(importPoints(controller, writePointTable(dir,
         QByteArrayLiteral("ioa,name,type\n1001,breaker,YX\n4001,voltage,YC\n"))));
     QTRY_COMPARE(controller.pointCount(), 2);
-    const QVariantList yxAndYc{true, true, false, false};
+    const QVariantList yxAndYc{true, true, false, false, false};
     QCOMPARE(controller.tabAvailability(), yxAndYc);
 
     // 新点表没有当前筛选类别的点时，回退到第一个非空类别。
@@ -2940,7 +2945,7 @@ void Iec104ServerControllerTest::tabAvailabilityFollowsPointTable()
         QByteArrayLiteral("ioa,name,type\n1002,breaker,YX\n"))));
     QTRY_COMPARE(controller.pointCount(), 1);
     QCOMPARE(controller.pointFilterType(), 1);
-    const QVariantList yxOnly{true, false, false, false};
+    const QVariantList yxOnly{true, false, false, false, false};
     QCOMPARE(controller.tabAvailability(), yxOnly);
 }
 

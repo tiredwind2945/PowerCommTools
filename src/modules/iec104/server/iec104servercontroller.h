@@ -93,6 +93,7 @@ public:
     QUrl pointTableFolder() const;
     Q_INVOKABLE bool importPointTable(
         const QUrl &url, const QString &encoding = QStringLiteral("UTF-8"));
+    Q_INVOKABLE bool generatePointTable(int statusCount, int measurementCount, int counterCount);
     explicit Iec104ServerController(QObject *parent = nullptr);
     bool simulationActive() const { return m_simulation.active(); }
     int simulationState() const { return int(m_simulation.state()); }
@@ -200,7 +201,7 @@ public:
     Q_INVOKABLE bool triggerConformanceLinkFault(int caseTypeId, int timeoutSeconds = 10);
     Q_INVOKABLE void selectPoint(int ioa, bool selected);
     Q_INVOKABLE void selectVisible(bool selected);
-    /// 四遥页签筛选：0 = 全部，1..4 = 遥信/遥测/遥控/遥调。
+    /// 点表页签筛选：0 = 全部，1..5 = 遥信/遥测/遥控/遥调/遥脉。
     Q_INVOKABLE void filterPoints(int type);
     Q_INVOKABLE void setPointColumnFilter(int column, const QString &text);
     Q_INVOKABLE bool sendSelected(const QString &targetKey);
@@ -276,7 +277,6 @@ private:
     Iec104PointImporter m_importer;
     QString m_importMessage;
     QString m_pointTableName;
-    QString m_pendingPointTableName;
     /// 本次导入的文件绝对路径：整表生效后才写入设置，供下次启动自动恢复。
     QString m_pendingPointTablePath;
     /// 最近一次成功导入的点表路径；空表示没有可恢复的点表。
@@ -387,7 +387,7 @@ private:
     QString m_conformanceFeedbackUpdatedAt;
     int m_manualTestPointIoa = 0;
     int m_manualTestCount = 0;
-    /// 当前四遥筛选类别（0 = 全部）；页签置灰回退时同步更新。
+    /// 当前点表筛选类别（0 = 全部）；页签置灰回退时同步更新。
     int m_pointFilterType = 0;
     quint64 m_manualRequest = 0;
     QList<QVariantMap> m_cachedTestEvents;

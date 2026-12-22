@@ -1325,7 +1325,10 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QTRY_VERIFY(findItem(QStringLiteral("le_104_data_column_filter_6")));
     QTRY_VERIFY(findItem(QStringLiteral("btn_104_import_point_table_0")));
     auto *importDialog = page->findChild<QObject *>("dlg_104_point_import");
+    auto *quickDialog = page->findChild<QObject *>("dlg_104_quick_point_table");
+    auto *manualImport = page->findChild<QObject *>("btn_104_quick_point_table_import");
     QVERIFY(importDialog);
+    QVERIFY(quickDialog && manualImport);
     QVERIFY(!page->findChild<QObject *>("btn_104_import"));
     // 破坏性操作（断开连接、清空实时数据）都要先经确认弹窗。
     QVERIFY(page->findChild<QObject *>("dlg_104_disconnect"));
@@ -1340,6 +1343,8 @@ void Iec104ClientControllerTest::loadsIec104Page()
     QVERIFY(connectionList->isVisible());
     const qreal expandedPanelWidth = connectionPanel->width();
     QVERIFY(QMetaObject::invokeMethod(connectButton, "clicked"));
+    QTRY_VERIFY(quickDialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(manualImport, "clicked"));
     QTRY_VERIFY(importDialog->property("visible").toBool());
     const QString importCapture = qEnvironmentVariable("IEC104_IMPORT_QA_CAPTURE");
     if (!importCapture.isEmpty()) {
@@ -1581,9 +1586,12 @@ void Iec104ClientControllerTest::failedImportKeepsAutoConnectDialogOpen()
     auto *controller = page->findChild<Iec104ClientController *>();
     auto *connectButton = page->findChild<QObject *>(QStringLiteral("btn_104_connect"));
     auto *importDialog = page->findChild<QObject *>(QStringLiteral("dlg_104_point_import"));
+    auto *quickDialog = page->findChild<QObject *>("dlg_104_quick_point_table");
+    auto *manualImport = page->findChild<QObject *>("btn_104_quick_point_table_import");
     QVERIFY(controller);
     QVERIFY(connectButton);
     QVERIFY(importDialog);
+    QVERIFY(quickDialog && manualImport);
     QVERIFY(controller->saveConfiguration(QStringLiteral("127.0.0.1"), portProbe.serverPort()));
 
     QQuickWindow window;
@@ -1595,6 +1603,8 @@ void Iec104ClientControllerTest::failedImportKeepsAutoConnectDialogOpen()
     window.show();
 
     QVERIFY(QMetaObject::invokeMethod(connectButton, "clicked"));
+    QTRY_VERIFY(quickDialog->property("opened").toBool());
+    QVERIFY(QMetaObject::invokeMethod(manualImport, "clicked"));
     QTRY_VERIFY(importDialog->property("visible").toBool());
     QVERIFY(importDialog->property("startAfterImport").toBool());
 

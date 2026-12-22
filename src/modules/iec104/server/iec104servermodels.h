@@ -54,7 +54,7 @@ public:
     void markSubmitted(const QSet<int> &ioas);
     /// 四遥类型显示文本：表格过滤与页面复制文本共用同一份映射。
     static QString pointTypeText(int type);
-    /// 单一四遥类别的点数（type 1..4）：数据区页签据此置灰。
+    /// 单一类别的点数（type 1..5）：数据区页签据此置灰。
     int typeCount(int type) const
     {
         return type >= 1 && type < int(m_countByType.size()) ? m_countByType[type] : 0;
@@ -66,8 +66,8 @@ private:
     QList<Iec104ServerPoint> m_points;
     QHash<int, int> m_rows;
     int m_selectedCount = 0;
-    /// 各四遥类别的点数（下标 1..4），与点集合同步维护。
-    std::array<int, 5> m_countByType = {};
+    /// 各类别的点数（下标 1..5），与点集合同步维护。
+    std::array<int, 6> m_countByType = {};
 };
 
 class Iec104ServerPointFilter : public QSortFilterProxyModel

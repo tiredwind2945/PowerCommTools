@@ -1,6 +1,8 @@
 #include "iec104connectionmodel.h"
+#include "iec104corecontract.h"
 #include "iec104datamodel.h"
 #include "iec104languagenotifier.h"
+#include "iec104servercontroller.h"
 #include <powercomm/iec104/iec104server.h>
 #include <QFile>
 #include <QDir>
@@ -15,6 +17,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QScopeGuard>
+#include <QStandardPaths>
 #include <QTcpServer>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -35,6 +38,7 @@ private slots:
     void pageSwitchesModelsAndKeepsFilters();
     void compactWorkspaceAndAdvancedDialog();
     void workspaceDiagnosticsIncludesEveryConnection();
+    void generatesTablesAndStartsBothPages();
     void importEncodingWarningDialog_data();
     void importEncodingWarningDialog();
 };
@@ -624,6 +628,129 @@ void Iec104ConnectionsTest::workspaceDiagnosticsIncludesEveryConnection()
     QVERIFY(manager->removeConnection(1));
     QCOMPARE(logs.count(), 2);
     QCOMPARE(warnings.count(), 0);
+}
+
+void Iec104ConnectionsTest::generatesTablesAndStartsBothPages()
+{
+    const bool testModeWasEnabled = QStandardPaths::isTestModeEnabled();
+    QStandardPaths::setTestModeEnabled(true);
+    const auto restoreTestMode = qScopeGuard([testModeWasEnabled] {
+        QStandardPaths::setTestModeEnabled(testModeWasEnabled);
+    });
+    QStringList generatedFiles;
+    const auto removeGeneratedFiles = qScopeGuard([&generatedFiles] {
+        for (const QString &path : generatedFiles)
+            QFile::remove(path);
+    });
+
+    QTcpServer probe;
+    QVERIFY(probe.listen(QHostAddress::LocalHost));
+    const int port = probe.serverPort();
+    probe.close();
+
+    QQmlEngine engine;
+    QQmlComponent serverComponent(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/IEC104/Iec104ServerPage.qml")));
+    QQmlComponent clientComponent(&engine, QUrl(QStringLiteral(
+        "qrc:/qt/qml/PowerComm/IEC104/Iec104Page.qml")));
+    QQuickWindow window;
+    window.resize(1280, 800);
+    QScopedPointer<QObject> serverPage(serverComponent.create());
+    QScopedPointer<QObject> clientPage(clientComponent.create());
+    QVERIFY2(serverPage, qPrintable(serverComponent.errorString()));
+    QVERIFY2(clientPage, qPrintable(clientComponent.errorString()));
+    auto *server = serverPage->findChild<Iec104ServerController *>();
+    auto *client = clientPage->findChild<Iec104ClientController *>();
+    QVERIFY(server && client);
+    QVERIFY(server->applyAdvancedSettings(QStringLiteral("127.0.0.1"), 1).isEmpty());
+    auto *portField = serverPage->findChild<QObject *>("le_104srv_port");
+    QVERIFY(portField);
+    QVERIFY(portField->setProperty("text", QString::number(port)));
+    QVERIFY(client->saveConfiguration(QStringLiteral("127.0.0.1"), port));
+    window.show();
+
+    for (QObject *page : {serverPage.data(), clientPage.data()}) {
+        const bool serverSide = page == serverPage.data();
+        auto *item = qobject_cast<QQuickItem *>(page);
+        QVERIFY(item);
+        item->setParentItem(window.contentItem());
+        item->setSize(window.size());
+        auto *action = page->findChild<QObject *>(serverSide ? "btn_104srv_listen" : "btn_104_connect");
+        auto *dialog = page->findChild<QObject *>("dlg_104_quick_point_table");
+        auto *cancel = page->findChild<QObject *>("btn_104_quick_point_table_cancel");
+        auto *generate = page->findChild<QObject *>("btn_104_quick_point_table_generate");
+        auto *status = page->findChild<QObject *>("le_104_quick_point_table_status");
+        auto *measurement = page->findChild<QObject *>("le_104_quick_point_table_measurement");
+        auto *counter = page->findChild<QObject *>("le_104_quick_point_table_counter");
+        QVERIFY(action && dialog && cancel && generate && status && measurement && counter);
+
+        QVERIFY(action->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(action, "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        for (auto *count : {status, measurement, counter})
+            QCOMPARE(count->property("text").toString(), QStringLiteral("200"));
+        QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        if (serverSide) {
+            QCOMPARE(server->pointCount(), 0);
+            QVERIFY(!server->busy() && !server->running());
+        } else {
+            QCOMPARE(client->pointDefinitionCount(), 0);
+            QVERIFY(!client->connecting() && !client->connected());
+        }
+
+        QVERIFY(QMetaObject::invokeMethod(action, "clicked"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        for (auto *count : {status, measurement, counter})
+            QVERIFY(count->setProperty("text", QStringLiteral("0")));
+        QTRY_VERIFY(!generate->property("enabled").toBool());
+        QVERIFY(status->setProperty("text", QStringLiteral("2")));
+        QVERIFY(measurement->setProperty("text", QStringLiteral("3")));
+        QVERIFY(counter->setProperty("text", QStringLiteral("1")));
+        QTRY_VERIFY(generate->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(generate, "clicked"));
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        if (serverSide) {
+            QTRY_VERIFY(server->running());
+            QCOMPARE(server->pointCount(), 6);
+            generatedFiles.append(Iec104Shared::loadServerPointTablePath());
+            const int counterType = Iec104Shared::toValue(Iec104Shared::PointType::Counter);
+            QVERIFY(server->tabAvailability().at(counterType - 1).toBool());
+            server->filterPoints(counterType);
+            QCOMPARE(server->visiblePointCount(), 1);
+        } else {
+            QTRY_VERIFY(client->connected());
+            QCOMPARE(client->pointDefinitionCount(), 6);
+            generatedFiles.append(client->connectionSettings().pointTablePath);
+            client->setTypeFilter(QStringLiteral("counter"));
+            QCOMPARE(client->visibleDataCount(), 1);
+        }
+        QVERIFY(QFileInfo(generatedFiles.constLast()).isFile());
+        item->setParentItem(nullptr);
+    }
+
+    QVERIFY(generatedFiles.at(0) != generatedFiles.at(1));
+    QTRY_COMPARE(server->activeClientCount(), 1);
+    const int counterIoa = server->pointModel()->index(0, 0).data(Iec104ServerPointModel::IoaRole).toInt();
+    QVERIFY(counterIoa > 0);
+    server->selectPoint(counterIoa, true);
+    QVERIFY(server->sendSelected(QStringLiteral("0")));
+    QTRY_COMPARE(client->activeTabReceivedCount(), 1);
+    const auto receivedCounter = client->realTimeDataModel()->index(0, 0);
+    QCOMPARE(receivedCounter.data(Iec104DataModel::IoaRole).toInt(), counterIoa);
+    QCOMPARE(receivedCounter.data(Iec104DataModel::ValueRole).toString(), QStringLiteral("0"));
+
+    client->disconnectFromServer();
+    QTRY_VERIFY(!client->connected());
+    server->stop();
+    QTRY_VERIFY(!server->busy() && !server->running());
+    clientPage.reset();
+    serverPage.reset();
+
+    Iec104ConnectionModel restoredClient;
+    Iec104ServerController restoredServer;
+    QTRY_COMPARE(restoredClient.activeController()->pointDefinitionCount(), 6);
+    QTRY_COMPARE(restoredServer.pointCount(), 6);
 }
 
 void Iec104ConnectionsTest::importEncodingWarningDialog_data()

@@ -111,6 +111,7 @@ public:
     QUrl pointTableFolder() const;
     Q_INVOKABLE bool importPointTable(
         const QUrl &url, const QString &encoding = QStringLiteral("UTF-8"));
+    Q_INVOKABLE bool generatePointTable(int statusCount, int measurementCount, int counterCount);
     explicit Iec104ClientController(QObject *parent = nullptr);
     // Managed connections never read or overwrite the legacy single-client settings.
     Iec104ClientController(const Iec104Shared::ClientConnectionSettings &settings,
@@ -274,7 +275,6 @@ private:
     Iec104PointImporter m_importer;
     QString m_importMessage;
     QString m_pointTableName;
-    QString m_pendingPointTableName;
     QString m_pendingPointTablePath;
     // 配置里记录的上次成功导入点表路径；导入成功后与配置同步更新。
     QString m_savedPointTablePath;

@@ -1,10 +1,13 @@
 #include "iec104pointimporter.h"
 #include "iec104clientcontroller.h"
+#include "iec104corecontract.h"
 #include "iec104servercontroller.h"
 #include <xlsxdocument.h>
+#include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -13,6 +16,8 @@
 #include <QUrl>
 #include <QtTest>
 
+#include <limits>
+#include <optional>
 #include <utility>
 
 class Iec104PointImportTest : public QObject
@@ -28,6 +33,10 @@ private slots:
     }
     void validatesWholeFile_data();
     void validatesWholeFile();
+    void generatesReusableQuickCsv_data();
+    void generatesReusableQuickCsv();
+    void rejectsInvalidQuickCounts_data();
+    void rejectsInvalidQuickCounts();
     void detectsCsvEncodingWarning_data();
     void detectsCsvEncodingWarning();
     void importsExcelAddressAndUnit();
@@ -63,6 +72,9 @@ void Iec104PointImportTest::validatesWholeFile_data()
     QTest::newRow("duplicate") << QByteArray("ioa,name,type\n1,s,YX\n1,t,YX") << false << false;
     QTest::newRow("server-cross-type") << QByteArray("ioa,name,type\n1,s,YX\n1,t,YC") << true << false;
     QTest::newRow("client-cross-type") << QByteArray("ioa,name,type\n1,s,YX\n1,t,YC") << false << true;
+    const QByteArray sharedCounterIoa("ioa,name,type,category\n1,m,YC,\n1,c,YC,IEC104_COUNTER\n");
+    QTest::newRow("client-shared-counter-ioa") << sharedCounterIoa << false << true;
+    QTest::newRow("server-shared-counter-ioa") << sharedCounterIoa << true << false;
     QTest::newRow("empty-name") << QByteArray("ioa,name,type\n1,,YX") << true << false;
     QTest::newRow("long-name") << (QByteArray("ioa,name,type\n1,") + QByteArray(81, 'x') + ",YX") << true << false;
     QTest::newRow("long-unit") << (QByteArray("ioa,name,type,unit\n1,x,YC,") + QByteArray(17, 'x')) << true << false;
@@ -86,6 +98,89 @@ void Iec104PointImportTest::validatesWholeFile()
         QVERIFY(result.points.at(1).source.contains(QStringLiteral("3")));
         QVERIFY(!Iec104PointImporter::read(dir.filePath("points.csv"), "UTF-8", 1, unique).error.isEmpty());
     }
+}
+
+void Iec104PointImportTest::generatesReusableQuickCsv_data()
+{
+    QTest::addColumn<int>("statusCount");
+    QTest::addColumn<int>("measurementCount");
+    QTest::addColumn<int>("counterCount");
+    QTest::newRow("all-kinds") << 2 << 3 << 1;
+    QTest::newRow("counter-only") << 0 << 0 << 1;
+    QTest::newRow("maximum") << Iec104PointImporter::QuickPointLimit << 0 << 0;
+}
+
+void Iec104PointImportTest::generatesReusableQuickCsv()
+{
+    QFETCH(int, statusCount);
+    QFETCH(int, measurementCount);
+    QFETCH(int, counterCount);
+    std::optional<Iec104PointImportResult> generated;
+    Iec104PointImporter importer;
+    connect(&importer, &Iec104PointImporter::completed, this,
+            [&](const Iec104PointImportResult &result) { generated = result; });
+    QVERIFY(importer.generate(statusCount, measurementCount, counterCount));
+    QVERIFY(!importer.generate(statusCount, measurementCount, counterCount));
+    QTRY_VERIFY(generated.has_value());
+    QVERIFY2(generated->error.isEmpty(), qPrintable(generated->error));
+    const auto removeGeneratedFile = qScopeGuard([&] { QFile::remove(generated->generatedPath); });
+    const QFileInfo file(generated->generatedPath);
+    QVERIFY(file.isFile());
+    QCOMPARE(file.suffix(), QStringLiteral("csv"));
+    QCOMPARE(file.dir().path(), QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+                                 .filePath(QStringLiteral("pointtables")));
+
+    const int total = statusCount + measurementCount + counterCount;
+    QCOMPARE(generated->points.size(), total);
+    const auto reimported = Iec104PointImporter::read(file.absoluteFilePath(), QStringLiteral("UTF-8"),
+                                                     Iec104PointImporter::QuickPointLimit, true, true);
+    QVERIFY2(reimported.error.isEmpty(), qPrintable(reimported.error));
+    QVERIFY(reimported.controls.isEmpty());
+    QCOMPARE(reimported.points.size(), total);
+    for (int row = 0; row < total; ++row) {
+        const auto &point = reimported.points.at(row);
+        QCOMPARE(point.ioa, generated->points.at(row).ioa);
+        QCOMPARE(point.type, generated->points.at(row).type);
+        QVERIFY(!point.name.isEmpty());
+        if (row < statusCount) {
+            QCOMPARE(point.type, Iec104Shared::toValue(Iec104Shared::PointType::Yx));
+            QCOMPARE(point.ioa, 0x0001 + row);
+        } else if (row < statusCount + measurementCount) {
+            QCOMPARE(point.type, Iec104Shared::toValue(Iec104Shared::PointType::Yc));
+            QCOMPARE(point.ioa, 0x4001 + row - statusCount);
+        } else {
+            QCOMPARE(point.type, Iec104Shared::toValue(Iec104Shared::PointType::Counter));
+            QCOMPARE(point.ioa, 0x10001 + row - statusCount - measurementCount);
+        }
+    }
+}
+
+void Iec104PointImportTest::rejectsInvalidQuickCounts_data()
+{
+    QTest::addColumn<int>("statusCount");
+    QTest::addColumn<int>("measurementCount");
+    QTest::addColumn<int>("counterCount");
+    QTest::newRow("empty") << 0 << 0 << 0;
+    QTest::newRow("negative") << -1 << 2 << 1;
+    QTest::newRow("over-limit") << Iec104PointImporter::QuickPointLimit << 0 << 1;
+    QTest::newRow("overflow") << std::numeric_limits<int>::max()
+                              << std::numeric_limits<int>::max() << 3;
+}
+
+void Iec104PointImportTest::rejectsInvalidQuickCounts()
+{
+    QFETCH(int, statusCount);
+    QFETCH(int, measurementCount);
+    QFETCH(int, counterCount);
+    std::optional<Iec104PointImportResult> generated;
+    Iec104PointImporter importer;
+    connect(&importer, &Iec104PointImporter::completed, this,
+            [&](const Iec104PointImportResult &result) { generated = result; });
+    QVERIFY(importer.generate(statusCount, measurementCount, counterCount));
+    QTRY_VERIFY(generated.has_value());
+    QVERIFY(!generated->error.isEmpty());
+    QVERIFY(generated->generatedPath.isEmpty());
+    QVERIFY(generated->points.isEmpty());
 }
 
 void Iec104PointImportTest::detectsCsvEncodingWarning_data()

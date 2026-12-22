@@ -18,6 +18,7 @@ Item {
         importDialog.importInitiated = false
         importDialog.sourceFile = ""
         importDialog.close()
+        quickPointTableDialog.close()
         advancedDialog.close()
         disconnectDialog.close()
         clearDataDialog.close()
@@ -62,8 +63,12 @@ Item {
         else if (controller.connecting || controller.retryPending)
             controller.disconnectFromServer()
         else if (controller.pointDefinitionCount === 0) {
-            importDialog.startAfterImport = true
-            importDialog.open()
+            if (controller.importing) {
+                importDialog.startAfterImport = true
+                importDialog.open()
+            } else {
+                quickPointTableDialog.open()
+            }
         } else {
             controller.connectToServer(controller.serverAddress, controller.serverPort)
         }
@@ -107,6 +112,18 @@ Item {
         id: importDialog
         targetController: controller
         onImported: summary => dataPanel.showToast(summary, false, 6000)
+    }
+    Iec104QuickPointTableDialog {
+        id: quickPointTableDialog
+        targetController: controller
+        onImportRequested: {
+            importDialog.startAfterImport = true
+            importDialog.open()
+        }
+        onGenerated: {
+            dataPanel.showToast(controller.importMessage, false, 6000)
+            controller.connectToServer(controller.serverAddress, controller.serverPort)
+        }
     }
 
     // 右键"查看点详情"弹窗：展示该点的完整信息与质量位明细。

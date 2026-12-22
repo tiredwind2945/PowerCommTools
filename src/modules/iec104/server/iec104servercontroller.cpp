@@ -22,6 +22,7 @@ constexpr int pointYx = Iec104Shared::toValue(Iec104Shared::PointType::Yx);
 constexpr int pointYc = Iec104Shared::toValue(Iec104Shared::PointType::Yc);
 constexpr int pointYk = Iec104Shared::toValue(Iec104Shared::PointType::Yk);
 constexpr int pointYt = Iec104Shared::toValue(Iec104Shared::PointType::Yt);
+constexpr int pointCounter = Iec104Shared::toValue(Iec104Shared::PointType::Counter);
 
 // 写回 Core 点快照用的是 104 数据点 TypeId，与产品侧四遥编号不是同一套取值：
 // 遥信 M_SP_NA_1 = 1，遥测 M_ME_NC_1 = 13。
@@ -103,7 +104,6 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
             if (!m_restoringPointTable)
                 fail(error);
             m_restoringPointTable = false;
-            m_pendingPointTableName.clear();
             m_pendingPointTablePath.clear();
             emit importChanged();
             emit importFinished(false);
@@ -116,6 +116,8 @@ Iec104ServerController::Iec104ServerController(QObject *parent)
         m_importOverwrittenRows = result.overwrittenRows;
         m_importBaseSummary = result.baseSummary;
         m_pendingPointTableDigest = result.fileDigest;
+        if (!result.generatedPath.isEmpty())
+            m_pendingPointTablePath = result.generatedPath;
         const auto previousDigest = Iec104Shared::loadServerPointTableDigest();
         m_previousFeedbackNotApplied = m_savedPointTablePath == m_pendingPointTablePath
             && !previousDigest.isEmpty() && previousDigest != result.fileDigest
@@ -1402,7 +1404,8 @@ QVariantList Iec104ServerController::tabAvailability() const
         m_points.typeCount(1) > 0,
         m_points.typeCount(2) > 0,
         m_points.typeCount(3) > 0,
-        m_points.typeCount(4) > 0};
+        m_points.typeCount(4) > 0,
+        m_points.typeCount(pointCounter) > 0};
 }
 void Iec104ServerController::setPointColumnFilter(int column, const QString &text)
 {
@@ -1549,18 +1552,24 @@ bool Iec104ServerController::importPointTable(const QUrl &url, const QString &en
     }
     m_importMessage = tr("正在解析点表…");
     const QFileInfo fileInfo(url.toLocalFile());
-    m_pendingPointTableName = fileInfo.fileName();
     m_pendingPointTablePath = fileInfo.absoluteFilePath();
     const bool started = m_importer.load(url, encoding,
                                          Iec104ServerPointModel::MaximumPoints, true, true);
     if (!started) {
-        m_pendingPointTableName.clear();
         m_pendingPointTablePath.clear();
         return false;
     }
     // 记下本次点表所在目录，下次“选择点表”直接回到该位置。
     Iec104Shared::savePointTableDirectory(fileInfo.absolutePath());
     return true;
+}
+
+bool Iec104ServerController::generatePointTable(int statusCount, int measurementCount, int counterCount)
+{
+    if (m_phase != Stopped || importing() || sending() || pointCount() > 0)
+        return false;
+    m_importMessage = tr("正在生成点表…");
+    return m_importer.generate(statusCount, measurementCount, counterCount);
 }
 
 void Iec104ServerController::restoreLastPointTable()
@@ -1593,7 +1602,17 @@ void Iec104ServerController::applyImportBatch()
             point.quality = 0;
             point.imported = true;
             m_points.upsert(point);
-            m_server.setPointValue(point.ioa, point.type, false, 0, 0, false);
+            if (point.type == pointCounter) {
+                // 写入类型化快照，后续启动请求在同一 Core 工作线程中排在点值之后。
+                PowerComm::Iec104::DataUpdate update;
+                update.ioa = quint32(point.ioa);
+                update.typeId = PowerComm::Iec104::toValue(PowerComm::Iec104::TypeId::IntegratedTotals);
+                update.value = 0;
+                update.spontaneous = false;
+                m_server.requestPointUpdate(update);
+            } else {
+                m_server.setPointValue(point.ioa, point.type, false, 0, 0, false);
+            }
         }
         emit pointsChanged();
     }
@@ -1632,9 +1651,12 @@ void Iec104ServerController::applyImportBatch()
     m_pendingPointTableDigest.clear();
     restoreFeedbackMappings();
     const int importedControls = m_importControls.size();
-    const int importedPoints = m_points.rowCount() - importedControls;
+    const int counters = m_points.typeCount(pointCounter);
+    const int importedPoints = m_points.rowCount() - importedControls - counters;
     m_importMessage = tr("已替换点表：%1 个遥信/遥测，%2 个遥控/遥调；初值 0、质量有效。")
         .arg(importedPoints).arg(importedControls);
+    if (counters > 0)
+        m_importMessage += tr(" 遥脉 %1 点。").arg(counters);
     if (m_importSkippedRows > 0)
         m_importMessage += tr(" 已跳过 %1 行无效数据。").arg(m_importSkippedRows);
     if (m_importOverwrittenRows > 0)
@@ -1646,7 +1668,7 @@ void Iec104ServerController::applyImportBatch()
     // 新点表可能没有当前筛选类别的点：回退到第一个非空类别，全部为空时回全部。
     if (m_pointFilterType >= 1 && m_points.typeCount(m_pointFilterType) == 0) {
         int fallback = 0;
-        for (int type = 1; type <= 4 && fallback == 0; ++type) {
+        for (int type = 1; type <= pointCounter && fallback == 0; ++type) {
             if (m_points.typeCount(type) > 0)
                 fallback = type;
         }
@@ -1656,14 +1678,13 @@ void Iec104ServerController::applyImportBatch()
     }
     m_importPoints.clear();
     m_importControls.clear();
-    m_pointTableName = m_pendingPointTableName;
+    m_pointTableName = QFileInfo(m_pendingPointTablePath).fileName();
     // 整表生效后才记录路径：重启时按同一文件恢复模拟点表。
     // 写失败不影响已生效的点表，仅下次启动回到“未导入”。
     m_savedPointTablePath = m_pendingPointTablePath;
     Iec104Shared::saveServerPointTablePath(m_savedPointTablePath);
     Iec104Shared::saveServerPointTableDigest(m_pointTableDigest);
     m_restoringPointTable = false;
-    m_pendingPointTableName.clear();
     m_pendingPointTablePath.clear();
     m_importApplying = false;
     event(m_importMessage);

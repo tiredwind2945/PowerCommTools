@@ -50,7 +50,7 @@ add_test(NAME iec104serversimulationregression COMMAND iec104servertest
     loopbackInterrogationAndSubmission
     pointFiltersSelectionAndLimit setpointFeedbackKeepsControlType
     failureCancelRestartAndRelease reimportsPointTable restoresLastPointTable
-    loadsAndOperatesPage
+    loadsAndOperatesPage tabAvailabilityFollowsPointTable
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-server-simulation-regression-test.txt,txt)
 set_tests_properties(iec104serversimulation iec104serversimulationregression iec104serversimulationoffline PROPERTIES
     TIMEOUT 90 ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

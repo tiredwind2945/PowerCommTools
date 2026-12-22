@@ -5,22 +5,31 @@
 #include <powercomm/data/parser/pointtableparser.h>
 #include <powercomm/data/parser/rcdparser.h>
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
 #include <QFileInfo>
 #include <QFile>
 #include <QCryptographicHash>
 #include <QHash>
 #include <QPointer>
+#include <QSaveFile>
 #include <QSet>
+#include <QStandardPaths>
+#include <QTextStream>
+#include <QUuid>
 #include <QtConcurrentRun>
 
 #include <algorithm>
 
 namespace {
-// 点类型编号与 IOA 规则统一取自共享层的 Core 契约，避免导入逻辑里散落字面量。
 constexpr int TypeYx = int(Iec104Shared::PointType::Yx);
 constexpr int TypeYc = int(Iec104Shared::PointType::Yc);
 constexpr int TypeYk = int(Iec104Shared::PointType::Yk);
 constexpr int TypeYt = int(Iec104Shared::PointType::Yt);
+constexpr int TypeCounter = int(Iec104Shared::PointType::Counter);
+constexpr int QuickCounterSegmentBase = 0x10001;
+// Core 以通用 CSV 分类字段保留这个 IEC104 点表标记。
+const auto CounterCategory = QStringLiteral("IEC104_COUNTER");
 
 template <typename Points, typename PointNo>
 int inferredPointNoBase(const Points &points, PointNo pointNo)
@@ -73,6 +82,64 @@ bool Iec104PointImporter::load(const QUrl &url, const QString &encoding, int max
         }
         return read(url.toLocalFile(), encoding, maximumPoints,
                     uniqueAcrossTypes, includeControls);
+    }));
+    emit loadingChanged();
+    return true;
+}
+
+bool Iec104PointImporter::generate(int statusCount, int analogCount, int counterCount)
+{
+    if (m_loading) return false;
+    m_loading = true;
+    m_watcher.setFuture(QtConcurrent::run([statusCount, analogCount, counterCount] {
+        Iec104PointImportResult result;
+        const qint64 count = qint64(statusCount) + analogCount + counterCount;
+        if (statusCount < 0 || analogCount < 0 || counterCount < 0 || count < 1 || count > QuickPointLimit) {
+            result.error = tr("点数必须为非负整数，且总数须在 1 到 %1 点之间。").arg(QuickPointLimit);
+            return result;
+        }
+
+        const QString userData = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+        if (userData.isEmpty()) {
+            result.error = tr("无法定位用户数据目录。");
+            return result;
+        }
+        const QString directory = QDir(userData).filePath(QStringLiteral("pointtables"));
+        if (!QDir().mkpath(directory)) {
+            result.error = tr("无法创建点表目录：%1").arg(QDir::toNativeSeparators(directory));
+            return result;
+        }
+
+        const QString fileName = QStringLiteral("quick-%1-%2.csv")
+            .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")),
+                 QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const QString path = QDir(directory).filePath(fileName);
+        QSaveFile file(path);
+        if (file.open(QIODevice::WriteOnly)) {
+            QTextStream stream(&file);
+            stream << "IOA,name,type,unit,category\n";
+            const auto writeGroup = [&stream](int base, int size, const QString &nameCode,
+                                              const QString &csvType, const QString &category) {
+                for (int i = 0; i < size; ++i)
+                    stream << base + i << ',' << nameCode << ' ' << i + 1 << ','
+                           << csvType << ",," << category << '\n';
+            };
+            writeGroup(Iec104Shared::YxSegmentBase, statusCount, QStringLiteral("YX"), QStringLiteral("YX"), {});
+            writeGroup(Iec104Shared::YcSegmentBase, analogCount, QStringLiteral("YC"), QStringLiteral("YC"), {});
+            writeGroup(QuickCounterSegmentBase, counterCount, QStringLiteral("YM"), QStringLiteral("YC"), CounterCategory);
+            stream.flush();
+            if (stream.status() == QTextStream::Ok && file.commit()) {
+                result = read(path, QStringLiteral("UTF-8"), QuickPointLimit, true);
+                if (result.error.isEmpty())
+                    result.generatedPath = path;
+                else
+                    QFile::remove(path);
+                return result;
+            }
+        }
+        result.error = tr("无法写入生成的点表 %1：%2")
+            .arg(QDir::toNativeSeparators(path), file.errorString());
+        return result;
     }));
     emit loadingChanged();
     return true;
@@ -306,8 +373,10 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
                 output.error = tr("%1：IOA 必须为 1–16777215，名称为 1–80 字，单位不超过 16 字。").arg(source);
                 return false;
             }
-            const quint64 key = (uniqueAcrossTypes ? 0 : quint64(type) << 32) | quint64(ioa);
-            Iec104PointDefinition definition{int(ioa), type,
+            const int pointType = csvFile && type == TypeYc && point.category == CounterCategory
+                ? TypeCounter : type;
+            const quint64 key = (uniqueAcrossTypes ? 0 : quint64(pointType) << 32) | quint64(ioa);
+            Iec104PointDefinition definition{int(ioa), pointType,
                                               excelFile ? point.id : -1,
                                               point.signalName.trimmed(),
                                               point.unit.trimmed(), source};
@@ -325,7 +394,7 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
             seenRows.insert(key, destination.size());
             seenSources.insert(key, source);
             destination.append(std::move(definition));
-            countPerType[type]++;
+            countPerType[pointType]++;
         }
         return true;
     };
@@ -385,9 +454,15 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
         output.error = tr("导入点数超过上限 %1，原表未修改。").arg(maximumPoints);
     } else if (output.points.isEmpty() && output.controls.isEmpty()) {
         output.controls.clear();
-        output.error = includeControls
-            ? tr("未找到可导入的遥信、遥测、遥控或遥调点。")
-            : tr("未找到可导入的遥信或遥测点；遥控点当前不接入。");
+        if (csvFile) {
+            output.error = includeControls
+                ? tr("未找到可导入的遥信、遥测、遥脉、遥控或遥调点。")
+                : tr("未找到可导入的遥信、遥测或遥脉点；遥控点当前不接入。");
+        } else {
+            output.error = includeControls
+                ? tr("未找到可导入的遥信、遥测、遥控或遥调点。")
+                : tr("未找到可导入的遥信或遥测点；遥控点当前不接入。");
+        }
     }
     if (output.error.isEmpty()) verifySourceUnchanged();
     return output;

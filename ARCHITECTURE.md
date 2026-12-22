@@ -141,9 +141,10 @@ Client 的 `Iec104ConnectionModel` 在客户端模块内持有多个独立 Contr
 拒绝切换，移除连接要求先停止活动。命名连接列表通过统一 Settings Service 保存用户级参数及点表
 路径，不引入工程根；诊断包按来源上限枚举客户端日志（优先有记录的连接，未收录项写入清单），
 日志分析与排查页面跟随当前选择。
-`src/modules/iec104/pointtable` 是两端共享的点表导入编排，编入
+`src/modules/iec104/pointtable` 是两端共享的点表导入与快速生成模块，编入
 `powercommtools_iec104pointtable`；使用 QtConcurrent 调度 Core 的 `PointTableParser`，
-只处理 IOA 映射、容量和重复点等产品导入策略。Client/Server 分别应用结果，彼此不依赖。
+负责 IOA 映射、容量和重复点等产品导入策略。快速生成在后台向用户应用数据目录写入 CSV，再复用同一导入流程。
+Client/Server 分别应用结果，彼此不依赖。
 IEC104 模块根 `CMakeLists.txt` 统一装配 `shared`、`pointtable`、`client` 和 `server` 子目录；
 上层构建只添加 IEC104 模块入口。
 `src/modules/iec104/shared` 编入 `powercommtools_iec104shared`，集中存放两端共用实现：

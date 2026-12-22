@@ -14,19 +14,20 @@
 //    占位日期 2000-01-01、小时 0 的接口约定”，实现见 `iec104codec.cpp`）。
 namespace Iec104Shared {
 
-/// 四遥类型编号，数值与 Core 的 PointType 一致，可直接与协议字段比较。
+/// 产品点表类型编号。四遥取值与 Core 的 PointType 一致。
 enum class PointType : int {
     Yx = 1, ///< 遥信
     Yc = 2, ///< 遥测
     Yk = 3, ///< 遥控
     Yt = 4, ///< 遥调
+    Counter = 5, ///< 遥脉（产品点表类型，使用 Core 的累计量 TypeID）
 };
 
 /// 类型编号转 int：点位模型等处用裸 int 保存四遥类型，比较与赋值统一经此转换，
 /// 不再混用 <powercomm/common/pointtype.h> 的全局 PointType。
 constexpr int toValue(PointType type) { return static_cast<int>(type); }
 
-/// 四遥类型显示文本；未知编号返回空串。
+/// 点表类型显示文本；未知编号返回空串。
 QString pointTypeText(int type);
 
 /// IEC 104 IOA 的统一界面格式：24 位、6 位大写十六进制，例如 0x006001。

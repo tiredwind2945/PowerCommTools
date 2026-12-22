@@ -86,10 +86,15 @@ Iec104ClientController::Iec104ClientController(
             QVector<Iec104PointDefinition> definitions = result.points;
             definitions += result.controls;
             m_dataModel.setPointDefinitions(definitions);
-            m_pointTableName = m_pendingPointTableName;
+            m_savedPointTablePath = result.generatedPath.isEmpty()
+                ? m_pendingPointTablePath : result.generatedPath;
+            m_pointTableName = QFileInfo(m_savedPointTablePath).fileName();
             setErrorText({});
+            const int counters = m_dataModel.definitionCount(Iec104DataModel::PointKind::Counter);
             m_importMessage = tr("已导入 %1 个遥信/遥测点、%2 个遥控/遥调点；未回读点显示为待接收。")
-                .arg(result.points.size()).arg(result.controls.size());
+                .arg(result.points.size() - counters).arg(result.controls.size());
+            if (counters > 0)
+                m_importMessage += tr(" 遥脉 %1 点。").arg(counters);
             if (result.skippedRows > 0)
                 m_importMessage += tr(" 已跳过 %1 行无效数据。").arg(result.skippedRows);
             if (result.overwrittenRows > 0)
@@ -97,13 +102,11 @@ Iec104ClientController::Iec104ClientController(
             if (!result.baseSummary.isEmpty())
                 m_importMessage += tr(" %1").arg(result.baseSummary);
             // 记住这次成功导入的路径，下次启动直接恢复。
-            m_savedPointTablePath = m_pendingPointTablePath;
             if (!persistClientSettings())
                 setErrorText(tr("点表已导入，但连接配置保存失败。"), false);
         }
         const bool succeeded = result.error.isEmpty();
         m_restoringPointTable = false;
-        m_pendingPointTableName.clear();
         m_pendingPointTablePath.clear();
         emit importChanged();
         // 成功与否分开通知：对话框在成功时关闭，失败时必须留在原地显示原因。
@@ -1782,15 +1785,21 @@ bool Iec104ClientController::importPointTable(const QUrl &url, const QString &en
     if (importing()) return false;
     m_importMessage = tr("正在解析点表…");
     const QFileInfo fileInfo(url.toLocalFile());
-    m_pendingPointTableName = fileInfo.fileName();
     m_pendingPointTablePath = fileInfo.absoluteFilePath();
     const bool started = m_importer.load(url, encoding, 50000, false, true);
     if (!started) {
-        m_pendingPointTableName.clear();
         m_pendingPointTablePath.clear();
         return false;
     }
     // 记下本次点表所在目录，下次“选择点表”直接回到该位置。
     Iec104Shared::savePointTableDirectory(fileInfo.absolutePath());
     return true;
+}
+
+bool Iec104ClientController::generatePointTable(int statusCount, int measurementCount, int counterCount)
+{
+    if (importing() || connected() || connecting() || retryPending() || pointDefinitionCount() > 0)
+        return false;
+    m_importMessage = tr("正在生成点表…");
+    return m_importer.generate(statusCount, measurementCount, counterCount);
 }

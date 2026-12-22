@@ -46,11 +46,14 @@ AppDialog {
     modal: true
     title: qsTr("点位赋值")
 
-    /// 以命中行（点表委托或右键菜单的命中项）为上下文打开；非点行返回 false。
+    function canOpenForPoint(row) {
+        return Boolean(row) && row.pointType !== 5
+            && (!targetController.simulationActive || row.pointType > 2)
+    }
+
+    /// 以点表委托或右键菜单的命中项为上下文打开。
     function openForPoint(row) {
-        if (!row)
-            return false
-        if (targetController.simulationActive && row.pointType <= 2)
+        if (!canOpenForPoint(row))
             return false
         pointIoa = row.ioa
         pointIoaText = row.ioaText
