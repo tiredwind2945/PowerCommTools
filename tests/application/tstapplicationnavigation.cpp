@@ -12,6 +12,7 @@
 #include <QFontDatabase>
 #include <QStandardPaths>
 #include "iec104servercontroller.h"
+#include "iec104serverinstancemodel.h"
 #include "iec104clientcontroller.h"
 #include "applicationlogservice.h"
 #include "communicationlogcontroller.h"
@@ -466,6 +467,17 @@ void ApplicationNavigationTest::iec104EngineeringGuide()
     QTRY_VERIFY(highlightItem->mapToItem(documentStack, QPointF()).y() < documentStack->height());
     QTRY_VERIFY(highlightItem->mapToItem(documentStack, QPointF()).y() + highlightItem->height() > 0);
 
+    QVERIFY(search->setProperty("text", QStringLiteral("右键卡片选择“复制配置”")));
+    QTRY_VERIFY(results->property("count").toInt() > 0);
+    QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
+    QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 8);
+    QTRY_VERIFY(([&] {
+        const auto value = dialog->property("highlightedSearchItem");
+        auto *result = qobject_cast<QQuickItem *>(value.value<QObject *>());
+        return result && result->isVisible()
+            && result->mapToItem(documentStack, QPointF()).y() < documentStack->height()
+            && result->mapToItem(documentStack, QPointF()).y() + result->height() > 0;
+    }()));
     QVERIFY(search->setProperty("text", QStringLiteral("不存在的检索词98765")));
     QTRY_COMPARE(results->property("count").toInt(), 0);
     QVERIFY(searchCount->property("text").toString().contains(QStringLiteral("没有找到")));
@@ -509,9 +521,10 @@ import PowerComm.IEC104
 ProtocolApplicationWindow {
     visible: false
     applicationTitle: "PowerComm104 diagnostic test"
-    diagnosticLogControllers: [workspace.clientLogController, workspace.serverLogController]
+    diagnosticLogControllers: workspace.diagnosticLogControllers
     readonly property QtObject diagnosticService: ApplicationLogService
     readonly property int diagnosticSourceCount: diagnosticLogControllers.length
+    function canCloseWithSnapshots() { return workbenchCanClose() }
     function exportEvidence(target) {
         return ApplicationLogService.exportDiagnosticBundle(target, diagnosticLogControllers)
     }
@@ -547,6 +560,19 @@ ProtocolApplicationWindow {
                             QStringLiteral("client diagnostic integration evidence")));
     QVERIFY(enqueueEvidence(server->logController(), QStringLiteral("iec104-server"),
                             QStringLiteral("server diagnostic integration evidence")));
+    auto *instances = window->findChild<Iec104ServerInstanceModel *>();
+    QVERIFY(instances);
+    QVERIFY(server->logController()->captureSnapshot());
+    QVERIFY(instances->addInstance("Second station", instances->suggestedPort()));
+    QCOMPARE(window->property("diagnosticSourceCount").toInt(), 3);
+    QVERIFY(enqueueEvidence(instances->activeController()->logController(), QStringLiteral("iec104-server"),
+                            QStringLiteral("second station evidence")));
+    QVariant canClose;
+    QVERIFY(QMetaObject::invokeMethod(window.get(), "canCloseWithSnapshots", Q_RETURN_ARG(QVariant, canClose)));
+    QVERIFY(!canClose.toBool());
+    server->logController()->discardSnapshot();
+    QVERIFY(QMetaObject::invokeMethod(window.get(), "canCloseWithSnapshots", Q_RETURN_ARG(QVariant, canClose)));
+    QVERIFY(canClose.toBool());
     QSignalSpy completed(service, &ApplicationLogService::diagnosticBundleFinished);
     const QString target = directory.filePath(QStringLiteral("iec104-diagnostics.zip"));
     const QVariant targetUrl = QUrl::fromLocalFile(target);
@@ -563,8 +589,12 @@ ProtocolApplicationWindow {
     QVERIFY(bytes.startsWith("PK\x03\x04"));
     QVERIFY(bytes.contains("communication/001/snapshot.json"));
     QVERIFY(bytes.contains("communication/002/snapshot.json"));
+    QVERIFY(bytes.contains("communication/003/snapshot.json"));
     QVERIFY(bytes.contains("client diagnostic integration evidence"));
     QVERIFY(bytes.contains("server diagnostic integration evidence"));
+    QVERIFY(bytes.contains("second station evidence"));
+    QVERIFY(instances->removeInstance(1));
+    QCOMPARE(window->property("diagnosticSourceCount").toInt(), 2);
     QVERIFY(client->logController()->paused());
     QVERIFY(server->logController()->paused());
     QVERIFY(!client->connected());

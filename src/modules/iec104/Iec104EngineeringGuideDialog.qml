@@ -295,11 +295,14 @@ AppDialog {
             if (!item || item.searchHighlighted === undefined)
                 return null
             item.searchHighlighted = true
-            const flickable = documentPage.contentItem
-            if (flickable && flickable.contentY !== undefined) {
+            // 新章节首次显示时，滚动条出现会改变正文宽度，等换行布局完成后再定位。
+            documentBody.ensurePolished()
+            Qt.callLater(function() {
+                if (!item.searchHighlighted || !documentPage.visible) return
+                const flickable = documentPage.contentItem
                 const y = item.mapToItem(documentBody, 0, 0).y
                 flickable.contentY = Math.max(0, Math.min(y - 12, flickable.contentHeight - flickable.height))
-            }
+            })
             return item
         }
 
@@ -715,6 +718,9 @@ AppDialog {
                 }
                 SectionTitle { text: qsTr("模拟服务端") }
                 RuleText {
+                    text: qsTr("左侧列表按端口区分服务端，最多保留 8 个。点击“+”新建，右键卡片可编辑、复制配置或移除。切换卡片时，其他服务端继续监听和模拟。")
+                }
+                RuleText {
                     text: qsTr("先导入点表，配置监听地址、端口和公共地址，再启动监听。等待主站连接并进入 STARTDT 数据传输状态后，可赋值和主动上送。停止监听后可更换点表。")
                 }
                 SectionTitle { text: qsTr("问题排查") }
@@ -810,7 +816,8 @@ AppDialog {
                 RuleText { text: qsTr("遥控和遥调操作前请核对目标连接、IOA、命令类型、执行方式和数值；按界面提示执行或撤销，并以遥信、遥测回读确认最终状态。") }
 
                 SectionTitle { text: qsTr("3. 模拟服务端：监听与上送") }
-                RuleText { text: qsTr("选择“模拟服务端”后，在监听侧栏选择点表并设置端口、最大客户端数；需要调整监听 IP 或公共地址时打开高级配置。点击“启动监听”；未导入点表时会先要求导入，导入成功后启动监听。") }
+                RuleText { text: qsTr("选择“模拟服务端”，点击列表上方的“+”，填写名称、端口和最大客户端数。每个服务端须使用不同的端口。保存后可导入点表，或在启动监听时快速生成点表。监听 IP 和公共地址在高级配置中设置，仅本次运行有效。") }
+                RuleText { text: qsTr("右键卡片选择“复制配置”，为新站指定另一端口。新站重新读取点表，保留反馈关联和模拟参数，点值从初始值开始。各站需分别启动监听和模拟。操作前请核对数据区显示的端口。") }
                 RuleText { text: qsTr("主站接入并进入数据传输状态后，可在表格中双击点行赋值，或勾选点后点击“上送选中”，向选定主站发送当前值。上送每次可选 1–100 点；更换点表前须停止监听。") }
 
                 SectionTitle { text: qsTr("4. 查看日志和排查问题") }

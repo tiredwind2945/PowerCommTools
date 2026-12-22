@@ -8,7 +8,6 @@ Item {
 
     required property var controller
     readonly property bool shown: controller.commandVisible
-    property string pendingDismissCorrelation: ""
 
     objectName: "drawer_104_server_command"
     width: Math.min(360, Math.max(320, parent ? parent.width * 0.36 : 360))
@@ -19,27 +18,6 @@ Item {
 
     Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
     Behavior on opacity { NumberAnimation { duration: 140 } }
-
-    Connections {
-        target: root.controller
-        function onCommandAutoDismissRequested() {
-            if (root.shown) {
-                root.pendingDismissCorrelation = root.controller.commandCorrelationId
-                autoDismissTimer.restart()
-            }
-        }
-    }
-
-    Timer {
-        id: autoDismissTimer
-        interval: 1500
-        onTriggered: {
-            if (root.pendingDismissCorrelation.length > 0
-                    && root.controller.commandCorrelationId === root.pendingDismissCorrelation)
-                root.controller.dismissCommand()
-            root.pendingDismissCorrelation = ""
-        }
-    }
 
     Rectangle {
         anchors.fill: parent

@@ -5,7 +5,7 @@ import PowerComm.IEC104
 ProtocolApplicationWindow {
     id: window
     applicationTitle: "PowerComm104"
-    diagnosticLogControllers: workspace.clientLogControllers.concat([workspace.serverLogController])
+    diagnosticLogControllers: workspace.diagnosticLogControllers
     documentationButtonVisible: true
     onDocumentationRequested: workspace.openDocumentation()
     selectedModeId: "iec104-client"
@@ -26,11 +26,11 @@ ProtocolApplicationWindow {
         {
             "modeId": "iec104-server",
             "title": qsTr("模拟服务端"),
-            "description": qsTr("本机监听 2404 端口，维护模拟点表并响应客户端"),
+            "description": qsTr("按端口创建多个模拟服务端，独立维护点表并响应客户端"),
             "iconName": "database",
             "actionText": qsTr("进入服务端"),
             "bullets": [
-                qsTr("本机监听 2404 端口"),
+                qsTr("在不同端口独立监听"),
                 qsTr("维护模拟点表与实时值"),
                 qsTr("响应读取、控制与总召请求")
             ]

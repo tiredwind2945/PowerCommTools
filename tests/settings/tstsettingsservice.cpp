@@ -15,6 +15,7 @@ private slots:
     void initTestCase();
     void init();
     void persistsAndMergesValues();
+    void removesOnlyRequestedGroup();
     void migratesLegacyGroupAndAddsSchemaVersion();
     void rejectsInvalidGroupsAndVersions();
     void reportsBackendWriteFailure();
@@ -54,6 +55,20 @@ void SettingsServiceTest::persistsAndMergesValues()
     const QVariantMap saved = SettingsService::readGroup(QStringLiteral("interface"));
     QCOMPARE(saved.value(QStringLiteral("language")).toString(), QStringLiteral("en"));
     QCOMPARE(saved.value(QStringLiteral("theme")).toString(), QStringLiteral("dark"));
+}
+
+void SettingsServiceTest::removesOnlyRequestedGroup()
+{
+    const QVariantMap values{{QStringLiteral("port"), 2404}};
+    QVERIFY(SettingsService::writeGroup("servers/a", values));
+    QVERIFY(SettingsService::writeGroup("servers/a/simulation", values));
+    QVERIFY(SettingsService::writeGroup("servers/ab", values));
+    QVERIFY(!SettingsService::removeGroup(""));
+    QVERIFY(!SettingsService::removeGroup("/"));
+    QVERIFY(SettingsService::removeGroup("servers/a"));
+    QVERIFY(SettingsService::readGroup("servers/a").isEmpty());
+    QVERIFY(SettingsService::readGroup("servers/a/simulation").isEmpty());
+    QCOMPARE(SettingsService::readGroup("servers/ab"), values);
 }
 
 void SettingsServiceTest::migratesLegacyGroupAndAddsSchemaVersion()

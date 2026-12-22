@@ -10,6 +10,12 @@ target_link_libraries(iec104servertriagetest PRIVATE
 add_test(NAME iec104servertriage COMMAND iec104servertriagetest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-server-triage-test.txt,txt)
 
+qt_add_executable(iec104serverinstancestest tstiec104serverinstances.cpp)
+target_link_libraries(iec104serverinstancestest PRIVATE powercommtools_iec104server
+    powercommtools_controlsqmlplugin powercommtools_servicesqmlplugin powercommtools_iec104qmlplugin
+    Qt6::Network Qt6::Test Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+add_test(NAME iec104serverinstances COMMAND iec104serverinstancestest)
+
 qt_add_executable(iec104servertest tstiec104servercontroller.cpp)
 qt_add_executable(iec104matrixtest tstiec104conformancematrix.cpp)
 target_link_libraries(iec104matrixtest PRIVATE powercommtools_iec104server Qt6::Test)
@@ -64,14 +70,14 @@ if(WIN32)
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()
 set_tests_properties(iec104servercontroller iec104loggingworkflow iec104feedbackmapping iec104conformance iec104matrix
-    iec104servertriage PROPERTIES TIMEOUT 60
+    iec104servertriage iec104serverinstances PROPERTIES TIMEOUT 60
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 set_property(TEST iec104feedbackmapping APPEND PROPERTY ENVIRONMENT
     "LC_ALL=zh_CN.UTF-8" "LANG=zh_CN.UTF-8" "LANGUAGE=zh_CN:zh")
 if(WIN32)
     set_property(TEST iec104servercontroller iec104loggingworkflow iec104feedbackmapping iec104conformance iec104matrix
-        iec104servertriage APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=C:/Windows/Fonts")
+        iec104servertriage iec104serverinstances APPEND PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=C:/Windows/Fonts")
     set_tests_properties(iec104servercontroller iec104loggingworkflow iec104feedbackmapping iec104conformance iec104matrix
-        iec104servertriage PROPERTIES ENVIRONMENT_MODIFICATION
+        iec104servertriage iec104serverinstances PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()

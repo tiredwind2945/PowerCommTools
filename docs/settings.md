@@ -13,6 +13,7 @@ PowerCommTools uses `SettingsService` to persist lightweight, per-user settings 
 | IEC 104 client | `protocols/iec104/client` | `iec104Client` |
 | IEC 104 client connections | `protocols/iec104/clientConnections` | Read the original single-connection configuration on first use |
 | IEC 104 server | `protocols/iec104/server` | `iec104server` |
+| IEC 104 server instances | `protocols/iec104/serverInstances` | The first server uses the existing single-server groups |
 | IEC 104 server data simulation | `protocols/iec104/server/simulation` | None |
 | IEC 61850 client | `protocols/iec61850/client` | None |
 | IEC 61850 server | `protocols/iec61850/server` | `iec61850server` |
@@ -30,6 +31,8 @@ Pure interface preferences such as `interface`, `communicationlog`, and the most
 - After reading configuration, the owning module still validates ranges and business rules. Do not trust input simply because it came from a registry or configuration file.
 
 The IEC 104 client connection list uses version 1. `connections` stores parameters and point-table paths for up to 64 connections, each with stable `id` and `name` fields. `activeId` stores the last selection. If the list is absent, the old single-connection configuration becomes the first entry and the legacy group remains. Per-connection data, logs, and online status are not persisted. This is a user debugging configuration, not an engineering project file. Controllers save through the connection manager rather than overwriting the old single-connection group.
+
+The IEC 104 server list uses version 1. `instances` holds up to eight pairs of stable `id` and `name`, and `activeId` records the last selection. The `default` entry uses the original server, simulation and `protocols/iec104/serverfeedback` groups. Removing it leaves those groups available to standalone controllers. Each new server uses `protocols/iec104/serverInstances/<id>` for its port, client limit, response options, point file path and digest. The `simulation` and `feedback` subgroups keep simulation parameters and feedback mappings independent even for identical files. Removing an added server deletes its settings subtree and leaves its point file intact.
 
 The application has no persistent project root. If future functionality imports or exports connection profiles or shares protocol configuration with a project, design an explicit project file. `QSettings` stores only per-user application preferences, the connection list, and the most recent default parameters.
 

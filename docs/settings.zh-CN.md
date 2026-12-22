@@ -19,6 +19,7 @@ IEC61850 服务端同样只记录最近成功加载的模型文件路径，不�
 | IEC104 客户端 | `protocols/iec104/client` | `iec104Client` |
 | IEC104 客户端连接列表 | `protocols/iec104/clientConnections` | 首次使用时读取原单连接配置 |
 | IEC104 服务端 | `protocols/iec104/server` | `iec104server` |
+| IEC104 服务端实例列表 | `protocols/iec104/serverInstances` | 默认站沿用原单站设置 |
 | IEC104 服务端数据模拟 | `protocols/iec104/server/simulation` | 无 |
 | IEC61850 客户端 | `protocols/iec61850/client` | 无 |
 | IEC61850 服务端 | `protocols/iec61850/server` | `iec61850server` |
@@ -46,6 +47,11 @@ IEC104 客户端连接列表使用版本 1：`connections` 保存最多 64 条�
 
 当前应用没有持久工程根。如果以后需要连接方案的导入导出或随工程共享的协议配置，应另行
 设计显式工程文件；`QSettings` 只保存用户级应用偏好、连接列表和最近一次默认参数。
+
+IEC104 服务端列表使用版本 1。`instances` 保存最多 8 个站的稳定 `id` 和名称 `name`，`activeId` 记录上次选中的站。
+`default` 沿用原服务端、模拟及 `protocols/iec104/serverfeedback` 分组，移除后保留兼容组。
+新站在 `protocols/iec104/serverInstances/<id>` 保存端口、最大客户端数、响应设置、点表路径和内容摘要，
+`simulation` 与 `feedback` 子组分别保存模拟参数和按文件摘要区分的反馈关联。移除新站时清理对应分组，保留原文件。
 
 IEC104 服务端数据模拟分组使用版本 3，只保存 `minimum`、`maximum`、`measurementIntervalMs`、
 `measurementChangePercent`、`measurementAmplitudePercent`、`statusChangeIntervalMs` 和 `statusChangePercent` 七项默认参数。

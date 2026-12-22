@@ -610,7 +610,7 @@ void Iec104ConnectionsTest::workspaceDiagnosticsIncludesEveryConnection()
         import QtQuick
         import PowerComm.IEC104
         Iec104Workspace {
-            property list<QtObject> diagnosticLogs: clientLogControllers.concat([serverLogController])
+            property list<QtObject> diagnosticLogs: diagnosticLogControllers
         }
     )", QUrl());
     QScopedPointer<QObject> workspace(component.create());

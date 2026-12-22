@@ -1,6 +1,7 @@
 #include "iec104serversimulation.h"
 
 #include "iec104corecontract.h"
+#include "iec104settings.h"
 #include "settingsservice.h"
 
 #include <QtConcurrentRun>
@@ -9,7 +10,6 @@
 #include <numeric>
 
 namespace {
-const QString settingsGroup = QStringLiteral("protocols/iec104/server/simulation");
 constexpr int settingsVersion = 3;
 constexpr int statusType = int(Iec104Shared::PointType::Yx);
 constexpr int measurementType = int(Iec104Shared::PointType::Yc);
@@ -79,16 +79,18 @@ bool Iec104ServerSimulationOptions::fromMap(
     return true;
 }
 
-Iec104ServerSimulationOptions Iec104ServerSimulationOptions::load()
+Iec104ServerSimulationOptions Iec104ServerSimulationOptions::load(const QString &instanceId)
 {
     Iec104ServerSimulationOptions options;
+    const QString settingsGroup = Iec104Shared::serverSettingsGroup(instanceId) + QStringLiteral("/simulation");
     // 旧版本缺少的比例和幅度补用默认值，保留已保存参数，下一次保存写入版本 3。
     fromMap(SettingsService::readVersionedGroup(settingsGroup, settingsVersion), &options);
     return options;
 }
 
-bool Iec104ServerSimulationOptions::save() const
+bool Iec104ServerSimulationOptions::save(const QString &instanceId) const
 {
+    const QString settingsGroup = Iec104Shared::serverSettingsGroup(instanceId) + QStringLiteral("/simulation");
     return SettingsService::writeVersionedGroup(settingsGroup, settingsVersion, toMap());
 }
 

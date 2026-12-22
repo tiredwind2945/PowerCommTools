@@ -19,6 +19,7 @@ Panel {
     property bool searchExpanded: false
     property bool eventFollowSuspended: false
     property bool frameFollowSuspended: false
+    property int controllerRevision: -1
     property bool hexWrapEnabled: true
     property bool expansionEnabled: false
     // 日志面板占满页面：只改变布局，不隐藏日志本身，也不改变通信与筛选状态。
@@ -101,9 +102,15 @@ Panel {
         eventFollowSuspended = true;
         revealEventDetails();
     }
-    function revealEventDetails() {
+    function deferForController(callback) {
+        const revision = controllerRevision;
         Qt.callLater(function() {
-            if (root.active && root.eventDetailHost && root.detailsExpanded) {
+            if (root.active && revision === root.controllerRevision) callback();
+        });
+    }
+    function revealEventDetails() {
+        deferForController(function() {
+            if (root.eventDetailHost && root.detailsExpanded) {
                 eventList.forceLayout();
                 eventList.positionViewAtIndex(root.eventDetailHost.index, ListView.Beginning);
             }
@@ -200,10 +207,10 @@ Panel {
         return parts.join(" · ");
     }
     function followLatestIfActive() {
-        Qt.callLater(followVisibleLists);
+        Qt.callLater(followVisibleLists, logController);
     }
-    function followVisibleLists() {
-        if (!active || !autoScroll || logController.paused) return;
+    function followVisibleLists(source) {
+        if (!active || !autoScroll || !source || source !== logController || source.paused) return;
         // 延迟布局期间视图可能被隐藏、暂停或继续入队，只确认当前实际跟随且已追平的列表。
         const events = eventList.visible && !eventFollowSuspended;
         const frames = frameList.visible && !frameFollowSuspended;
@@ -430,10 +437,14 @@ Panel {
                     font.pixelSize: Theme.fontSmall
                 }
                 GridLayout {
+                    id: evidenceGrid
                     Layout.fillWidth: true
                     columns: eventDetails.width >= 560 ? 2 : 1
                     columnSpacing: 20
                     rowSpacing: 10
+                    // 切换日志源会重建详情行。按可用列宽分配标签，避免行布局反过来依赖自身宽度。
+                    readonly property real fieldWidth: (evidenceScroll.availableWidth
+                        - (columns - 1) * columnSpacing) / columns
                     Repeater {
                         model: [eventDetails.contextFields, eventDetails.evidence.diagnosticFields || []]
                         ColumnLayout {
@@ -460,7 +471,7 @@ Panel {
                                     Label {
                                         text: modelData.label
                                         objectName: "lbl_communicationlog_event_evidence_key"
-                                        Layout.preferredWidth: Math.min(138, Math.max(0, (evidenceRow.width - evidenceRow.spacing) * 0.40))
+                                        Layout.preferredWidth: Math.min(138, Math.max(0, (evidenceGrid.fieldWidth - evidenceRow.spacing) * 0.40))
                                         Layout.minimumWidth: 0
                                         Layout.maximumWidth: Layout.preferredWidth
                                         wrapMode: Text.Wrap
@@ -656,19 +667,33 @@ Panel {
         function onFrameRowRequested(visibleRow) {
             root.frameFollowSuspended = true;
             frameList.currentIndex = visibleRow;
-            Qt.callLater(function() {
-                if (root.active && visibleRow >= 0 && visibleRow < frameList.count)
+            root.deferForController(function() {
+                if (visibleRow >= 0 && visibleRow < frameList.count)
                     frameList.positionViewAtIndex(visibleRow, ListView.Center);
             });
         }
         function onEventRowRequested(visibleRow) {
             root.eventFollowSuspended = true;
             eventList.currentIndex = visibleRow;
-            Qt.callLater(function() {
-                if (root.active && visibleRow >= 0 && visibleRow < eventList.count)
+            root.deferForController(function() {
+                if (visibleRow >= 0 && visibleRow < eventList.count)
                     eventList.positionViewAtIndex(visibleRow, ListView.Center);
             });
         }
+    }
+    // 同一面板会在多个日志源之间复用，首次绑定时保留宿主指定的初始状态。
+    Component.onCompleted: controllerRevision = 0
+    onLogControllerChanged: {
+        if (controllerRevision < 0) return;
+        ++controllerRevision;
+        searchDelay.stop();
+        feedbackTimer.stop();
+        operationFeedback = "";
+        preparedExportNameFilters = [];
+        autoScroll = true;
+        eventFollowSuspended = false;
+        frameFollowSuspended = false;
+        followLatestIfActive();
     }
     onActiveChanged: {
         if (!active && connectionStatusDialog) connectionStatusDialog.close();
@@ -1005,7 +1030,7 @@ Panel {
         AppMenuItem {
             text: qsTr("导出…")
             visible: root.narrowToolbar
-            onTriggered: Qt.callLater(() => exportMenu.popup())
+            onTriggered: root.deferForController(() => exportMenu.popup())
         }
         MenuRule {}
         AppMenuItem { text: qsTr("重置所有筛选"); iconName: "refresh"; onTriggered: root.resetFilters() }
@@ -1165,7 +1190,7 @@ Panel {
                     ToolTip.text: qsTr("显示搜索框")
                     onClicked: {
                         root.searchExpanded = !root.searchExpanded;
-                        if (root.searchExpanded) Qt.callLater(() => globalSearch.forceActiveFocus());
+                        if (root.searchExpanded) root.deferForController(() => globalSearch.forceActiveFocus());
                     }
                     contentItem: Label {
                         text: root.narrowToolbar ? "⌕" : ""
@@ -1191,7 +1216,7 @@ Panel {
                     font.pixelSize: root.bodySize
                     color: root.ink; placeholderTextColor: Theme.mutedText
                     selectByMouse: true
-                    text: root.searchesDiffer ? "" : root.logController.eventSearchText
+                    text: root.logController && !root.searchesDiffer ? root.logController.eventSearchText : ""
                     placeholderText: root.searchesDiffer ? qsTr("两侧搜索不同，输入可同时替换") : qsTr("同时搜索事件和报文")
                     onTextEdited: searchDelay.restart()
                     ModernIcon { name: "search"; iconColor: Theme.secondaryText; iconSize: 18; anchors.left: parent.left; anchors.leftMargin: 10; anchors.verticalCenter: parent.verticalCenter }

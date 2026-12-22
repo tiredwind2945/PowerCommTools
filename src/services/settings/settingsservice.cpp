@@ -58,6 +58,17 @@ bool SettingsService::writeGroup(const QString &group, const QVariantMap &values
     return settings.status() == QSettings::NoError;
 }
 
+bool SettingsService::removeGroup(const QString &group)
+{
+    // QSettings::remove("") 会删除根组下的全部设置。
+    if (group.trimmed().isEmpty() || group.startsWith('/') || group.endsWith('/'))
+        return false;
+    QSettings settings;
+    settings.remove(group);
+    settings.sync();
+    return settings.status() == QSettings::NoError;
+}
+
 bool SettingsService::writeVersionedGroup(const QString &group, int currentVersion,
                                           const QVariantMap &values)
 {

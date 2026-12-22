@@ -12,6 +12,8 @@
 #include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
+#include <functional>
+#include <utility>
 
 class Iec104ServerController : public QObject
 {
@@ -51,6 +53,7 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(int clientCount READ clientCount NOTIFY sessionsChanged)
     Q_PROPERTY(int activeClientCount READ activeClientCount NOTIFY sessionsChanged)
     Q_PROPERTY(QVariantList sendTargets READ sendTargets NOTIFY sessionsChanged)
+    Q_PROPERTY(QString sendTargetKey READ sendTargetKey WRITE setSendTargetKey NOTIFY sendTargetKeyChanged)
     Q_PROPERTY(QAbstractItemModel *sessionModel READ sessionModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *pointModel READ pointModel CONSTANT)
     Q_PROPERTY(QAbstractItemModel *feedbackPointModel READ feedbackPointModel CONSTANT)
@@ -95,6 +98,12 @@ public:
         const QUrl &url, const QString &encoding = QStringLiteral("UTF-8"));
     Q_INVOKABLE bool generatePointTable(int statusCount, int measurementCount, int counterCount);
     explicit Iec104ServerController(QObject *parent = nullptr);
+    Iec104ServerController(const QString &instanceId, QObject *parent);
+    void setPortValidator(std::function<QString(int)> validator)
+    { m_validatePort = std::move(validator); }
+    void setInstanceName(const QString &name);
+    /// 仅给新站复制配置。重新导入点表，不沿用源站的运行状态或点值。
+    bool copySettingsFrom(const Iec104ServerController &source, int port);
     bool simulationActive() const { return m_simulation.active(); }
     int simulationState() const { return int(m_simulation.state()); }
     QString simulationStatus() const;
@@ -138,6 +147,8 @@ public:
     int clientCount() const { return m_sessions.rowCount(); }
     int activeClientCount() const { return m_sessions.activeCount(); }
     QVariantList sendTargets() const { return m_sessions.targets(); }
+    QString sendTargetKey() const { return m_sendTargetKey; }
+    void setSendTargetKey(const QString &key);
     QAbstractItemModel *sessionModel() { return &m_sessions; }
     QAbstractItemModel *pointModel() { return &m_filter; }
     QAbstractItemModel *feedbackPointModel() { return &m_feedbackFilter; }
@@ -204,6 +215,7 @@ public:
     /// 点表页签筛选：0 = 全部，1..5 = 遥信/遥测/遥控/遥调/遥脉。
     Q_INVOKABLE void filterPoints(int type);
     Q_INVOKABLE void setPointColumnFilter(int column, const QString &text);
+    Q_INVOKABLE QString pointColumnFilter(int column) const { return m_filter.columnFilter(column); }
     Q_INVOKABLE bool sendSelected(const QString &targetKey);
     /// 赋值（模拟装置点值变化）：布尔用于遥信/遥控点，数值用于遥测/遥调点；
     /// 遥控/遥调行写入其关联反馈点。spontaneous=true 时立即以 COT=3 上送
@@ -256,14 +268,18 @@ signals:
     void messageChanged();
     void configurationChanged();
     void sessionsChanged();
+    void sendTargetKeyChanged();
     void pointsChanged();
     void statisticsChanged();
     void commandStateChanged();
-    void commandAutoDismissRequested();
     void conformanceFeedbackChanged();
     void submissionOptionsChanged();
     void simulationChanged();
 private:
+    const QString m_instanceId;
+    QString m_instanceName;
+    std::function<QString(int)> m_validatePort;
+    void updateLogDisplayName();
     void initializeSimulation();
     void beginSimulationBatch(const QVector<Iec104ServerSimulationPoint> &points);
     void finishSimulationUpdates();
@@ -303,7 +319,8 @@ private:
     /// 按上次成功导入的文件重建模拟点表；文件缺失时保持空点表且不报错。
     void restoreLastPointTable();
     enum Phase { Stopped, Starting, Listening, Stopping };
-    bool applyConfiguration(const QString &port, const QString &maximum);
+    bool validateConfiguration(int port, int maximum);
+    void applyConfiguration(int port, int maximum);
     void invalidateControlMappingForFeedback(int feedbackIoa, int actualPointType);
     bool fail(const QString &message, const PowerComm::Error *error = nullptr);
     void event(const QString &message);
@@ -334,6 +351,7 @@ private:
     Iec104ServerPointFilter m_filter;
     Iec104ServerFeedbackFilter m_feedbackFilter;
     Iec104ServerSessionModel m_sessions;
+    QString m_sendTargetKey = QStringLiteral("0");
     QSet<quint64> m_sessionsWithBusinessData;
     CommunicationLogController m_log;
     Iec104ConformanceMatrix m_conformanceMatrix;
@@ -423,6 +441,7 @@ private:
     /// 不能复用 m_error（赋值失败等运行期错误会让停止后误报启动失败）。
     QString m_startError;
     QString m_status;
+    QTimer m_commandDismissTimer;
     bool m_commandVisible = false;
     bool m_commandApplied = false;
     bool m_commandRejected = false;

@@ -10,6 +10,8 @@ Item {
     readonly property CommunicationLogController clientLogController: clientPage.controller.logController
     readonly property var clientLogControllers: clientPage.connections.logControllers
     readonly property CommunicationLogController serverLogController: serverPage.controller.logController
+    readonly property var serverLogControllers: serverPage.instances.logControllers
+    readonly property var diagnosticLogControllers: clientLogControllers.concat(serverLogControllers)
     signal toolRequested(string toolKey)
 
     function openDocumentation() {
