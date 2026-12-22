@@ -89,5 +89,8 @@ CMakeUserPresets.json
 .env.*
 !.env.example
 
+# Local assistant state
+/.workbuddy/
+
 # Local archive used to import the vendored LibreDWG source snapshot.
 3rdparty/libredwg/*.tar.xz
