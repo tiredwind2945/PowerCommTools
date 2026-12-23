@@ -4,6 +4,7 @@
 
 #include <powercomm/data/parser/pointtableparser.h>
 #include <powercomm/data/parser/rcdparser.h>
+#include <powercomm/data/parser/xlsxparser.h>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -20,6 +21,7 @@
 #include <QtConcurrentRun>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
 constexpr int TypeYx = int(Iec104Shared::PointType::Yx);
@@ -41,8 +43,11 @@ int inferredPointNoBase(const Points &points, PointNo pointNo)
 
 QString formatBaseInfo(const Iec104PointBaseInfo &info)
 {
-    if (info.count == 0 || info.base < 0)
+    if (info.count == 0)
         return {};
+    if (info.base < 0)
+        return QCoreApplication::translate("Iec104PointImporter", "%1:绝对 IOA，%2点")
+            .arg(info.typeLabel).arg(info.count);
     QString s = QCoreApplication::translate("Iec104PointImporter", "%1:%2基").arg(info.typeLabel).arg(info.base);
     if (info.hasDeclaredStartIoa)
         s += QCoreApplication::translate("Iec104PointImporter", "(表头%1)").arg(info.declaredStartIoa);
@@ -297,7 +302,9 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
     }
     CsvPointTableOptions options;
     options.encoding = encoding.toLatin1();
-    const auto parsed = PointTableParser::parse(path, options);
+    XlsxDeviceListInfo deviceList;
+    const auto parsed = excelFile ? XlsxParser::parseWithDeviceList(path, deviceList)
+                                  : PointTableParser::parse(path, options);
     if (!parsed) {
         const auto &error = parsed.error();
         // Core currently exposes CSV decoding failures through this diagnostic,
@@ -314,17 +321,15 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
         return output;
     }
     const auto &table = parsed.value();
+    const bool generatedAddresses = !deviceList.sheetName.isEmpty();
+    output.skippedRows = deviceList.invalidTypeRowCount;
     output.ignoredControls = includeControls ? 0 : table.ykPoints.size() + table.ytPoints.size();
     QHash<quint64, int> seenRows;
     QHash<quint64, QString> seenSources;
 
-    // 用于收集 Excel 的声明起始地址和基址
-    QHash<int, int> declaredBasePerType;
-    QHash<int, bool> hasDeclaredPerType;
-    QHash<int, int> countPerType;
-
     const auto append = [&](const QList<XlsxPoint> &points, const XlsxSheetImportInfo &info,
-                            int type, QVector<Iec104PointDefinition> &destination) {
+                            int type, Iec104PointBaseInfo &baseInfo,
+                            QVector<Iec104PointDefinition> &destination) {
         output.skippedRows += info.skippedRowCount();
         if (!excelFile && !points.isEmpty()
             && info.pointHeader.trimmed().compare(QStringLiteral("IOA"),
@@ -333,44 +338,44 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
                 .arg(info.pointHeader.trimmed());
             return false;
         }
-        const int pointNoBase = inferredPointNoBase(
-            points, [](const XlsxPoint &point) { return point.id; });
-        // 记录基址
-        if (excelFile && !points.isEmpty()) {
-            bool hasDeclared = std::any_of(points.cbegin(), points.cend(),
-                [](const XlsxPoint &p){ return p.startIoa > 0; });
-            int declared = -1;
-            if (hasDeclared) {
-                for (const auto &p : points) if (p.startIoa > 0) { declared = p.startIoa; break; }
+        const bool absoluteIoa = csvFile || XlsxParser::isAbsoluteIoaHeader(info.pointHeader);
+        if (!absoluteIoa && !points.isEmpty()) {
+            baseInfo.base = inferredPointNoBase(points, [](const XlsxPoint &point) { return point.id; });
+            if (points.first().startIoa > 0) {
+                baseInfo.hasDeclaredStartIoa = true;
+                baseInfo.declaredStartIoa = points.first().startIoa;
             }
-            if (type == TypeYx) { output.yxBase.base = pointNoBase; output.yxBase.hasDeclaredStartIoa = hasDeclared; output.yxBase.declaredStartIoa = declared; }
-            if (type == TypeYc) { output.ycBase.base = pointNoBase; output.ycBase.hasDeclaredStartIoa = hasDeclared; output.ycBase.declaredStartIoa = declared; }
-            if (type == TypeYk) { output.ykBase.base = pointNoBase; output.ykBase.hasDeclaredStartIoa = hasDeclared; output.ykBase.declaredStartIoa = declared; }
-            if (type == TypeYt) { output.ytBase.base = pointNoBase; output.ytBase.hasDeclaredStartIoa = hasDeclared; output.ytBase.declaredStartIoa = declared; }
         }
 
         for (const auto &point : points) {
-            const QString source = tr("%1，第 %2 行，点号 %3").arg(info.sheetName).arg(point.sourceRow).arg(point.id);
+            QString name = point.signalName.trimmed();
+            QString source;
+            if (generatedAddresses) {
+                // 设备清单经常只有“报警”“温度”等短名称，用设备和安装位置区分同名点。
+                QStringList parts{point.device, point.bayName, name};
+                parts.removeAll(QString());
+                name = tr("[模拟地址] %1").arg(parts.join(QLatin1Char('/')));
+                source = tr("%1，第 %2 行，模拟地址").arg(info.sheetName).arg(point.sourceRow);
+            } else if (absoluteIoa) {
+                source = tr("%1，第 %2 行，IOA %3").arg(info.sheetName).arg(point.sourceRow).arg(point.id);
+            } else {
+                source = tr("%1，第 %2 行，点号 %3").arg(info.sheetName).arg(point.sourceRow).arg(point.id);
+            }
             qint64 ioa = point.id;
-            if (excelFile) {
+            if (!absoluteIoa) {
                 const bool hasDeclaredBase = point.startIoa > 0;
                 const int baseIoa = hasDeclaredBase ? point.startIoa
                     : Iec104Shared::fixedSegmentBaseForType(type);
-                ioa = qint64(baseIoa) + point.id - pointNoBase;
+                ioa = qint64(baseIoa) + point.id - baseInfo.base;
                 const int maximumIoa = hasDeclaredBase ? Iec104Shared::MaximumIoa
                     : Iec104Shared::fixedSegmentLimitForType(type);
-                if (point.id < pointNoBase || ioa > maximumIoa) {
+                if (point.id < baseInfo.base || ioa > maximumIoa) {
                     ++output.skippedRows;
                     continue;
                 }
-                if (hasDeclaredBase) {
-                    declaredBasePerType[type] = point.startIoa;
-                    hasDeclaredPerType[type] = true;
-                }
             }
             if (ioa < Iec104Shared::MinimumIoa || ioa > Iec104Shared::MaximumIoa
-                || point.signalName.trimmed().isEmpty()
-                || point.signalName.size() > 80 || point.unit.size() > 16) {
+                || name.isEmpty() || name.size() > 80 || point.unit.size() > 16) {
                 output.error = tr("%1：IOA 必须为 1–16777215，名称为 1–80 字，单位不超过 16 字。").arg(source);
                 return false;
             }
@@ -378,8 +383,8 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
                 ? TypeCounter : type;
             const quint64 key = (uniqueAcrossTypes ? 0 : quint64(pointType) << 32) | quint64(ioa);
             Iec104PointDefinition definition{int(ioa), pointType,
-                                              excelFile ? point.id : -1,
-                                              point.signalName.trimmed(),
+                                              absoluteIoa || generatedAddresses ? -1 : point.id,
+                                              name,
                                               point.unit.trimmed(), source};
             if (seenRows.contains(key)) {
                 if (!excelFile) {
@@ -395,24 +400,23 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
             seenRows.insert(key, destination.size());
             seenSources.insert(key, source);
             destination.append(std::move(definition));
-            countPerType[pointType]++;
         }
         return true;
     };
-    if (!append(table.yxPoints, table.yxInfo, TypeYx, output.points)
-        || !append(table.ycPoints, table.ycInfo, TypeYc, output.points)) {
+    if (!append(table.yxPoints, table.yxInfo, TypeYx, output.yxBase, output.points)
+        || !append(table.ycPoints, table.ycInfo, TypeYc, output.ycBase, output.points)) {
         output.points.clear();
         return output;
     }
     if (includeControls) {
         seenRows.clear();
         seenSources.clear();
-        if (!append(table.ykPoints, table.ykInfo, TypeYk, output.controls)) {
+        if (!append(table.ykPoints, table.ykInfo, TypeYk, output.ykBase, output.controls)) {
             output.points.clear();
             output.controls.clear();
             return output;
         }
-        if (!append(table.ytPoints, table.ytInfo, TypeYt, output.controls)) {
+        if (!append(table.ytPoints, table.ytInfo, TypeYt, output.ytBase, output.controls)) {
             output.points.clear();
             output.controls.clear();
             return output;
@@ -434,17 +438,22 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
     }
     // 汇总基址
     if (excelFile) {
-        output.yxBase.count = countPerType.value(TypeYx, 0);
-        output.ycBase.count = countPerType.value(TypeYc, 0);
-        output.ykBase.count = countPerType.value(TypeYk, 0);
-        output.ytBase.count = countPerType.value(TypeYt, 0);
+        // 按最终保留的点统计，避免跨类型 IOA 冲突时仍计入被覆盖的点。
+        for (const auto &point : std::as_const(output.points))
+            ++(point.type == TypeYx ? output.yxBase : output.ycBase).count;
+        for (const auto &control : std::as_const(output.controls))
+            ++(control.type == TypeYk ? output.ykBase : output.ytBase).count;
         QStringList summaries;
         for (auto *info : {&output.yxBase, &output.ycBase, &output.ykBase, &output.ytBase}) {
             auto s = formatBaseInfo(*info);
             if (!s.isEmpty()) summaries << s;
         }
-        if (!summaries.isEmpty())
-            output.baseSummary = tr("Excel 基址判定：") + summaries.join(QStringLiteral(" | "));
+        if (!summaries.isEmpty()) {
+            output.baseSummary = generatedAddresses
+                ? tr("设备清单无点号，已按各类型行序生成模拟 IOA，请核对后使用。")
+                : tr("Excel 基址判定：");
+            output.baseSummary += summaries.join(QStringLiteral(" | "));
+        }
     } else if (csvFile) {
         output.baseSummary = tr("CSV 使用绝对 IOA，无基址转换，共 %1 点").arg(output.points.size() + output.controls.size());
     }

@@ -116,7 +116,7 @@ AppDialog {
         Label {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
-            text: qsTr("Excel/RCD：每个四遥分组包含点号 0 时按 0 基，否则按 1 基；Excel 表头起始地址优先，未声明时使用四遥固定分段，跳号保留地址空洞。遇到重复映射时保留最后处理的条目。CSV：地址列 IOA 是绝对地址，另需 name、type（YX/YC/YK/YT），unit 可选。同类型重复 IOA 等地址冲突或无效数据会导致整表拒绝，不会按最后一行覆盖。文件上限 32 MiB。")
+            text: qsTr("Excel 优先使用 IOA、104信息对象地址、var104 等绝对地址列。无点号设备清单按类型和行序生成地址，仅供模拟。\nExcel/RCD 点号分组含 0 时按 0 基，否则按 1 基。表头起始地址优先，默认按四遥分段。跳号保留空洞，重复映射保留最后一条。\nCSV 需 IOA、name、type（YX/YC/YK/YT），unit 可选。地址冲突或数据无效时整表拒绝。文件上限 32 MiB。")
             color: Theme.secondaryText
             font.pixelSize: Theme.fontSmall
         }

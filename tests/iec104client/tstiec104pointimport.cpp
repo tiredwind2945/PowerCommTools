@@ -7,6 +7,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QScopeGuard>
 #include <QSettings>
 #include <QStandardPaths>
@@ -40,6 +41,7 @@ private slots:
     void detectsCsvEncodingWarning_data();
     void detectsCsvEncodingWarning();
     void importsExcelAddressAndUnit();
+    void importsAbsoluteExcelAddresses();
     void importsExcelIdentifierHeaders();
     void importsRcdLikeReferenceServer();
     void importsAutomaticPointNumberingRule();
@@ -265,6 +267,70 @@ void Iec104PointImportTest::importsExcelAddressAndUnit()
     QCOMPARE(serverResult.controls.at(1).ioa, 0x6002);
 }
 
+void Iec104PointImportTest::importsAbsoluteExcelAddresses()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString path = dir.filePath(QStringLiteral("addresses.xlsx"));
+    QXlsx::Document book;
+    QVERIFY(book.addSheet(QStringLiteral("遥信")));
+    book.write(1, 1, QStringLiteral("点号"));
+    book.write(1, 2, QStringLiteral("名称"));
+    book.write(2, 1, 0);
+    book.write(2, 2, QStringLiteral("开关"));
+    QVERIFY(book.addSheet(QStringLiteral("遥测")));
+    book.write(1, 1, QStringLiteral("序号"));
+    book.write(1, 2, QStringLiteral("IOA"));
+    book.write(1, 3, QStringLiteral("监控量名称"));
+    book.write(2, 1, 0);
+    book.write(2, 2, 1);
+    book.write(2, 3, QStringLiteral("电流"));
+    book.write(3, 1, 1);
+    book.write(3, 2, QStringLiteral("0xFFFFFF"));
+    book.write(3, 3, QStringLiteral("电压"));
+    QVERIFY(book.addSheet(QStringLiteral("遥调")));
+    book.write(1, 1, QStringLiteral("104信息对象地址"));
+    book.write(1, 2, QStringLiteral("上报名称"));
+    book.write(2, 1, 1);
+    book.write(2, 2, QStringLiteral("设定"));
+    QVERIFY(book.saveAs(path));
+
+    const auto client = Iec104PointImporter::read(path, "UTF-8", 4, false, true);
+    QVERIFY2(client.error.isEmpty(), qPrintable(client.error));
+    QCOMPARE(client.points.size(), 3);
+    QCOMPARE(client.points.first().pointNo, 0);
+    QCOMPARE(client.points.at(1).ioa, 1);
+    QCOMPARE(client.points.at(1).pointNo, -1);
+    QCOMPARE(client.points.last().ioa, 0xFFFFFF);
+    QCOMPARE(client.yxBase.base, 0);
+    QCOMPARE(client.ycBase.base, -1);
+    QVERIFY(client.baseSummary.contains(QStringLiteral("绝对 IOA")));
+    QCOMPARE(client.controls.size(), 1);
+    QCOMPARE(client.controls.first().ioa, 1);
+    QCOMPARE(client.overwrittenRows, 0);
+
+    // 服务端跨类型按 IOA 去重。摘要统计最终留下的遥测和遥调。
+    const auto server = Iec104PointImporter::read(path, "UTF-8", 2, true, true);
+    QVERIFY2(server.error.isEmpty(), qPrintable(server.error));
+    QCOMPARE(server.yxBase.count, 0);
+    QCOMPARE(server.ycBase.count, 1);
+    QCOMPARE(server.ytBase.count, 1);
+    QCOMPARE(server.overwrittenRows, 2);
+    QCOMPARE(server.points.size(), 1);
+    QCOMPARE(server.points.first().ioa, 0xFFFFFF);
+    QCOMPARE(server.controls.size(), 1);
+    QCOMPARE(server.controls.first().name, QStringLiteral("设定"));
+
+    for (const int invalid : {0, 0x1000000}) {
+        book.write(2, 1, invalid);
+        QVERIFY(book.saveAs(path));
+        const auto rejected = Iec104PointImporter::read(path, "UTF-8", 10, true, true);
+        QVERIFY(!rejected.error.isEmpty());
+        QVERIFY(rejected.points.isEmpty());
+        QVERIFY(rejected.controls.isEmpty());
+    }
+}
+
 void Iec104PointImportTest::importsExcelIdentifierHeaders()
 {
     QTemporaryDir dir;
@@ -427,6 +493,32 @@ void Iec104PointImportTest::importsFrameworkFieldCorpus()
         files.append(iterator.next());
     QVERIFY2(!files.isEmpty(), qPrintable(QStringLiteral("未找到现场点表：%1").arg(corpusPath)));
 
+    struct Sample {
+        int yx;
+        int yc;
+        int yk;
+        QString firstYx;
+        QString firstYc;
+        QString firstUnit;
+        QString firstYk;
+    };
+    const QString sichuan = QStringLiteral("stations/四川时代/点表数据 (3).xlsx");
+    const QString firePanel = QStringLiteral("stations/合阳变/消防主机.xls");
+    const QString deviceList = QStringLiteral("stations/合阳变/合阳前端设备点表.xlsx");
+    bool checkedDeviceList = false;
+    QHash<QString, Sample> expected = {
+        {sichuan, {77, 80, 32, QStringLiteral("2#10KV西门红外双鉴状态"),
+                   QStringLiteral("蓄电池温度"), {}, QStringLiteral("2#10kV风机2控制")}},
+        {QStringLiteral("stations/建安两座站/建安开关站104点表-20260622.xlsx"),
+         {53, 10, 12, QStringLiteral("水浸传感器1_电缆层_水浸告警"),
+          QStringLiteral("温湿度传感器1_电缆层西_温度"), QStringLiteral("℃"),
+          QStringLiteral("风机1_35kV开关室风机1_开关")}},
+        {QStringLiteral("stations/建安两座站/南明开关站104点表-20260616.xlsx"),
+         {50, 10, 12, QStringLiteral("水浸1状态_电缆层_报警状态"),
+          QStringLiteral("电缆层温湿度1温度"), QStringLiteral("%"), QStringLiteral("吊灯壁灯")}},
+        {firePanel, {95, 0, 0, QStringLiteral("comstate"), {}, {}, {}}}
+    };
+    const QDir corpus(corpusPath);
     QStringList failures;
     for (const QString &path : std::as_const(files)) {
         const auto result = Iec104PointImporter::read(
@@ -453,9 +545,75 @@ void Iec104PointImportTest::importsFrameworkFieldCorpus()
             || clientResult.points.size() + clientResult.controls.size() == 0) {
             failures.append(QStringLiteral("%1（客户端）：%2")
                                 .arg(QFileInfo(path).fileName(), clientResult.error));
+            continue;
+        }
+
+        const QString relativePath = corpus.relativeFilePath(path);
+        if (relativePath == deviceList) {
+            for (const auto *side : {&result, &clientResult}) {
+                QCOMPARE(side->yxBase.count, 61);
+                QCOMPARE(side->ycBase.count, 83);
+                QCOMPARE(side->ykBase.count, 24);
+                QCOMPARE(side->ytBase.count, 18);
+                QCOMPARE(side->points.size(), 144);
+                QCOMPARE(side->controls.size(), 42);
+                QCOMPARE(side->skippedRows, 2);
+                QCOMPARE(side->overwrittenRows, 0);
+                QVERIFY(side->baseSummary.contains(QStringLiteral("模拟 IOA")));
+                QCOMPARE(side->points.first().ioa, 1);
+                QCOMPARE(side->points.first().pointNo, -1);
+                QVERIFY(side->points.first().name.contains(QStringLiteral("围墙1/报警")));
+                QCOMPARE(side->points.at(62).ioa, 0x4002);
+                QVERIFY(side->points.at(62).name.contains(QStringLiteral("温湿度传感器1/中控舱/湿度")));
+                QCOMPARE(side->controls.first().ioa, 0x6001);
+                QCOMPARE(side->controls.at(24).ioa, 0x6201);
+                QCOMPARE(side->controls.at(24).pointNo, -1);
+                QVERIFY(side->controls.at(24).name.startsWith(QStringLiteral("[模拟地址]")));
+            }
+            checkedDeviceList = true;
+            continue;
+        }
+        if (!expected.contains(relativePath))
+            continue;
+        const auto sample = expected.take(relativePath);
+        for (const auto *side : {&result, &clientResult}) {
+            QCOMPARE(side->yxBase.count, sample.yx);
+            QCOMPARE(side->ycBase.count, sample.yc);
+            QCOMPARE(side->ykBase.count, sample.yk);
+            QCOMPARE(side->ytBase.count, 0);
+            QCOMPARE(side->points.size(), sample.yx + sample.yc);
+            QCOMPARE(side->controls.size(), sample.yk);
+            QCOMPARE(side->skippedRows, 0);
+            QCOMPARE(side->overwrittenRows, 0);
+            QCOMPARE(side->points.first().ioa, 1);
+            QCOMPARE(side->points.first().name, sample.firstYx);
+            if (relativePath == firePanel) {
+                QCOMPARE(side->points.first().pointNo, 0);
+                QCOMPARE(side->points.at(1).name, QStringLiteral("中控舱_复合探测器_火警"));
+                QCOMPARE(side->points.last().ioa, 95);
+                continue;
+            }
+            const auto &firstYc = side->points.at(sample.yx);
+            QCOMPARE(firstYc.ioa, 0x4001);
+            QCOMPARE(firstYc.name, sample.firstYc);
+            QCOMPARE(firstYc.unit, sample.firstUnit);
+            QCOMPARE(side->controls.first().ioa, 0x6001);
+            QCOMPARE(side->controls.first().name, sample.firstYk);
+            if (relativePath == sichuan) {
+                // 三组地址各跳过一个 IOA，导入后不得按行号补齐。
+                QCOMPARE(side->points.at(72).ioa, 73);
+                QCOMPARE(side->points.at(73).ioa, 75);
+                QCOMPARE(side->points.at(sample.yx + 47).ioa, 16432);
+                QCOMPARE(side->points.at(sample.yx + 48).ioa, 16434);
+                QCOMPARE(side->controls.at(28).ioa, 24605);
+                QCOMPARE(side->controls.at(29).ioa, 24607);
+            }
         }
     }
     QVERIFY2(failures.isEmpty(), qPrintable(failures.join(QLatin1Char('\n'))));
+    QVERIFY2(checkedDeviceList, qPrintable(deviceList));
+    QVERIFY2(expected.isEmpty(), qPrintable(QStringLiteral("缺少现场点表：%1")
+                                                 .arg(expected.keys().join(QStringLiteral("、")))));
 }
 
 void Iec104PointImportTest::importsFrameworkRtuSamples()

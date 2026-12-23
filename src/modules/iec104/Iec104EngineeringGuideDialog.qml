@@ -608,11 +608,11 @@ AppDialog {
                 }
                 RuleText {
                     objectName: "lbl_104_guide_point_rule"
-                    text: qsTr("点号：来自原始 Excel/RCD 点表，原样保留，允许从 0 或 1 开始，也允许跳号。CSV 只有绝对 IOA 或通信中动态发现的点没有原始点号，界面显示“—”。")
+                    text: qsTr("Excel/RCD 的原始点号可以从 0 或 1 开始，也允许跳号。只有绝对 IOA、按清单生成模拟地址或通信中动态发现的点，点号显示为“—”。")
                 }
                 RuleText {
                     objectName: "lbl_104_guide_ioa_rule"
-                    text: qsTr("IOA：IEC104 实际通信地址。它由原始点号换算或直接取自 CSV，绝不使用界面序号计算。")
+                    text: qsTr("IOA 是 IEC104 的通信地址。程序读取文件中的绝对地址、换算原始点号或按设备清单生成模拟地址，绝不使用界面序号计算。")
                 }
                 FormulaCard {
                     firstFormula: qsTr("0 基点号：IOA = BaseIOA + 点号")
@@ -648,7 +648,10 @@ AppDialog {
                 }
                 SectionTitle { text: qsTr("绝对地址") }
                 RuleText {
-                    text: qsTr("CSV 的 IOA 列是绝对地址，直接使用，不再做点号换算；没有原始点号时界面显示“—”。")
+                    text: qsTr("CSV 的 IOA 和 Excel 的 IOA、104信息对象地址、信息对象地址、104地址、var104 列直接提供绝对地址。Excel 也支持 0x 开头的十六进制地址。")
+                }
+                RuleText {
+                    text: qsTr("没有四遥分表时，可读取包含设备名称、安装位置、点类型和点名称的无点号清单。标有“[模拟地址]”的点按各类型有效行顺序编号，仅供模拟。连接现场设备前请换用已核对 IOA 的点表。")
                 }
                 SectionTitle { text: qsTr("文件与失败处理") }
                 RuleText {

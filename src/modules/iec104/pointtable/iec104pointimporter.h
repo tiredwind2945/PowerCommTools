@@ -11,7 +11,7 @@ struct Iec104PointDefinition
     int ioa = 0;
     int type = 1;
     /// 原始点表点号，原样保存、允许 0 基/1 基与跳号，不参与显示重排；
-    /// -1 表示来源只有绝对 IOA（如 CSV 的 IOA 列），无点号可用。
+    /// 仅有绝对 IOA 或从无点号清单生成模拟地址时，-1 表示没有原始点号。
     int pointNo = -1;
     QString name;
     QString unit;
@@ -20,7 +20,7 @@ struct Iec104PointDefinition
 
 struct Iec104PointBaseInfo
 {
-    int base = -1; // 0 or 1, -1 means not applicable (CSV or empty)
+    int base = -1; // 0 or 1, -1 for absolute IOA or empty groups
     bool hasDeclaredStartIoa = false;
     int declaredStartIoa = -1;
     int count = 0;
@@ -57,7 +57,7 @@ public:
 
     explicit Iec104PointImporter(QObject *parent = nullptr);
     bool loading() const { return m_loading; }
-    /// CSV 的 IOA 为绝对地址；Excel/RCD 按四遥分组自动判断点号基准：
+    /// CSV 的 IOA 和 Excel 的显式信息对象地址不做换算。Excel/RCD 点号按四遥分组判断基准：
     /// 包含点号 0 时为 0 基，否则为 1 基。Excel 表头起始地址优先于默认分段基址。
     bool load(const QUrl &url, const QString &encoding,
               int maximumPoints, bool uniqueAcrossTypes,

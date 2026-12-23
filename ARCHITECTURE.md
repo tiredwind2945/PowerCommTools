@@ -150,7 +150,8 @@ Client 的 `Iec104ConnectionModel` 在客户端模块内持有多个独立 Contr
 路径，不引入工程根；诊断包按来源上限枚举客户端日志（优先有记录的连接，未收录项写入清单），
 日志分析与排查页面跟随当前选择。
 `src/modules/iec104/pointtable` 是两端共享的点表导入与快速生成模块，编入
-`powercommtools_iec104pointtable`；使用 QtConcurrent 调度 Core 的 `PointTableParser`，
+`powercommtools_iec104pointtable`。它使用 QtConcurrent 调度 Core 的 `PointTableParser`、
+`XlsxParser::parseWithDeviceList` 和 `RcdParser`，
 负责 IOA 映射、容量和重复点等产品导入策略。快速生成在后台向用户应用数据目录写入 CSV，再复用同一导入流程。
 Client/Server 分别应用结果，彼此不依赖。
 IEC104 模块根 `CMakeLists.txt` 统一装配 `shared`、`pointtable`、`client` 和 `server` 子目录；
@@ -165,9 +166,12 @@ QML 组件（状态药丸、错误提示、表格右键复制菜单）。四遥�
 通过页面的读写钩子接入，不直接依赖服务模块。Client/Server 页面与控制器只保留各自
 场景相关的文案和字段，不重复这些规则。
 解析任务仅捕获值，页面关闭不等待文件解析；GUI 线程发布模型，服务端以导入结果替换当前点表、
-分批提交点值且完成前禁止启动监听。Excel/RCD 按四遥分组自动判定点号基准：
-包含点号 0 时按 0 基，否则按 1 基。Excel 表头起始地址优先，未声明时使用
-四遥固定分段基址；CSV 的 IOA 作为绝对地址直接使用。`Iec104PointImportResult` 新增 `baseSummary`、`yxBase/ycBase/ykBase/ytBase` 显式反馈判定结果（如 `YX:0基(表头1) 12点 | YC:1基(默认1001) 8点`），Client/Server 的 `importMessage` 直接展示，导入界面不提供地址策略选项但给出可观察的判定依据。
+分批提交点值且完成前禁止启动监听。CSV 的 IOA 和 Core 识别的 Excel 绝对地址直接使用。
+Excel/RCD 的相对点号按四遥分组判定，含点号 0 时按 0 基，否则按 1 基。
+Excel 表头起始地址优先，未声明时使用四遥固定分段。对 Core 单独识别的无点号设备清单，
+导入器按各类型有效行序生成模拟地址，在点名和导入摘要中标明来源，不将行序当作原始点号。
+`Iec104PointImportResult` 通过 `baseSummary` 和各组基址信息反馈判定结果，Client/Server 的
+`importMessage` 直接展示，导入界面不提供地址策略选项。
 RCD 导入遥信、遥测、遥控和遥调。Client 点表保留控制定义，并把同 IOA 的遥信/遥测回读显示在
 对应遥控/遥调行；累计量按 Core 的整数和 BCR 独立展示。遥信历史由客户端有界 Model 按接收
 处理顺序保存，后台导出值快照；装置时标与本机处理时间保持区分。双击控制点时由 Controller
