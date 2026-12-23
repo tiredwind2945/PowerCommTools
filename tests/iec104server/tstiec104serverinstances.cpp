@@ -208,6 +208,12 @@ void Iec104ServerInstancesTest::copyAndRestoreIndependentSettings()
         QVERIFY(first->saveSimulationOptions(options));
         QVERIFY(model.copyInstance(0, "copy", 4101));
         auto *copy = model.activeController();
+        QSettings settings;
+        settings.beginGroup("protocols/iec104/serverInstances");
+        const auto copyId = settings.value("activeId").toString();
+        QVERIFY(!copyId.isEmpty());
+        QCOMPARE(settings.value(copyId + "/simulation/schemaVersion").toInt(), 3);
+        QCOMPARE(settings.value(copyId + "/simulation/maximum").toInt(), 125);
         QVERIFY(copy != first);
         QCOMPARE(copy->listenPort(), 4101);
         QCOMPARE(copy->maximumClients(), 4);
@@ -318,8 +324,12 @@ void Iec104ServerInstancesTest::simultaneousListenersAndLifecycle()
     QVERIFY(model.selectInstance(1));
     QVERIFY(clientB.sendRemoteSelect(9999, true));
     QTRY_VERIFY(b->commandRejected());
+    QSignalSpy confirmed(&clientA, &Iec104Client::commandFinished);
     QVERIFY(clientA.sendRemoteSelect(6001, true));
     QTRY_VERIFY(a->commandVisible() && a->commandKnown());
+    QTRY_COMPARE(confirmed.count(), 1);
+    QCOMPARE(confirmed.first().at(1).toUInt(), 6001u);
+    QVERIFY(confirmed.first().at(2).toBool());
     QVERIFY(clientA.sendRemoteExecute(6001, true));
     QTRY_VERIFY(a->commandApplied());
     QCOMPARE(a->commandIoa(), 6001);

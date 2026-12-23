@@ -163,6 +163,7 @@ Iec104PointImportResult Iec104PointImporter::read(const QString &path,
     }
     const QFileInfo file(path);
     if (!file.isFile() || file.size() > 32 * 1024 * 1024) {
+        output.sourceMissing = !file.exists();
         output.error = tr("文件不存在或超过 32 MiB：%1").arg(file.fileName());
         return output;
     }

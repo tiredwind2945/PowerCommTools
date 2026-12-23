@@ -42,6 +42,20 @@ QString serverFeedbackGroup(const QString &instanceId)
     return isDefaultServer(instanceId) ? QStringLiteral("protocols/iec104/serverfeedback")
         : Iec104Shared::serverSettingsGroup(instanceId) + QStringLiteral("/feedback");
 }
+
+QVariantMap serverOptionValues(const Iec104Shared::ServerOptions &options)
+{
+    return {{QStringLiteral("port"), options.port},
+            {QStringLiteral("maximum"), options.maximumClients},
+            {QStringLiteral("interrogation"), options.automaticInterrogation},
+            {QStringLiteral("clockSync"), options.clockSync}};
+}
+
+QVariantMap serverTableValues(const QString &path, const QByteArray &digest)
+{
+    return {{QString::fromLatin1(serverPointTablePathKey), path.trimmed()},
+            {QStringLiteral("pointTableDigest"), digest}};
+}
 }
 
 namespace Iec104Shared {
@@ -137,11 +151,24 @@ ServerOptions loadServerOptions(const QString &instanceId)
 bool saveServerOptions(const ServerOptions &options, const QString &instanceId)
 {
     return SettingsService::writeVersionedGroup(
-        serverSettingsGroup(instanceId), settingsSchemaVersion,
-        {{QStringLiteral("port"), options.port},
-         {QStringLiteral("maximum"), options.maximumClients},
-         {QStringLiteral("interrogation"), options.automaticInterrogation},
-         {QStringLiteral("clockSync"), options.clockSync}});
+        serverSettingsGroup(instanceId), settingsSchemaVersion, serverOptionValues(options));
+}
+
+bool saveServerCopy(const QString &instanceId, const ServerOptions &options,
+                    const QVariantMap &simulation, const QString &path,
+                    const QByteArray &digest, const QVariantList &mappings)
+{
+    if (isDefaultServer(instanceId)) return false;
+    // 新站的设置都在同一个子树内，合并为一次同步，成功后才向列表发布。
+    auto values = serverOptionValues(options);
+    values.insert(serverTableValues(path, digest));
+    values.insert(QStringLiteral("simulation/schemaVersion"), ServerSimulationSettingsVersion);
+    for (auto it = simulation.cbegin(); it != simulation.cend(); ++it)
+        values.insert(QStringLiteral("simulation/") + it.key(), it.value());
+    if (!digest.isEmpty() && !mappings.isEmpty())
+        values.insert(QStringLiteral("feedback/") + QString::fromLatin1(digest), mappings);
+    return SettingsService::writeVersionedGroup(serverSettingsGroup(instanceId),
+                                                settingsSchemaVersion, values);
 }
 
 QString loadServerPointTablePath(const QString &instanceId)
@@ -158,9 +185,7 @@ QByteArray loadServerPointTableDigest(const QString &instanceId)
 bool saveServerPointTable(const QString &path, const QByteArray &digest, const QString &instanceId)
 {
     return SettingsService::writeVersionedGroup(
-        serverSettingsGroup(instanceId), settingsSchemaVersion,
-        {{QString::fromLatin1(serverPointTablePathKey), path.trimmed()},
-         {QStringLiteral("pointTableDigest"), digest}});
+        serverSettingsGroup(instanceId), settingsSchemaVersion, serverTableValues(path, digest));
 }
 
 QVariantList loadServerFeedbackMappings(const QByteArray &fileDigest, const QString &instanceId)

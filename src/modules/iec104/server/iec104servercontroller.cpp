@@ -100,6 +100,13 @@ Iec104ServerController::Iec104ServerController(const QString &instanceId, QObjec
             this, [this] { refreshTriage(); });
     connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ServerController::importChanged);
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
+        if (m_restoringPointTable && result.sourceMissing) {
+            // 自动恢复找不到文件时静默保留空表，手工导入同一路径仍报告错误。
+            m_restoringPointTable = false;
+            m_pendingPointTablePath.clear();
+            m_importMessage.clear();
+            return;
+        }
         if (!m_restoringPointTable && !result.encodingWarning.isEmpty())
             emit importEncodingWarning(result.encodingWarning);
         QString error = result.error;
@@ -1120,11 +1127,8 @@ bool Iec104ServerController::copySettingsFrom(const Iec104ServerController &sour
     const auto mappings = Iec104Shared::loadServerFeedbackMappings(digest, source.m_instanceId);
     const Iec104Shared::ServerOptions options{port, source.m_maximum,
                                              source.m_interrogation, source.m_clockSync};
-    if (!Iec104Shared::saveServerOptions(options, m_instanceId)
-        || !source.m_simulationOptions.save(m_instanceId)
-        || !Iec104Shared::saveServerPointTable(source.m_savedPointTablePath, digest, m_instanceId)
-        || (!mappings.isEmpty()
-            && !Iec104Shared::saveServerFeedbackMappings(digest, mappings, m_instanceId)))
+    if (!Iec104Shared::saveServerCopy(m_instanceId, options, source.m_simulationOptions.toMap(),
+                                     source.m_savedPointTablePath, digest, mappings))
         return fail(tr("配置保存失败，请检查当前用户的配置写入权限。"));
     m_port = port;
     m_maximum = source.m_maximum;
@@ -1642,7 +1646,7 @@ bool Iec104ServerController::importPointTable(const QUrl &url, const QString &en
     }
     m_importMessage = tr("正在解析点表…");
     const QFileInfo fileInfo(url.toLocalFile());
-    m_pendingPointTablePath = fileInfo.absoluteFilePath();
+    m_pendingPointTablePath = m_restoringPointTable ? m_savedPointTablePath : fileInfo.absoluteFilePath();
     const bool started = m_importer.load(url, encoding,
                                          Iec104ServerPointModel::MaximumPoints, true, true);
     if (!started) {
@@ -1667,9 +1671,7 @@ void Iec104ServerController::restoreLastPointTable()
 {
     if (m_savedPointTablePath.isEmpty() || importing() || m_points.rowCount() > 0)
         return;
-    // 文件被移动或删除时保持空点表：用户手动选择即可，不把它当成启动错误。
-    if (!QFileInfo::exists(m_savedPointTablePath))
-        return;
+    // 离线网络盘上的存在性检查也可能阻塞，由导入任务在后台判断。
     m_restoringPointTable = true;
     if (!importPointTable(QUrl::fromLocalFile(m_savedPointTablePath)))
         m_restoringPointTable = false;
@@ -1772,7 +1774,10 @@ void Iec104ServerController::applyImportBatch()
     m_pointTableName = QFileInfo(m_pendingPointTablePath).fileName();
     // 整表生效后才记录路径：重启时按同一文件恢复模拟点表。
     m_savedPointTablePath = m_pendingPointTablePath;
-    if (!Iec104Shared::saveServerPointTable(m_savedPointTablePath, m_pointTableDigest, m_instanceId))
+    const bool needsSave = !m_restoringPointTable
+        || Iec104Shared::loadServerPointTableDigest(m_instanceId) != m_pointTableDigest;
+    if (needsSave && !Iec104Shared::saveServerPointTable(
+            m_savedPointTablePath, m_pointTableDigest, m_instanceId))
         m_importMessage += tr(" 点表路径保存失败，重启后可能无法恢复当前点表。");
     m_restoringPointTable = false;
     m_pendingPointTablePath.clear();

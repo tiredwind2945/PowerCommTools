@@ -53,6 +53,10 @@ QString serverSettingsGroup(const QString &instanceId);
 bool hasStoredServerOptions(const QString &instanceId = {});
 ServerOptions loadServerOptions(const QString &instanceId = {});
 bool saveServerOptions(const ServerOptions &options, const QString &instanceId = {});
+constexpr int ServerSimulationSettingsVersion = 3;
+bool saveServerCopy(const QString &instanceId, const ServerOptions &options,
+                    const QVariantMap &simulation, const QString &path,
+                    const QByteArray &digest, const QVariantList &mappings);
 
 /// 服务端最近一次成功导入的点表路径，供下次启动自动恢复；无记录时返回空串。
 /// 与客户端一致只记录路径：点表本身属于大型结构化数据，不进设置。

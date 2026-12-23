@@ -1650,10 +1650,21 @@ void Iec104ServerControllerTest::restoresLastPointTable()
     // 点表被移动或删除时保持空点表，且不产生错误事件：这不是用户本次操作的失败。
     QVERIFY(QFile::remove(path));
     Iec104ServerController missing;
-    QTest::qWait(200);
+    QSignalSpy changes(&missing, &Iec104ServerController::importChanged);
+    QTRY_VERIFY(!changes.isEmpty() && !missing.importing());
     QCOMPARE(missing.pointCount(), 0);
+    QVERIFY(missing.importMessage().isEmpty());
     QVERIFY(missing.errorText().isEmpty());
     QCOMPARE(missing.logController()->eventTotalCount(), 0);
+
+    QSignalSpy finished(&missing, &Iec104ServerController::importFinished);
+    QVERIFY(missing.importPointTable(QUrl::fromLocalFile(path)));
+    QTRY_VERIFY(!missing.importing());
+    QCOMPARE(finished.count(), 1);
+    QVERIFY(!finished.first().first().toBool());
+    QVERIFY(!missing.importMessage().isEmpty());
+    QCOMPARE(missing.errorText(), missing.importMessage());
+    QTRY_VERIFY(missing.logController()->eventTotalCount() > 0);
 }
 
 void Iec104ServerControllerTest::compactWorkspaceAndSimulationDialog()

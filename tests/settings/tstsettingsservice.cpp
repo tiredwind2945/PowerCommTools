@@ -3,8 +3,10 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QUuid>
 #include <QtTest>
 
 class SettingsServiceTest : public QObject
@@ -16,6 +18,7 @@ private slots:
     void init();
     void persistsAndMergesValues();
     void removesOnlyRequestedGroup();
+    void nativeSelectionAndRemoval();
     void migratesLegacyGroupAndAddsSchemaVersion();
     void rejectsInvalidGroupsAndVersions();
     void reportsBackendWriteFailure();
@@ -71,6 +74,37 @@ void SettingsServiceTest::removesOnlyRequestedGroup()
     QCOMPARE(SettingsService::readGroup("servers/ab"), values);
 }
 
+void SettingsServiceTest::nativeSelectionAndRemoval()
+{
+    // Windows 走当前用户注册表，使用独立的应用名，清理时只移除本次测试的设置。
+    const auto appName = QCoreApplication::applicationName();
+    const auto format = QSettings::defaultFormat();
+    QCoreApplication::setApplicationName(QUuid::createUuid().toString(QUuid::WithoutBraces));
+    QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, m_writablePath);
+    QSettings::setDefaultFormat(QSettings::NativeFormat);
+    const auto restore = qScopeGuard([&] {
+        QSettings().clear();
+        QSettings::setDefaultFormat(format);
+        QCoreApplication::setApplicationName(appName);
+    });
+    const QString group = QStringLiteral("protocols/iec104/serverInstances");
+    const QVariantList items{QVariantMap{{"id", "default"}, {"name", QStringLiteral("东站")}},
+                             QVariantMap{{"id", "b"}, {"name", QStringLiteral("西站")}}};
+    QVERIFY(SettingsService::writeVersionedGroup(group, 1, {{"instances", items}}));
+    QVERIFY(SettingsService::writeGroup(group + "/b", {{"port", 2405}, {"simulation/maximum", 120}}));
+    for (int i = 0; i < 10; ++i) {
+        const QString id = i % 2 ? QStringLiteral("b") : QStringLiteral("default");
+        QVERIFY(SettingsService::writeSelection(group, "activeId", id));
+        QCOMPARE(SettingsService::readGroup(group)["activeId"].toString(), id);
+    }
+    QCOMPARE(SettingsService::readGroup(group)["instances"].toList(), items);
+    QVERIFY(SettingsService::removeGroup(group + "/b"));
+    QSettings settings;
+    settings.beginGroup(group);
+    QVERIFY(!settings.childGroups().contains("b"));
+    QCOMPARE(settings.value("instances").toList(), items);
+}
+
 void SettingsServiceTest::migratesLegacyGroupAndAddsSchemaVersion()
 {
     QVERIFY(SettingsService::writeGroup(
@@ -93,6 +127,9 @@ void SettingsServiceTest::migratesLegacyGroupAndAddsSchemaVersion()
 
 void SettingsServiceTest::rejectsInvalidGroupsAndVersions()
 {
+    QVERIFY(!SettingsService::writeSelection("", "activeId", "a"));
+    QVERIFY(!SettingsService::writeSelection("servers", "", "a"));
+    QVERIFY(!SettingsService::writeSelection("servers", "activeId", ""));
     QVERIFY(SettingsService::readGroup(QString()).isEmpty());
     QVERIFY(!SettingsService::writeGroup(QStringLiteral("  "),
                                          {{QStringLiteral("value"), 1}}));
@@ -112,6 +149,7 @@ void SettingsServiceTest::reportsBackendWriteFailure()
     blocker.close();
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, blockedPath);
 
+    QVERIFY(!SettingsService::writeSelection("servers", "activeId", "b"));
     QVERIFY(!SettingsService::writeGroup(
         QStringLiteral("protocols/iec104/client"),
         {{QStringLiteral("serverPort"), 2404}}));

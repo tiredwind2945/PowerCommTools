@@ -37,7 +37,9 @@ IEC61850 服务端同样只记录最近成功加载的模型文件路径，不�
 
 - 分组名和键名不能为空。
 - 写入只更新传入的键，保留同组内其他设置。
-- 写入后必须同步到底层存储并检查 `QSettings` 状态；调用方只能在返回成功后提示“已保存”。
+- 分组写入后调用 `sync()` 并检查 `QSettings` 状态。调用方只能在返回成功后提示“已保存”。
+- 切换 IEC104 服务端时，`writeSelection` 仅更新 `activeId`。Windows 原生注册表写入后禁用回退并回读校验，由系统安排写盘。文件后端仍调用 `sync()`。
+- 删除分组后检查父组。若仍有同名子组或值，即使 Qt 未报告错误，也按清理失败处理。
 - 配置读取后仍由所属模块进行范围和业务校验，不能把注册表或配置文件内容视为可信输入。
 
 IEC104 客户端连接列表使用版本 1：`connections` 保存最多 64 条带稳定 `id`、`name` 的连接参数
@@ -52,6 +54,8 @@ IEC104 服务端列表使用版本 1。`instances` 保存最多 8 个站的稳�
 `default` 沿用原服务端、模拟及 `protocols/iec104/serverfeedback` 分组，移除后保留兼容组。
 新站在 `protocols/iec104/serverInstances/<id>` 保存端口、最大客户端数、响应设置、点表路径和内容摘要，
 `simulation` 与 `feedback` 子组分别保存模拟参数和按文件摘要区分的反馈关联。移除新站时清理对应分组，保留原文件。
+复制服务端时先将新站设置合并为一次分组写入，成功后再更新列表。自动恢复在后台检查点表文件，
+仅在摘要变化时回写。文件缺失时保持空表，不提示启动错误。手动导入缺失文件仍会报错。
 
 IEC104 服务端数据模拟分组使用版本 3，只保存 `minimum`、`maximum`、`measurementIntervalMs`、
 `measurementChangePercent`、`measurementAmplitudePercent`、`statusChangeIntervalMs` 和 `statusChangePercent` 七项默认参数。
@@ -64,5 +68,5 @@ IEC104 服务端数据模拟分组使用版本 3，只保存 `minimum`、`maximu
 点值、随机状态、发送计数和运行标志均不持久化，重启不会自动运行。
 启动模拟时的参数写入失败只影响下次恢复，不阻断当前模拟。
 
-专项测试目标为 `settingsservicetest`，CTest 用例名为 `settingsservice`。测试使用临时 INI
-目录，不读写开发机的真实注册表或用户配置。
+专项测试目标为 `settingsservicetest`，CTest 用例名为 `settingsservice`。文件测试使用临时目录。
+原生后端用例使用独立的随机应用名，在 Windows 上访问当前用户的测试注册表项，测试结束后清除对应设置。

@@ -45,6 +45,7 @@ struct Iec104PointImportResult
     QString baseSummary; // 人类可读的汇总，如 "YX:0基(起始0) YC:1基(默认1001) ..."
     QByteArray fileDigest; // 点表内容身份，供服务端安全恢复用户配置的反馈关联。
     bool isCsvAbsolute = false; // CSV 使用绝对 IOA，无基址概念
+    bool sourceMissing = false; // 区分找不到源文件与文件格式、大小等错误。
 };
 
 // Product import policy and asynchronous scheduling; file syntax belongs to Core.

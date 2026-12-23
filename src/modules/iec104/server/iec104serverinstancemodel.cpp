@@ -185,8 +185,8 @@ bool Iec104ServerInstanceModel::selectInstance(int row)
     if (!validRow(row)) return setError(tr("服务端不存在。"));
     if (row == m_activeIndex) return setError({});
     // 切换只保存选中项，避免把其他窗口增删过的列表覆盖成当前窗口的旧副本。
-    const bool saved = SettingsService::writeGroup(listGroup,
-        {{QStringLiteral("activeId"), m_instances.at(row).id}});
+    const bool saved = SettingsService::writeSelection(
+        listGroup, QStringLiteral("activeId"), m_instances.at(row).id);
     m_activeIndex = row;
     emit activeChanged();
     // 配置只读时切换仍已生效，右键菜单、导入等后续操作应继续。

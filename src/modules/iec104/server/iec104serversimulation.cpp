@@ -10,7 +10,6 @@
 #include <numeric>
 
 namespace {
-constexpr int settingsVersion = 3;
 constexpr int statusType = int(Iec104Shared::PointType::Yx);
 constexpr int measurementType = int(Iec104Shared::PointType::Yc);
 
@@ -84,14 +83,16 @@ Iec104ServerSimulationOptions Iec104ServerSimulationOptions::load(const QString 
     Iec104ServerSimulationOptions options;
     const QString settingsGroup = Iec104Shared::serverSettingsGroup(instanceId) + QStringLiteral("/simulation");
     // 旧版本缺少的比例和幅度补用默认值，保留已保存参数，下一次保存写入版本 3。
-    fromMap(SettingsService::readVersionedGroup(settingsGroup, settingsVersion), &options);
+    fromMap(SettingsService::readVersionedGroup(
+                settingsGroup, Iec104Shared::ServerSimulationSettingsVersion), &options);
     return options;
 }
 
 bool Iec104ServerSimulationOptions::save(const QString &instanceId) const
 {
     const QString settingsGroup = Iec104Shared::serverSettingsGroup(instanceId) + QStringLiteral("/simulation");
-    return SettingsService::writeVersionedGroup(settingsGroup, settingsVersion, toMap());
+    return SettingsService::writeVersionedGroup(
+        settingsGroup, Iec104Shared::ServerSimulationSettingsVersion, toMap());
 }
 
 Iec104ServerSimulation::Iec104ServerSimulation(QObject *parent, Clock clock)
