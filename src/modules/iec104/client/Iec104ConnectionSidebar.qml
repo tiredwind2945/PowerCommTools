@@ -54,13 +54,13 @@ Panel {
                 }
                 AppToolButton {
                     text: "+"
-                    Accessible.name: qsTr("导入点表并新建连接")
+                    Accessible.name: qsTr("新建连接")
                     objectName: "btn_104_add_connection"
                     // 达到上限后不再允许打开新建窗口，避免填完参数才被拒绝。
                     enabled: root.connections.count < root.connections.maximumCount
                     ToolTip.visible: hovered
                     ToolTip.delay: 400
-                    ToolTip.text: qsTr("导入点表并新建连接")
+                    ToolTip.text: qsTr("新建连接")
                     onClicked: editDialog.openNew()
                 }
             }
@@ -276,6 +276,6 @@ Panel {
     Iec104ConnectionDialog {
         id: editDialog
         connections: root.connections
-        onConnectionCreated: row => root.pointTableRequested(row, null)
+        onConnectionCreated: row => root.selectionRequested(row)
     }
 }

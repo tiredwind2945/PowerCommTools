@@ -116,6 +116,8 @@ void Iec104ConnectionsTest::settingsAndValidation()
     QCOMPARE(restored.activeName(), QStringLiteral("renamed"));
     QCOMPARE(restored.activeController()->commonAddress(), 65535);
     QVERIFY(!restored.activeController()->autoReconnect());
+    QTRY_COMPARE(restored.activeController()->pointDefinitionCount(), 640);
+    QVERIFY(restored.activeController()->examplePointTable());
     QVERIFY(!restored.activeController()->connected());
     QVERIFY(restored.selectConnection(0));
     QCOMPARE(restored.activeController()->commonAddress(), 17);
@@ -252,7 +254,9 @@ void Iec104ConnectionsTest::simultaneousConnectionsAndCommandTarget()
         QVERIFY(model.addConnection("second", "127.0.0.1", portB, 1));
         QVERIFY(model.selectConnection(1));
         auto *second = model.activeController();
+        QTRY_VERIFY(second->examplePointTable());
         prime(second, file);
+        QVERIFY(!second->examplePointTable());
         QVERIFY(second->connectToServer("127.0.0.1", portB));
         QTRY_VERIFY(first->connected() && second->connected());
         // The same feedback updates both the status and the imported control definition.
@@ -416,6 +420,8 @@ void Iec104ConnectionsTest::sidebarShowsBothErrorSources()
 
     QVERIFY(manager->addConnection(QStringLiteral("second"), QStringLiteral("127.0.0.1"), 2404, 1));
     QVERIFY(manager->selectConnection(1));
+    QTRY_VERIFY(manager->activeController()->examplePointTable());
+    QVERIFY(manager->activeController()->clearPointTable());
     QVERIFY(!manager->addConnection(QStringLiteral("second"), QStringLiteral("127.0.0.9"), 2405, 2));
     QVERIFY(!manager->errorText().isEmpty());
     // 未导入点表时连接：控制器级错误与列表级错误必须同时可见。
@@ -580,14 +586,17 @@ void Iec104ConnectionsTest::pageSwitchesModelsAndKeepsFilters()
     auto *address = dialog->findChild<QObject *>("le_104_server_address");
     auto *saveButton = dialog->findChild<QObject *>("btn_104_save_connection");
     QVERIFY(address); QVERIFY(saveButton);
-    address->setProperty("text", "127.0.0.3");
+    address->setProperty("text", "192.0.2.3");
     QVERIFY(QMetaObject::invokeMethod(saveButton, "clicked"));
     QCOMPARE(manager->count(), 3);
     QCOMPARE(manager->activeIndex(), 2);
-    QTRY_VERIFY(importDialog->property("visible").toBool());
-    QCOMPARE(importDialog->property("targetController").value<QObject *>(), manager->activeController());
-    QVERIFY(QMetaObject::invokeMethod(importDialog, "close"));
-    QTRY_VERIFY(!importDialog->property("visible").toBool());
+    auto *created = manager->activeController();
+    QTRY_COMPARE(created->pointDefinitionCount(), 640);
+    QCOMPARE(created->serverAddress(), QStringLiteral("192.0.2.3"));
+    QVERIFY(created->examplePointTable() && created->exampleNeedsConfirmation());
+    QVERIFY(!created->connecting() && !created->connected() && !created->retryPending());
+    QVERIFY(!importDialog->property("visible").toBool());
+    QCOMPARE(importDialog->property("targetController").value<QObject *>(), created);
     QVERIFY(!page->findChild<QObject *>("lbl_104_point_table"));
     QTRY_VERIFY(findItem("btn_104_import_point_table_0"));
     QVERIFY(QMetaObject::invokeMethod(findItem("btn_104_import_point_table_0"), "clicked"));
@@ -626,6 +635,7 @@ void Iec104ConnectionsTest::workspaceDiagnosticsIncludesEveryConnection()
     QCOMPARE(workspace->property("clientLogController").value<QObject *>(),
              manager->activeController()->logController());
     QCOMPARE(logs.at(1), manager->activeController()->logController());
+    QTRY_VERIFY(manager->activeController()->examplePointTable());
     QVERIFY(manager->removeConnection(1));
     QCOMPARE(logs.count(), 2);
     QCOMPARE(warnings.count(), 0);
@@ -666,8 +676,16 @@ void Iec104ConnectionsTest::exampleWorkspaceLifecycle()
             QVERIFY(clients->selectConnection(1));
             QVERIFY(servers->addInstance("new server", 2405));
             QCoreApplication::processEvents();
-            QCOMPARE(clients->activeController()->pointDefinitionCount(), 0);
-            QCOMPARE(servers->activeController()->pointCount(), 0);
+            auto *added = clients->activeController();
+            QTRY_COMPARE(added->pointDefinitionCount(), 640);
+            QCOMPARE(added->serverAddress(), QStringLiteral("127.0.0.2"));
+            QVERIFY(added->examplePointTable() && !added->exampleNeedsConfirmation());
+            QVERIFY(!added->connecting() && !added->connected() && !added->retryPending());
+            QCOMPARE(client->pointDefinitionCount(), 0);
+            QTRY_COMPARE(servers->activeController()->pointCount(), 640);
+            QVERIFY(servers->activeController()->examplePointTable());
+            QVERIFY(!servers->activeController()->running() && !servers->activeController()->simulationActive());
+            QCOMPARE(server->pointCount(), 0);
             QVERIFY(!clients->activeController()->importing() && !servers->activeController()->importing());
         }
         QVERIFY(!client->connecting() && !client->connected() && !client->retryPending());

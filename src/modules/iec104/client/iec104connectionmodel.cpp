@@ -1,5 +1,6 @@
 #include "iec104connectionmodel.h"
 #include "iec104connectionvalidation.h"
+#include "iec104pointimporter.h"
 #include "settingsservice.h"
 #include <QHostAddress>
 #include <QSet>
@@ -220,6 +221,8 @@ bool Iec104ConnectionModel::addConnection(const QString &name, const QString &ad
     if (!conflict.isEmpty()) return fail(conflict);
     Iec104Shared::ClientConnectionSettings settings;
     settings.serverAddress = address.trimmed(); settings.serverPort = port; settings.commonAddress = ca;
+    // 先随连接保存来源，由控制器异步恢复。即使创建后立即退出，重启也能加载示例。
+    settings.pointTablePath = Iec104PointImporter::examplePath();
     append(newId(), name.trimmed(), new Iec104ClientController(settings, this));
     // Creation does not steal focus from a command in progress or connect automatically.
     if (persist()) return true;

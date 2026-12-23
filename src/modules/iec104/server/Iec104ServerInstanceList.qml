@@ -215,6 +215,5 @@ ColumnLayout {
     Iec104ServerInstanceDialog {
         id: editDialog
         instances: root.instances
-        onInstanceCreated: root.pointTableRequested(null)
     }
 }

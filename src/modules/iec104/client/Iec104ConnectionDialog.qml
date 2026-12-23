@@ -77,7 +77,7 @@ AppDialog {
             Layout.fillWidth: true
             wrapMode: Text.Wrap
             color: Theme.secondaryText
-            text: root.editingRow < 0 ? qsTr("保存后为该连接选择点表，再手动连接。")
+            text: root.editingRow < 0 ? qsTr("保存后自动加载标准示例点表，不会自动连接。接入现场设备前请更换点表。")
                 : root.locked ? qsTr("连接或重连期间只可修改名称。")
                 : qsTr("公共地址和重连参数可在高级设置中修改。")
         }

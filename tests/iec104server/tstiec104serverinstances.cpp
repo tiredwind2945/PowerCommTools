@@ -41,6 +41,7 @@ private slots:
     }
     void init() { QSettings().clear(); }
     void listValidationAndRemoval();
+    void newInstanceRestoresExampleUntilCleared();
     void restoresValidEntriesAndRemovesOnlyTheirSettings();
     void selectionPreservesNewerList();
     void failedSavePreservesInstances();
@@ -75,6 +76,8 @@ void Iec104ServerInstancesTest::listValidationAndRemoval()
     QVERIFY(model.addInstance("north", 65535, 1));
     auto *north = model.activeController();
     QCOMPARE(north->listenPort(), 65535);
+    QTRY_VERIFY(!north->importing());
+    QVERIFY(north->examplePointTable());
     QVERIFY(!model.configureInstance(1, "south", 2404, 10));
     QVERIFY(!model.configureInstance(1, "south", 1, 0));
     QCOMPARE(model.activeName(), "north");
@@ -91,9 +94,41 @@ void Iec104ServerInstancesTest::listValidationAndRemoval()
         QVERIFY(model.addInstance(model.suggestedName(), model.suggestedPort(), 5));
     QVERIFY(!model.addInstance("extra", 6000, 5));
     QCOMPARE(model.logControllers().size(), model.maximumCount());
+    QTRY_VERIFY(!model.activeController()->importing());
     QVERIFY(model.removeInstance(model.activeIndex()));
     QVERIFY(model.activeController());
     QCOMPARE(model.count(), 7);
+}
+
+void Iec104ServerInstancesTest::newInstanceRestoresExampleUntilCleared()
+{
+    {
+        Iec104ServerInstanceModel model;
+        QVERIFY(model.addInstance("east", 2405, 3));
+        // 保存后立即关闭，即使解析还在后台运行，下一次打开也应使用示例。
+        QVERIFY(model.activeController()->importing());
+    }
+    {
+        Iec104ServerInstanceModel restored;
+        QCOMPARE(restored.activeName(), "east");
+        auto *east = restored.activeController();
+        QTRY_COMPARE(east->pointCount(), 640);
+        QVERIFY(east->examplePointTable());
+        QVERIFY(!east->running() && !east->busy() && !east->simulationActive());
+        QVERIFY(east->clearPointTable());
+        QVERIFY(restored.copyInstance(1, "copy", 2406));
+        QVERIFY(!restored.activeController()->importing());
+        QCOMPARE(restored.activeController()->pointCount(), 0);
+    }
+    Iec104ServerInstanceModel reopened;
+    QCoreApplication::processEvents();
+    for (int row : {1, 2}) {
+        QVERIFY(reopened.selectInstance(row));
+        auto *server = reopened.activeController();
+        QVERIFY(!server->importing());
+        QCOMPARE(server->pointCount(), 0);
+        QVERIFY(!server->examplePointTable());
+    }
 }
 
 void Iec104ServerInstancesTest::restoresValidEntriesAndRemovesOnlyTheirSettings()
@@ -151,6 +186,7 @@ void Iec104ServerInstancesTest::failedSavePreservesInstances()
     Iec104ServerInstanceModel model;
     QVERIFY(model.addInstance("west", 2405, 3));
     auto *west = model.activeController();
+    QTRY_VERIFY(!west->importing());
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
     const auto blocker = writeTable(dir, "not a directory");
@@ -233,6 +269,8 @@ void Iec104ServerInstancesTest::copyAndRestoreIndependentSettings()
         QVERIFY(model.configureInstance(1, "renamed", 4102, 6));
         QVERIFY(model.addInstance("other", 4103, 5));
         auto *other = model.activeController();
+        QTRY_COMPARE(other->pointCount(), 640);
+        QVERIFY(other->examplePointTable());
         QVERIFY(other->importPointTable(otherFile));
         QTRY_VERIFY(!other->importing());
         QCOMPARE(other->pointCount(), 1);
@@ -274,6 +312,7 @@ void Iec104ServerInstancesTest::simultaneousListenersAndLifecycle()
     QVERIFY(a->saveConfiguration(portA, "2"));
     QVERIFY(model.addInstance("B", portB.toInt(), 2));
     auto *b = model.activeController();
+    QTRY_VERIFY(!b->importing());
     for (auto *server : {a, b}) {
         QVERIFY(server->applyAdvancedSettings("127.0.0.1", 1).isEmpty());
         QVERIFY(server->importPointTable(file));
@@ -503,15 +542,20 @@ void Iec104ServerInstancesTest::switchesServerCards()
     QVERIFY(name->setProperty("text", QStringLiteral("西城站")));
     QVERIFY(maximum->setProperty("text", "3"));
     click("btn_104srv_save_instance");
-    QTRY_VERIFY(import->property("opened").toBool());
+    QTRY_COMPARE(model->count(), 2);
+    QTRY_VERIFY(!edit->property("visible").toBool());
+    QVERIFY(!import->property("visible").toBool());
     auto *second = model->activeController();
     QVERIFY(first != second);
     QCOMPARE(import->property("targetController").value<QObject *>(), second);
     QCOMPARE(second->listenPort(), 2405);
     QCOMPARE(second->maximumClients(), 3);
     QCOMPARE(model->activeName(), QStringLiteral("西城站"));
-    QVERIFY(QMetaObject::invokeMethod(import, "close"));
-    QTRY_VERIFY(!import->property("visible").toBool());
+    QTRY_COMPARE(second->pointCount(), 640);
+    QVERIFY(second->examplePointTable());
+    QVERIFY(!second->running() && !second->busy() && !second->simulationActive());
+    QVERIFY(!import->property("visible").toBool());
+    QCOMPARE(first->pointCount(), 0);
     QTemporaryDir dir;
     const auto file = writeTable(dir, "ioa,name,type\n1,A,YX\n16385,B,YC\n");
     QVERIFY(second->importPointTable(file));
@@ -619,6 +663,8 @@ void Iec104ServerInstancesTest::switchesServerCards()
         QVERIFY(model->addInstance(model->suggestedName(), model->suggestedPort()));
     QTRY_COMPARE(list->property("currentIndex").toInt(), model->maximumCount() - 1);
     QVERIFY(!control("btn_104srv_add_instance")->property("enabled").toBool());
+    QTRY_COMPARE(model->activeController()->pointCount(), 640);
+    QVERIFY(model->activeController()->clearPointTable());
     click("btn_104srv_listen");
     auto *quick = control("dlg_104_quick_point_table");
     QVERIFY(quick);

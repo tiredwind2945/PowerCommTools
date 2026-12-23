@@ -1,6 +1,7 @@
 #include "iec104serverinstancemodel.h"
 
 #include "iec104connectionvalidation.h"
+#include "iec104pointimporter.h"
 #include "iec104settings.h"
 #include "settingsservice.h"
 
@@ -218,14 +219,19 @@ bool Iec104ServerInstanceModel::create(const QString &name, int port, int maximu
     const Instance instance{id, name, c};
     auto proposed = m_instances;
     proposed.append(instance);
-    const bool configured = source ? c->copySettingsFrom(*source, port)
-                                   : c->saveConfiguration(QString::number(port), QString::number(maximumClients));
+    // 发布列表前记住新站的示例来源，避免用户在异步导入完成前退出而丢失默认点表。
+    const bool configured = source
+        ? c->copySettingsFrom(*source, port)
+        : c->saveConfiguration(QString::number(port), QString::number(maximumClients))
+            && Iec104Shared::saveServerPointTable(Iec104PointImporter::examplePath(), {}, id);
     if (!configured || !saveList(proposed, count())) {
         if (!configured) setError(c->errorText().isEmpty() ? tr("服务端配置保存失败。") : c->errorText());
         SettingsService::removeGroup(Iec104Shared::serverSettingsGroup(id));
         c->deleteLater();
         return false;
     }
+    if (!source)
+        c->loadExamplePointTable();
     append(instance);
     m_activeIndex = count() - 1;
     emit countChanged();

@@ -10,6 +10,7 @@ target_link_libraries(iec104connectionstest PRIVATE powercommtools_iec104client 
 add_test(NAME iec104multiconnection COMMAND iec104connectionstest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-connections-test.txt,txt)
 add_test(NAME iec104multiconnectionworkflow COMMAND iec104connectionstest
+    settingsAndValidation duplicateEndpointAcrossSavePaths persistenceFailureKeepsList sidebarShowsBothErrorSources
     simultaneousConnectionsAndCommandTarget exportBlocksRemoval pageSwitchesModelsAndKeepsFilters
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-multiconnection-workflow-test.txt,txt)
 add_test(NAME iec104quickpointtable COMMAND iec104connectionstest generatesTablesAndStartsBothPages
@@ -21,6 +22,9 @@ add_test(NAME iec104examplepointtable COMMAND iec104connectionstest
 set_tests_properties(iec104multiconnection iec104multiconnectionworkflow iec104quickpointtable
     iec104examplepointtable PROPERTIES TIMEOUT 90
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+# 侧栏错误展示用例通过已有的中文提示确认两个错误来源均可见。
+set_property(TEST iec104multiconnectionworkflow APPEND PROPERTY ENVIRONMENT
+    "LC_ALL=zh_CN.UTF-8" "LANG=zh_CN.UTF-8" "LANGUAGE=zh_CN:zh")
 if(WIN32)
     set_tests_properties(iec104multiconnection iec104multiconnectionworkflow iec104quickpointtable iec104examplepointtable
         PROPERTIES ENVIRONMENT_MODIFICATION

@@ -10,7 +10,6 @@ AppDialog {
     property int targetRow: -1
     property bool copying: false
     property string applyError: ""
-    signal instanceCreated()
     objectName: "dlg_104srv_instance"
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -61,7 +60,6 @@ AppDialog {
             return
         }
         close()
-        if (creating) instanceCreated()
     }
 
     contentItem: ColumnLayout {
@@ -91,7 +89,7 @@ AppDialog {
             Layout.fillWidth: true
             text: root.copying
                 ? qsTr("沿用“%1”的配置并重新导入点表，点值和日志不复制。").arg(root.instances.activeName)
-                : root.targetRow < 0 ? qsTr("保存后可导入点表，再手动启动监听。")
+                : root.targetRow < 0 ? qsTr("保存后自动加载 640 点标准示例点表，可在启动监听前更换。监听需手动启动。")
                 : qsTr("各服务端使用不同的端口。监听 IP 和公共地址可在高级配置中修改。")
             wrapMode: Text.Wrap
             textFormat: Text.PlainText
