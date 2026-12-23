@@ -50,6 +50,7 @@ public:
     Q_ENUM(Role)
 
     enum class PointKind { Yx = 1, Yc = 2, Yk = 3, Yt = 4, Counter = 5 };
+    static constexpr int MaximumRows = 50000;
 
     explicit Iec104DataModel(QObject *parent = nullptr);
 
@@ -66,7 +67,7 @@ public:
     bool updateSample(const PowerComm::Iec104::PointSample &sample);
 
     Q_INVOKABLE void clear();
-    void setPointDefinitions(const QVector<Iec104PointDefinition> &points);
+    void setPointDefinitions(const QVector<Iec104PointDefinition> &points, bool keepSamples = true);
     int pointDefinitionCount() const { return m_definitions.size(); }
     /// 点表定义；总召完整性只使用其中的遥信、遥测。
     const QVector<Iec104PointDefinition> &definitions() const { return m_definitions; }
@@ -82,7 +83,6 @@ public:
     static QStringList pointKindKeys();
 
 private:
-    static constexpr int MaximumRows = 50000;
     static constexpr int TrimRows = 5000;
 
     struct Row {

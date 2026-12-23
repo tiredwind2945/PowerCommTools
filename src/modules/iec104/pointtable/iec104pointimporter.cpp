@@ -59,7 +59,7 @@ QString formatBaseInfo(const Iec104PointBaseInfo &info)
 }
 
 Iec104PointImporter::Iec104PointImporter(QObject *parent)
-    : QObject(parent), m_watcher(this)
+    : QObject(parent), m_watcher(this), m_saveWatcher(this)
 {
     connect(&m_watcher, &QFutureWatcher<Iec104PointImportResult>::finished, this, [this] {
         Iec104PointImportResult result;
@@ -71,22 +71,71 @@ Iec104PointImporter::Iec104PointImporter(QObject *parent)
         m_loading = false;
         emit loadingChanged();
     });
+    connect(&m_saveWatcher, &QFutureWatcher<QString>::finished, this, [this] {
+        QString error;
+        try { error = m_saveWatcher.result(); }
+        catch (...) { error = tr("示例点表保存异常。"); }
+        m_saving = false;
+        emit exampleSaved(error.isEmpty(), error.isEmpty() ? tr("示例点表已保存。") : error);
+    });
+}
+
+QString Iec104PointImporter::examplePath()
+{
+    return QStringLiteral(":/iec104/iec104example.csv");
+}
+
+QString Iec104PointImporter::exampleName()
+{
+    return tr("IEC104 标准示例点表");
+}
+
+bool Iec104PointImporter::loadExample(int maximumPoints, bool uniqueAcrossTypes)
+{
+    return loadPath(examplePath(), QStringLiteral("UTF-8"), maximumPoints, uniqueAcrossTypes, true);
+}
+
+bool Iec104PointImporter::saveExample(const QUrl &url)
+{
+    if (m_saving) return false;
+    m_saving = true;
+    m_saveWatcher.setFuture(QtConcurrent::run([path = url.toLocalFile()] {
+        if (!path.endsWith(QStringLiteral(".csv"), Qt::CaseInsensitive))
+            return tr("请选择本地 CSV 文件。");
+        QFile source(examplePath());
+        if (!source.open(QIODevice::ReadOnly))
+            return tr("无法读取内置示例点表。");
+        const QByteArray csv = source.readAll();
+        if (csv.isEmpty() || csv.size() != source.size())
+            return tr("示例点表读取不完整。");
+        QSaveFile target(path);
+        if (!target.open(QIODevice::WriteOnly) || target.write(csv) != csv.size() || !target.commit())
+            return tr("无法保存示例点表 %1：%2")
+                .arg(QDir::toNativeSeparators(path), target.errorString());
+        return QString{};
+    }));
+    return true;
 }
 
 bool Iec104PointImporter::load(const QUrl &url, const QString &encoding, int maximumPoints,
                                bool uniqueAcrossTypes, bool includeControls)
 {
+    return loadPath(url.toLocalFile(), encoding, maximumPoints, uniqueAcrossTypes, includeControls);
+}
+
+bool Iec104PointImporter::loadPath(const QString &path, const QString &encoding, int maximumPoints,
+                                  bool uniqueAcrossTypes, bool includeControls)
+{
     if (m_loading) return false;
     m_loading = true;
-    m_watcher.setFuture(QtConcurrent::run([url, encoding, maximumPoints,
+    m_watcher.setFuture(QtConcurrent::run([path, encoding, maximumPoints,
                                            uniqueAcrossTypes, includeControls] {
-        if (!url.isLocalFile()) {
+        if (path.isEmpty()) {
             Iec104PointImportResult result;
             result.error = tr("请选择本地 XLS、XLSX、CSV 或 RCD 点表。");
             return result;
         }
-        return read(url.toLocalFile(), encoding, maximumPoints,
-                    uniqueAcrossTypes, includeControls);
+        return read(path, encoding, maximumPoints, uniqueAcrossTypes, includeControls);
     }));
     emit loadingChanged();
     return true;

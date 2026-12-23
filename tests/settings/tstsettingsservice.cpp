@@ -17,6 +17,7 @@ private slots:
     void initTestCase();
     void init();
     void persistsAndMergesValues();
+    void detectsNestedSettingsEvenWhenValueIsEmpty();
     void removesOnlyRequestedGroup();
     void nativeSelectionAndRemoval();
     void migratesLegacyGroupAndAddsSchemaVersion();
@@ -58,6 +59,16 @@ void SettingsServiceTest::persistsAndMergesValues()
     const QVariantMap saved = SettingsService::readGroup(QStringLiteral("interface"));
     QCOMPARE(saved.value(QStringLiteral("language")).toString(), QStringLiteral("en"));
     QCOMPARE(saved.value(QStringLiteral("theme")).toString(), QStringLiteral("dark"));
+}
+
+void SettingsServiceTest::detectsNestedSettingsEvenWhenValueIsEmpty()
+{
+    QVERIFY(!SettingsService::isGroupEmpty(" "));
+    QVERIFY(SettingsService::isGroupEmpty("protocols/iec104"));
+    QVERIFY(SettingsService::writeGroup("protocols/iec104/server", {{"pointTablePath", QString{}}}));
+    QVERIFY(!SettingsService::isGroupEmpty("protocols/iec104/server"));
+    QVERIFY(!SettingsService::isGroupEmpty("protocols/iec104"));
+    QVERIFY(SettingsService::isGroupEmpty("protocols/iec104/client"));
 }
 
 void SettingsServiceTest::removesOnlyRequestedGroup()

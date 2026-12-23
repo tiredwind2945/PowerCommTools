@@ -20,7 +20,7 @@ Panel {
         return controllerError + "\n" + listError
     }
     signal connectionActionRequested()
-    signal importRequested(int row)
+    signal pointTableRequested(int row, Item menuAnchor)
     signal advancedRequested()
     signal selectionRequested(int row)
     contentPadding: 12
@@ -150,12 +150,12 @@ Panel {
                                 font.pixelSize: Theme.fontSmall
                                 elide: Text.ElideMiddle
                             }
-                            AppToolButton {
-                                objectName: "btn_104_import_point_table_" + connectionDelegate.index
-                                text: connectionDelegate.pointTableName.length ? qsTr("更换点表") : qsTr("导入点表")
-                                Accessible.name: connectionDelegate.connectionName + " · " + text
+                            Iec104PointTableButton {
+                                buttonName: "btn_104_import_point_table_" + connectionDelegate.index
+                                targetName: connectionDelegate.connectionName
+                                hasTable: connectionDelegate.pointTableName.length > 0
                                 enabled: !connectionDelegate.importing
-                                onClicked: root.importRequested(connectionDelegate.index)
+                                onRequested: anchor => root.pointTableRequested(connectionDelegate.index, anchor)
                             }
                         }
                         // 自动恢复/导入失败的原因：非激活连接也要就地可见，
@@ -276,6 +276,6 @@ Panel {
     Iec104ConnectionDialog {
         id: editDialog
         connections: root.connections
-        onConnectionCreated: row => root.importRequested(row)
+        onConnectionCreated: row => root.pointTableRequested(row, null)
     }
 }

@@ -154,6 +154,11 @@ Client 的 `Iec104ConnectionModel` 在客户端模块内持有多个独立 Contr
 `XlsxParser::parseWithDeviceList` 和 `RcdParser`，
 负责 IOA 映射、容量和重复点等产品导入策略。快速生成在后台向用户应用数据目录写入 CSV，再复用同一导入流程。
 Client/Server 分别应用结果，彼此不依赖。
+两端共用编入该模块的 `src/resources/pointtables/iec104example.csv`。工作区首次装配时，
+若两端均无历史配置，首个客户端使用环回地址并与默认服务端分别异步导入示例，保持离线。
+两端各自沿用点表路径保存来源，内置资源路径表示示例，空路径表示清空。
+新建连接或服务端、恢复外部文件失败均不自动加载示例。另存示例在后台写入用户选择的 CSV，
+不改变当前点表。快速生成只在从空表连接或启动流程进入时才继续联网。
 IEC104 模块根 `CMakeLists.txt` 统一装配 `shared`、`pointtable`、`client` 和 `server` 子目录；
 上层构建只添加 IEC104 模块入口。
 `src/modules/iec104/shared` 编入 `powercommtools_iec104shared`，集中存放两端共用实现：

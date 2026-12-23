@@ -224,11 +224,10 @@ void Iec104DataModel::clear()
     endResetModel();
 }
 
-void Iec104DataModel::setPointDefinitions(const QVector<Iec104PointDefinition> &points)
+void Iec104DataModel::setPointDefinitions(const QVector<Iec104PointDefinition> &points, bool keepSamples)
 {
-    // Keep samples already received; importing descriptions never manufactures data.
-    const auto previousRows = m_rows;
-    const auto previousIndex = m_rowByKey;
+    const auto previousRows = keepSamples ? m_rows : QVector<Row>{};
+    const auto previousIndex = keepSamples ? m_rowByKey : QHash<quint64, int>{};
     beginResetModel();
     m_definitions = points;
     m_definitionByKey.clear();

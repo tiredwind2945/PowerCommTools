@@ -37,7 +37,7 @@ Item {
         if (controller.running)
             stopDialog.open()
         else if (controller.pointCount === 0)
-            quickPointTableDialog.open()
+            quickPointTableDialog.openForStart(true)
         else
             startCurrentInstance()
     }
@@ -89,6 +89,15 @@ Item {
             }
         }
     }
+    Iec104PointTableMenu {
+        id: pointTableMenu
+        targetController: controller
+        serverSide: true
+        canReplace: !controller.running && !controller.busy && !controller.importing
+            && !controller.sending && !controller.simulationActive
+        onImportRequested: importDialog.open()
+        onGenerateRequested: quickPointTableDialog.openForStart(false)
+    }
     Iec104PointImportDialog {
         id: importDialog
         targetController: controller
@@ -103,10 +112,10 @@ Item {
         targetController: controller
         serverSide: true
         onImportRequested: {
-            importDialog.startAfterImport = true
+            importDialog.startAfterImport = startAfterGeneration
             importDialog.open()
         }
-        onGenerated: root.startCurrentInstance()
+        onGenerated: if (startAfterGeneration) root.startCurrentInstance()
     }
     // 点表赋值入口：双击行或右键“赋值…”打开，模拟装置改变点值。
     Iec104ServerAssignDialog {
@@ -349,7 +358,12 @@ Item {
                             Iec104ServerInstanceList {
                                 instances: instanceModel
                                 maximumListHeight: Math.max(96, Math.min(260, listenerControls.parent.height * 0.48))
-                                onImportRequested: importDialog.open()
+                                onPointTableRequested: anchor => {
+                                    if (anchor)
+                                        pointTableMenu.openAt(anchor)
+                                    else
+                                        importDialog.open()
+                                }
                                 onAdvancedRequested: advancedDialog.open()
                                 onCollapseRequested: root.connectionPanelCollapsed = true
                             }
@@ -464,10 +478,10 @@ Item {
                                         visible: !controller.importing
                                         padding: 0
                                         // 监听中与参数编辑同一条红线：先停止监听再换表。
-                                        enabled: !controller.running && !controller.busy
+                                        enabled: pointTableMenu.canReplace
                                         Accessible.name: controller.pointTableName.length > 0
                                                          ? qsTr("更换点表") : qsTr("选择点表")
-                                        onClicked: importDialog.open()
+                                        onClicked: pointTableMenu.openAt(pointTableAction)
                                         contentItem: Item {
                                             ModernIcon {
                                                 anchors.centerIn: parent
@@ -769,6 +783,7 @@ Item {
                         ColumnLayout {
                             anchors.fill: parent
                             spacing: 0
+                            Iec104ExampleNotice { visible: controller.examplePointTable }
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.margins: 12

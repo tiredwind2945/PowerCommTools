@@ -18,6 +18,7 @@ Item {
         importDialog.importInitiated = false
         importDialog.sourceFile = ""
         importDialog.close()
+        exampleConnectionDialog.close()
         quickPointTableDialog.close()
         advancedDialog.close()
         disconnectDialog.close()
@@ -67,11 +68,18 @@ Item {
                 importDialog.startAfterImport = true
                 importDialog.open()
             } else {
-                quickPointTableDialog.open()
+                quickPointTableDialog.openForStart(true)
             }
         } else {
-            controller.connectToServer(controller.serverAddress, controller.serverPort)
+            connectCurrent()
         }
+    }
+
+    function connectCurrent() {
+        if (controller.exampleNeedsConfirmation)
+            exampleConnectionDialog.open()
+        else
+            controller.connectToServer(controller.serverAddress, controller.serverPort)
     }
 
     // 排查窗口与全屏日志互斥：全屏会把工作区收敛成日志，窗口也就没有对照对象了。
@@ -107,6 +115,32 @@ Item {
         }
     }
 
+    AppDialog {
+        id: exampleConnectionDialog
+        objectName: "dlg_104_example_connection"
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        implicitWidth: 440
+        modal: true
+        title: qsTr("使用示例点表连接远端？")
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        contentItem: Label {
+            text: qsTr("即将连接 %1:%2。示例点名和控制地址可能与现场设备不符。请先导入已核对的现场点表，或确认对端使用相同的模拟点表后再继续。")
+                .arg(controller.serverAddress).arg(controller.serverPort)
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        onAccepted: controller.connectToServer(controller.serverAddress, controller.serverPort)
+    }
+    Iec104PointTableMenu {
+        id: pointTableMenu
+        targetController: controller
+        canReplace: !controller.importing && !controller.connected && !controller.connecting
+            && !controller.retryPending && !controller.commandBusy && !controller.commandSelected
+        onImportRequested: importDialog.open()
+        onGenerateRequested: quickPointTableDialog.openForStart(false)
+    }
+
     // 导入成功即关闭对话框；摘要带到这里常驻可见，不依赖弹窗内的文字。
     Iec104PointImportDialog {
         id: importDialog
@@ -117,12 +151,13 @@ Item {
         id: quickPointTableDialog
         targetController: controller
         onImportRequested: {
-            importDialog.startAfterImport = true
+            importDialog.startAfterImport = startAfterGeneration
             importDialog.open()
         }
         onGenerated: {
             dataPanel.showToast(controller.importMessage, false, 6000)
-            controller.connectToServer(controller.serverAddress, controller.serverPort)
+            if (startAfterGeneration)
+                root.connectCurrent()
         }
     }
 
@@ -434,8 +469,7 @@ Item {
                 return
             importDialog.startAfterImport = false
             importDialog.close()
-            controller.connectToServer(
-                controller.serverAddress, controller.serverPort)
+            root.connectCurrent()
         }
         function onGeneralInterrogationCompleted(receivedCount) {
             // 总召是常用主动操作：结果必须就地可见，不只写在左侧状态行与日志里。
@@ -488,10 +522,14 @@ Item {
                     Layout.fillHeight: true
                     connections: connectionModel
                     onConnectionActionRequested: root.triggerConnectionAction()
-                    onImportRequested: row => {
+                    onPointTableRequested: (row, anchor) => {
                         if (commandDrawer.shown && !commandDrawer.closeDrawer(false))
                             return
-                        if (connectionModel.selectConnection(row))
+                        if (!connectionModel.selectConnection(row))
+                            return
+                        if (anchor)
+                            pointTableMenu.openAt(anchor)
+                        else
                             importDialog.open()
                     }
                     onAdvancedRequested: advancedDialog.open()
@@ -511,6 +549,8 @@ Item {
                     ColumnLayout {
                         anchors.fill: parent
                         spacing: 0
+
+                        Iec104ExampleNotice { visible: controller.examplePointTable }
 
                         // 与服务端数据区一致：点数、连接状态药丸与页签放在同一行。
                         RowLayout {

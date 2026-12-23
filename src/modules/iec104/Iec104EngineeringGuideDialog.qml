@@ -627,6 +627,13 @@ AppDialog {
                 documentTitle: qsTr("点表导入与地址分段")
                 summary: qsTr("规则由程序自动执行，同一份文件在客户端和模拟服务端会得到相同结果。")
 
+                SectionTitle { text: qsTr("标准示例点表") }
+                RuleText {
+                    text: qsTr("首次打开时，如果两端都没有保存过配置，默认客户端和模拟服务端会载入同一份示例点表。遥信、遥测和遥脉各 200 点，遥控和遥调各 20 点。先启动模拟服务端，再用客户端连接本机即可联调。接入现场设备前请换用已核对的现场点表。")
+                }
+                RuleText {
+                    text: qsTr("点击连接或服务端卡片中点表按钮旁的下拉箭头，可恢复示例、另存示例 CSV、快速生成或清空点表。清空后重启仍为空表。另存的 CSV 可编辑后重新导入，遥脉行使用 type=YC 和 category=IEC104_COUNTER。")
+                }
                 SectionTitle { text: qsTr("点号基准") }
                 RuleText {
                     objectName: "lbl_104_guide_import_rule"

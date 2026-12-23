@@ -22,7 +22,7 @@ struct ClientConnectionSettings
     QString localAddress;
     bool autoReconnect = true;
     int reconnectIntervalMs = 5000;
-    // 最近一次成功导入的点表文件绝对路径；空表示没有可恢复的点表。
+    // 最近一次成功导入的文件绝对路径或内置资源路径，空表示没有可恢复的点表。
     QString pointTablePath;
 };
 
@@ -73,6 +73,9 @@ bool saveServerFeedbackMappings(const QByteArray &fileDigest, const QVariantList
 QString loadPointTableDirectory();
 /// 记录最近导入点表的目录。写失败不影响导入本身，仅下次选择文件时回到默认位置。
 bool savePointTableDirectory(const QString &directory);
+
+/// 只有两端均无历史配置的工作区可以自动装入示例。显式空路径也属于用户配置。
+bool isNewWorkspace();
 
 // ---------------------------------------------------------------------------
 // 显示设置

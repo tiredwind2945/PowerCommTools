@@ -11,6 +11,7 @@ AppDialog {
     objectName: "dlg_104_quick_point_table"
     required property var targetController
     property bool serverSide: false
+    property bool startAfterGeneration: false
     property bool generationPending: false
     property string applyError: ""
     readonly property bool hasPoints: Number(statusCount.text) > 0
@@ -38,6 +39,11 @@ AppDialog {
         statusCount.selectAll()
     }
     onClosed: generationPending = false
+
+    function openForStart(start) {
+        startAfterGeneration = start
+        open()
+    }
 
     function generate() {
         if (!generateButton.enabled)
@@ -93,6 +99,13 @@ AppDialog {
             wrapMode: Text.Wrap
             text: qsTr("填 0 可跳过该类型，合计须为 1–10000 点。")
         }
+        Label {
+            Layout.fillWidth: true
+            visible: !root.startAfterGeneration && root.targetController.pointTableName.length > 0
+            text: qsTr("生成成功后将替换当前点表并重置点值。")
+            color: Theme.warningText
+            wrapMode: Text.Wrap
+        }
         GridLayout {
             Layout.fillWidth: true
             columns: 2
@@ -147,7 +160,8 @@ AppDialog {
                 id: generateButton
                 objectName: "btn_104_quick_point_table_generate"
                 primary: true
-                text: root.serverSide ? qsTr("生成并启动监听") : qsTr("生成并连接")
+                text: !root.startAfterGeneration ? qsTr("生成点表")
+                    : root.serverSide ? qsTr("生成并启动监听") : qsTr("生成并连接")
                 enabled: !root.generationPending && !root.targetController.importing
                     && root.hasPoints && statusCount.acceptableInput
                     && measurementCount.acceptableInput && counterCount.acceptableInput

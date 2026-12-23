@@ -14,6 +14,11 @@ Item {
     readonly property var diagnosticLogControllers: clientLogControllers.concat(serverLogControllers)
     signal toolRequested(string toolKey)
 
+    Component.onCompleted: {
+        if (clientPage.connections.initializeFirstConnection())
+            serverPage.controller.loadExamplePointTable()
+    }
+
     function openDocumentation() {
         engineeringGuideDialog.open()
     }

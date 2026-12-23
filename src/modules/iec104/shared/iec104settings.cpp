@@ -60,6 +60,14 @@ QVariantMap serverTableValues(const QString &path, const QByteArray &digest)
 
 namespace Iec104Shared {
 
+bool isNewWorkspace()
+{
+    // 只检查是否留有键，避免重复读取整份连接列表。显式空路径和旧版单站也属于历史配置。
+    return SettingsService::isGroupEmpty(QStringLiteral("protocols/iec104"))
+        && SettingsService::isGroupEmpty(QString::fromLatin1(clientLegacySettingsGroup))
+        && SettingsService::isGroupEmpty(QString::fromLatin1(serverLegacySettingsGroup));
+}
+
 ClientConnectionSettings loadClientConnectionSettings()
 {
     return clientConnectionSettingsFromMap(readGroup(clientSettingsGroup, clientLegacySettingsGroup));

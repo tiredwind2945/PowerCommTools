@@ -693,7 +693,8 @@ void ApplicationNavigationTest::assemblesPagesAndRoutesHomeLinks()
         QVERIFY(card->property("level").isValid());
     }
     {
-        // 服务端点表只能通过导入建立。
+        // 首次打开工作区会异步装入示例，等它完成后再验证用本地文件替换及跨页保留。
+        QTRY_VERIFY(!server->importing());
         QTemporaryDir serverPoints;
         QVERIFY(serverPoints.isValid());
         const QString serverPointPath =

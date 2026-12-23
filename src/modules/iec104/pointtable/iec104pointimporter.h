@@ -62,6 +62,11 @@ public:
     bool load(const QUrl &url, const QString &encoding,
               int maximumPoints, bool uniqueAcrossTypes,
               bool includeControls = false);
+    /// 内置来源用稳定的资源路径标识，另存的文件按普通本地点表处理。
+    static QString examplePath();
+    static QString exampleName();
+    bool loadExample(int maximumPoints, bool uniqueAcrossTypes);
+    bool saveExample(const QUrl &url);
     /// Write and import a user-local CSV using the same asynchronous lifecycle as load().
     bool generate(int statusCount, int analogCount, int counterCount);
     static Iec104PointImportResult read(const QString &path, const QString &encoding,
@@ -70,7 +75,12 @@ public:
 signals:
     void loadingChanged();
     void completed(const Iec104PointImportResult &result);
+    void exampleSaved(bool success, const QString &message);
 private:
+    bool loadPath(const QString &path, const QString &encoding, int maximumPoints,
+                  bool uniqueAcrossTypes, bool includeControls);
     bool m_loading = false;
     QFutureWatcher<Iec104PointImportResult> m_watcher;
+    bool m_saving = false;
+    QFutureWatcher<QString> m_saveWatcher;
 };

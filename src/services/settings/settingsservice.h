@@ -2,6 +2,8 @@
 #include <QStringList>
 #include <QVariantMap>
 namespace SettingsService {
+/// Includes nested keys. An invalid or unreadable group cannot be treated as unused.
+bool isGroupEmpty(const QString &group);
 QVariantMap readGroup(const QString &group);
 QVariantMap readVersionedGroup(const QString &group, int currentVersion,
                                const QStringList &legacyGroups = {});

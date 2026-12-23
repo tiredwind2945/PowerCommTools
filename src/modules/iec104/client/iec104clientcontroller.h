@@ -28,6 +28,8 @@ class Iec104ClientController : public QObject
     Q_PROPERTY(bool importing READ importing NOTIFY importChanged)
     Q_PROPERTY(QString importMessage READ importMessage NOTIFY importChanged)
     Q_PROPERTY(QString pointTableName READ pointTableName NOTIFY importChanged)
+    Q_PROPERTY(bool examplePointTable READ examplePointTable NOTIFY importChanged)
+    Q_PROPERTY(bool exampleNeedsConfirmation READ exampleNeedsConfirmation NOTIFY exampleNeedsConfirmationChanged)
     /// 上次导入点表所在目录；为空表示没有历史，选择文件时由系统对话框决定起点。
     Q_PROPERTY(QUrl pointTableFolder READ pointTableFolder NOTIFY importChanged)
 
@@ -108,10 +110,15 @@ public:
     bool importing() const { return m_importer.loading(); }
     QString importMessage() const { return m_importMessage; }
     QString pointTableName() const { return m_pointTableName; }
+    bool examplePointTable() const;
+    bool exampleNeedsConfirmation() const;
     QUrl pointTableFolder() const;
     Q_INVOKABLE bool importPointTable(
         const QUrl &url, const QString &encoding = QStringLiteral("UTF-8"));
     Q_INVOKABLE bool generatePointTable(int statusCount, int measurementCount, int counterCount);
+    Q_INVOKABLE bool loadExamplePointTable();
+    Q_INVOKABLE bool clearPointTable();
+    Q_INVOKABLE bool saveExamplePointTable(const QUrl &url);
     explicit Iec104ClientController(QObject *parent = nullptr);
     // Managed connections never read or overwrite the legacy single-client settings.
     Iec104ClientController(const Iec104Shared::ClientConnectionSettings &settings,
@@ -246,6 +253,8 @@ signals:
     /// 界面据此在成功时关闭导入对话框，失败时保留对话框就地显示原因。
     void importFinished(bool success);
     void importEncodingWarning(const QString &message);
+    void exampleNeedsConfirmationChanged();
+    void examplePointTableSaved(bool success, const QString &message);
     /// 总召成功结束（失败仍走 errorText）：界面据此给出可见完成提示，
     /// 避免结果只落在通信日志里。
     void generalInterrogationCompleted(int receivedCount);
@@ -289,6 +298,7 @@ private:
     void loadDisplaySettings();
     /// 把当前内存中的完整连接配置写回设置；成功返回 true。
     bool persistClientSettings();
+    bool canReplacePointTableOffline() const;
     /// 启动后异步恢复上次成功导入的点表；文件缺失或解析失败只提示，不产生错误事件。
     void restoreLastPointTable();
     void logEvent(const QString &summary, const QString &severity,

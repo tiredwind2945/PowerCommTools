@@ -31,6 +31,7 @@ public:
     Iec104ClientController *activeController() const;
     QString errorText() const { return m_error; }
     QVariantList logControllers() const;
+    Q_INVOKABLE bool initializeFirstConnection();
     Q_INVOKABLE bool selectConnection(int row);
     Q_INVOKABLE bool addConnection(const QString &name, const QString &address, int port, int commonAddress);
     Q_INVOKABLE bool renameConnection(int row, const QString &name);

@@ -14,7 +14,7 @@ ColumnLayout {
     readonly property bool editable: !controller.running && !controller.busy
         && !controller.importing && !controller.sending && !controller.simulationActive
     readonly property bool canAdd: instances.count < instances.maximumCount
-    signal importRequested()
+    signal pointTableRequested(Item menuAnchor)
     signal advancedRequested()
     signal collapseRequested()
     spacing: 5
@@ -154,14 +154,14 @@ ColumnLayout {
                         font.pixelSize: Theme.fontSmall
                         elide: Text.ElideMiddle
                     }
-                    AppToolButton {
-                        objectName: "btn_104srv_instance_import_" + card.index
-                        text: card.pointTableName.length ? qsTr("更换点表") : qsTr("导入点表")
-                        Accessible.name: card.instanceName + " · " + text
-                        enabled: !card.running && !card.busy && !card.importing
-                        onClicked: {
+                    Iec104PointTableButton {
+                        buttonName: "btn_104srv_instance_import_" + card.index
+                        targetName: card.instanceName
+                        hasTable: card.pointTableName.length > 0
+                        enabled: !card.running && !card.busy && !card.importing && !card.simulationActive
+                        onRequested: anchor => {
                             if (root.instances.selectInstance(card.index))
-                                root.importRequested()
+                                root.pointTableRequested(anchor)
                         }
                     }
                 }
@@ -215,6 +215,6 @@ ColumnLayout {
     Iec104ServerInstanceDialog {
         id: editDialog
         instances: root.instances
-        onInstanceCreated: root.importRequested()
+        onInstanceCreated: root.pointTableRequested(null)
     }
 }

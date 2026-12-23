@@ -73,6 +73,12 @@ Iec104ClientController::Iec104ClientController(
     , m_log(this)
 {
     connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ClientController::importChanged);
+    connect(&m_importer, &Iec104PointImporter::exampleSaved,
+            this, &Iec104ClientController::examplePointTableSaved);
+    connect(this, &Iec104ClientController::importChanged,
+            this, &Iec104ClientController::exampleNeedsConfirmationChanged);
+    connect(this, &Iec104ClientController::configurationChanged,
+            this, &Iec104ClientController::exampleNeedsConfirmationChanged);
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
         if (!m_restoringPointTable && !result.encodingWarning.isEmpty())
             emit importEncodingWarning(result.encodingWarning);
@@ -85,10 +91,16 @@ Iec104ClientController::Iec104ClientController(
         } else {
             QVector<Iec104PointDefinition> definitions = result.points;
             definitions += result.controls;
-            m_dataModel.setPointDefinitions(definitions);
-            m_savedPointTablePath = result.generatedPath.isEmpty()
+            const QString path = result.generatedPath.isEmpty()
                 ? m_pendingPointTablePath : result.generatedPath;
-            m_pointTableName = QFileInfo(m_savedPointTablePath).fileName();
+            // 仅普通文件间导入保留已收样本，示例与新生成的点表不沿用旧站的控制反馈。
+            const bool example = path == Iec104PointImporter::examplePath();
+            const bool keepSamples = result.generatedPath.isEmpty() && !example && !examplePointTable();
+            if (!keepSamples)
+                resetCommand();
+            m_dataModel.setPointDefinitions(definitions, keepSamples);
+            m_savedPointTablePath = path;
+            m_pointTableName = example ? Iec104PointImporter::exampleName() : QFileInfo(path).fileName();
             setErrorText({});
             const int counters = m_dataModel.definitionCount(Iec104DataModel::PointKind::Counter);
             m_importMessage = tr("已导入 %1 个遥信/遥测点、%2 个遥控/遥调点；未回读点显示为待接收。")
@@ -1006,7 +1018,7 @@ void Iec104ClientController::setCommandFailure(CommandFailureKind failure,
 bool Iec104ClientController::connectToServer(const QString &serverAddress,
                                              int serverPort)
 {
-    if (connected() || connecting())
+    if (connected() || connecting() || importing())
         return false;
 
     QString error;
@@ -1356,6 +1368,12 @@ void Iec104ClientController::restoreLastPointTable()
     if (m_savedPointTablePath.isEmpty() || importing()
         || m_dataModel.pointDefinitionCount() > 0)
         return;
+    if (m_savedPointTablePath == Iec104PointImporter::examplePath()) {
+        m_restoringPointTable = true;
+        if (!loadExamplePointTable())
+            m_restoringPointTable = false;
+        return;
+    }
     // 文件被移动或删除时保持空点表：用户手动选择即可，不把它当成启动错误；
     // 但原因要留在点表状态上，供连接卡片直接显示。
     if (!QFileInfo::exists(m_savedPointTablePath)) {
@@ -1780,13 +1798,29 @@ QUrl Iec104ClientController::pointTableFolder() const
     return directory.isEmpty() ? QUrl() : QUrl::fromLocalFile(directory);
 }
 
+bool Iec104ClientController::examplePointTable() const
+{
+    return pointDefinitionCount() > 0 && m_savedPointTablePath == Iec104PointImporter::examplePath();
+}
+
+bool Iec104ClientController::exampleNeedsConfirmation() const
+{
+    return examplePointTable() && !QHostAddress(m_serverAddress).isLoopback();
+}
+
+bool Iec104ClientController::canReplacePointTableOffline() const
+{
+    return !importing() && !connected() && !connecting() && !retryPending()
+        && !commandBusy() && !commandSelected();
+}
+
 bool Iec104ClientController::importPointTable(const QUrl &url, const QString &encoding)
 {
-    if (importing()) return false;
+    if (importing() || commandBusy() || commandSelected()) return false;
     m_importMessage = tr("正在解析点表…");
     const QFileInfo fileInfo(url.toLocalFile());
     m_pendingPointTablePath = fileInfo.absoluteFilePath();
-    const bool started = m_importer.load(url, encoding, 50000, false, true);
+    const bool started = m_importer.load(url, encoding, Iec104DataModel::MaximumRows, false, true);
     if (!started) {
         m_pendingPointTablePath.clear();
         return false;
@@ -1798,8 +1832,42 @@ bool Iec104ClientController::importPointTable(const QUrl &url, const QString &en
 
 bool Iec104ClientController::generatePointTable(int statusCount, int measurementCount, int counterCount)
 {
-    if (importing() || connected() || connecting() || retryPending() || pointDefinitionCount() > 0)
+    if (!canReplacePointTableOffline())
         return false;
     m_importMessage = tr("正在生成点表…");
     return m_importer.generate(statusCount, measurementCount, counterCount);
+}
+
+bool Iec104ClientController::loadExamplePointTable()
+{
+    if (!canReplacePointTableOffline())
+        return false;
+    m_importMessage = tr("正在解析点表…");
+    m_pendingPointTablePath = Iec104PointImporter::examplePath();
+    return m_importer.loadExample(Iec104DataModel::MaximumRows, false);
+}
+
+bool Iec104ClientController::clearPointTable()
+{
+    if (!canReplacePointTableOffline())
+        return false;
+    const QString previousPath = m_savedPointTablePath;
+    m_savedPointTablePath.clear();
+    if (!persistClientSettings()) {
+        m_savedPointTablePath = previousPath;
+        setErrorText(tr("连接配置保存失败，原点表已保留。"), false);
+        return false;
+    }
+    resetCommand();
+    m_dataModel.setPointDefinitions({}, false);
+    m_pointTableName.clear();
+    m_importMessage.clear();
+    setErrorText({});
+    emit importChanged();
+    return true;
+}
+
+bool Iec104ClientController::saveExamplePointTable(const QUrl &url)
+{
+    return m_importer.saveExample(url);
 }

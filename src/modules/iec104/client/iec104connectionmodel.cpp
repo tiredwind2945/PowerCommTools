@@ -34,6 +34,16 @@ Iec104ConnectionModel::Iec104ConnectionModel(QObject *parent)
     }
 }
 
+bool Iec104ConnectionModel::initializeFirstConnection()
+{
+    if (count() != 1 || !Iec104Shared::isNewWorkspace())
+        return false;
+    auto *client = activeController();
+    // 仅首次本机联调使用环回地址，后续手动恢复示例不改连接参数。
+    return client->applyServerEndpoint(QStringLiteral("127.0.0.1"), client->serverPort())
+        && client->loadExamplePointTable();
+}
+
 int Iec104ConnectionModel::rowCount(const QModelIndex &parent) const
 {
     return parent.isValid() ? 0 : count();

@@ -2,6 +2,7 @@
 #include "iec104clientcontroller.h"
 #include "iec104corecontract.h"
 #include "iec104servercontroller.h"
+#include "iec104settings.h"
 #include <xlsxdocument.h>
 #include <QDir>
 #include <QDirIterator>
@@ -9,6 +10,7 @@
 #include <QFileInfo>
 #include <QHash>
 #include <QScopeGuard>
+#include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -34,6 +36,9 @@ private slots:
     }
     void validatesWholeFile_data();
     void validatesWholeFile();
+    void validatesExamplePointTable();
+    void exportsAndReimportsExample();
+    void replacesAndClearsExample();
     void generatesReusableQuickCsv_data();
     void generatesReusableQuickCsv();
     void rejectsInvalidQuickCounts_data();
@@ -100,6 +105,147 @@ void Iec104PointImportTest::validatesWholeFile()
         QVERIFY(result.points.at(1).source.contains(QStringLiteral("3")));
         QVERIFY(!Iec104PointImporter::read(dir.filePath("points.csv"), "UTF-8", 1, unique).error.isEmpty());
     }
+}
+
+void Iec104PointImportTest::validatesExamplePointTable()
+{
+    const auto result = Iec104PointImporter::read(Iec104PointImporter::examplePath(),
+                                                   "UTF-8", 640, true, true);
+    QVERIFY2(result.error.isEmpty(), qPrintable(result.error));
+    QVERIFY(result.isCsvAbsolute);
+    QCOMPARE(result.points.size(), 600);
+    QCOMPARE(result.controls.size(), 40);
+    QCOMPARE(result.skippedRows, 0);
+    QCOMPARE(result.overwrittenRows, 0);
+    QHash<int, Iec104PointDefinition> byIoa;
+    QSet<QString> names;
+    for (const auto &point : result.points + result.controls) {
+        QVERIFY(!point.name.isEmpty());
+        byIoa.insert(point.ioa, point);
+        names.insert(point.name);
+    }
+    QCOMPARE(byIoa.size(), 640);
+    QCOMPARE(names.size(), 640);
+    using Iec104Shared::PointType;
+    const auto checkRange = [&](int first, int count, PointType type) {
+        for (int ioa = first; ioa < first + count; ++ioa) {
+            QVERIFY2(byIoa.contains(ioa), qPrintable(QString::number(ioa)));
+            QCOMPARE(byIoa.value(ioa).type, Iec104Shared::toValue(type));
+        }
+    };
+    checkRange(0x0001, 200, PointType::Yx);
+    checkRange(0x4001, 200, PointType::Yc);
+    checkRange(0x6001, 20, PointType::Yk);
+    checkRange(0x6201, 20, PointType::Yt);
+    checkRange(0x10001, 200, PointType::Counter);
+    QVERIFY(byIoa.value(1).name.contains(QStringLiteral("断路器")));
+    QCOMPARE(byIoa.value(0x4001).unit, QStringLiteral("A"));
+    QCOMPARE(byIoa.value(0x6201).unit, QStringLiteral("kV"));
+    QCOMPARE(byIoa.value(0x10001).unit, QStringLiteral("kWh"));
+}
+
+static auto isolatePointTableSettings()
+{
+    const auto clear = [] { QSettings().remove(QStringLiteral("protocols/iec104")); };
+    clear();
+    return qScopeGuard(clear);
+}
+
+void Iec104PointImportTest::exportsAndReimportsExample()
+{
+    const auto cleanup = isolatePointTableSettings();
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    Iec104ClientController client;
+    Iec104ServerController server;
+    QVERIFY(client.loadExamplePointTable());
+    QVERIFY(server.loadExamplePointTable());
+    QVERIFY(!client.clearPointTable());
+    QVERIFY(!server.clearPointTable());
+    QVERIFY(!client.generatePointTable(1, 0, 0));
+    QVERIFY(!server.generatePointTable(1, 0, 0));
+    QTRY_VERIFY(!client.importing() && !server.importing());
+    QVERIFY(client.examplePointTable() && server.examplePointTable());
+    QCOMPARE(client.pointTableName(), Iec104PointImporter::exampleName());
+    QCOMPARE(server.pointTableName(), client.pointTableName());
+    QCOMPARE(client.pointDefinitionCount(), 640);
+    QCOMPARE(server.pointCount(), 640);
+    const auto digest = Iec104Shared::loadServerPointTableDigest();
+    QVERIFY(!digest.isEmpty());
+    QVERIFY(server.setFeedbackMapping(0x6001, 1));
+
+    const QUrl copy = QUrl::fromLocalFile(dir.filePath(QStringLiteral("示例副本.csv")));
+    QSignalSpy saved(&client, &Iec104ClientController::examplePointTableSaved);
+    QVERIFY(client.saveExamplePointTable(copy));
+    QVERIFY(!client.saveExamplePointTable(copy));
+    QTRY_COMPARE(saved.size(), 1);
+    QVERIFY2(saved.first().first().toBool(), qPrintable(saved.first().last().toString()));
+    QSignalSpy failed(&server, &Iec104ServerController::examplePointTableSaved);
+    QVERIFY(server.saveExamplePointTable(QUrl::fromLocalFile(dir.filePath("missing/copy.csv"))));
+    QTRY_COMPARE(failed.size(), 1);
+    QVERIFY(!failed.first().first().toBool());
+    QVERIFY(!failed.first().last().toString().isEmpty());
+    QVERIFY(client.pointTableFolder().isEmpty());
+    QCOMPARE(Iec104Shared::loadClientConnectionSettings().pointTablePath, Iec104PointImporter::examplePath());
+    QCOMPARE(Iec104Shared::loadServerPointTablePath(), Iec104PointImporter::examplePath());
+
+    // 内容相同的本地副本可恢复反馈关联，但不应再以示例身份显示或沿用模拟样本。
+    auto *model = client.findChild<Iec104DataModel *>();
+    QVERIFY(model);
+    model->updateYx(0x6001, true, 0, {});
+    QCOMPARE(client.receivedDataCount(), 1);
+    QVERIFY(client.importPointTable(copy));
+    QVERIFY(server.importPointTable(copy));
+    QTRY_VERIFY(!client.importing() && !server.importing());
+    QVERIFY(!client.examplePointTable() && !server.examplePointTable());
+    QCOMPARE(client.pointDefinitionCount(), 640);
+    QCOMPARE(server.pointCount(), 640);
+    QCOMPARE(client.receivedDataCount(), 0);
+    QCOMPARE(Iec104Shared::loadServerPointTableDigest(), digest);
+    QCOMPARE(server.feedbackMapping(0x6001).value("ioa").toInt(), 1);
+}
+
+void Iec104PointImportTest::replacesAndClearsExample()
+{
+    const auto cleanup = isolatePointTableSettings();
+    Iec104ClientController client;
+    Iec104ServerController server;
+    auto *model = client.findChild<Iec104DataModel *>();
+    QVERIFY(model);
+    model->updateYx(1, true, 0, {});
+    QCOMPARE(client.receivedDataCount(), 1);
+    QVERIFY(client.loadExamplePointTable());
+    QVERIFY(server.loadExamplePointTable());
+    QTRY_VERIFY(!client.importing() && !server.importing());
+    QCOMPARE(client.receivedDataCount(), 0);
+    QVERIFY(server.setFeedbackMapping(0x6001, 1));
+    model->updateYx(1, true, 0, {});
+    QVERIFY(client.generatePointTable(1, 1, 1));
+    QVERIFY(server.generatePointTable(1, 1, 1));
+    QTRY_VERIFY(!client.importing() && !server.importing());
+    const auto clientPath = Iec104Shared::loadClientConnectionSettings().pointTablePath;
+    const auto serverPath = Iec104Shared::loadServerPointTablePath();
+    const auto removeGeneratedFiles = qScopeGuard([&] {
+        QFile::remove(clientPath);
+        QFile::remove(serverPath);
+    });
+    QVERIFY(!client.examplePointTable() && !server.examplePointTable());
+    QCOMPARE(client.pointDefinitionCount(), 3);
+    QCOMPARE(client.receivedDataCount(), 0);
+    QCOMPARE(server.pointCount(), 3);
+    QVERIFY(!server.feedbackMapping(0x6001).value("configured").toBool());
+    QVERIFY(!client.connected() && !client.connecting() && !server.busy() && !server.running());
+
+    model->updateYx(1, true, 0, {});
+    QVERIFY(client.clearPointTable());
+    QVERIFY(server.clearPointTable());
+    QCOMPARE(client.totalDataCount(), 0);
+    QCOMPARE(server.pointCount(), 0);
+    QVERIFY(client.pointTableName().isEmpty() && server.pointTableName().isEmpty());
+    QVERIFY(Iec104Shared::loadClientConnectionSettings().pointTablePath.isEmpty());
+    QVERIFY(Iec104Shared::loadServerPointTablePath().isEmpty());
+    QVERIFY(Iec104Shared::loadServerPointTableDigest().isEmpty());
+    QVERIFY(QFileInfo::exists(clientPath) && QFileInfo::exists(serverPath));
 }
 
 void Iec104PointImportTest::generatesReusableQuickCsv_data()
@@ -746,6 +892,10 @@ void Iec104PointImportTest::importsAndServesRealPoints()
     QVERIFY(!server.importPointTable(QUrl::fromLocalFile(path)));
     QVERIFY(client.connectToServer("127.0.0.1", port));
     QTRY_VERIFY_WITH_TIMEOUT(client.connected(), 5000);
+    QVERIFY(!client.loadExamplePointTable());
+    QVERIFY(!server.loadExamplePointTable());
+    QVERIFY(!client.clearPointTable());
+    QVERIFY(!server.clearPointTable());
     auto *model = client.realTimeDataModel();
     // 点值只能来自导入或协议，导入初值为 0：断言该值经总召进入客户端模型。
     QTRY_COMPARE_WITH_TIMEOUT(model->index(1, 0).data(Iec104DataModel::ValueRole).toString(), QStringLiteral("0"), 5000);

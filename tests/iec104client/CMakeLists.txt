@@ -14,10 +14,15 @@ add_test(NAME iec104multiconnectionworkflow COMMAND iec104connectionstest
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-multiconnection-workflow-test.txt,txt)
 add_test(NAME iec104quickpointtable COMMAND iec104connectionstest generatesTablesAndStartsBothPages
     -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-quick-point-table-test.txt,txt)
-set_tests_properties(iec104multiconnection iec104multiconnectionworkflow iec104quickpointtable PROPERTIES TIMEOUT 90
+add_test(NAME iec104examplepointtable COMMAND iec104connectionstest
+    exampleWorkspaceLifecycle exampleRespectsExistingSettings exampleLoopback exampleMenu
+    workspaceDiagnosticsIncludesEveryConnection
+    -o ${CMAKE_CURRENT_BINARY_DIR}/iec104-example-point-table-test.txt,txt)
+set_tests_properties(iec104multiconnection iec104multiconnectionworkflow iec104quickpointtable
+    iec104examplepointtable PROPERTIES TIMEOUT 90
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 if(WIN32)
-    set_tests_properties(iec104multiconnection iec104multiconnectionworkflow iec104quickpointtable
+    set_tests_properties(iec104multiconnection iec104multiconnectionworkflow iec104quickpointtable iec104examplepointtable
         PROPERTIES ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
 endif()

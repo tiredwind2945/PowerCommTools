@@ -99,6 +99,8 @@ Iec104ServerController::Iec104ServerController(const QString &instanceId, QObjec
     connect(this, &Iec104ServerController::statisticsChanged,
             this, [this] { refreshTriage(); });
     connect(&m_importer, &Iec104PointImporter::loadingChanged, this, &Iec104ServerController::importChanged);
+    connect(&m_importer, &Iec104PointImporter::exampleSaved,
+            this, &Iec104ServerController::examplePointTableSaved);
     connect(&m_importer, &Iec104PointImporter::completed, this, [this](const Iec104PointImportResult &result) {
         if (m_restoringPointTable && result.sourceMissing) {
             // 自动恢复找不到文件时静默保留空表，手工导入同一路径仍报告错误。
@@ -145,19 +147,9 @@ Iec104ServerController::Iec104ServerController(const QString &instanceId, QObjec
             && !previousDigest.isEmpty() && previousDigest != result.fileDigest
             && !Iec104Shared::loadServerFeedbackMappings(previousDigest, m_instanceId).isEmpty()
             && Iec104Shared::loadServerFeedbackMappings(result.fileDigest, m_instanceId).isEmpty();
-        m_feedbackMappings.clear();
-        m_feedbackCommands.clear();
         m_importOffset = 0;
         m_importControlOffset = 0;
-        for (auto it = m_controlTypes.cbegin(); it != m_controlTypes.cend(); ++it)
-            m_server.removeCommandMapping(it.key(), it.value());
-        for (int ioa : m_points.ioas())
-            m_server.removePoint(ioa);
-        m_controlTypes.clear();
-        m_manualTestPointIoa = 0;
-        m_points.clear();
-        emit pointsChanged();
-        clearError();
+        resetPointData();
         applyImportBatch();
     });
     updateLogDisplayName();
@@ -1636,10 +1628,67 @@ QUrl Iec104ServerController::pointTableFolder() const
     return directory.isEmpty() ? QUrl() : QUrl::fromLocalFile(directory);
 }
 
+bool Iec104ServerController::examplePointTable() const
+{
+    return !m_pointTableName.isEmpty() && m_savedPointTablePath == Iec104PointImporter::examplePath();
+}
+
+bool Iec104ServerController::canReplacePointTable() const
+{
+    return m_phase == Stopped && !importing() && !sending() && !simulationActive();
+}
+
+void Iec104ServerController::resetPointData()
+{
+    m_feedbackMappings.clear();
+    m_feedbackCommands.clear();
+    for (auto it = m_controlTypes.cbegin(); it != m_controlTypes.cend(); ++it)
+        m_server.removeCommandMapping(it.key(), it.value());
+    m_controlTypes.clear();
+    for (int ioa : m_points.ioas())
+        m_server.removePoint(ioa);
+    // 连续测试数据在模型中只有首个 IOA，Core 还保留其余地址的快照。
+    for (int index = 1; index < m_manualTestCount; ++index)
+        m_server.removePoint(m_manualTestPointIoa + index);
+    m_manualTestPointIoa = 0;
+    m_manualTestCount = 0;
+    m_pointTableDigest.clear();
+    m_points.clear();
+    emit pointsChanged();
+    clearError();
+}
+
+bool Iec104ServerController::clearPointTable()
+{
+    if (!canReplacePointTable()) return false;
+    if (!Iec104Shared::saveServerPointTable({}, {}, m_instanceId))
+        return fail(tr("点表配置保存失败，原点表未清空。"));
+    m_savedPointTablePath.clear();
+    m_pointTableName.clear();
+    m_importMessage.clear();
+    resetPointData();
+    event(tr("已清空点表。"));
+    emit importChanged();
+    return true;
+}
+
+bool Iec104ServerController::saveExamplePointTable(const QUrl &url)
+{
+    return m_importer.saveExample(url);
+}
+
+bool Iec104ServerController::loadExamplePointTable()
+{
+    if (!canReplacePointTable()) return false;
+    m_importMessage = tr("正在解析点表…");
+    m_pendingPointTablePath = Iec104PointImporter::examplePath();
+    return m_importer.loadExample(Iec104ServerPointModel::MaximumPoints, true);
+}
+
 bool Iec104ServerController::importPointTable(const QUrl &url, const QString &encoding)
 {
     if (importing()) return false;
-    if (m_phase != Stopped || sending()) {
+    if (!canReplacePointTable()) {
         m_importMessage = tr("请先停止监听，再导入模拟点表。");
         emit importChanged();
         return false;
@@ -1661,8 +1710,7 @@ bool Iec104ServerController::importPointTable(const QUrl &url, const QString &en
 
 bool Iec104ServerController::generatePointTable(int statusCount, int measurementCount, int counterCount)
 {
-    if (m_phase != Stopped || importing() || sending() || pointCount() > 0)
-        return false;
+    if (!canReplacePointTable()) return false;
     m_importMessage = tr("正在生成点表…");
     return m_importer.generate(statusCount, measurementCount, counterCount);
 }
@@ -1673,7 +1721,9 @@ void Iec104ServerController::restoreLastPointTable()
         return;
     // 离线网络盘上的存在性检查也可能阻塞，由导入任务在后台判断。
     m_restoringPointTable = true;
-    if (!importPointTable(QUrl::fromLocalFile(m_savedPointTablePath)))
+    const bool started = m_savedPointTablePath == Iec104PointImporter::examplePath()
+        ? loadExamplePointTable() : importPointTable(QUrl::fromLocalFile(m_savedPointTablePath));
+    if (!started)
         m_restoringPointTable = false;
 }
 
@@ -1771,7 +1821,8 @@ void Iec104ServerController::applyImportBatch()
     }
     m_importPoints.clear();
     m_importControls.clear();
-    m_pointTableName = QFileInfo(m_pendingPointTablePath).fileName();
+    m_pointTableName = m_pendingPointTablePath == Iec104PointImporter::examplePath()
+        ? Iec104PointImporter::exampleName() : QFileInfo(m_pendingPointTablePath).fileName();
     // 整表生效后才记录路径：重启时按同一文件恢复模拟点表。
     m_savedPointTablePath = m_pendingPointTablePath;
     const bool needsSave = !m_restoringPointTable

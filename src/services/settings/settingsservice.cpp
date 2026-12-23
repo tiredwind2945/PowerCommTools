@@ -5,6 +5,15 @@ namespace {
 const QString schemaVersionKey = QStringLiteral("schemaVersion");
 }
 
+bool SettingsService::isGroupEmpty(const QString &group)
+{
+    if (group.trimmed().isEmpty())
+        return false;
+    QSettings settings;
+    settings.beginGroup(group);
+    return settings.allKeys().isEmpty() && settings.status() == QSettings::NoError;
+}
+
 QVariantMap SettingsService::readGroup(const QString &group)
 {
     if (group.trimmed().isEmpty())

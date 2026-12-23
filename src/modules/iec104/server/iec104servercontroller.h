@@ -21,6 +21,7 @@ class Iec104ServerController : public QObject
     Q_PROPERTY(bool importing READ importing NOTIFY importChanged)
     Q_PROPERTY(QString importMessage READ importMessage NOTIFY importChanged)
     Q_PROPERTY(QString pointTableName READ pointTableName NOTIFY importChanged)
+    Q_PROPERTY(bool examplePointTable READ examplePointTable NOTIFY importChanged)
     /// 上次导入点表所在目录；为空表示没有历史，选择文件时由系统对话框决定起点。
     Q_PROPERTY(QUrl pointTableFolder READ pointTableFolder NOTIFY importChanged)
     Q_PROPERTY(bool running READ running NOTIFY stateChanged)
@@ -93,10 +94,14 @@ public:
     bool importing() const { return m_importer.loading() || m_importApplying; }
     QString importMessage() const { return m_importMessage; }
     QString pointTableName() const { return m_pointTableName; }
+    bool examplePointTable() const;
     QUrl pointTableFolder() const;
     Q_INVOKABLE bool importPointTable(
         const QUrl &url, const QString &encoding = QStringLiteral("UTF-8"));
     Q_INVOKABLE bool generatePointTable(int statusCount, int measurementCount, int counterCount);
+    Q_INVOKABLE bool loadExamplePointTable();
+    Q_INVOKABLE bool clearPointTable();
+    Q_INVOKABLE bool saveExamplePointTable(const QUrl &url);
     explicit Iec104ServerController(QObject *parent = nullptr);
     Iec104ServerController(const QString &instanceId, QObject *parent);
     void setPortValidator(std::function<QString(int)> validator)
@@ -261,6 +266,7 @@ signals:
     /// 界面据此在成功时关闭导入对话框，失败时保留对话框就地显示原因。
     void importFinished(bool success);
     void importEncodingWarning(const QString &message);
+    void examplePointTableSaved(bool success, const QString &message);
     void stateChanged();
     /// 排查结论变化（监听状态、会话或上送计数）。
     void triageChanged();
@@ -293,7 +299,7 @@ private:
     Iec104PointImporter m_importer;
     QString m_importMessage;
     QString m_pointTableName;
-    /// 本次导入的文件绝对路径：整表生效后才写入设置，供下次启动自动恢复。
+    /// 本次导入的本地文件绝对路径或示例资源路径，整表生效后才写入设置。
     QString m_pendingPointTablePath;
     /// 最近一次成功导入的点表路径；空表示没有可恢复的点表。
     QString m_savedPointTablePath;
@@ -315,6 +321,8 @@ private:
     void restoreFeedbackMappings();
     bool persistFeedbackMappings(const QHash<int, int> &mappings);
     void syncControlFeedbackValues(int feedbackIoa);
+    bool canReplacePointTable() const;
+    void resetPointData();
     void applyImportBatch();
     /// 按上次成功导入的文件重建模拟点表；文件缺失时保持空点表且不报错。
     void restoreLastPointTable();
