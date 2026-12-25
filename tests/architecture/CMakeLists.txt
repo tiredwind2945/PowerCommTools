@@ -46,6 +46,15 @@ if(POWERCOMMTOOLS_TEST_POWERSHELL)
     set_tests_properties(windowspackagecompilerreconfigure PROPERTIES TIMEOUT 180)
 endif()
 
+if(WIN32 AND POWERCOMMTOOLS_TEST_POWERSHELL)
+    add_test(NAME windowsinstallprefix
+        COMMAND "${POWERCOMMTOOLS_TEST_POWERSHELL}" -NoProfile -NonInteractive -ExecutionPolicy Bypass
+            -File "${CMAKE_CURRENT_SOURCE_DIR}/tstwindowsinstallprefix.ps1"
+            -HelperPath "${PROJECT_SOURCE_DIR}/cmake/windowsinstallprefix.ps1"
+            -TestDir "${CMAKE_CURRENT_BINARY_DIR}/windows install prefix")
+    set_tests_properties(windowsinstallprefix PROPERTIES TIMEOUT 30)
+endif()
+
 add_test(NAME iec61850linuxoutputlayout
     COMMAND ${CMAKE_COMMAND}
         -S ${CMAKE_CURRENT_SOURCE_DIR}/linuxoutputlayout

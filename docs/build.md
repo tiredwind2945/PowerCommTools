@@ -24,7 +24,7 @@ Keep `build.bat` as ASCII text with CRLF line endings so CMD can parse it regard
 
 The script builds in `.build\windows-local-<release|debug>`, independently of the preset's `.build\windows-msvc-<config>`. The total `-jobs` setting allocates parallelism across MSBuild projects and each project's MSVC tasks. Installation deploys the Qt runtime, QML modules, and `libexec\libredwg\dwg2dxf.exe` under `install`.
 
-Windows deployment reuses unchanged libraries. If the log says a file requiring an update is in use, close the application using it and rerun the script. To install separately, pass `-install-dir <directory>`; its `bin` receives the new executables and runtime without updating the original installation.
+Windows deployment reuses unchanged libraries. If an executable in the default installation is in use, `build.bat` installs the full suite and its runtime in a separate `install/windows-local-<config>-<id>/` directory and prints the new executable paths. Running tools keep their current session. An explicit `-install-dir <directory>` requires that destination to be available. If the script reports a file in use there, close the application using it or choose another destination.
 
 #### Windows Installation Layout
 

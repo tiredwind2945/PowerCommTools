@@ -32,8 +32,9 @@ install\bin\build.bat -install-dir install\alternate  :: 安装到独立目录
 `.build\windows-msvc-<config>` 互不影响。编译时在 MSBuild 项目和各项目的 MSVC 编译任务之间
 分配并行度，`-jobs` 可调整总并行规模。安装时会把 Qt 运行库、QML 模块以及
 `libexec\libredwg\dwg2dxf.exe` 一并部署到 `install`。
-Windows 部署会复用未变化的运行库；如果安装日志报告文件被占用且需要更新，请先关闭正在使用该文件的程序，再重新执行脚本。
-也可使用 `-install-dir <目录>` 将本次结果安装到另一套目录；该目录的 `bin` 包含新程序及其运行库，原安装目录不会被更新。
+Windows 部署会复用未变化的运行库。默认安装目录中的可执行文件被占用时，`build.bat` 会将完整套件及其运行库安装到独立的
+`install/windows-local-<配置>-<ID>/` 目录并打印新程序路径，正在运行的工具可继续当前会话。
+显式使用 `-install-dir <目录>` 时，如果脚本报告目标文件被占用，请关闭占用该文件的程序或选择其他目录。
 
 Windows 安装布局：
 

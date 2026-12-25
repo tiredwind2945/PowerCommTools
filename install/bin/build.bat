@@ -51,6 +51,7 @@ rem ============================================================
 rem This script is in install\bin, two levels below the repository root.
 for %%I in ("%~dp0..\..") do set "PROJECT_DIR=%%~fI"
 set "INSTALL_DIR=%PROJECT_DIR%\install"
+set "ALTERNATE_INSTALL_ARG=-AllowAlternate"
 
 set "BUILD_CONFIG=Release"
 set "CLEAN_BUILD=0"
@@ -93,6 +94,7 @@ if /i "%ARG%"=="-jobs" (
 if /i "%ARG%"=="-install-dir" (
     if "%~2"=="" goto :bad_usage
     for %%I in ("%~2") do set "INSTALL_DIR=%%~fI"
+    set "ALTERNATE_INSTALL_ARG="
     shift
     shift
     goto :parse_args
@@ -182,6 +184,11 @@ if defined TOOLCHAIN_CLEAN_ARG (
     if exist "%TOOLCHAIN_CLEAN_MARKER%" goto :fail
 )
 
+rem Check the destination before CMake starts replacing any files in it.
+set "RESOLVED_INSTALL_DIR="
+for /f "usebackq delims=" %%I in (`""%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PROJECT_DIR%\cmake\windowsinstallprefix.ps1" -InstallDir "%INSTALL_DIR%" -Configuration %BUILD_CONFIG% -Applications "%SUITE_APPS%" %ALTERNATE_INSTALL_ARG%"`) do set "RESOLVED_INSTALL_DIR=%%I"
+if not defined RESOLVED_INSTALL_DIR goto :fail
+set "INSTALL_DIR=%RESOLVED_INSTALL_DIR%"
 echo [INFO] Installing to "%INSTALL_DIR%" ...
 cmake --install "%BUILD_DIR%" %CONFIG_ARG% --prefix "%INSTALL_DIR%"
 if errorlevel 1 (
