@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Keep dependency resolution immutable until this pin is deliberately updated.
-readonly framework_pin=622531c1fb7c3de96b5b316c7b700b469d64ac59
+readonly framework_pin=1780931d35632984724f7d1414f414085e73b85d
 : "${CI_PROJECT_DIR:?}" "${CI_PIPELINE_ID:?}" "${CI_SERVER_URL:?}" "${QT_ROOT:?}"
 [[ $CI_PIPELINE_ID =~ ^[0-9]+$ ]] || { echo 'Invalid CI_PIPELINE_ID' >&2; exit 1; }
 
@@ -60,6 +60,7 @@ cmake -S . -B "$build" -G Ninja \
     -DCMAKE_CXX_STANDARD=17 \
     -DCMAKE_CXX_STANDARD_REQUIRED=ON \
     -DPOWERCOMMTOOLS_BUILD_SUITE=OFF \
+    -DPOWERCOMMTOOLS_BUILD_IEC103_APP=OFF \
     -DPOWERCOMMTOOLS_BUILD_IEC104_APP=ON \
     -DPOWERCOMMTOOLS_BUILD_IEC61850_APP=ON \
     -DPOWERCOMMTOOLS_BUILD_MODBUS_APP=ON \
