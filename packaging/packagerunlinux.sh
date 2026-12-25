@@ -86,8 +86,22 @@ archive_line="$(awk '/^__ARCHIVE_BELOW__$/ {print NR+1;exit}' "$0")"
 package_temp="$(mktemp -d "${TMPDIR:-/tmp}/powercomm_XXXXXX")"
 trap 'rm -rf -- "$package_temp"' EXIT
 tail -n +"$archive_line" "$0" | tar xz -C "$package_temp"
-"$package_temp/run.sh" "$@"
-exit $?
+# 新开的独立服务端也使用本次解压的 Qt 插件。只等待本目录登记的程序，防止 PID 复用。
+children="$package_temp/bin/powercomm-detached.pids"
+if [ -x "$package_temp/bin/PowerComm104" ]; then
+    : > "$children"
+fi
+status=0
+"$package_temp/run.sh" "$@" || status=$?
+if [ -f "$children" ]; then
+    while read -r pid; do
+        [[ "$pid" =~ ^[0-9]+$ ]] || continue
+        while [ "/proc/$pid/exe" -ef "$package_temp/bin/PowerComm104" ]; do
+            sleep 0.25
+        done
+    done < "$children"
+fi
+exit "$status"
 __ARCHIVE_BELOW__
 EOF
 tar -C "$bundle" -czf "$work/archive.tar.gz" .

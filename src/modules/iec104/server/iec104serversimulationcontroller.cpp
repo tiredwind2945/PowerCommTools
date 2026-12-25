@@ -23,7 +23,7 @@ QString Iec104ServerController::simulationStatus() const
 
 void Iec104ServerController::initializeSimulation()
 {
-    m_simulationOptions = Iec104ServerSimulationOptions::load(m_instanceId);
+    m_simulationOptions = Iec104ServerSimulationOptions::load();
     m_simulationSendTimer.setSingleShot(true);
     connect(&m_simulationSendTimer, &QTimer::timeout,
             this, &Iec104ServerController::sendNextSimulationPoint);
@@ -100,7 +100,7 @@ bool Iec104ServerController::saveSimulationOptions(const QVariantMap &options)
         return fail(tr("请检查模拟范围和周期：上下限须为有限短浮点数且下限不大于上限，"
                        "遥测周期为 1–60 秒，遥信间隔为 1–3600 秒，变化比例为 1–100% 的整数，"
                        "遥测波动幅度为量程的 0–100%。"));
-    if (!parsed.save(m_instanceId)) return fail(tr("模拟参数保存失败，请检查设置存储是否可写。"));
+    if (!parsed.save()) return fail(tr("模拟参数保存失败，请检查设置存储是否可写。"));
     clearError();
     m_simulationOptions = parsed;
     emit simulationChanged();
@@ -127,7 +127,7 @@ bool Iec104ServerController::startSimulation(const QVariantMap &options)
     m_simulationBackoffUntil = 0;
     m_simulationClock.start();
     m_simulationSummaryClock.start();
-    if (!parsed.save(m_instanceId))
+    if (!parsed.save())
         fail(tr("模拟参数保存失败，本次模拟继续运行。"));
     event(tr("开始全点表数据模拟，向所有活动主站上送（COT=3，T=%1）。")
               .arg(m_simulationTest ? 1 : 0));

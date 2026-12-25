@@ -10,8 +10,8 @@ Item {
     readonly property CommunicationLogController clientLogController: clientPage.controller.logController
     readonly property var clientLogControllers: clientPage.connections.logControllers
     readonly property CommunicationLogController serverLogController: serverPage.controller.logController
-    readonly property var serverLogControllers: serverPage.instances.logControllers
-    readonly property var diagnosticLogControllers: clientLogControllers.concat(serverLogControllers)
+    readonly property int serverPort: serverPage.controller.listenPort
+    readonly property var diagnosticLogControllers: clientLogControllers.concat([serverLogController])
     signal toolRequested(string toolKey)
 
     Component.onCompleted: {

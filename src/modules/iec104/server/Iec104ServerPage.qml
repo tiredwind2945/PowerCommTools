@@ -7,8 +7,7 @@ import PowerComm.IEC104
 
 Item {
     id: root
-    readonly property alias instances: instanceModel
-    readonly property Iec104ServerController controller: instanceModel.activeController
+    readonly property alias controller: controller
     property bool connectionPanelCollapsed: false
     property bool connectionPanelUserExpanded: false
     readonly property var columnFractions: [0.06, 0.06, 0.08, 0.10, 0.09, 0.20, 0.15, 0.11, 0.15]
@@ -26,59 +25,24 @@ Item {
     // 页面切走时收起独立窗口，避免排查窗口停在其它页面上方。
     onVisibleChanged: if (!visible) triagePopup.visible = false
 
-    function startCurrentInstance() {
-        if (instanceModel.count === 1)
-            controller.start(portField.text, maximumField.text)
-        else
-            controller.start(String(controller.listenPort), String(controller.maximumClients))
-    }
-
     function triggerListeningAction() {
         if (controller.running)
             stopDialog.open()
         else if (controller.pointCount === 0)
             quickPointTableDialog.openForStart(true)
         else
-            startCurrentInstance()
+            controller.start(portField.text, maximumField.text)
     }
 
-    Iec104ServerInstanceModel { id: instanceModel }
-
-    onControllerChanged: {
-        if (!pointView || !controller) return
-        // 同一会话号可出现在不同监听器上。切换时撤销旧页面尚未确认的操作。
-        triagePopup.visible = false
-        importDialog.startAfterImport = false
-        importDialog.importInitiated = false
-        importDialog.sourceFile = ""
-        importDialog.close()
-        quickPointTableDialog.generationPending = false
-        quickPointTableDialog.close()
-        advancedDialog.close()
-        stopDialog.close()
-        disconnectDialog.close()
-        assignDialog.close()
-        simulationDialog.close()
-        pointMenu.menu.close()
-        targetField.popup.close()
-        serverDetails.contentItem.contentY = 0
-        connectionPanelCollapsed = false
-        connectionPanelUserExpanded = false
-        pointView.scrollRevision++
-        pointView.scrollRestorePending = false
-        pointView.activeScrollTab = -1
-        pointView.scrollPositions = ({})
-        dataTabs.currentIndex = Math.max(0, controller.pointFilterType - 1)
-        pointView.activeScrollTab = dataTabs.currentIndex
-        for (let column = 0; column < pointHeader.filterFields.length; ++column) {
-            const field = pointHeader.filterFields[column]
-            if (field) field.text = controller.pointColumnFilter(column)
-        }
+    Iec104ServerController {
+        id: controller
+        Component.onCompleted: filterPoints(1)
     }
+
     Connections {
         target: controller
         function onSessionsChanged() {
-            if (instanceModel.count === 1 && controller.running && controller.activeClientCount > 0
+            if (controller.running && controller.activeClientCount > 0
                     && !root.connectionPanelUserExpanded)
                 root.connectionPanelCollapsed = true
         }
@@ -115,7 +79,7 @@ Item {
             importDialog.startAfterImport = startAfterGeneration
             importDialog.open()
         }
-        onGenerated: if (startAfterGeneration) root.startCurrentInstance()
+        onGenerated: if (startAfterGeneration) controller.start(portField.text, maximumField.text)
     }
     // 点表赋值入口：双击行或右键“赋值…”打开，模拟装置改变点值。
     Iec104ServerAssignDialog {
@@ -135,7 +99,7 @@ Item {
             if (controller.pointCount === 0)
                 return
             importDialog.close()
-            root.startCurrentInstance()
+            controller.start(portField.text, maximumField.text)
         }
     }
     // 高级配置仅在当前应用会话生效。校验失败时保留弹窗并就地提示。
@@ -345,75 +309,12 @@ Item {
                     spacing: 10
                     Panel {
                         objectName: "pnl_104srv_connection"
-                        Layout.preferredWidth: root.connectionPanelCollapsed ? 168 : 286
+                        Layout.preferredWidth: root.connectionPanelCollapsed ? 168 : 260
                         Layout.fillHeight: true
                         contentPadding: 12
-                        ColumnLayout {
-                            id: listenerControls
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            visible: !root.connectionPanelCollapsed
-                            spacing: 6
-                            Iec104ServerInstanceList {
-                                instances: instanceModel
-                                maximumListHeight: Math.max(96, Math.min(260, listenerControls.parent.height * 0.48))
-                                onPointTableRequested: anchor => {
-                                    if (anchor)
-                                        pointTableMenu.openAt(anchor)
-                                    else
-                                        importDialog.open()
-                                }
-                                onAdvancedRequested: advancedDialog.open()
-                                onCollapseRequested: root.connectionPanelCollapsed = true
-                            }
-                            RowLayout {
-                                Layout.fillWidth: true
-                                AppButton {
-                                    objectName: "btn_104srv_listen"
-                                    Layout.fillWidth: true
-                                    primary: !controller.running
-                                    text: controller.busy ? controller.stateText : controller.running ? qsTr("停止监听") : qsTr("启动监听")
-                                    enabled: !controller.busy && !controller.importing
-                                    onClicked: root.triggerListeningAction()
-                                }
-                                AppButton {
-                                    objectName: "btn_104srv_advanced"
-                                    iconName: "settings"
-                                    modernIcons: true
-                                    windowControlStyle: true
-                                    windowControlIconSize: 18
-                                    implicitWidth: 32
-                                    implicitHeight: 28
-                                    enabled: !controller.running && !controller.busy
-                                    Accessible.name: qsTr("高级配置")
-                                    ToolTip.visible: hovered
-                                    ToolTip.delay: 400
-                                    ToolTip.text: qsTr("高级配置")
-                                    onClicked: advancedDialog.open()
-                                }
-                            }
-                            Label {
-                                objectName: "lbl_104srv_effective"
-                                Layout.fillWidth: true
-                                text: (controller.running ? qsTr("监听 %1:%2 · CA %3")
-                                                          : qsTr("配置端点 %1:%2 · CA %3"))
-                                    .arg(controller.listenAddress)
-                                    .arg(controller.listenPort)
-                                    .arg(controller.commonAddress)
-                                color: Theme.mutedText
-                                font.pixelSize: Theme.fontSmall
-                                horizontalAlignment: Text.AlignHCenter
-                                elide: Text.ElideRight
-                            }
-                        }
                         ScrollView {
                             id: serverDetails
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: listenerControls.bottom
-                            anchors.topMargin: 6
-                            anchors.bottom: parent.bottom
+                            anchors.fill: parent
                             visible: !root.connectionPanelCollapsed
                             contentWidth: availableWidth
                             clip: true
@@ -421,11 +322,35 @@ Item {
                             ColumnLayout {
                                 width: serverDetails.availableWidth
                                 spacing: 7
-                                Iec104ErrorLabel { message: controller.errorText }
-                                // 单站保留直接修改参数的入口。多站通过卡片统一编辑，避免重复显示。
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Label { text: qsTr("监听参数"); color: Theme.primaryText; font.pixelSize: Theme.fontSection; font.weight: Font.Bold }
+                                    Item { Layout.fillWidth: true }
+                                    AppButton {
+                                        objectName: "btn_104srv_advanced"
+                                        iconName: "settings"
+                                        modernIcons: true
+                                        windowControlStyle: true
+                                        windowControlIconSize: 18
+                                        implicitWidth: 32
+                                        implicitHeight: 28
+                                        enabled: !controller.running && !controller.busy
+                                        Accessible.name: qsTr("高级配置")
+                                        ToolTip.visible: hovered
+                                        ToolTip.delay: 400
+                                        ToolTip.text: qsTr("高级配置")
+                                        onClicked: advancedDialog.open()
+                                    }
+                                    Iec104SidebarToggle {
+                                        objectName: "btn_104srv_connection_collapse"
+                                        collapsed: false
+                                        description: qsTr("收起监听侧栏")
+                                        onClicked: root.connectionPanelCollapsed = true
+                                    }
+                                }
                                 FormField {
                                     id: portField
-                                    visible: instanceModel.count === 1
                                     objectName: "le_104srv_port"
                                     Layout.fillWidth: true
                                     label: qsTr("端口")
@@ -434,7 +359,6 @@ Item {
                                 }
                                 FormField {
                                     id: maximumField
-                                    visible: instanceModel.count === 1
                                     objectName: "le_104srv_maximum"
                                     Layout.fillWidth: true
                                     label: qsTr("最大客户端")
@@ -445,7 +369,6 @@ Item {
                                 // 导入要求先停止监听，因此监听中禁用入口并在浮层说明原因。
                                 FormField {
                                     objectName: "lbl_104srv_point_table"
-                                    visible: instanceModel.count === 1
                                     Layout.fillWidth: true
                                     label: qsTr("点表")
                                     display: true
@@ -508,6 +431,36 @@ Item {
                                             palette.mid: Theme.divider
                                         }
                                     }
+                                }
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    AppButton {
+                                        objectName: "btn_104srv_listen"
+                                        Layout.fillWidth: true
+                                        primary: !controller.running
+                                        text: controller.busy ? controller.stateText : controller.running ? qsTr("停止监听") : qsTr("启动监听")
+                                        enabled: !controller.busy && !controller.importing
+                                        onClicked: root.triggerListeningAction()
+                                    }
+                                    // 当前生效的监听地址与公共地址：高级参数不在主表单，
+                                    // 这里常驻展示一行小字，便于现场核对。
+                                    Label {
+                                        objectName: "lbl_104srv_effective"
+                                        Layout.fillWidth: true
+                                        text: (controller.running ? qsTr("监听 %1:%2 · CA %3")
+                                                                  : qsTr("配置端点 %1:%2 · CA %3"))
+                                            .arg(controller.listenAddress)
+                                            .arg(controller.listenPort)
+                                            .arg(controller.commonAddress)
+                                        color: Theme.mutedText
+                                        font.pixelSize: Theme.fontSmall
+                                        horizontalAlignment: Text.AlignHCenter
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                                Iec104ErrorLabel {
+                                    message: controller.errorText
                                 }
                                 Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.divider }
                                 RowLayout {
@@ -788,9 +741,7 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.margins: 12
                                 Label {
-                                    text: instanceModel.count > 1
-                                        ? qsTr("端口 %1 · 数据点 %2").arg(controller.listenPort).arg(controller.pointCount)
-                                        : qsTr("数据点 %1").arg(controller.pointCount)
+                                    text: qsTr("数据点 %1").arg(controller.pointCount)
                                     color: Theme.primaryText
                                     font.pixelSize: Theme.fontSection
                                     font.weight: Font.DemiBold

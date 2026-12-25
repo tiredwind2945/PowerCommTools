@@ -21,8 +21,8 @@ struct Iec104ServerSimulationOptions
 
     QVariantMap toMap() const;
     static bool fromMap(const QVariantMap &values, Iec104ServerSimulationOptions *options);
-    static Iec104ServerSimulationOptions load(const QString &instanceId = {});
-    bool save(const QString &instanceId = {}) const;
+    static Iec104ServerSimulationOptions load();
+    bool save() const;
 };
 
 struct Iec104ServerSimulationPoint

@@ -21,6 +21,11 @@
 #include <memory>
 
 #ifdef Q_OS_WIN
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QScopeGuard>
+#include <iterator>
 #include <qt_windows.h>
 #include <shobjidl.h>
 #endif
@@ -30,6 +35,34 @@
 
 namespace {
 constexpr int GuardGraceMs = 2000;
+
+#ifdef Q_OS_WIN
+// 7-Zip 只等待 RunProgram。主程序销毁 Qt 和协议对象后，再让解压目录存活到
+// 最后一个独立窗口退出。进程 ID 可能复用，必须核对仍在运行的程序来自本次解压。
+void waitForExtractedWindows(const QString &directory)
+{
+    if (directory.isEmpty())
+        return;
+    QFile children(QDir(directory).filePath(QStringLiteral("powercomm-detached.pids")));
+    if (!children.open(QIODevice::ReadOnly))
+        return;
+    const QDir extracted(directory);
+    while (!children.atEnd()) {
+        const auto pid = children.readLine().trimmed().toUInt();
+        if (!pid || pid == GetCurrentProcessId())
+            continue;
+        const auto process = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (!process)
+            continue;
+        wchar_t path[32768];
+        DWORD length = DWORD(std::size(path));
+        if (QueryFullProcessImageNameW(process, 0, path, &length)
+            && QFileInfo(QString::fromWCharArray(path, length)).dir() == extracted)
+            WaitForSingleObject(process, INFINITE);
+        CloseHandle(process);
+    }
+}
+#endif
 
 bool dispatchOptionalWindowHook(QWindow *window, const char *signature)
 {
@@ -165,8 +198,18 @@ int runGuiApplication(int argc, char *argv[], const ApplicationLaunchConfig &con
     const std::wstring appId = (QStringLiteral("PowerComm.") + QString::fromUtf8(config.applicationName))
                                    .toStdWString();
     SetCurrentProcessExplicitAppUserModelID(appId.c_str());
+    QString extractionDirectory;
+    const auto retainPackage = qScopeGuard([&] { waitForExtractedWindows(extractionDirectory); });
 #endif
     QGuiApplication app(argc, argv);
+#ifdef Q_OS_WIN
+    if (app.arguments().contains(QStringLiteral("--self-extracting"))) {
+        extractionDirectory = QCoreApplication::applicationDirPath();
+        QFile children(QDir(extractionDirectory).filePath(QStringLiteral("powercomm-detached.pids")));
+        if (!children.open(QIODevice::WriteOnly | QIODevice::NewOnly))
+            extractionDirectory.clear();
+    }
+#endif
     app.setDesktopFileName(QString::fromUtf8(config.applicationName));
     QCoreApplication::setOrganizationName(QStringLiteral("PowerComm"));
     QCoreApplication::setApplicationName(QString::fromUtf8(config.applicationName));

@@ -1,8 +1,6 @@
 set(powercommtools_iec104server_sources
     ${CMAKE_CURRENT_LIST_DIR}/iec104servercontroller.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104servercontroller.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/iec104serverinstancemodel.h
-    ${CMAKE_CURRENT_LIST_DIR}/iec104serverinstancemodel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104serversimulation.h
     ${CMAKE_CURRENT_LIST_DIR}/iec104serversimulation.cpp
     ${CMAKE_CURRENT_LIST_DIR}/iec104serversimulationcontroller.cpp
@@ -17,8 +15,6 @@ set(powercommtools_iec104server_sources
 set(powercommtools_iec104server_qml_types ${CMAKE_CURRENT_LIST_DIR}/iec104serverqmltypes.h)
 set(powercommtools_iec104server_qml_files
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerPage.qml
-    ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerInstanceList.qml
-    ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerInstanceDialog.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ServerConformancePage.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ConformanceDataEditor.qml
     ${CMAKE_CURRENT_LIST_DIR}/Iec104ConformanceFeedbackStrip.qml

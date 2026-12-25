@@ -3,7 +3,6 @@
 #include "iec104datamodel.h"
 #include "iec104languagenotifier.h"
 #include "iec104servercontroller.h"
-#include "iec104serverinstancemodel.h"
 #include <powercomm/iec104/iec104server.h>
 #include <QFile>
 #include <QDir>
@@ -627,10 +626,16 @@ void Iec104ConnectionsTest::workspaceDiagnosticsIncludesEveryConnection()
     QVERIFY2(workspace, qPrintable(component.errorString()));
     auto *manager = workspace->findChild<Iec104ConnectionModel *>();
     QVERIFY(manager);
+    const auto servers = workspace->findChildren<Iec104ServerController *>();
+    QCOMPARE(servers.size(), 1);
+    auto *serverLog = servers.first()->logController();
+    QCOMPARE(workspace->property("serverLogController").value<QObject *>(), serverLog);
     QQmlListReference logs(workspace.data(), "diagnosticLogs");
     QCOMPARE(logs.count(), 2);
+    QCOMPARE(logs.at(1), serverLog);
     QVERIFY(manager->addConnection("second", "127.0.0.2", 2404, 2));
     QCOMPARE(logs.count(), 3);
+    QCOMPARE(logs.at(2), serverLog);
     QVERIFY(manager->selectConnection(1));
     QCOMPARE(workspace->property("clientLogController").value<QObject *>(),
              manager->activeController()->logController());
@@ -638,6 +643,7 @@ void Iec104ConnectionsTest::workspaceDiagnosticsIncludesEveryConnection()
     QTRY_VERIFY(manager->activeController()->examplePointTable());
     QVERIFY(manager->removeConnection(1));
     QCOMPARE(logs.count(), 2);
+    QCOMPARE(logs.at(1), serverLog);
     QCOMPARE(warnings.count(), 0);
 }
 
@@ -650,10 +656,9 @@ void Iec104ConnectionsTest::exampleWorkspaceLifecycle()
         QScopedPointer<QObject> workspace(component.create());
         QVERIFY2(workspace, qPrintable(component.errorString()));
         auto *clients = workspace->findChild<Iec104ConnectionModel *>();
-        auto *servers = workspace->findChild<Iec104ServerInstanceModel *>();
-        QVERIFY(clients && servers);
+        auto *server = workspace->findChild<Iec104ServerController *>();
+        QVERIFY(clients && server);
         auto *client = clients->activeController();
-        auto *server = servers->activeController();
         QCOMPARE(client->serverAddress(), QStringLiteral("127.0.0.1"));
         if (launch < 2) {
             QTRY_COMPARE(client->pointDefinitionCount(), 640);
@@ -674,7 +679,6 @@ void Iec104ConnectionsTest::exampleWorkspaceLifecycle()
             QCOMPARE(server->pointCount(), 0);
             QVERIFY(clients->addConnection("new client", "127.0.0.2", 2404, 1));
             QVERIFY(clients->selectConnection(1));
-            QVERIFY(servers->addInstance("new server", 2405));
             QCoreApplication::processEvents();
             auto *added = clients->activeController();
             QTRY_COMPARE(added->pointDefinitionCount(), 640);
@@ -682,11 +686,11 @@ void Iec104ConnectionsTest::exampleWorkspaceLifecycle()
             QVERIFY(added->examplePointTable() && !added->exampleNeedsConfirmation());
             QVERIFY(!added->connecting() && !added->connected() && !added->retryPending());
             QCOMPARE(client->pointDefinitionCount(), 0);
-            QTRY_COMPARE(servers->activeController()->pointCount(), 640);
-            QVERIFY(servers->activeController()->examplePointTable());
-            QVERIFY(!servers->activeController()->running() && !servers->activeController()->simulationActive());
+            // 新建客户端只给新连接装入示例，不能重新填充已清空的服务端。
+            QCOMPARE(workspace->findChildren<Iec104ServerController *>().size(), 1);
+            QVERIFY(!server->examplePointTable());
             QCOMPARE(server->pointCount(), 0);
-            QVERIFY(!clients->activeController()->importing() && !servers->activeController()->importing());
+            QVERIFY(!added->importing() && !server->importing());
         }
         QVERIFY(!client->connecting() && !client->connected() && !client->retryPending());
         QVERIFY(!server->running() && !server->busy() && !server->simulationActive());

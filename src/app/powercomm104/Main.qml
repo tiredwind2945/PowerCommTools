@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Dialogs as Dialogs
 import PowerComm.AppSupport
 import PowerComm.IEC104
 
@@ -6,6 +7,16 @@ ProtocolApplicationWindow {
     id: window
     applicationTitle: "PowerComm104"
     diagnosticLogControllers: workspace.diagnosticLogControllers
+    secondaryActionText: activeModeId === "iec104-server" ? qsTr("新建服务端窗口") : ""
+    onSecondaryActionRequested: {
+        if (!ServerWindowLauncher.open(workspace.serverPort))
+            launchError.open()
+    }
+    Dialogs.MessageDialog {
+        id: launchError
+        title: qsTr("新建服务端窗口")
+        text: qsTr("无法启动新的 PowerComm104 进程。")
+    }
     documentationButtonVisible: true
     onDocumentationRequested: workspace.openDocumentation()
     selectedModeId: "iec104-client"
@@ -26,11 +37,11 @@ ProtocolApplicationWindow {
         {
             "modeId": "iec104-server",
             "title": qsTr("模拟服务端"),
-            "description": qsTr("按端口创建多个模拟服务端，独立维护点表并响应客户端"),
+            "description": qsTr("在本机监听，维护模拟点表并响应客户端"),
             "iconName": "database",
             "actionText": qsTr("进入服务端"),
             "bullets": [
-                qsTr("在不同端口独立监听"),
+                qsTr("设置监听端口和最大客户端数"),
                 qsTr("维护模拟点表与实时值"),
                 qsTr("响应读取、控制与总召请求")
             ]

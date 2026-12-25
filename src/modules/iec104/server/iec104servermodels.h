@@ -77,7 +77,6 @@ public:
     explicit Iec104ServerPointFilter(QObject *parent = nullptr);
     void setType(int type);
     void setColumnFilter(int column, const QString &text);
-    QString columnFilter(int column) const { return m_columnFilters.value(column); }
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override;
 private:

@@ -662,11 +662,15 @@ try {
     }
 
     $configPath = Join-Path $workRoot 'sfxconfig.txt'
+    $runProgram = "$App.exe"
+    if ($App -in @('PowerComm104', 'PowerCommTools')) {
+        $runProgram += ' --self-extracting'
+    }
     $configLines = @(
         ';!@Install@!UTF-8!',
         "Title=`"$App $Version`"",
         'Progress="no"',
-        "RunProgram=`"$App.exe`"",
+        "RunProgram=`"$runProgram`"",
         ';!@InstallEnd@!'
     )
     $configText = ($configLines -join "`r`n") + "`r`n"

@@ -48,26 +48,20 @@ struct ServerOptions
     bool clockSync = true;
 };
 
-/// 默认站和未托管的单站沿用原有设置；其他站按稳定 ID 分组，改名或改端口不丢配置。
-QString serverSettingsGroup(const QString &instanceId);
-bool hasStoredServerOptions(const QString &instanceId = {});
-ServerOptions loadServerOptions(const QString &instanceId = {});
-bool saveServerOptions(const ServerOptions &options, const QString &instanceId = {});
+/// 单站沿用原设置组。若曾使用多站版本，继续读写当时选中站的配置。
+QString serverSettingsGroup();
+bool hasStoredServerOptions();
+ServerOptions loadServerOptions();
+bool saveServerOptions(const ServerOptions &options);
 constexpr int ServerSimulationSettingsVersion = 3;
-bool saveServerCopy(const QString &instanceId, const ServerOptions &options,
-                    const QVariantMap &simulation, const QString &path,
-                    const QByteArray &digest, const QVariantList &mappings);
 
 /// 服务端最近一次成功导入的点表路径，供下次启动自动恢复；无记录时返回空串。
 /// 与客户端一致只记录路径：点表本身属于大型结构化数据，不进设置。
-QString loadServerPointTablePath(const QString &instanceId = {});
-QByteArray loadServerPointTableDigest(const QString &instanceId = {});
-bool saveServerPointTable(const QString &path, const QByteArray &digest,
-                          const QString &instanceId = {});
-QVariantList loadServerFeedbackMappings(const QByteArray &fileDigest,
-                                        const QString &instanceId = {});
-bool saveServerFeedbackMappings(const QByteArray &fileDigest, const QVariantList &mappings,
-                               const QString &instanceId = {});
+QString loadServerPointTablePath();
+QByteArray loadServerPointTableDigest();
+bool saveServerPointTable(const QString &path, const QByteArray &digest);
+QVariantList loadServerFeedbackMappings(const QByteArray &fileDigest);
+bool saveServerFeedbackMappings(const QByteArray &fileDigest, const QVariantList &mappings);
 
 /// 最近一次导入点表所在目录，客户端与服务端共用同一份记录；无历史时返回空串。
 QString loadPointTableDirectory();

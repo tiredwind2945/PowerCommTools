@@ -13,7 +13,7 @@ PowerCommTools uses `SettingsService` to persist lightweight, per-user settings 
 | IEC 104 client | `protocols/iec104/client` | `iec104Client` |
 | IEC 104 client connections | `protocols/iec104/clientConnections` | Read the original single-connection configuration on first use |
 | IEC 104 server | `protocols/iec104/server` | `iec104server` |
-| IEC 104 server instances | `protocols/iec104/serverInstances` | The first server uses the existing single-server groups |
+| Legacy IEC 104 server list | `protocols/iec104/serverInstances` | Read only to recover the previous selection |
 | IEC 104 server data simulation | `protocols/iec104/server/simulation` | None |
 | IEC 61850 client | `protocols/iec61850/client` | None |
 | IEC 61850 server | `protocols/iec61850/server` | `iec61850server` |
@@ -28,21 +28,19 @@ Pure interface preferences such as `interface`, `communicationlog`, and the most
 - Group and key names must not be empty.
 - Writes update only the supplied keys; other keys in the group stay intact.
 - Group writes call `sync()` and check the `QSettings` status. Callers may display a success message only after a successful return.
-- When switching IEC 104 servers, `writeSelection` updates only `activeId`. On Windows it checks the native registry write by reading it back without fallback and lets Windows schedule disk writes. File settings still use `sync()`.
-- After removing a group, the service checks the parent for a remaining subgroup or value. A residual entry counts as a cleanup failure even when Qt reports no error.
 - After reading configuration, the owning module still validates ranges and business rules. Do not trust input simply because it came from a registry or configuration file.
 
 On first use, the IEC 104 workspace checks both roles for existing configuration, including legacy groups and all keys under `protocols/iec104`, even saved column layouts or an explicitly empty point-table path. Only an unconfigured workspace loads the [built-in example](iec104.md#first-use-and-the-built-in-example) for the first client and default server and sets the client address to `127.0.0.1`.
 
 Each IEC 104 `pointTablePath` identifies the source independently. The resource path `:/iec104/iec104example.csv` selects the built-in example. Imported and generated files use local paths. Clearing a list saves an empty path. Neither an empty path nor a failed file restore triggers automatic example loading. Saving a copy of the example leaves the selected source and recent import directory unchanged.
 
-Adding a client connection or server with **+** selects the built-in example for that instance, even in a configured workspace. New client connections retain the address entered by the user. The client requests confirmation before using the example with a non-loopback address.
+Adding a client connection with **+** selects the built-in example for that connection, even in a configured workspace. New client connections retain the address entered by the user. The client requests confirmation before using the example with a non-loopback address.
 
 The IEC 104 client connection list uses version 1. `connections` stores parameters and point-table paths for up to 64 connections, each with stable `id` and `name` fields. `activeId` stores the last selection. If the list is absent, the old single-connection configuration becomes the first entry and the legacy group remains. Per-connection data, logs, and online status are not persisted. This is a user debugging configuration, not an engineering project file. Controllers save through the connection manager rather than overwriting the old single-connection group.
 
-The IEC 104 server list uses version 1. `instances` holds up to eight pairs of stable `id` and `name`, and `activeId` records the last selection. The `default` entry uses the original server, simulation and `protocols/iec104/serverfeedback` groups. Removing it leaves those groups available to standalone controllers. Each new server uses `protocols/iec104/serverInstances/<id>` for its port, client limit, response options, point file path and digest. The `simulation` and `feedback` subgroups keep simulation parameters and feedback mappings independent even for identical files. Removing an added server deletes its settings subtree and leaves its point file intact.
+The IEC 104 server loads one configuration. If a legacy `serverInstances` list exists, it uses the valid entry selected by `activeId`, falling back to the first valid entry. A missing selection with no valid entries or a selected `default` uses the original server, simulation and `protocols/iec104/serverfeedback` groups. A selected UUID continues to use `protocols/iec104/serverInstances/<id>` and its `simulation` and `feedback` subgroups. The list and other stations remain intact. A temporary server started from the title bar uses a separate settings directory, removed on normal exit.
 
-Copying a server preserves the source instance’s point-table path, including an empty path, and saves its settings subtree in one group write before adding it to the list. Automatic restore checks point files in the background and saves the digest only if it changes. A missing file leaves the table empty without a startup error. Manual imports still report missing files.
+Automatic restore checks point files in the background and saves the digest only if it changes. A missing file leaves the table empty without a startup error. Manual imports still report missing files.
 
 The application has no persistent project root. If future functionality imports or exports connection profiles or shares protocol configuration with a project, design an explicit project file. `QSettings` stores only per-user application preferences, the connection list, and the most recent default parameters.
 

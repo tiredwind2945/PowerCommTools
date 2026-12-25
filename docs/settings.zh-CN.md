@@ -19,7 +19,7 @@ IEC61850 服务端同样只记录最近成功加载的模型文件路径，不�
 | IEC104 客户端 | `protocols/iec104/client` | `iec104Client` |
 | IEC104 客户端连接列表 | `protocols/iec104/clientConnections` | 首次使用时读取原单连接配置 |
 | IEC104 服务端 | `protocols/iec104/server` | `iec104server` |
-| IEC104 服务端实例列表 | `protocols/iec104/serverInstances` | 默认站沿用原单站设置 |
+| IEC104 旧服务端列表 | `protocols/iec104/serverInstances` | 仅用于兼容旧版选择 |
 | IEC104 服务端数据模拟 | `protocols/iec104/server/simulation` | 无 |
 | IEC61850 客户端 | `protocols/iec61850/client` | 无 |
 | IEC61850 服务端 | `protocols/iec61850/server` | `iec61850server` |
@@ -38,8 +38,6 @@ IEC61850 服务端同样只记录最近成功加载的模型文件路径，不�
 - 分组名和键名不能为空。
 - 写入只更新传入的键，保留同组内其他设置。
 - 分组写入后调用 `sync()` 并检查 `QSettings` 状态。调用方只能在返回成功后提示“已保存”。
-- 切换 IEC104 服务端时，`writeSelection` 仅更新 `activeId`。Windows 原生注册表写入后禁用回退并回读校验，由系统安排写盘。文件后端仍调用 `sync()`。
-- 删除分组后检查父组。若仍有同名子组或值，即使 Qt 未报告错误，也按清理失败处理。
 - 配置读取后仍由所属模块进行范围和业务校验，不能把注册表或配置文件内容视为可信输入。
 
 IEC104 客户端连接列表使用版本 1：`connections` 保存最多 64 条带稳定 `id`、`name` 的连接参数
@@ -50,11 +48,12 @@ IEC104 客户端连接列表使用版本 1：`connections` 保存最多 64 条�
 当前应用没有持久工程根。如果以后需要连接方案的导入导出或随工程共享的协议配置，应另行
 设计显式工程文件；`QSettings` 只保存用户级应用偏好、连接列表和最近一次默认参数。
 
-IEC104 服务端列表使用版本 1。`instances` 保存最多 8 个站的稳定 `id` 和名称 `name`，`activeId` 记录上次选中的站。
-`default` 沿用原服务端、模拟及 `protocols/iec104/serverfeedback` 分组，移除后保留兼容组。
-新站在 `protocols/iec104/serverInstances/<id>` 保存端口、最大客户端数、响应设置、点表路径和内容摘要，
-`simulation` 与 `feedback` 子组分别保存模拟参数和按文件摘要区分的反馈关联。移除新站时清理对应分组，保留原文件。
-复制服务端时先将新站设置合并为一次分组写入，成功后再更新列表。自动恢复在后台检查点表文件，
+IEC104 服务端仅加载一套设置。兼容旧版 `serverInstances` 列表时，优先使用 `activeId` 选中的有效条目，
+否则使用首个有效条目。没有有效条目或选中 `default` 时，使用原单站分组及 `protocols/iec104/serverfeedback`。
+其他选中站继续读写 `protocols/iec104/serverInstances/<id>`，并使用其 `simulation` 和 `feedback` 子组。
+不重写旧列表，也不删除未选中的站或点表文件。通过标题栏新建的临时服务端进程将设置写入独立的临时目录，正常退出后清理。
+
+自动恢复在后台检查点表文件，
 仅在摘要变化时回写。文件缺失时保持空表，不提示启动错误。手动导入缺失文件仍会报错。
 
 IEC104 服务端数据模拟分组使用版本 3，只保存 `minimum`、`maximum`、`measurementIntervalMs`、

@@ -12,8 +12,6 @@
 #include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
-#include <functional>
-#include <utility>
 
 class Iec104ServerController : public QObject
 {
@@ -103,12 +101,6 @@ public:
     Q_INVOKABLE bool clearPointTable();
     Q_INVOKABLE bool saveExamplePointTable(const QUrl &url);
     explicit Iec104ServerController(QObject *parent = nullptr);
-    Iec104ServerController(const QString &instanceId, QObject *parent);
-    void setPortValidator(std::function<QString(int)> validator)
-    { m_validatePort = std::move(validator); }
-    void setInstanceName(const QString &name);
-    /// 仅给新站复制配置。重新导入点表，不沿用源站的运行状态或点值。
-    bool copySettingsFrom(const Iec104ServerController &source, int port);
     bool simulationActive() const { return m_simulation.active(); }
     int simulationState() const { return int(m_simulation.state()); }
     QString simulationStatus() const;
@@ -220,7 +212,6 @@ public:
     /// 点表页签筛选：0 = 全部，1..5 = 遥信/遥测/遥控/遥调/遥脉。
     Q_INVOKABLE void filterPoints(int type);
     Q_INVOKABLE void setPointColumnFilter(int column, const QString &text);
-    Q_INVOKABLE QString pointColumnFilter(int column) const { return m_filter.columnFilter(column); }
     Q_INVOKABLE bool sendSelected(const QString &targetKey);
     /// 赋值（模拟装置点值变化）：布尔用于遥信/遥控点，数值用于遥测/遥调点；
     /// 遥控/遥调行写入其关联反馈点。spontaneous=true 时立即以 COT=3 上送
@@ -282,10 +273,6 @@ signals:
     void submissionOptionsChanged();
     void simulationChanged();
 private:
-    const QString m_instanceId;
-    QString m_instanceName;
-    std::function<QString(int)> m_validatePort;
-    void updateLogDisplayName();
     void initializeSimulation();
     void beginSimulationBatch(const QVector<Iec104ServerSimulationPoint> &points);
     void finishSimulationUpdates();

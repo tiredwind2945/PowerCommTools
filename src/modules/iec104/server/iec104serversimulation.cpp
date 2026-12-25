@@ -78,19 +78,19 @@ bool Iec104ServerSimulationOptions::fromMap(
     return true;
 }
 
-Iec104ServerSimulationOptions Iec104ServerSimulationOptions::load(const QString &instanceId)
+Iec104ServerSimulationOptions Iec104ServerSimulationOptions::load()
 {
     Iec104ServerSimulationOptions options;
-    const QString settingsGroup = Iec104Shared::serverSettingsGroup(instanceId) + QStringLiteral("/simulation");
+    const QString settingsGroup = Iec104Shared::serverSettingsGroup() + QStringLiteral("/simulation");
     // 旧版本缺少的比例和幅度补用默认值，保留已保存参数，下一次保存写入版本 3。
     fromMap(SettingsService::readVersionedGroup(
                 settingsGroup, Iec104Shared::ServerSimulationSettingsVersion), &options);
     return options;
 }
 
-bool Iec104ServerSimulationOptions::save(const QString &instanceId) const
+bool Iec104ServerSimulationOptions::save() const
 {
-    const QString settingsGroup = Iec104Shared::serverSettingsGroup(instanceId) + QStringLiteral("/simulation");
+    const QString settingsGroup = Iec104Shared::serverSettingsGroup() + QStringLiteral("/simulation");
     return SettingsService::writeVersionedGroup(
         settingsGroup, Iec104Shared::ServerSimulationSettingsVersion, toMap());
 }

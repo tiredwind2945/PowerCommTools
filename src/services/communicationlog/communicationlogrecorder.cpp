@@ -131,7 +131,7 @@ private:
         const QString path = QDir(m_directory)
             .filePath(QStringLiteral("part-%1.jsonl").arg(index, 4, 10, QLatin1Char('0')));
         m_file.setFileName(path);
-        if (!m_file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        if (!m_file.open(QIODevice::WriteOnly | QIODevice::NewOnly)) {
             reportFailure(tr("无法写入录制文件 %1：%2").arg(path, m_file.errorString()));
             return false;
         }
@@ -253,11 +253,15 @@ bool CommunicationLogRecorder::start(const QString &directory,
 
     const QString stamp = QDateTime::currentDateTime()
         .toString(QStringLiteral("yyyyMMdd-HHmmss"));
-    QString sessionPath = QDir(base).filePath(QStringLiteral("rec-%1").arg(stamp));
-    for (int suffix = 2; QDir(sessionPath).exists() && suffix < 100; ++suffix)
-        sessionPath = QDir(base).filePath(QStringLiteral("rec-%1-%2").arg(stamp).arg(suffix));
-    if (!QDir().mkpath(sessionPath))
-        return fail(tr("无法创建录制目录：%1").arg(sessionPath));
+    const QDir root(base);
+    QString name = QStringLiteral("rec-%1").arg(stamp);
+    // 多个进程可能在同一秒开始录制。只有成功创建目录的进程才能写入该会话。
+    for (int suffix = 2; !root.mkdir(name); ++suffix) {
+        if (suffix >= 100 || !root.exists(name))
+            return fail(tr("无法创建录制目录：%1").arg(root.filePath(name)));
+        name = QStringLiteral("rec-%1-%2").arg(stamp).arg(suffix);
+    }
+    const QString sessionPath = root.filePath(name);
 
     m_directory = sessionPath;
     m_protocolName = protocolName;

@@ -218,6 +218,53 @@ for message in peer.makefile("rb"):
             parent.wait(timeout=8)
 
 
+def check_temporary_servers(bin_dir, env, root):
+    # Give the regular window a non-default port and an explicitly cleared table.
+    settings = Path(env["XDG_CONFIG_HOME"]) / "PowerComm/PowerComm104.conf"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text("[protocols]\niec104\\server\\port=2701\niec104\\server\\pointTablePath=\n")
+    # A self-extracting package supplies a process list beside the executable.
+    package = root / "104 临时目录"
+    package.mkdir()
+    executable = shutil.copy2(bin_dir / "PowerComm104", package)
+    registered = package / "powercomm-detached.pids"
+    registered.touch()
+    primary = subprocess.Popen([executable], env=env)
+    try:
+        main = wait_for(lambda: windows("PowerComm104"), "Missing 104 mode selector")[0]
+        click(main, 920, 410)
+        click(main, 1115, 755)
+        children = []
+        for port in (2702, 2703):
+            click(main, dimensions(main)[0] - 310, 22)
+            child = wait_for(lambda: next((w for w in windows("PowerComm104")
+                                           if w != main and w not in children), None),
+                             "Missing temporary server window")
+            children.append(child)
+            wait_for(lambda: any(f"server\\port={port}\n" in p.read_text()
+                                 and "iec104example.csv" in p.read_text()
+                                 for p in root.rglob("PowerComm104.ini")),
+                     "Temporary window did not load its own port and example")
+        assert len({process_id(w) for w in [main, *children]}) == 3
+        assert [int(pid) for pid in registered.read_text().splitlines()] == [
+            process_id(w) for w in children]
+        assert len(list(root.rglob("PowerComm104.ini"))) == 2
+        close(main)
+        assert primary.wait(timeout=6) == 0
+        assert set(windows("PowerComm104")) == set(children)
+        for child in children:
+            close(child)
+        wait_for(lambda: not list(root.rglob("PowerComm104.ini")), "Temporary settings survived exit")
+        assert "server\\port=2701\n" in settings.read_text()
+        assert "server\\pointTablePath=\n" in settings.read_text()
+    finally:
+        for window in windows("PowerComm104"):
+            close(window)
+        if primary.poll() is None:
+            primary.terminate()
+            primary.wait(timeout=5)
+
+
 with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
     root = Path(tmp)
     bin_dir = Path(sys.argv[1]).resolve()
@@ -226,6 +273,9 @@ with tempfile.TemporaryDirectory(prefix="powercomm-workbench-smoke-") as tmp:
     env = {**os.environ, **values, "QT_QPA_PLATFORM": "xcb", "QT_QUICK_BACKEND": "software",
            "QT_IM_MODULE": "compose", "TMPDIR": tmp,
            "LANG": "C", "LC_ALL": "C", "LANGUAGE": "C"}
+    if sys.argv[2:] == ["--temporary-servers"]:
+        check_temporary_servers(bin_dir, env, root)
+        sys.exit(0)
     blocked_exit_fixture(bin_dir, env, root)
     log = root / "startup.log"
     with log.open("wb") as stream:

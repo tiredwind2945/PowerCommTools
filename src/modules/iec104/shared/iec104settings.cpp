@@ -2,11 +2,14 @@
 
 #include "settingsservice.h"
 
+#include <QSet>
+#include <QUuid>
 #include <QtGlobal>
 
 namespace {
 constexpr auto clientSettingsGroup = "protocols/iec104/client";
 constexpr auto clientLegacySettingsGroup = "iec104Client";
+const QString defaultServerGroup = QStringLiteral("protocols/iec104/server");
 constexpr auto serverLegacySettingsGroup = "iec104server";
 // 点表目录只是最近使用位置，客户端与服务端共用一个键，结构简单不需要 schema 版本。
 constexpr auto pointTableSettingsGroup = "protocols/iec104/pointtable";
@@ -23,38 +26,20 @@ QVariantMap readGroup(const char *group, const char *legacyGroup)
         {QString::fromLatin1(legacyGroup)});
 }
 
-bool isDefaultServer(const QString &instanceId)
+QVariantMap readServerGroup()
 {
-    return instanceId.isEmpty() || instanceId == QStringLiteral("default");
-}
-
-QVariantMap readServerGroup(const QString &instanceId)
-{
-    // 新站不能从单站旧组迁移，否则会误载默认站的点表和监听端口。
+    const auto group = Iec104Shared::serverSettingsGroup();
     return SettingsService::readVersionedGroup(
-        Iec104Shared::serverSettingsGroup(instanceId), settingsSchemaVersion,
-        isDefaultServer(instanceId) ? QStringList{QString::fromLatin1(serverLegacySettingsGroup)}
+        group, settingsSchemaVersion,
+        group == defaultServerGroup ? QStringList{QString::fromLatin1(serverLegacySettingsGroup)}
                                     : QStringList{});
 }
 
-QString serverFeedbackGroup(const QString &instanceId)
+QString serverFeedbackGroup()
 {
-    return isDefaultServer(instanceId) ? QStringLiteral("protocols/iec104/serverfeedback")
-        : Iec104Shared::serverSettingsGroup(instanceId) + QStringLiteral("/feedback");
-}
-
-QVariantMap serverOptionValues(const Iec104Shared::ServerOptions &options)
-{
-    return {{QStringLiteral("port"), options.port},
-            {QStringLiteral("maximum"), options.maximumClients},
-            {QStringLiteral("interrogation"), options.automaticInterrogation},
-            {QStringLiteral("clockSync"), options.clockSync}};
-}
-
-QVariantMap serverTableValues(const QString &path, const QByteArray &digest)
-{
-    return {{QString::fromLatin1(serverPointTablePathKey), path.trimmed()},
-            {QStringLiteral("pointTableDigest"), digest}};
+    const auto group = Iec104Shared::serverSettingsGroup();
+    return group == defaultServerGroup ? QStringLiteral("protocols/iec104/serverfeedback")
+                                       : group + QStringLiteral("/feedback");
 }
 }
 
@@ -123,15 +108,39 @@ int boundedReconnectIntervalMs(int milliseconds)
     return qBound(MinimumReconnectIntervalMs, milliseconds, MaximumReconnectIntervalMs);
 }
 
-QString serverSettingsGroup(const QString &instanceId)
+QString serverSettingsGroup()
 {
-    return isDefaultServer(instanceId) ? QStringLiteral("protocols/iec104/server")
-        : QStringLiteral("protocols/iec104/serverInstances/") + instanceId;
+    // 旧列表允许移除 default，不能仅因其设置还在就优先恢复它。
+    // 只接受旧版本能显示的条目，绝不直接用 activeId 拼接路径。
+    const QString listGroup = QStringLiteral("protocols/iec104/serverInstances");
+    const auto saved = SettingsService::readGroup(listGroup);
+    const auto activeId = saved.value(QStringLiteral("activeId")).toString();
+    const auto items = saved.value(QStringLiteral("instances")).toList();
+    QString firstGroup;
+    QSet<QString> ids, names;
+    for (const auto &value : items) {
+        if (ids.size() == 8) break;
+        const auto item = value.toMap();
+        const auto id = item.value(QStringLiteral("id")).toString();
+        const auto name = item.value(QStringLiteral("name")).toString().trimmed();
+        const bool isDefault = id == QStringLiteral("default");
+        const QUuid uuid(id);
+        if (!isDefault && (uuid.isNull() || uuid.toString(QUuid::WithoutBraces) != id))
+            continue;
+        if (ids.contains(id) || names.contains(name) || name.isEmpty() || name.size() > 80)
+            continue;
+        ids.insert(id);
+        names.insert(name);
+        const auto group = isDefault ? defaultServerGroup : listGroup + '/' + id;
+        if (id == activeId) return group;
+        if (firstGroup.isEmpty()) firstGroup = group;
+    }
+    return firstGroup.isEmpty() ? defaultServerGroup : firstGroup;
 }
 
-bool hasStoredServerOptions(const QString &instanceId)
+bool hasStoredServerOptions()
 {
-    const QVariantMap values = readServerGroup(instanceId);
+    const QVariantMap values = readServerGroup();
     // 点表路径与监听参数同组保存：只有点表记录的配置不算“已保存监听参数”，
     // 否则构造期会多触发一次无意义的参数校验。
     return values.contains(QStringLiteral("port"))
@@ -140,9 +149,9 @@ bool hasStoredServerOptions(const QString &instanceId)
         || values.contains(QStringLiteral("clockSync"));
 }
 
-ServerOptions loadServerOptions(const QString &instanceId)
+ServerOptions loadServerOptions()
 {
-    const QVariantMap values = readServerGroup(instanceId);
+    const QVariantMap values = readServerGroup();
     ServerOptions options;
     // 历史配置里的 address/ca 键有意忽略：监听 IP 与公共地址属于
     // 高级配置，仅当前会话生效，不再从持久化配置恢复。
@@ -156,58 +165,46 @@ ServerOptions loadServerOptions(const QString &instanceId)
     return options;
 }
 
-bool saveServerOptions(const ServerOptions &options, const QString &instanceId)
+bool saveServerOptions(const ServerOptions &options)
 {
     return SettingsService::writeVersionedGroup(
-        serverSettingsGroup(instanceId), settingsSchemaVersion, serverOptionValues(options));
+        serverSettingsGroup(), settingsSchemaVersion,
+        {{QStringLiteral("port"), options.port},
+         {QStringLiteral("maximum"), options.maximumClients},
+         {QStringLiteral("interrogation"), options.automaticInterrogation},
+         {QStringLiteral("clockSync"), options.clockSync}});
 }
 
-bool saveServerCopy(const QString &instanceId, const ServerOptions &options,
-                    const QVariantMap &simulation, const QString &path,
-                    const QByteArray &digest, const QVariantList &mappings)
+QString loadServerPointTablePath()
 {
-    if (isDefaultServer(instanceId)) return false;
-    // 新站的设置都在同一个子树内，合并为一次同步，成功后才向列表发布。
-    auto values = serverOptionValues(options);
-    values.insert(serverTableValues(path, digest));
-    values.insert(QStringLiteral("simulation/schemaVersion"), ServerSimulationSettingsVersion);
-    for (auto it = simulation.cbegin(); it != simulation.cend(); ++it)
-        values.insert(QStringLiteral("simulation/") + it.key(), it.value());
-    if (!digest.isEmpty() && !mappings.isEmpty())
-        values.insert(QStringLiteral("feedback/") + QString::fromLatin1(digest), mappings);
-    return SettingsService::writeVersionedGroup(serverSettingsGroup(instanceId),
-                                                settingsSchemaVersion, values);
-}
-
-QString loadServerPointTablePath(const QString &instanceId)
-{
-    return readServerGroup(instanceId).value(QString::fromLatin1(serverPointTablePathKey))
+    return readServerGroup().value(QString::fromLatin1(serverPointTablePathKey))
         .toString().trimmed();
 }
 
-QByteArray loadServerPointTableDigest(const QString &instanceId)
+QByteArray loadServerPointTableDigest()
 {
-    return readServerGroup(instanceId).value(QStringLiteral("pointTableDigest")).toByteArray();
+    return readServerGroup().value(QStringLiteral("pointTableDigest")).toByteArray();
 }
 
-bool saveServerPointTable(const QString &path, const QByteArray &digest, const QString &instanceId)
+bool saveServerPointTable(const QString &path, const QByteArray &digest)
 {
     return SettingsService::writeVersionedGroup(
-        serverSettingsGroup(instanceId), settingsSchemaVersion, serverTableValues(path, digest));
+        serverSettingsGroup(), settingsSchemaVersion,
+        {{QString::fromLatin1(serverPointTablePathKey), path.trimmed()},
+         {QStringLiteral("pointTableDigest"), digest}});
 }
 
-QVariantList loadServerFeedbackMappings(const QByteArray &fileDigest, const QString &instanceId)
+QVariantList loadServerFeedbackMappings(const QByteArray &fileDigest)
 {
     if (fileDigest.isEmpty()) return {};
-    return SettingsService::readGroup(serverFeedbackGroup(instanceId))
+    return SettingsService::readGroup(serverFeedbackGroup())
         .value(QString::fromLatin1(fileDigest)).toList();
 }
 
-bool saveServerFeedbackMappings(const QByteArray &fileDigest, const QVariantList &mappings,
-                                const QString &instanceId)
+bool saveServerFeedbackMappings(const QByteArray &fileDigest, const QVariantList &mappings)
 {
     if (fileDigest.isEmpty()) return false;
-    return SettingsService::writeGroup(serverFeedbackGroup(instanceId),
+    return SettingsService::writeGroup(serverFeedbackGroup(),
                                        {{QString::fromLatin1(fileDigest), mappings}});
 }
 

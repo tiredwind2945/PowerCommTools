@@ -13,6 +13,7 @@
 #include <QTimer>
 
 #include <cmath>
+#include <utility>
 
 using PowerComm::Iec104::Iec104Server;
 
@@ -59,18 +60,12 @@ bool isKnownBusinessDataType(int typeId)
 }
 
 Iec104ServerController::Iec104ServerController(QObject *parent)
-    : Iec104ServerController(QString(), parent)
-{
-}
-
-Iec104ServerController::Iec104ServerController(const QString &instanceId, QObject *parent)
-    : QObject(parent), m_instanceId(instanceId), m_importer(this),
-      m_server(this), m_points(this), m_filter(this),
+    : QObject(parent), m_importer(this), m_server(this), m_points(this), m_filter(this),
       m_sessions(this), m_log(this), m_conformanceMatrix(this), m_simulation(this)
 {
     m_filter.setSourceModel(&m_points);
     m_feedbackFilter.setSourceModel(&m_points);
-    // 后台站也会收到命令，收起时机不能依赖当前页面绑定的抽屉。
+    // 切换到其它页面后，已完成的命令仍应按时收起。
     m_commandDismissTimer.setSingleShot(true);
     m_commandDismissTimer.setInterval(1500);
     connect(&m_commandDismissTimer, &QTimer::timeout, this, &Iec104ServerController::dismissCommand);
@@ -78,7 +73,7 @@ Iec104ServerController::Iec104ServerController(const QString &instanceId, QObjec
     // 语言切换走共享通知源，避免每端各装一个全局事件过滤器。
     if (auto *notifier = Iec104Shared::LanguageNotifier::instance()) {
         connect(notifier, &Iec104Shared::LanguageNotifier::languageChanged, this, [this] {
-            updateLogDisplayName();
+            m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
             emit stateChanged();
             emit commandStateChanged();
             emit pointsChanged();
@@ -142,17 +137,17 @@ Iec104ServerController::Iec104ServerController(const QString &instanceId, QObjec
         m_pendingPointTableDigest = result.fileDigest;
         if (!result.generatedPath.isEmpty())
             m_pendingPointTablePath = result.generatedPath;
-        const auto previousDigest = Iec104Shared::loadServerPointTableDigest(m_instanceId);
+        const auto previousDigest = Iec104Shared::loadServerPointTableDigest();
         m_previousFeedbackNotApplied = m_savedPointTablePath == m_pendingPointTablePath
             && !previousDigest.isEmpty() && previousDigest != result.fileDigest
-            && !Iec104Shared::loadServerFeedbackMappings(previousDigest, m_instanceId).isEmpty()
-            && Iec104Shared::loadServerFeedbackMappings(result.fileDigest, m_instanceId).isEmpty();
+            && !Iec104Shared::loadServerFeedbackMappings(previousDigest).isEmpty()
+            && Iec104Shared::loadServerFeedbackMappings(result.fileDigest).isEmpty();
         m_importOffset = 0;
         m_importControlOffset = 0;
         resetPointData();
         applyImportBatch();
     });
-    updateLogDisplayName();
+    m_log.setProtocolDisplayName(tr("IEC104 服务端通信"));
     connect(this, &Iec104ServerController::stateChanged,
             this, &Iec104ServerController::connectionSummaryChanged);
     connect(this, &Iec104ServerController::sessionsChanged,
@@ -163,20 +158,15 @@ Iec104ServerController::Iec104ServerController(const QString &instanceId, QObjec
             this, &Iec104ServerController::connectionSummaryChanged);
     // 无持久化配置时保留成员默认值，不触发一次多余校验。
     // 监听 IP 与公共地址不持久化：保持默认（0.0.0.0 / CA 1），当前会话内经高级配置修改。
-    if (Iec104Shared::hasStoredServerOptions(m_instanceId)) {
-        const auto options = Iec104Shared::loadServerOptions(m_instanceId);
-        if (validateConfiguration(options.port, options.maximumClients)) {
+    if (Iec104Shared::hasStoredServerOptions()) {
+        const auto options = Iec104Shared::loadServerOptions();
+        if (validateConfiguration(options.port, options.maximumClients))
             applyConfiguration(options.port, options.maximumClients);
-        } else if (!m_instanceId.isEmpty()) {
-            // 保留托管站的异常配置供编辑修复，不能悄悄改用其他站可能已占用的默认端口。
-            m_port = options.port;
-            m_maximum = options.maximumClients;
-        }
         m_interrogation = options.automaticInterrogation;
         m_clockSync = options.clockSync;
     }
     // 设置里只记点表路径：模拟点表数据仍由文件承载，重启后按同一文件重建。
-    m_savedPointTablePath = Iec104Shared::loadServerPointTablePath(m_instanceId);
+    m_savedPointTablePath = Iec104Shared::loadServerPointTablePath();
     // 构造期间 QML 尚未绑定，恢复点表放到事件循环首轮，避免信号早于界面。
     if (!m_savedPointTablePath.isEmpty())
         QTimer::singleShot(0, this, &Iec104ServerController::restoreLastPointTable);
@@ -1072,28 +1062,11 @@ void Iec104ServerController::logSessionEvent(quint64 sessionId, const QString &e
     emit messageChanged();
 }
 
-void Iec104ServerController::setInstanceName(const QString &name)
-{
-    m_instanceName = name.trimmed();
-    updateLogDisplayName();
-}
-
-void Iec104ServerController::updateLogDisplayName()
-{
-    const QString base = tr("IEC104 服务端通信");
-    m_log.setProtocolDisplayName(m_instanceName.isEmpty()
-        ? base : base + QStringLiteral(" · ") + m_instanceName);
-}
-
 bool Iec104ServerController::validateConfiguration(int port, int maximum)
 {
     if (m_phase != Stopped) return fail(tr("请先停止监听再修改参数"));
     if (!Iec104Shared::isValidPort(port)) return fail(tr("端口必须为 1–65535"));
     if (maximum < 1 || maximum > 10) return fail(tr("客户端数必须为 1–10"));
-    if (m_validatePort) {
-        const QString error = m_validatePort(port);
-        if (!error.isEmpty()) return fail(error);
-    }
     return true;
 }
 
@@ -1103,40 +1076,6 @@ void Iec104ServerController::applyConfiguration(int port, int maximum)
     m_maximum = maximum;
     clearError();
     emit configurationChanged();
-}
-
-bool Iec104ServerController::copySettingsFrom(const Iec104ServerController &source, int port)
-{
-    if (m_instanceId.isEmpty() || m_instanceId == QStringLiteral("default")
-        || m_instanceId == source.m_instanceId || importing() || !m_savedPointTablePath.isEmpty())
-        return fail(tr("只能向新建的服务端复制配置。"));
-    if (source.importing()) return fail(tr("请等待源服务端点表导入完成后再复制。"));
-    if (!validateConfiguration(port, source.m_maximum)) return false;
-
-    // 新站的分组写完后才发布配置。复制关联时保留原摘要，重读文件后仍须经过内容和类型校验。
-    const auto digest = source.m_pointTableDigest.isEmpty()
-        ? Iec104Shared::loadServerPointTableDigest(source.m_instanceId) : source.m_pointTableDigest;
-    const auto mappings = Iec104Shared::loadServerFeedbackMappings(digest, source.m_instanceId);
-    const Iec104Shared::ServerOptions options{port, source.m_maximum,
-                                             source.m_interrogation, source.m_clockSync};
-    if (!Iec104Shared::saveServerCopy(m_instanceId, options, source.m_simulationOptions.toMap(),
-                                     source.m_savedPointTablePath, digest, mappings))
-        return fail(tr("配置保存失败，请检查当前用户的配置写入权限。"));
-    m_port = port;
-    m_maximum = source.m_maximum;
-    m_interrogation = source.m_interrogation;
-    m_clockSync = source.m_clockSync;
-    m_address = source.m_address;
-    m_ca = source.m_ca;
-    m_caSize = source.m_caSize;
-    m_soeEnabled = source.m_soeEnabled;
-    m_simulationOptions = source.m_simulationOptions;
-    m_savedPointTablePath = source.m_savedPointTablePath;
-    clearError();
-    emit configurationChanged();
-    emit simulationChanged();
-    restoreLastPointTable();
-    return true;
 }
 
 QString Iec104ServerController::applyAdvancedSettings(const QString &listenAddress,
@@ -1185,7 +1124,7 @@ bool Iec104ServerController::start(const QString &port, const QString &maximum)
     // 启动监听即持久化“最后使用”的主参数（端口/客户端数/响应开关）；
     // 写失败不阻断启动，仅记录错误提示。高级配置不持久化。
     if (!Iec104Shared::saveServerOptions({m_port, m_maximum,
-                                          m_interrogation, m_clockSync}, m_instanceId))
+                                          m_interrogation, m_clockSync}))
         fail(tr("监听参数自动保存失败，请检查配置写入权限。"));
     m_server.setServerOptions(m_maximum, true);
     m_server.setCommonAddressSize(m_caSize);
@@ -1219,7 +1158,7 @@ bool Iec104ServerController::saveConfiguration(const QString &port, const QStrin
     const int portNumber = port.toInt(), clientLimit = maximum.toInt();
     if (!validateConfiguration(portNumber, clientLimit)) return false;
     if (!Iec104Shared::saveServerOptions(
-            {portNumber, clientLimit, m_interrogation, m_clockSync}, m_instanceId))
+            {portNumber, clientLimit, m_interrogation, m_clockSync}))
         return fail(tr("配置保存失败，请检查当前用户的配置写入权限。"));
     applyConfiguration(portNumber, clientLimit);
     event(tr("监听配置已保存"));
@@ -1232,7 +1171,7 @@ void Iec104ServerController::setAutomaticInterrogation(bool enabled)
     m_server.setResponseOptions(m_interrogation, m_clockSync);
     emit configurationChanged();
     if (!Iec104Shared::saveServerOptions({m_port, m_maximum,
-                                          m_interrogation, m_clockSync}, m_instanceId))
+                                          m_interrogation, m_clockSync}))
         fail(tr("响应设置保存失败，请检查当前用户的配置写入权限。"));
 }
 void Iec104ServerController::setClockSyncResponse(bool enabled)
@@ -1242,7 +1181,7 @@ void Iec104ServerController::setClockSyncResponse(bool enabled)
     m_server.setResponseOptions(m_interrogation, m_clockSync);
     emit configurationChanged();
     if (!Iec104Shared::saveServerOptions({m_port, m_maximum,
-                                          m_interrogation, m_clockSync}, m_instanceId))
+                                          m_interrogation, m_clockSync}))
         fail(tr("响应设置保存失败，请检查当前用户的配置写入权限。"));
 }
 void Iec104ServerController::disconnectClient(const QString &key)
@@ -1363,7 +1302,7 @@ bool Iec104ServerController::persistFeedbackMappings(const QHash<int, int> &mapp
     for (auto it = mappings.cbegin(); it != mappings.cend(); ++it)
         entries.append(QVariantMap{{QStringLiteral("commandIoa"), it.key()},
                                    {QStringLiteral("feedbackIoa"), it.value()}});
-    return Iec104Shared::saveServerFeedbackMappings(m_pointTableDigest, entries, m_instanceId);
+    return Iec104Shared::saveServerFeedbackMappings(m_pointTableDigest, entries);
 }
 
 bool Iec104ServerController::setFeedbackMapping(int commandIoa, int feedbackIoa)
@@ -1405,7 +1344,7 @@ void Iec104ServerController::restoreFeedbackMappings()
 {
     int restored = 0;
     int invalid = 0;
-    const auto entries = Iec104Shared::loadServerFeedbackMappings(m_pointTableDigest, m_instanceId);
+    const auto entries = Iec104Shared::loadServerFeedbackMappings(m_pointTableDigest);
     for (const auto &entry : entries) {
         const auto item = entry.toMap();
         const int commandIoa = item.value(QStringLiteral("commandIoa")).toInt();
@@ -1661,7 +1600,7 @@ void Iec104ServerController::resetPointData()
 bool Iec104ServerController::clearPointTable()
 {
     if (!canReplacePointTable()) return false;
-    if (!Iec104Shared::saveServerPointTable({}, {}, m_instanceId))
+    if (!Iec104Shared::saveServerPointTable({}, {}))
         return fail(tr("点表配置保存失败，原点表未清空。"));
     m_savedPointTablePath.clear();
     m_pointTableName.clear();
@@ -1702,7 +1641,7 @@ bool Iec104ServerController::importPointTable(const QUrl &url, const QString &en
         m_pendingPointTablePath.clear();
         return false;
     }
-    // 各站并发恢复时不覆盖用户最近一次手动选择的目录。
+    // 自动恢复不覆盖用户最近一次手动选择的目录。
     if (!m_restoringPointTable)
         Iec104Shared::savePointTableDirectory(fileInfo.absolutePath());
     return true;
@@ -1826,9 +1765,9 @@ void Iec104ServerController::applyImportBatch()
     // 整表生效后才记录路径：重启时按同一文件恢复模拟点表。
     m_savedPointTablePath = m_pendingPointTablePath;
     const bool needsSave = !m_restoringPointTable
-        || Iec104Shared::loadServerPointTableDigest(m_instanceId) != m_pointTableDigest;
+        || Iec104Shared::loadServerPointTableDigest() != m_pointTableDigest;
     if (needsSave && !Iec104Shared::saveServerPointTable(
-            m_savedPointTablePath, m_pointTableDigest, m_instanceId))
+            m_savedPointTablePath, m_pointTableDigest))
         m_importMessage += tr(" 点表路径保存失败，重启后可能无法恢复当前点表。");
     m_restoringPointTable = false;
     m_pendingPointTablePath.clear();

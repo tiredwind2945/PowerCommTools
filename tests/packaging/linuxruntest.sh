@@ -68,6 +68,29 @@ if bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" Unsuppo
 if bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" PowerComm104 invalid; then exit 1; fi
 if TEST_MISSING=1 bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" PowerComm104 1.2.3; then exit 1; fi
 [ "$(bash "$work/out/PowerComm104_1.2.3.run" argument)" = 'PowerComm104:argument' ]
+
+# Model the detached executable with a short-lived binary from the same extraction.
+cat > "$work/install/bin/PowerComm104" <<'WINDOW'
+#!/usr/bin/env bash
+set -eu
+test -f powercomm-detached.pids
+cp /bin/sleep child
+mv child PowerComm104
+./PowerComm104 1 </dev/null >/dev/null 2>&1 &
+pid=$!
+for ((i=0; i<100; ++i)); do
+    [ "/proc/$pid/exe" -ef ./PowerComm104 ] && break
+    sleep 0.005
+done
+test "/proc/$pid/exe" -ef ./PowerComm104
+printf '%s\n' "$pid" >> powercomm-detached.pids
+printf '%s\n' "$pid" "$PWD" > "$1"
+WINDOW
+bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" PowerComm104 1.2.4
+bash "$work/out/PowerComm104_1.2.4.run" "$work/window"
+mapfile -t window < "$work/window"
+test ! -e "/proc/${window[0]}/exe"
+test ! -d "${window[1]}"
 echo 'Linux .run packaging tests passed'
 
 # The workbench starts children beside its own executable. Verify the suite

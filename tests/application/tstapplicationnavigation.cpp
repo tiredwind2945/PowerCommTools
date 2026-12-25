@@ -12,7 +12,7 @@
 #include <QFontDatabase>
 #include <QStandardPaths>
 #include "iec104servercontroller.h"
-#include "iec104serverinstancemodel.h"
+#include "iec104connectionmodel.h"
 #include "iec104clientcontroller.h"
 #include "applicationlogservice.h"
 #include "communicationlogcontroller.h"
@@ -467,7 +467,7 @@ void ApplicationNavigationTest::iec104EngineeringGuide()
     QTRY_VERIFY(highlightItem->mapToItem(documentStack, QPointF()).y() < documentStack->height());
     QTRY_VERIFY(highlightItem->mapToItem(documentStack, QPointF()).y() + highlightItem->height() > 0);
 
-    QVERIFY(search->setProperty("text", QStringLiteral("右键卡片选择“复制配置”")));
+    QVERIFY(search->setProperty("text", QStringLiteral("主站接入并进入数据传输状态后")));
     QTRY_VERIFY(results->property("count").toInt() > 0);
     QVERIFY(QMetaObject::invokeMethod(search, "accepted"));
     QTRY_COMPARE(dialog->property("currentDocumentIndex").toInt(), 8);
@@ -560,17 +560,25 @@ ProtocolApplicationWindow {
                             QStringLiteral("client diagnostic integration evidence")));
     QVERIFY(enqueueEvidence(server->logController(), QStringLiteral("iec104-server"),
                             QStringLiteral("server diagnostic integration evidence")));
-    auto *instances = window->findChild<Iec104ServerInstanceModel *>();
-    QVERIFY(instances);
+    auto *clients = window->findChild<Iec104ConnectionModel *>();
+    QVERIFY(clients);
+    QCOMPARE(window->findChildren<Iec104ServerController *>().size(), 1);
     QVERIFY(server->logController()->captureSnapshot());
-    QVERIFY(instances->addInstance("Second station", instances->suggestedPort()));
+    QVERIFY(clients->addConnection("Second client", "127.0.0.2", 2404, 1));
+    QVERIFY(clients->selectConnection(1));
+    QTRY_VERIFY(clients->activeController()->examplePointTable() && !clients->activeController()->importing());
     QCOMPARE(window->property("diagnosticSourceCount").toInt(), 3);
-    QVERIFY(enqueueEvidence(instances->activeController()->logController(), QStringLiteral("iec104-server"),
-                            QStringLiteral("second station evidence")));
+    QVERIFY(enqueueEvidence(clients->activeController()->logController(), QStringLiteral("iec104-client"),
+                            QStringLiteral("second client evidence")));
     QVariant canClose;
     QVERIFY(QMetaObject::invokeMethod(window.get(), "canCloseWithSnapshots", Q_RETURN_ARG(QVariant, canClose)));
     QVERIFY(!canClose.toBool());
     server->logController()->discardSnapshot();
+    // 当前只显示第二条客户端连接，第一条连接的未保存快照仍须阻止关闭。
+    QVERIFY(client->logController()->captureSnapshot());
+    QVERIFY(QMetaObject::invokeMethod(window.get(), "canCloseWithSnapshots", Q_RETURN_ARG(QVariant, canClose)));
+    QVERIFY(!canClose.toBool());
+    client->logController()->discardSnapshot();
     QVERIFY(QMetaObject::invokeMethod(window.get(), "canCloseWithSnapshots", Q_RETURN_ARG(QVariant, canClose)));
     QVERIFY(canClose.toBool());
     QSignalSpy completed(service, &ApplicationLogService::diagnosticBundleFinished);
@@ -592,8 +600,8 @@ ProtocolApplicationWindow {
     QVERIFY(bytes.contains("communication/003/snapshot.json"));
     QVERIFY(bytes.contains("client diagnostic integration evidence"));
     QVERIFY(bytes.contains("server diagnostic integration evidence"));
-    QVERIFY(bytes.contains("second station evidence"));
-    QVERIFY(instances->removeInstance(1));
+    QVERIFY(bytes.contains("second client evidence"));
+    QVERIFY(clients->removeConnection(1));
     QCOMPARE(window->property("diagnosticSourceCount").toInt(), 2);
     QVERIFY(client->logController()->paused());
     QVERIFY(server->logController()->paused());

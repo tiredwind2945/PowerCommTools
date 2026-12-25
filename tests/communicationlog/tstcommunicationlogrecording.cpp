@@ -61,6 +61,8 @@ private slots:
     void initTestCase();
     void recordsAndKeepsStoppedStatistics();
     void rejectsConcurrentStartWithoutDiscardingSession();
+    void recordersSharingBaseDirectoryKeepSeparateSessions();
+    void refusesToOverwriteExistingPart();
     void countsUnwrittenRecordsAndRetainsFailureAfterStop();
     void controllerKeepsFailureVisibleUntilRestart();
     void ignoresFailureNotificationFromPreviousSession();
@@ -130,6 +132,50 @@ void CommunicationLogRecordingTest::rejectsConcurrentStartWithoutDiscardingSessi
     recorder.stop();
     QCOMPARE(recorder.lineCount(), quint64(1));
     QVERIFY(recorder.errorString().isEmpty());
+}
+
+void CommunicationLogRecordingTest::recordersSharingBaseDirectoryKeepSeparateSessions()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    CommunicationLogRecorder first, second;
+    QString error;
+    QVERIFY2(first.start(directory.path(), QStringLiteral("A"), 64 * 1024, &error), qPrintable(error));
+    QVERIFY2(second.start(directory.path(), QStringLiteral("B"), 64 * 1024, &error), qPrintable(error));
+    QVERIFY(first.directory() != second.directory());
+    first.appendEvent(eventRecord(1));
+    second.appendEvent(eventRecord(2));
+    second.stop();
+    first.stop();
+    QVERIFY(!first.failedState());
+    QVERIFY(!second.failedState());
+    QCOMPARE(readSession(first.directory()).value(QStringLiteral("protocol")).toString(), QStringLiteral("A"));
+    QCOMPARE(readSession(second.directory()).value(QStringLiteral("protocol")).toString(), QStringLiteral("B"));
+}
+
+void CommunicationLogRecordingTest::refusesToOverwriteExistingPart()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    CommunicationLogRecorder recorder;
+    QString error;
+    QVERIFY2(recorder.start(directory.path(), QStringLiteral("IEC104"), 64 * 1024, &error),
+             qPrintable(error));
+    // 第一条记录入队前放入已有分卷，稳定模拟同名冲突。
+    QFile part(QDir(recorder.directory()).filePath(QStringLiteral("part-0001.jsonl")));
+    const QByteArray original("previous recording\n");
+    QVERIFY(part.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+    QCOMPARE(part.write(original), original.size());
+    part.close();
+    recorder.appendEvent(eventRecord(1));
+    recorder.stop();
+
+    QVERIFY(recorder.failedState());
+    QCOMPARE(recorder.partCount(), 0);
+    QCOMPARE(recorder.lineCount(), quint64(0));
+    QCOMPARE(recorder.droppedCount(), quint64(1));
+    QVERIFY(part.open(QIODevice::ReadOnly));
+    QCOMPARE(part.readAll(), original);
 }
 
 void CommunicationLogRecordingTest::countsUnwrittenRecordsAndRetainsFailureAfterStop()

@@ -18,8 +18,7 @@ private slots:
     void init();
     void persistsAndMergesValues();
     void detectsNestedSettingsEvenWhenValueIsEmpty();
-    void removesOnlyRequestedGroup();
-    void nativeSelectionAndRemoval();
+    void nativeVersionedSettings();
     void migratesLegacyGroupAndAddsSchemaVersion();
     void rejectsInvalidGroupsAndVersions();
     void reportsBackendWriteFailure();
@@ -71,21 +70,7 @@ void SettingsServiceTest::detectsNestedSettingsEvenWhenValueIsEmpty()
     QVERIFY(SettingsService::isGroupEmpty("protocols/iec104/client"));
 }
 
-void SettingsServiceTest::removesOnlyRequestedGroup()
-{
-    const QVariantMap values{{QStringLiteral("port"), 2404}};
-    QVERIFY(SettingsService::writeGroup("servers/a", values));
-    QVERIFY(SettingsService::writeGroup("servers/a/simulation", values));
-    QVERIFY(SettingsService::writeGroup("servers/ab", values));
-    QVERIFY(!SettingsService::removeGroup(""));
-    QVERIFY(!SettingsService::removeGroup("/"));
-    QVERIFY(SettingsService::removeGroup("servers/a"));
-    QVERIFY(SettingsService::readGroup("servers/a").isEmpty());
-    QVERIFY(SettingsService::readGroup("servers/a/simulation").isEmpty());
-    QCOMPARE(SettingsService::readGroup("servers/ab"), values);
-}
-
-void SettingsServiceTest::nativeSelectionAndRemoval()
+void SettingsServiceTest::nativeVersionedSettings()
 {
     // Windows 走当前用户注册表，使用独立的应用名，清理时只移除本次测试的设置。
     const auto appName = QCoreApplication::applicationName();
@@ -98,22 +83,13 @@ void SettingsServiceTest::nativeSelectionAndRemoval()
         QSettings::setDefaultFormat(format);
         QCoreApplication::setApplicationName(appName);
     });
-    const QString group = QStringLiteral("protocols/iec104/serverInstances");
-    const QVariantList items{QVariantMap{{"id", "default"}, {"name", QStringLiteral("东站")}},
-                             QVariantMap{{"id", "b"}, {"name", QStringLiteral("西站")}}};
-    QVERIFY(SettingsService::writeVersionedGroup(group, 1, {{"instances", items}}));
-    QVERIFY(SettingsService::writeGroup(group + "/b", {{"port", 2405}, {"simulation/maximum", 120}}));
-    for (int i = 0; i < 10; ++i) {
-        const QString id = i % 2 ? QStringLiteral("b") : QStringLiteral("default");
-        QVERIFY(SettingsService::writeSelection(group, "activeId", id));
-        QCOMPARE(SettingsService::readGroup(group)["activeId"].toString(), id);
-    }
-    QCOMPARE(SettingsService::readGroup(group)["instances"].toList(), items);
-    QVERIFY(SettingsService::removeGroup(group + "/b"));
-    QSettings settings;
-    settings.beginGroup(group);
-    QVERIFY(!settings.childGroups().contains("b"));
-    QCOMPARE(settings.value("instances").toList(), items);
+    const QString group = QStringLiteral("protocols/iec104/server");
+    QVERIFY(SettingsService::writeVersionedGroup(group, 1, {{"port", 2404}, {"maximum", 5}}));
+    QVERIFY(SettingsService::writeVersionedGroup(group, 1, {{"port", 2405}}));
+    const auto saved = SettingsService::readGroup(group);
+    QCOMPARE(saved.value("schemaVersion").toInt(), 1);
+    QCOMPARE(saved.value("port").toInt(), 2405);
+    QCOMPARE(saved.value("maximum").toInt(), 5);
 }
 
 void SettingsServiceTest::migratesLegacyGroupAndAddsSchemaVersion()
@@ -138,9 +114,6 @@ void SettingsServiceTest::migratesLegacyGroupAndAddsSchemaVersion()
 
 void SettingsServiceTest::rejectsInvalidGroupsAndVersions()
 {
-    QVERIFY(!SettingsService::writeSelection("", "activeId", "a"));
-    QVERIFY(!SettingsService::writeSelection("servers", "", "a"));
-    QVERIFY(!SettingsService::writeSelection("servers", "activeId", ""));
     QVERIFY(SettingsService::readGroup(QString()).isEmpty());
     QVERIFY(!SettingsService::writeGroup(QStringLiteral("  "),
                                          {{QStringLiteral("value"), 1}}));
@@ -160,7 +133,6 @@ void SettingsServiceTest::reportsBackendWriteFailure()
     blocker.close();
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, blockedPath);
 
-    QVERIFY(!SettingsService::writeSelection("servers", "activeId", "b"));
     QVERIFY(!SettingsService::writeGroup(
         QStringLiteral("protocols/iec104/client"),
         {{QStringLiteral("serverPort"), 2404}}));

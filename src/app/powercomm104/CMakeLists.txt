@@ -8,7 +8,8 @@ qt_add_qml_module(powercomm104
     IMPORTS
         TARGET powercommtools_appsupportqml
         TARGET powercommtools_iec104qml
-    QML_FILES Main.qml
+    SOURCES serverwindowlauncher.h serverwindowlauncher.cpp
+    QML_FILES Main.qml TemporaryServer.qml
 )
 
 powercommtools_configure_gui_target(powercomm104 "PowerComm104"

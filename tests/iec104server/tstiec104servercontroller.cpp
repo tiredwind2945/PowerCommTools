@@ -2,6 +2,7 @@
 #include "iec104corecontract.h"
 #include <powercomm/iec104/iec104client.h>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QEvent>
 #include <QGuiApplication>
@@ -151,6 +152,8 @@ private slots:
     void rejectsOversizedSubmission();
     void reportsConfigurationWriteFailure();
     void startPersistsListenOptions();
+    void restoresLastSelectedServerFromLegacyList();
+    void ignoresInvalidLegacyServerSelection();
     void failureCancelRestartAndRelease();
     void reimportsPointTable();
     void restoresLastPointTable();
@@ -1532,6 +1535,7 @@ void Iec104ServerControllerTest::reportsConfigurationWriteFailure()
         Iec104ServerController c;
         QVERIFY(importPoints(c, writePointTable(
             dir, QByteArrayLiteral("ioa,name,type\n1,first,YX\n"))));
+        QVERIFY(c.importMessage().contains(QStringLiteral("保存失败")));
         QVERIFY(startServer(c, "127.0.0.1", freePortValue, "1", "5"));
         QTRY_VERIFY(c.running());
         QVERIFY(c.errorText().contains(QStringLiteral("自动保存失败")));
@@ -1569,6 +1573,78 @@ void Iec104ServerControllerTest::startPersistsListenOptions()
     Iec104ServerController responseReloaded;
     QVERIFY(!responseReloaded.automaticInterrogation());
     QVERIFY(!responseReloaded.clockSyncResponse());
+}
+
+void Iec104ServerControllerTest::restoresLastSelectedServerFromLegacyList()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto path = writePointTable(dir, QByteArrayLiteral(
+        "ioa,name,type\n69,breaker,YX\n24577,control,YK\n"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto digest = QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha256).toHex();
+    const QString id = QStringLiteral("211e7938-94fe-4fb7-9085-020973f3526a");
+    const QString group = QStringLiteral("protocols/iec104/serverInstances/");
+    const QString station = group + id + '/';
+    QSettings settings;
+    settings.setValue("protocols/iec104/server/port", 2404);
+    settings.setValue(group + "schemaVersion", 1);
+    settings.setValue(group + "instances", QVariantList{
+        QVariantMap{{"id", "default"}, {"name", "A"}}, QVariantMap{{"id", id}, {"name", "B"}}});
+    settings.setValue(group + "activeId", id);
+    settings.setValue(station + "schemaVersion", 1);
+    settings.setValue(station + "port", 2500);
+    settings.setValue(station + "maximum", 7);
+    settings.setValue(station + "interrogation", false);
+    settings.setValue(station + "pointTablePath", path);
+    settings.setValue(station + "pointTableDigest", digest);
+    settings.setValue(station + "simulation/schemaVersion", 3);
+    settings.setValue(station + "simulation/maximum", 125);
+    settings.setValue(station + "feedback/" + QString::fromLatin1(digest),
+                      QVariantList{QVariantMap{{"commandIoa", 24577}, {"feedbackIoa", 69}}});
+    settings.sync();
+
+    Iec104ServerController server;
+    QCOMPARE(server.listenPort(), 2500);
+    QCOMPARE(server.maximumClients(), 7);
+    QVERIFY(!server.automaticInterrogation());
+    QCOMPARE(server.simulationOptions().value("maximum").toInt(), 125);
+    QTRY_VERIFY(server.pointCount() == 2 && !server.importing());
+    QCOMPARE(server.feedbackMapping(24577).value("ioa").toInt(), 69);
+    QVERIFY(!server.running());
+    QVERIFY(server.saveConfiguration("2510", "4"));
+    QVERIFY(server.saveSimulationOptions({{"maximum", 150}}));
+    QVERIFY(server.setFeedbackMapping(24577, 0));
+    settings.sync();
+    QCOMPARE(settings.value(station + "port").toInt(), 2510);
+    QCOMPARE(settings.value(station + "simulation/maximum").toInt(), 150);
+    QCOMPARE(settings.value(station + "pointTableDigest").toByteArray(), digest);
+    QVERIFY(settings.value(station + "feedback/" + QString::fromLatin1(digest)).toList().isEmpty());
+    QCOMPARE(settings.value("protocols/iec104/server/port").toInt(), 2404);
+    QCOMPARE(settings.value(group + "instances").toList().size(), 2);
+}
+
+void Iec104ServerControllerTest::ignoresInvalidLegacyServerSelection()
+{
+    // default 已从旧列表移除，配置仍在；悬空的 activeId 也有残留子组。
+    const QString group = QStringLiteral("protocols/iec104/serverInstances/");
+    const QString first = QStringLiteral("25a342af-dff0-420a-90fa-b199d88942ad");
+    const QString removed = QStringLiteral("2aec349b-3c51-4737-9714-a619948941bc");
+    QSettings settings;
+    settings.setValue("protocols/iec104/server/port", 3000);
+    settings.setValue(group + "activeId", removed);
+    settings.setValue(group + removed + "/port", 3001);
+    settings.setValue(group + first + "/port", 3002);
+    const QVariantMap invalid{{"id", "bad/subgroup"}, {"name", "bad"}};
+    settings.setValue(group + "instances", QVariantList{invalid, QVariantMap{{"id", first}, {"name", "A"}}});
+    settings.sync();
+    Iec104ServerController fallback;
+    QCOMPARE(fallback.listenPort(), 3002);
+    settings.setValue(group + "instances", QVariantList{invalid});
+    settings.sync();
+    Iec104ServerController original;
+    QCOMPARE(original.listenPort(), 3000);
 }
 
 void Iec104ServerControllerTest::failureCancelRestartAndRelease()
