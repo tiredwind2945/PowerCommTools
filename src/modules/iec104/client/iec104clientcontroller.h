@@ -270,6 +270,7 @@ signals:
     void configurationChanged();
     void typeFilterChanged();
     void dataArrived();
+    void dataAutoScrollRequested(const QPersistentModelIndex &index);
     void eventHistoryChanged();
     void eventExportChanged();
     void commandStateChanged();

@@ -82,6 +82,9 @@ public:
     /// 数据类别过滤键，前四项保持四遥顺序。
     static QStringList pointKindKeys();
 
+signals:
+    void autoScrollRequested(const QModelIndex &sourceIndex);
+
 private:
     static constexpr int TrimRows = 5000;
 

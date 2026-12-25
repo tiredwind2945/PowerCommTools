@@ -290,6 +290,10 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
                                   const PowerComm::Iec104::PointSample *sample,
                                   bool hasDoublePoint, quint8 doublePoint)
 {
+    using namespace PowerComm::Iec104;
+    // 总召快照只刷新数据。逐点判断，保留总召期间穿插的自发上送。
+    const bool follow = !sample
+        || sample->causeOfTransmission != toValue(CauseOfTransmission::InterrogatedByStation);
     const quint64 key = pointKey(kind, ioa);
     const QDateTime effectiveTimestamp = timestamp.isValid()
         ? timestamp : QDateTime::currentDateTime();
@@ -317,6 +321,8 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
                          {ValueRole, ValueOnRole, ValueUncertainRole, QualityRole,
                           QualityGoodRole, TimestampRole, TypeDetailRole,
                           QualityDetailRole});
+        if (follow)
+            emit autoScrollRequested(changed);
         return;
     }
 
@@ -340,6 +346,8 @@ void Iec104DataModel::updatePoint(PointKind kind, quint32 ioa,
     ++m_receivedByKind[int(kind)];
     m_rowByKey.insert(key, rowIndex);
     endInsertRows();
+    if (follow)
+        emit autoScrollRequested(index(rowIndex));
 }
 
 void Iec104DataModel::trimOldestRows()

@@ -143,6 +143,12 @@ Iec104ClientController::Iec104ClientController(
     }
     updateLogDisplayName();
     m_filterModel.setSourceModel(&m_dataModel);
+    connect(&m_dataModel, &Iec104DataModel::autoScrollRequested,
+            this, [this](const QModelIndex &sourceIndex) {
+        const QModelIndex visibleIndex = m_filterModel.mapFromSource(sourceIndex);
+        if (visibleIndex.isValid())
+            emit dataAutoScrollRequested(visibleIndex);
+    });
     m_eventFilterModel.setSourceModel(&m_eventModel);
     connect(&m_eventExportWatcher, &QFutureWatcher<QString>::finished, this, [this] {
         QString error;

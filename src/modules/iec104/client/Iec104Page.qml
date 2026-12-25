@@ -459,6 +459,9 @@ Item {
 
     Connections {
         target: controller
+        function onDataAutoScrollRequested(index) {
+            autoScrollTimer.followRow(index)
+        }
         function onDataCountChanged() {
             // 导入点表或数据变化可能改变页签可用状态：选中的页签被置灰时回退。
             root.ensureAvailableTab()
@@ -1025,23 +1028,6 @@ Item {
         controller: root.controller
     }
 
-    Connections {
-        target: controller.realTimeDataModel
-        function onDataChanged(topLeft, bottomRight) {
-            if (topLeft.row === bottomRight.row)
-                autoScrollTimer.followRow(topLeft.row)
-        }
-        function onRowsInserted(parent, first, last) {
-            autoScrollTimer.followRow(last)
-        }
-        function onRowsRemoved() {
-            autoScrollTimer.stop()
-        }
-        function onModelReset() {
-            autoScrollTimer.stop()
-        }
-    }
-
     // 全屏会盖住工作区，两者只能留一个。
     Connections {
         target: communicationLog
@@ -1055,17 +1041,18 @@ Item {
         id: autoScrollTimer
         interval: 40
         repeat: false
-        property int row: -1
+        // 等待期间筛选结果可能增删行，持久索引会跟随目标行或在其消失时失效。
+        property var pendingIndex
         function followRow(index) {
             if (!root.autoScroll || !tableView.visible || tableView.changingFilter
                     || tableView.scrollRestorePending)
                 return
-            row = index
+            pendingIndex = index
             if (!running) start()
         }
         onTriggered: {
-            if (root.autoScroll && tableView.visible && row >= 0 && row < tableView.count)
-                tableView.positionViewAtIndex(row, ListView.Contain)
+            if (root.autoScroll && tableView.visible && pendingIndex.valid)
+                tableView.positionViewAtIndex(pendingIndex.row, ListView.Contain)
         }
     }
 }

@@ -87,6 +87,7 @@ add_test(NAME iec104connectionworkflow COMMAND iec104clienttest
     oneByteCommonAddressInterrogation
     triageUsesOnlyCurrentCompleteTimestamp
     notifiesGeneralInterrogationCompletion separatesStationInterrogationFromSpontaneousAndCommands
+    autoScrollIgnoresStationInterrogation autoScrollTracksFilteredPoint
     generalInterrogationResultsKeepRequestSession
     triageUsesStructuredStages
     loadsIec104Page triageViewMatchesSession failedImportKeepsAutoConnectDialogOpen

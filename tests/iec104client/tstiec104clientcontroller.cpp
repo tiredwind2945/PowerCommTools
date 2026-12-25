@@ -46,6 +46,8 @@ private slots:
     void oneByteCommonAddressInterrogation();
     void notifiesGeneralInterrogationCompletion();
     void separatesStationInterrogationFromSpontaneousAndCommands();
+    void autoScrollIgnoresStationInterrogation();
+    void autoScrollTracksFilteredPoint();
     void generalInterrogationResultsKeepRequestSession_data();
     void generalInterrogationResultsKeepRequestSession();
     void triageUsesStructuredStages_data();
@@ -509,6 +511,7 @@ void Iec104ClientControllerTest::notifiesGeneralInterrogationCompletion()
                                        {25089, QStringLiteral("YT")}});
     QVERIFY(controller.applyAdvancedSettings(1, QStringLiteral("127.0.0.1")).isEmpty());
     QSignalSpy completed(&controller, &Iec104ClientController::generalInterrogationCompleted);
+    QSignalSpy scrollRequests(&controller, &Iec104ClientController::dataAutoScrollRequested);
     QVERIFY(controller.connectToServer(QStringLiteral("127.0.0.1"), port));
     QTRY_VERIFY_WITH_TIMEOUT(controller.connected(), 5000);
 
@@ -524,6 +527,7 @@ void Iec104ClientControllerTest::notifiesGeneralInterrogationCompletion()
     QVERIFY(controller.requestGeneralInterrogation());
     QTRY_COMPARE_WITH_TIMEOUT(completed.count(), 2, 5000);
     QCOMPARE(completed.at(1).at(0).toInt(), 1);
+    QVERIFY(scrollRequests.isEmpty());
 
     controller.disconnectFromServer();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
@@ -544,6 +548,8 @@ void Iec104ClientControllerTest::separatesStationInterrogationFromSpontaneousAnd
                                        {1003, QStringLiteral("YC")},
                                        {24577, QStringLiteral("YK")},
                                        {25089, QStringLiteral("YT")}});
+    controller.setTypeFilter(QStringLiteral("yx"));
+    QSignalSpy scrollRequests(&controller, &Iec104ClientController::dataAutoScrollRequested);
     QVERIFY(controller.applyConnectionOptions(1, {}, false, 3000, 2).isEmpty());
     auto *core = controller.findChild<Iec104Client *>();
     QVERIFY(core);
@@ -598,9 +604,107 @@ void Iec104ClientControllerTest::separatesStationInterrogationFromSpontaneousAnd
     QCOMPARE(details.value(QStringLiteral("windowSpontaneousCount")).toInt(), 1);
     QCOMPARE(details.value(QStringLiteral("qualityValid")).toInt(), 4);
     QCOMPARE(controller.triageSceneKey(), QStringLiteral("gi-partial"));
+    QCOMPARE(scrollRequests.count(), 1);
+    const auto target = scrollRequests.first().first().value<QPersistentModelIndex>();
+    QCOMPARE(target.model(), controller.realTimeDataModel());
+    QCOMPARE(target.data(Iec104DataModel::IoaRole).toUInt(), 1002u);
 
     controller.disconnectFromServer();
     QTRY_VERIFY_WITH_TIMEOUT(!controller.connected(), 3000);
+}
+
+void Iec104ClientControllerTest::autoScrollIgnoresStationInterrogation()
+{
+    using namespace PowerComm::Iec104;
+    QQmlEngine engine;
+    QQmlComponent component(&engine, QUrl("qrc:/qt/qml/PowerComm/IEC104/Iec104Page.qml"));
+    QQuickWindow window;
+    QScopedPointer<QObject> page(component.create());
+    QVERIFY2(page, qPrintable(component.errorString()));
+    auto *item = qobject_cast<QQuickItem *>(page.data());
+    auto *controller = page->findChild<Iec104ClientController *>();
+    auto *view = page->findChild<QQuickItem *>("lsv_104_realtime_data");
+    QVERIFY(item && controller && view);
+    auto *client = controller->findChild<Iec104Client *>();
+    QVERIFY(client);
+    window.resize(1200, 720);
+    item->setParentItem(window.contentItem());
+    item->setSize(window.size());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QVERIFY(page->property("autoScroll").toBool());
+    QTRY_VERIFY(view->isVisible() && view->height() > 0);
+
+    const auto receive = [client](quint32 ioa, CauseOfTransmission cause, bool on) {
+        PointSample sample;
+        sample.typeId = 1;
+        sample.commonAddress = 1;
+        sample.ioa = ioa;
+        sample.singlePoint = on;
+        sample.causeOfTransmission = toValue(cause);
+        client->pointSampleReceived(sample);
+    };
+    // 首次总召动态发现整屏以外的点，等待自动滚动定时器有机会触发。
+    for (quint32 ioa = 1; ioa <= 80; ++ioa)
+        receive(ioa, CauseOfTransmission::InterrogatedByStation, false);
+    QTRY_COMPARE(view->property("count").toInt(), 80);
+    QTRY_VERIFY(view->property("contentHeight").toReal() > view->height());
+    QTest::qWait(120);
+    QVERIFY(view->property("atYBeginning").toBool());
+
+    // 同一轮定时器内，后续总召应答不能覆盖自发上送的定位目标。
+    receive(80, CauseOfTransmission::Spontaneous, true);
+    receive(1, CauseOfTransmission::InterrogatedByStation, true);
+    QTRY_VERIFY(view->property("atYEnd").toBool());
+    const auto first = controller->realTimeDataModel()->index(0, 0);
+    QVERIFY(first.data(Iec104DataModel::ValueOnRole).toBool());
+
+    // 再次总召更新已有行和历史，保留当前浏览位置。
+    receive(1, CauseOfTransmission::InterrogatedByStation, false);
+    QTest::qWait(120);
+    QVERIFY(view->property("atYEnd").toBool());
+    QCOMPARE(controller->eventHistoryCount(), 83);
+    QVERIFY(!first.data(Iec104DataModel::ValueOnRole).toBool());
+
+    QVERIFY(page->setProperty("autoScroll", false));
+    receive(1, CauseOfTransmission::Spontaneous, true);
+    QTest::qWait(120);
+    QVERIFY(view->property("atYEnd").toBool());
+}
+
+void Iec104ClientControllerTest::autoScrollTracksFilteredPoint()
+{
+    using namespace PowerComm::Iec104;
+    Iec104ClientController controller;
+    auto *client = controller.findChild<Iec104Client *>();
+    QVERIFY(client);
+    controller.setTypeFilter(QStringLiteral("yc"));
+    controller.setDataColumnFilter(5, QStringLiteral("12.5"));
+    QSignalSpy requests(&controller, &Iec104ClientController::dataAutoScrollRequested);
+    const auto receive = [client](quint32 ioa, double value, CauseOfTransmission cause) {
+        PointSample sample;
+        sample.typeId = 13;
+        sample.ioa = ioa;
+        sample.measurement = value;
+        sample.causeOfTransmission = toValue(cause);
+        client->pointSampleReceived(sample);
+    };
+    receive(1, 0, CauseOfTransmission::Spontaneous);
+    QVERIFY(requests.isEmpty());
+    receive(2, 12.5, CauseOfTransmission::Spontaneous);
+    QCOMPARE(requests.count(), 1);
+    const auto target = requests.first().first().value<QPersistentModelIndex>();
+    QCOMPARE(target.row(), 0);
+
+    // 总召使前一行通过筛选，原定位目标仍是同一个点。目标移出筛选时取消定位。
+    receive(1, 12.5, CauseOfTransmission::InterrogatedByStation);
+    QCOMPARE(target.row(), 1);
+    QCOMPARE(target.data(Iec104DataModel::IoaRole).toUInt(), 2u);
+    receive(2, 0, CauseOfTransmission::InterrogatedByStation);
+    QVERIFY(!target.isValid());
+    controller.setTypeFilter(QStringLiteral("yx"));
+    receive(1, 12.5, CauseOfTransmission::Spontaneous);
+    QCOMPARE(requests.count(), 1);
 }
 
 void Iec104ClientControllerTest::triageUsesStructuredStages_data()
@@ -1247,7 +1351,7 @@ void Iec104ClientControllerTest::loadsIec104Page()
     // 遥调反馈点：让抽屉的设定值流程能在真实链路上走完预置与执行。
     server.setPointValue(6101, PointType::YC, false, 110.0f);
     server.setCommandMapping(6101, PointType::YT, 6101);
-    // 造出超过视口的点表：自动滚动后 contentY 不为 0，右键菜单的位置换算
+    // 造出超过视口的点表：手动滚动后 contentY 不为 0，右键菜单的位置换算
     // 才真正被验证（只有一两行时内容坐标与视口坐标恰好重合，问题被掩盖）。
     for (int ioa = 1001; ioa <= 1200; ++ioa)
         server.setPointValue(ioa, PointType::YX, true, 0.0f);
