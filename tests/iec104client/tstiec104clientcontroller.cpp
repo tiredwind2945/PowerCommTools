@@ -632,7 +632,8 @@ void Iec104ClientControllerTest::autoScrollIgnoresStationInterrogation()
     item->setSize(window.size());
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
-    QVERIFY(page->property("autoScroll").toBool());
+    QVERIFY(!page->property("autoScroll").toBool());
+    QVERIFY(page->setProperty("autoScroll", true));
     QTRY_VERIFY(view->isVisible() && view->height() > 0);
 
     const auto receive = [client](quint32 ioa, CauseOfTransmission cause, bool on) {

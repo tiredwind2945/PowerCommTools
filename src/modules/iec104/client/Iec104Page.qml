@@ -10,7 +10,7 @@ Item {
     readonly property Iec104ClientController controller: connectionModel.activeController
     readonly property alias connections: connectionModel
     readonly property bool connected: controller.connected
-    property bool autoScroll: true
+    property bool autoScroll: false
     onControllerChanged: {
         if (!dataHeader || !tableView) return
         triagePopup.visible = false
@@ -836,7 +836,8 @@ Item {
                                 // 每行只建一个处理器与一份弹窗：8 列各建一份会让可见行开销翻八倍。
                                 HoverHandler { id: rowHover }
                                 ToolTip {
-                                    readonly property int hoveredColumn: rowHover.hovered
+                                    id: detailTip
+                                    readonly property int hoveredColumn: rowHover.hovered && dataRow.visible
                                         ? dataHeader.columnAt(rowHover.point.position.x, tableView.width)
                                         : -1
                                     readonly property string detail: {
@@ -851,6 +852,50 @@ Item {
                                     visible: detail.length > 0
                                     delay: 400
                                     text: detail
+
+                                    // 用行内坐标命中列，用窗口坐标贴近鼠标，避免受点表滚动偏移影响。
+                                    parent: Overlay.overlay
+                                    readonly property point pointerPos: rowHover.point.scenePosition
+                                    margins: 8
+                                    x: parent && pointerPos.x + 12 + width > parent.width - margins
+                                        ? Math.max(margins, pointerPos.x - width - 12) : pointerPos.x + 12
+                                    y: parent && pointerPos.y + 16 + height > parent.height - margins
+                                        ? Math.max(margins, pointerPos.y - height - 12) : pointerPos.y + 16
+                                    horizontalPadding: 12
+                                    verticalPadding: 10
+                                    implicitWidth: Math.min(380, implicitContentWidth + leftPadding + rightPadding)
+                                    readonly property int lineBreak: text.indexOf("\n")
+                                    contentItem: ColumnLayout {
+                                        spacing: 5
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: detailTip.lineBreak < 0 ? detailTip.text
+                                                : detailTip.text.slice(0, detailTip.lineBreak)
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.Wrap
+                                            font.pixelSize: Theme.fontBody
+                                            font.weight: Font.DemiBold
+                                            color: detailTip.hoveredColumn === 3 ? Theme.accentDark
+                                                : !dataRow.timestampText.length ? Theme.primaryText
+                                                : dataRow.qualityGood ? Theme.successText : Theme.warningText
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            visible: text.length > 0
+                                            text: detailTip.lineBreak < 0 ? ""
+                                                : detailTip.text.slice(detailTip.lineBreak + 1)
+                                            textFormat: Text.PlainText
+                                            wrapMode: Text.Wrap
+                                            font.pixelSize: Theme.fontBody
+                                            lineHeight: 1.3
+                                            color: Theme.bodyText
+                                        }
+                                    }
+                                    background: Rectangle {
+                                        radius: Theme.radiusSmall
+                                        color: Theme.surface
+                                        border.color: Theme.chipBorder
+                                    }
                                 }
                                 TapHandler {
                                     acceptedButtons: Qt.LeftButton
@@ -892,17 +937,17 @@ Item {
                             Layout.margins: 10
                             visible: controller.typeFilter !== "events"
                             AppSwitch {
-                                id: autoSwitch
+                                text: qsTr("自动滚动")
+                                font.pixelSize: Theme.fontSmall
+                                palette.windowText: Theme.secondaryText
                                 checked: root.autoScroll
                                 onToggled: {
                                     root.autoScroll = checked
                                     if (!checked) autoScrollTimer.stop()
                                 }
-                            }
-                            Label {
-                                text: qsTr("自动滚动")
-                                color: Theme.secondaryText
-                                font.pixelSize: Theme.fontSmall
+                                ToolTip.visible: hovered
+                                ToolTip.delay: 400
+                                ToolTip.text: qsTr("开启后，自动滚动到当前列表中最近更新的点。总召应答不会触发滚动。")
                             }
                             Item { Layout.preferredWidth: 6 }
                             // 协议详情浮层：长时间盯表时会成为噪音，允许就地关闭；
