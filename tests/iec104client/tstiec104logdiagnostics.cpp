@@ -504,8 +504,15 @@ void Iec104LogDiagnosticsTest::investigationExpansion()
         QTRY_VERIFY(remoteServer.isRunning());
         importPoints(*client);
         QVERIFY(client->pointDefinitionCount() > 0);
+        QVERIFY(!panel->property("collapsed").toBool());
         QVERIFY(client->connectToServer(QStringLiteral("127.0.0.1"), port));
         QTRY_VERIFY(client->connectionSummary().contains(QStringLiteral("总召已完成")));
+        QTRY_VERIFY(panel->property("collapsed").toBool());
+        // 定位本次总召报文应展开底部日志，后续全屏/恢复以正常面板高度为基准。
+        QVERIFY(client->locateTriageEvidence(0));
+        QTRY_VERIFY(!panel->property("collapsed").toBool());
+        QTRY_VERIFY(panel->height() >= panel->property("expandedMinimumHeight").toReal());
+        log->resetFilters();
     }
     log->setBufferingLimits(20, 20, 1);
     log->setEventSearchText(QStringLiteral("diagnostic-event"));

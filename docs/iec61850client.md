@@ -61,6 +61,7 @@ With a model, engineering units use the SCL LN instance's `DOI/SDI units` (`SIUn
 
 ## Reports and communication logs
 
+- When the selected IED establishes or reestablishes an MMS association, the log panel collapses to its header and continues recording. Once you expand it, reading points, receiving reports and switching IEDs leave it open. Locating an event or frame opens the panel automatically.
 - The Documentation Center's client connection and report sections distinguish TCP reachability, MMS association, object reads, local subscription state, and report receipt. Opening help does not start a test.
 - Empty Report Entries distinguishes association in progress, no association, online verification pending or model mismatch, and no retained entries despite enabled operations. In the last case, check subscription results, triggers, and cleared history; absence is not evidence the device never sent anything.
 - Report Control Blocks and Report Entries tabs show total RCBs and entries for the active connection respectively. Tab switching preserves search and selection; entry scope is not filtered by the selected block.

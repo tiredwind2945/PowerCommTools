@@ -11,7 +11,10 @@ Item {
     readonly property alias connections: connectionModel
     readonly property bool connected: controller.connected
     property bool autoScroll: false
+    property bool wasConnected: false
     onControllerChanged: {
+        // 切换到已连接的卡片时，只同步状态，保留用户当前的日志布局。
+        wasConnected = controller?.connected ?? false
         if (!dataHeader || !tableView) return
         triagePopup.visible = false
         importDialog.startAfterImport = false
@@ -459,6 +462,12 @@ Item {
 
     Connections {
         target: controller
+        function onConnectionStateChanged() {
+            const justConnected = controller.connected && !root.wasConnected
+            root.wasConnected = controller.connected
+            if (justConnected && !communicationLog.expanded)
+                communicationLog.collapsed = true
+        }
         function onDataAutoScrollRequested(index) {
             autoScrollTimer.followRow(index)
         }
@@ -1071,6 +1080,15 @@ Item {
         id: triagePopup
         ownerWindow: root.Window.window
         controller: root.controller
+    }
+
+    // 从问题排查定位到报文时，让用户能直接看到定位结果。
+    Connections {
+        target: communicationLog.logController
+        enabled: communicationLog.active && communicationLog.collapsed
+        function onViewRequested() {
+            communicationLog.collapsed = false
+        }
     }
 
     // 全屏会盖住工作区，两者只能留一个。

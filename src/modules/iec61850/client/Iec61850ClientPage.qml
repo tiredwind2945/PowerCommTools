@@ -18,6 +18,7 @@ Item {
     readonly property Iec61850ClientController controller: sessionManager.activeController
     readonly property var logControllers: sessionManager.logControllers
     readonly property bool connected: controller.connected
+    property bool wasAssociated: false
     readonly property bool autoRefresh: controller.autoRefresh
     property int selectedDataIndex: 0
     property int selectedReportIndex: -1
@@ -34,6 +35,13 @@ Item {
     onSelectedDataIndexChanged: refreshSelectedPointDetails()
     Connections {
         target: controller
+        function onStateChanged() {
+            // 浏览、读点和报告操作也会通知状态变化，只在 MMS 关联成功时收起一次。
+            const justAssociated = controller.connected && !root.wasAssociated
+            root.wasAssociated = controller.connected
+            if (justAssociated && !communicationLog.expanded)
+                communicationLog.collapsed = true
+        }
         function onPointsChanged() { root.refreshSelectedPointDetails() }
         function onPointValueReceived(visibleRow) {
             if (root.stackedIndex !== 0 || visibleRow < 0)
@@ -171,6 +179,8 @@ Item {
         objectName: "manager_61850_client_sessions"
         onActiveChanged: {
             const active = sessionManager.activeController
+            // 切换到已关联的 IED 时保留当前日志布局。
+            root.wasAssociated = active.connected
             // 列筛选和报告搜索属于当前工作区；切换会话后立即应用当前输入，
             // 包括仍在防抖等待中的内容，避免延迟任务写入错误的会话。
             dataHeader.applyCurrentFilters()
@@ -1814,6 +1824,13 @@ Item {
                 expandedMinimumHeight: 210
                 logController: controller.logController
                 detailsExpanded: false
+                Connections {
+                    target: communicationLog.logController
+                    enabled: communicationLog.visible && communicationLog.collapsed
+                    function onViewRequested() {
+                        communicationLog.collapsed = false
+                    }
+                }
             }
         }
     }
