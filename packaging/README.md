@@ -22,10 +22,11 @@
   SFX 模块的来源、版本与许可证见 [tools/README.md](tools/README.md)。
 - `package_linux.sh`：消费已安装的套件或独立程序，生成 Linux 目录包或压缩包。
   `appimage_linux.sh` 可将目录包转换为 AppImage；套件 AppImage 包含工作台子程序。
-- `packagerunlinux.sh`：从安装树生成独立的 104、61850、Modbus 或 103 自解压程序。
-  GitLab 的现有产物和自动上传范围不变；103 可从支持诊断主站的安装树单独打包。
+- `packagerunlinux.sh` 从安装树生成 Linux 自解压程序。GitLab CI 只生成
+  `PowerCommTools_<版本>.run`，要求工作台、六个子程序及 LibreDWG 转换器全部就绪。
+  流水线将整包上传到 Nextcloud 的“测试工具”根目录。本地仍可单独打包 104、61850、Modbus 或 103。
 
 103 需构建并安装 `PowerComm103`；CMake 开关为 `POWERCOMMTOOLS_BUILD_IEC103_APP`。
-未安装 103 的套件仍可打包，工作台不会提供可启动的 103 工具。
+未安装 103 的套件仍可生成目录包、压缩包或 AppImage，工作台不会提供可启动的 103 工具。
 
 打包脚本不应把 `.build/` 当作稳定输入。先执行安装，再从 `install/` 组装发布包。

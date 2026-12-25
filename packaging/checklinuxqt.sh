@@ -16,11 +16,8 @@ scanner="$("$qmake" -query QT_INSTALL_LIBEXECS)/qmlimportscanner"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/lib" "$work/qml"
-for app in 104 61850; do
-    roots=(--qml-root "$root/src/qml" --qml-root "$root/src/services" --qml-root "$root/src/app/powercomm$app" --qml-root "$root/src/modules/iec$app")
-    if [ "$app" = 61850 ]; then roots+=(--qml-root "$root/src/modules/fileanalysis"); fi
-    python3 "$script_dir/linuxqmlimports.py" --scanner "$scanner" --qt-prefix "$qt_prefix" --qt-qml "$qt_qml" "${roots[@]}" --destination "$work/qml"
-done
+python3 "$script_dir/linuxqmlimports.py" --scanner "$scanner" --qt-prefix "$qt_prefix" \
+    --qt-qml "$qt_qml" --qml-root "$root/src" --destination "$work/qml"
 for plugin in platforms/libqxcb.so imageformats/libqsvg.so iconengines/libqsvgicon.so; do
     [ -f "$qt_plugins/$plugin" ] || { echo "错误：Qt 缺少必需插件：$plugin" >&2; exit 1; }
 done

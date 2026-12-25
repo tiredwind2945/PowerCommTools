@@ -367,11 +367,11 @@ Modbus QML 模块，`powercomm103` 链接公共模块和 IEC103 QML 模块。协
 
 打包只消费已安装的 Release 树，不从编译中间目录任意抓取文件。Windows 使用
 `windeployqt --qmldir` 收集 Qt/QML 运行时；完整工具集发布为目录 ZIP，PowerComm104
-还提供基于同一安装树的单文件自解压交付，包内只包含该独立入口的运行时依赖。Linux CI 将
-PowerComm104、PowerComm61850 和 PowerCommModbus 分别打包为自解压 `.run`，收集 Qt、QML 和非系统依赖；
-其中 Modbus 包保留为 CI 构建产物，不改变现有 104/61850 共享目录发布规则。
+还提供基于同一安装树的单文件自解压交付，包内只包含该独立入口的运行时依赖。Linux CI 只发布
+`PowerCommTools_<版本>.run`，包含工作台、104、61850、Modbus、103、文件浏览、网络调试、
+LibreDWG 转换器及共用的 Qt、QML 和非系统依赖。整包保留在 GitLab 并上传到 Nextcloud 的“测试工具”根目录。
 Windows 单文件 PowerComm104 和工具集由自解压器向入口传入 `--self-extracting`。
-该入口和 Linux 的 PowerComm104 `.run` 启动脚本在解压目录提供 `powercomm-detached.pids`，
+该入口和包含 PowerComm104 的 Linux `.run` 启动脚本在解压目录提供 `powercomm-detached.pids`，
 供 PowerComm104 登记从本目录新开的临时服务端进程。主窗口退出并释放协议资源后，启动程序只等待
 本次解压目录内仍在运行的已登记进程，最后再清理运行时文件。普通安装目录不需要这个文件。
 系统基础库及图形驱动由目标环境提供，跨发行版运行需要验证。

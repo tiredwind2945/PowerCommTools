@@ -200,15 +200,14 @@ cmake --install .build/linux-debug
   编译前检查待打包的 Qt 插件和 QML 模块是否存在缺失的动态依赖；
   [CI 构建脚本](../packaging/gitlablinuxbuild.sh) 在每次作业的临时目录获取 PowerCommFramework，
   默认检出构建脚本中固定的完整 Framework 提交（不跟随分支最新提交）。
-  用 Ninja 编译 `powercomm104`、`powercomm61850` 和 `powercommmodbus`，安装到临时前缀。不会清理仓库中的
-  `install/`、本地构建目录或相邻的 Framework 工作树；
-  `packaging/packagerunlinux.sh` 分别收集各程序的 Qt、QML 和共享库依赖，生成
-  `PowerComm104_<版本>.run`、`PowerComm61850_<版本>.run` 和 `PowerCommModbus_<版本>.run`，
-  用 Xvfb 检查各包能显示并关闭主窗口。这些包和 `build-metadata.json` 保存在
-  `package/<流水线 ID>/`，作业产物保留 7 天。Modbus 包仅保留在构建产物，不自动上传。
+  用 Ninja 编译 `powercommtools` 目标及其依赖并安装到临时前缀。仓库中的
+  `install/`、本地构建目录和相邻的 Framework 工作树保持不变。
+  `packaging/packagerunlinux.sh` 将工作台、104、61850、Modbus、103、文件浏览、网络调试、
+  LibreDWG 转换器及所需的 Qt、QML 和共享库打成一个 `PowerCommTools_<版本>.run`。
+  Xvfb 验证整包能显示并正常关闭工作台主窗口。整包和 `build-metadata.json` 保存在
+  `package/<流水线 ID>/`，作业产物保留 7 天。
   元数据记录产品版本、工具仓库和 Framework 的实际提交，供复核使用；源码版本可追溯不代表二进制逐字节一致。
-- `publish_to_nextcloud`：将两份发布包分别上传到 `NEXTCLOUD_DAV_URL` 下的
-  `104测试工具` 和 `61850测试工具` 子目录。这两个 Nextcloud 目录须事先存在。
+- `publish_to_nextcloud` 只上传整包，直接放在 `NEXTCLOUD_DAV_URL` 指向的“测试工具”根目录。
 
 `NEXTCLOUD_PASSWORD`（上传密码）、`GITLAB_DEPENDENCY_USER` 与
 `GITLAB_DEPENDENCY_PASSWORD`（框架依赖克隆凭据）由 GitLab Runner 的

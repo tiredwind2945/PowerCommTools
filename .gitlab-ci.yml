@@ -25,9 +25,7 @@ build_linux:
     when: always
     expire_in: 7 days
     paths:
-      - package/${CI_PIPELINE_ID}/PowerComm104_*.run
-      - package/${CI_PIPELINE_ID}/PowerComm61850_*.run
-      - package/${CI_PIPELINE_ID}/PowerCommModbus_*.run
+      - package/${CI_PIPELINE_ID}/PowerCommTools_*.run
       - package/${CI_PIPELINE_ID}/build-metadata.json
 
 publish_to_nextcloud:
@@ -49,19 +47,14 @@ publish_to_nextcloud:
     - |
       package_dir="package/$CI_PIPELINE_ID"
       test -s "$package_dir/build-metadata.json"
-      for app in PowerComm104 PowerComm61850; do
-        set -- "$package_dir"/${app}_*.run
-        test "$#" -eq 1 && test -s "$1" || { echo "未找到唯一的 $app 发布包"; exit 1; }
-      done
-      for app in PowerComm104 PowerComm61850; do
-        set -- "$package_dir"/${app}_*.run
-        case "$app" in
-          PowerComm104) folder='104%E6%B5%8B%E8%AF%95%E5%B7%A5%E5%85%B7' ;;
-          PowerComm61850) folder='61850%E6%B5%8B%E8%AF%95%E5%B7%A5%E5%85%B7' ;;
-        esac
-        echo "上传 $1 到 Nextcloud"
-        curl --fail --silent --show-error --retry 3 \
-          --user "${NEXTCLOUD_USER}:${NEXTCLOUD_PASSWORD}" \
-          --upload-file "$1" \
-          "${NEXTCLOUD_DAV_URL%/}/$folder/$(basename "$1")"
-      done
+      set -- "$package_dir"/PowerCommTools_*.run
+      test "$#" -eq 1 && test -s "$1" || { echo "未找到唯一的 PowerCommTools 发布包"; exit 1; }
+      echo "上传 $1 到 Nextcloud"
+      status=$(curl --silent --show-error --retry 3 --output /dev/null --write-out '%{http_code}' \
+        --user "${NEXTCLOUD_USER}:${NEXTCLOUD_PASSWORD}" \
+        --upload-file "$1" \
+        "${NEXTCLOUD_DAV_URL%/}/$(basename "$1")")
+      case "$status" in
+        200|201|204) echo "Nextcloud 上传成功，HTTP $status" ;;
+        *) echo "Nextcloud 上传失败，HTTP $status" >&2; exit 1 ;;
+      esac

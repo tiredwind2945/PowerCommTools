@@ -20,8 +20,7 @@ artifacts="$CI_PROJECT_DIR/package/$CI_PIPELINE_ID"
 mkdir -p -- "$staged_package" "$artifacts"
 # Retried jobs use the same pipeline ID. Remove only their own known outputs,
 # so a failed retry never re-exports an older package or manifest.
-rm -f -- "$artifacts"/PowerComm104_*.run "$artifacts"/PowerComm61850_*.run "$artifacts"/PowerCommModbus_*.run \
-    "$artifacts/build-metadata.json"
+rm -f -- "$artifacts"/PowerCommTools_*.run "$artifacts/build-metadata.json"
 
 bash tests/packaging/linuxruntest.sh
 python3 tests/packaging/linuxqmltest.py
@@ -59,28 +58,26 @@ cmake -S . -B "$build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_CXX_STANDARD=17 \
     -DCMAKE_CXX_STANDARD_REQUIRED=ON \
-    -DPOWERCOMMTOOLS_BUILD_SUITE=OFF \
-    -DPOWERCOMMTOOLS_BUILD_IEC103_APP=OFF \
+    -DPOWERCOMMTOOLS_BUILD_SUITE=ON \
+    -DPOWERCOMMTOOLS_BUILD_IEC103_APP=ON \
     -DPOWERCOMMTOOLS_BUILD_IEC104_APP=ON \
     -DPOWERCOMMTOOLS_BUILD_IEC61850_APP=ON \
     -DPOWERCOMMTOOLS_BUILD_MODBUS_APP=ON \
     -DCMAKE_INSTALL_PREFIX="$prefix" \
     -DPOWERCOMM_FRAMEWORK_SOURCE_DIR="$framework"
-cmake --build "$build" --target powercomm104 powercomm61850 powercommmodbus --parallel "$(nproc)"
+cmake --build "$build" --target powercommtools --parallel "$(nproc)"
 cmake --install "$build" --prefix "$prefix"
 
 version="$(sed -n 's/^CMAKE_PROJECT_VERSION:STATIC=//p' "$build/CMakeCache.txt")"
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
     echo 'Expected a three-component product version in CMakeCache.txt' >&2; exit 1;
 }
-for app in PowerComm104 PowerComm61850 PowerCommModbus; do
-    bash packaging/packagerunlinux.sh "$prefix" "$staged_package" "$app" "$version"
-    release="$staged_package/${app}_${version}.run"
-    test -s "$release"
-    bash packaging/linuxsmoketest.sh "$release" "$app"
-done
+bash packaging/packagerunlinux.sh "$prefix" "$staged_package" PowerCommTools "$version"
+release="$staged_package/PowerCommTools_${version}.run"
+test -s "$release"
+bash packaging/linuxsmoketest.sh "$release" PowerCommTools
 
 printf '{\n  "version": "%s",\n  "toolsCommit": "%s",\n  "frameworkCommit": "%s"\n}\n' \
     "$version" "$tools_sha" "$framework_sha" > "$staged_package/build-metadata.json"
-install -m 0755 -- "$staged_package/"*.run "$artifacts/"
+install -m 0755 -- "$release" "$artifacts/"
 install -m 0644 -- "$staged_package/build-metadata.json" "$artifacts/"

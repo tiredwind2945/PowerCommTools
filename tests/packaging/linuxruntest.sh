@@ -23,7 +23,9 @@ esac
 EOF
 cat > "$work/tools/ldd" <<'EOF'
 #!/usr/bin/env bash
-if [ "${TEST_MISSING:-0}" = 1 ]; then echo 'libmissing.so => not found'; exit 0; fi
+if [ "${TEST_MISSING:-0}" = 1 ] || [ "${TEST_MISSING_FOR:-}" = "${1##*/}" ]; then
+    echo 'libmissing.so => not found'; exit 0
+fi
 if [ -n "${TEST_ICU_LIBRARY:-}" ]; then echo "libicui18n.so.66 => $TEST_ICU_LIBRARY (0x1)"; exit 0; fi
 if [ -n "${TEST_QT_LIBRARY:-}" ]; then echo "libQt6Core.so.6 => $TEST_QT_LIBRARY (0x1)"; exit 0; fi
 echo 'libc.so.6 => /usr/lib/libc.so.6 (0x1)'
@@ -68,6 +70,39 @@ if bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" Unsuppo
 if bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" PowerComm104 invalid; then exit 1; fi
 if TEST_MISSING=1 bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/out" PowerComm104 1.2.3; then exit 1; fi
 [ "$(bash "$work/out/PowerComm104_1.2.3.run" argument)" = 'PowerComm104:argument' ]
+
+# Launch the workbench from the archive and use only its extracted siblings.
+mkdir -p "$work/install/libexec/libredwg" "$work/suite"
+for tool in bin/PowerCommFiles bin/PowerCommNetwork libexec/libredwg/dwg2dxf; do
+    cp "$work/install/bin/PowerComm104" "$work/install/$tool"
+done
+cat > "$work/install/bin/PowerCommTools" <<'SUITE'
+#!/usr/bin/env bash
+set -eu
+test -f powercomm-detached.pids
+for child in PowerComm104 PowerComm61850 PowerCommModbus PowerComm103 PowerCommFiles PowerCommNetwork; do
+    test "$(./"$child" "$1")" = "$child:$1"
+done
+test "$(../libexec/libredwg/dwg2dxf "$1")" = "dwg2dxf:$1"
+echo "PowerCommTools:$1"
+SUITE
+chmod +x "$work/install/bin/PowerCommTools"
+package_suite() {
+    bash "$root/packaging/packagerunlinux.sh" "$work/install" "$work/suite" PowerCommTools 1.2.3
+}
+for tool in bin/PowerComm103 bin/PowerCommNetwork libexec/libredwg/dwg2dxf; do
+    chmod -x "$work/install/$tool"
+    if package_suite; then exit 1; fi
+    chmod +x "$work/install/$tool"
+done
+if TEST_MISSING_FOR=PowerCommFiles package_suite; then exit 1; fi
+test ! -e "$work/suite/PowerCommTools_1.2.3.run"
+package_suite
+packages=("$work/suite/"*.run)
+test "${#packages[@]}" -eq 1
+test "${packages[0]}" = "$work/suite/PowerCommTools_1.2.3.run"
+output="$("${packages[0]}" 'suite argument')"
+test "$output" = 'PowerCommTools:suite argument'
 
 # Model the detached executable with a short-lived binary from the same extraction.
 cat > "$work/install/bin/PowerComm104" <<'WINDOW'

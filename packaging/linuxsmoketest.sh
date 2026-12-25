@@ -5,7 +5,7 @@ fail() { echo "错误：Linux 发布包启动验证失败：$*" >&2; exit 1; }
 if [ "${1:-}" != --under-xvfb ]; then
     [ "$#" = 2 ] || fail '需要指定 .run 发布包和应用名。'
     package="$(realpath -e -- "$1")"
-    case "$2" in PowerComm104|PowerComm61850|PowerCommModbus|PowerComm103) ;; *) fail '无效应用名。' ;; esac
+    case "$2" in PowerCommTools|PowerComm104|PowerComm61850|PowerCommModbus|PowerComm103) ;; *) fail '无效应用名。' ;; esac
     [ -x "$package" ] && [ -f "$package" ] || fail '发布包不可执行。'
     for tool in xvfb-run xwininfo xdotool timeout setsid python3; do
         command -v "$tool" >/dev/null || fail "缺少验证工具：$tool"

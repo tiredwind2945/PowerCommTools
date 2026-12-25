@@ -1,18 +1,27 @@
 #!/usr/bin/env bash
-# Package one installed protocol application as a self-extracting Linux archive.
+# Package the installed workbench or one protocol application as a Linux archive.
 set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(dirname "$script_dir")"
 source "$script_dir/linuxdependencies.sh"
 fail() { echo "错误：$*" >&2; exit 1; }
-[ "$#" = 4 ] || fail "用法：$0 <install_dir> <output_dir> <PowerComm104|PowerComm61850|PowerCommModbus|PowerComm103> <version>"
+[ "$#" = 4 ] || fail "用法：$0 <install_dir> <output_dir> <PowerCommTools|PowerComm104|PowerComm61850|PowerCommModbus|PowerComm103> <version>"
 install_dir="$(realpath -e -- "$1")"
 mkdir -p -- "$2"
 output_dir="$(realpath -e -- "$2")"
 app="$3" version="$4"
-case "$app" in PowerComm104|PowerComm61850|PowerCommModbus|PowerComm103) ;; *) fail "不支持的程序：$app" ;; esac
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "无效版本：$version"
-[ -x "$install_dir/bin/$app" ] || fail "未找到程序：$install_dir/bin/$app"
+executables=("bin/$app")
+case "$app" in
+    PowerCommTools)
+        executables+=(bin/PowerComm104 bin/PowerComm61850 bin/PowerCommModbus bin/PowerComm103
+                      bin/PowerCommFiles bin/PowerCommNetwork libexec/libredwg/dwg2dxf) ;;
+    PowerComm104|PowerComm61850|PowerCommModbus|PowerComm103) ;;
+    *) fail "不支持的程序：$app" ;;
+esac
+for executable in "${executables[@]}"; do
+    [[ -f "$install_dir/$executable" && -x "$install_dir/$executable" ]] || fail "缺少可执行程序：$install_dir/$executable"
+done
 qmake="$(command -v qmake6 || command -v qmake || true)"
 [ -n "$qmake" ] || fail "未找到 Qt qmake"
 qt_prefix="$(realpath -e -- "$("$qmake" -query QT_INSTALL_PREFIX)")"
@@ -26,10 +35,15 @@ work="$(mktemp -d "$output_dir/.powercomm-run.XXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 bundle="$work/bundle"
 mkdir -p "$bundle/bin/plugins" "$bundle/bin/qml"
-cp -- "$install_dir/bin/$app" "$bundle/bin/$app"
-collect_application_runtime "$install_dir/bin/$app" "$bundle/bin" "$qt_lib"
+for executable in "${executables[@]}"; do
+    mkdir -p "$bundle/${executable%/*}"
+    cp -- "$install_dir/$executable" "$bundle/$executable"
+    collect_application_runtime "$install_dir/$executable" "$bundle/bin" "$qt_lib"
+done
 qml_roots=(--qml-root "$root/src/qml" --qml-root "$root/src/services")
 case "$app" in
+    PowerCommTools)
+        qml_roots=(--qml-root "$root/src") ;;
     PowerComm104)
         qml_roots+=(--qml-root "$root/src/app/powercomm104" --qml-root "$root/src/modules/iec104") ;;
     PowerComm61850)
@@ -56,7 +70,10 @@ for plugin in "$qt_plugins"/platforms/libqoffscreen.so "$qt_plugins"/platforms/l
 done
 find "$bundle/bin/plugins" "$bundle/bin/qml" -type f -name '*.so*' -print0 > "$work/plugins"
 while IFS= read -r -d '' plugin; do collect_runtime_dependencies "$plugin" "$bundle/bin" "$qt_lib"; done < "$work/plugins"
-find "$bundle/bin" -type f \( -name "$app" -o -name '*.so*' \) -print0 > "$work/runtime"
+for executable in "${executables[@]}"; do
+    validate_runtime_bundle "$bundle/$executable" "$bundle/bin"
+done
+find "$bundle/bin" -type f -name '*.so*' -print0 > "$work/runtime"
 while IFS= read -r -d '' file; do validate_runtime_bundle "$file" "$bundle/bin"; done < "$work/runtime"
 cat > "$bundle/bin/qt.conf" <<'EOF'
 [Paths]
