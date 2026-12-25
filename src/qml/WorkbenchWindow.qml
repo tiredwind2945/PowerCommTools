@@ -284,28 +284,14 @@ ApplicationWindow {
     }
 
     component ChromeButton: AppButton {
-        id: button
-        required property string glyphPath
         width: 43
         height: 40
+        modernIcons: true
         windowControlStyle: true
+        windowControlIconSize: 20
         subtle: true
         leftPadding: 0
         rightPadding: 0
-        Shape {
-            anchors.centerIn: parent
-            width: 14
-            height: 14
-            preferredRendererType: Shape.CurveRenderer
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: button.effectiveIconColor
-                strokeWidth: 1
-                capStyle: ShapePath.RoundCap
-                joinStyle: ShapePath.RoundJoin
-                PathSvg { path: button.glyphPath }
-            }
-        }
     }
 
     WindowChrome {
@@ -512,16 +498,14 @@ ApplicationWindow {
                 ChromeButton {
                     id: minimizeButton
                     objectName: "btn_workbench_minimize"
-                    glyphPath: "M2 7 H12"
+                    iconName: "minimize"
                     Accessible.name: qsTr("最小化")
                     onClicked: window.showMinimized()
                 }
                 ChromeButton {
                     id: maximizeButton
                     objectName: "btn_workbench_maximize"
-                    glyphPath: window.visibility === Window.Maximized
-                               ? "M4 4 V2 H12 V10 H10 M2 4 H10 V12 H2 Z"
-                               : "M2.5 2.5 H11.5 V11.5 H2.5 Z"
+                    iconName: window.visibility === Window.Maximized ? "restore" : "maximize"
                     forcedHover: chrome.maximizeButtonHovered
                     Accessible.name: window.visibility === Window.Maximized ? qsTr("还原") : qsTr("最大化")
                     onClicked: chrome.toggleMaximized()
@@ -529,7 +513,7 @@ ApplicationWindow {
                 ChromeButton {
                     id: closeButton
                     objectName: "btn_workbench_close"
-                    glyphPath: "M2.5 2.5 L11.5 11.5 M11.5 2.5 L2.5 11.5"
+                    iconName: "close"
                     dangerAction: true
                     Accessible.name: qsTr("关闭")
                     onClicked: window.close()
